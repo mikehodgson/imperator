@@ -52,6 +52,7 @@ The status column uses these values:
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
 | `squish.cfg`, `AREAS.BBS` | | PARSED | M11-E01-S04 | TODO |
 | FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
+| AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |
 | Drop files (`DORINFO`, `DOOR.SYS`, …) | | REPLACED (generated per node) | M10-E01-S01 | TODO |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | TODO |
 | Modem/FOSSIL settings, `Answer`, `Baud`, `Busy`, … | `max.ctl` | IGNORED with a warning | M1-E02-S02 | TODO |

@@ -141,7 +141,7 @@ title = "Final compatibility audit"
 summary = "Walk docs/compatibility.md: every v3 artifact and menu command is either supported (with a test link) or explicitly documented as not supported. Every docs/v3-reference page is VERIFIED."
 reqs = ["REQ-COMPAT-01"]
 v3 = ["max/option.h"]
-deps = ["M12-E03-S01", "M9-E03-S04", "M11-E03-S04", "M10-E01-S04"]
+deps = ["M12-E03-S01", "M9-E03-S04", "M11-E03-S04", "M11-E05-S03", "M10-E01-S04"]
 ac = [
   "No TODO rows remain in the matrix",
 ]

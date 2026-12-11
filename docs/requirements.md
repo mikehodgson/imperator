@@ -159,7 +159,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-FTN-03 | M | Scan outbound: export new local echomail and netmail into packets and bundles in a BinkleyTerm-Style Outbound (BSO), with SEEN-BY/PATH, origin, tearline, and the MSGID/REPLY kludges. |
 | REQ-FTN-04 | M | Netmail routing (route definitions), and flavours crash, hold, direct, normal. |
 | REQ-FTN-05 | M | Read the Squish configuration (`squish.cfg`, `AREAS.BBS`) so existing setups keep working; v4-only settings go in `max.ctl`. |
-| REQ-FTN-06 | S | An area-fix/echo manager is out of v3 scope. Consider it later. |
+| REQ-FTN-06 | M | An AreaFix echo manager. Downlinks send netmail to `AreaFix` with their password to list, link (`+TAG`), and unlink (`-TAG`) echo areas, and to query (`%LIST`, `%QUERY`, `%UNLINKED`, `%HELP`). Every request gets a reply. Uplink forwarding and the sysop's settings (per-link access groups, area creation) are configured in `max.ctl` and `squish.cfg`. This goes beyond v3 and is required for the 4.0 release. |
 | REQ-FTN-07 | C | A built-in binkp mailer. Otherwise sysops use an external BSO mailer such as binkd. |
 
 ## 13. Sysop console and administration (SYSOP)
