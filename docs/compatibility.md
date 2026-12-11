@@ -18,7 +18,7 @@ The status column uses these values:
 
 | v3 artifact | Typical path | v4 treatment | Story | Status |
 |---|---|---|---|---|
-| `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | PARSED directly (no SILT). v4 keywords added. | M1-E02-S01..S03 | TODO |
+| `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | [Lexer and loader](v3-reference/config-syntax.md) read blocks and follow includes directly. Typed settings and v4 keywords follow in M1-E02. | M1-E01, M1-E02-S01..S03 | TODO |
 | `msgarea.ctl` | | PARSED | M1-E03-S01 | TODO |
 | `filearea.ctl` | | PARSED | M1-E03-S02 | TODO |
 | `access.ctl` | | PARSED | M1-E04-S01 | TODO |
