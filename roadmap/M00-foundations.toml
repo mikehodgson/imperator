@@ -120,7 +120,7 @@ summary = "Shared domain primitives: timestamps, CP437, paths, access control, a
 [[milestone.epic.story]]
 id = "M0-E03-S01"
 title = "DOS stamp_combo and timestamp conversions"
-summary = "Implement the 4-byte DOS date/time union (date word: day 0-4, month 5-8, year-1980 9-15; time word: sec/2 0-4, min 5-10, hour 11-15), the FTS-0001 ASCII date, and conversions to and from chrono local and UTC time."
+summary = "Implement the 4-byte DOS date/time union (date word: day 0-4, month 5-8, year-1980 9-15; time word: sec/2 0-4, min 5-10, hour 11-15), the FTS-0001 ASCII date, and conversions to and from jiff civil and zoned time."
 reqs = ["REQ-COMPAT-10"]
 v3 = ["slib/stamp.h"]
 deps = ["M0-E01-S01"]

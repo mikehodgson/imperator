@@ -12,7 +12,8 @@ Conventions: all integers are **little-endian**. Sizes assume v3's 16-bit `int` 
 | [sdm.md](sdm.md) | *.MSG (Fido/Opus) message bases |
 | [msg-attributes.md](msg-attributes.md) | Message attribute bits |
 | [file-areas.md](file-areas.md) | FILES.BBS and the FB index files |
-| [callers-stats.md](callers-stats.md) | CALLERS.BBS, BBSTAT, LASTUSER, system log |
+| [callers-stats.md](callers-stats.md) | CALLERS.BBS, BBSTAT, LASTUSER |
+| [logging.md](logging.md) | System log (MAX.LOG) line format and `Log Mode` |
 | [mecca.md](mecca.md) | Compiled display (.BBS) token format |
 | [mex-vm.md](mex-vm.md) | MEX .VM image format and runtime model |
 | [access.md](access.md) | Privilege levels, classes, keys |

@@ -1,5 +1,7 @@
 # Maximus v4
 
+[![CI](https://github.com/mikehodgson/maximus4/actions/workflows/ci.yml/badge.svg)](https://github.com/mikehodgson/maximus4/actions/workflows/ci.yml)
+
 A from-scratch Rust re-creation of the **Maximus BBS** (v3.02), targeting 64-bit
 Windows and Linux. Callers connect over **Telnet, RLogin, and SSH**. Modems and
 FOSSIL drivers are not supported.

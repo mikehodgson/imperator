@@ -42,7 +42,7 @@ The status column uses these values:
 | `FILES.DAT/IDX/DMP` (FB index) | | IMPORTED (download counters and upload info) | M2-E02-S04 | TODO |
 | `CALLERS.BBS` | `File Callers` | IMPORTED | M2-E02-S05, M2-E03-S05 | TODO |
 | `BBSTAT??.BBS`, `LASTUS??.BBS` | | IMPORTED (stats) | M2-E02-S05 | TODO |
-| `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format, plus tracing logs. | M0-E01-S03 | TODO |
+| `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format (UTF-8), plus tracing logs. Writer and format: [logging.md](v3-reference/logging.md) (M0-E01-S03). Still to do: reading `Log File`/`Log Mode` from `max.ctl`. | M0-E01-S03, M1-E02 | TODO |
 | Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED | M4-E01-S01..S03 | TODO |
 | MECCA sources `*.mec` | | RENDERED after `max-tools mecca` compiles them | M4-E01-S04 | TODO |
 | `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED | M4-E01-S03 | TODO |
