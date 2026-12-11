@@ -160,8 +160,11 @@ a scheduled event.
 
 ## 10. Testing
 
-- **Golden fixtures** in `tests/fixtures/v3/` come from authentic v3 tools
-  (see story M0-E02-S02). Codecs and parsers are tested against them.
+- **Golden fixtures** in `tests/fixtures/v3/`. Authentic v3 tools cannot be
+  run, so binary data files are generated deterministically by
+  `scripts/fixtures/gen_synthetic.py` from the surveyed layouts (see
+  `docs/v3-reference/fixture-generation.md`). Codecs and parsers are tested
+  against them; authentic files can be added later under `data/`.
 - **Session E2E**: an in-memory duplex stream plus a scripted "expect" client
   drives login, menus, and commands, then asserts on the screen output
   (rendered through a small VT emulator such as `vt100` or `avt100`).

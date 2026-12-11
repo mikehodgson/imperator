@@ -11,5 +11,9 @@ publish.workspace = true
 
 [dependencies]
 
+[dev-dependencies]
+md-5.workspace = true
+sha2.workspace = true
+
 [lints]
 workspace = true

@@ -27,4 +27,5 @@ The tree has the MECCA, MEX, and RIP **sources** only. The compiled `.bbs`, `.vm
 ## Rules
 
 - Never edit files under `system/` by hand. Change the build script and rerun it.
+- Never edit files under `synthetic/` by hand. Change `scripts/fixtures/gen_synthetic.py` (and the matching `docs/v3-reference/` page), rerun it, and commit both. CI runs `gen_synthetic.py --check`.
 - Git must not convert line endings here; `.gitattributes` marks `tests/fixtures/**` as binary.
