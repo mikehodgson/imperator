@@ -1,8 +1,12 @@
 # v3 reference notes
 
-These pages are clean-room descriptions of Maximus v3.02 file formats and behaviour, written in our own words. v4 code is implemented from them (see the clean-room rule in [AGENTS.md](../../AGENTS.md)). Each page has a **Status** line: UNVERIFIED (from reading the source) or VERIFIED (proved by fixture tests, which the page links to).
+These pages are clean-room descriptions of Maximus v3.02 file formats and behaviour, written in our own words. v4 code is implemented from them (see the clean-room rule in [AGENTS.md](../../AGENTS.md)). Each page has a **Status** line:
 
-Conventions: all integers are **little-endian**. Sizes assume v3's 16-bit `int` for DOS/OS2 builds, and the 32-bit layouts that SILT/Max wrote on Win32 where they differ (note any difference explicitly). Strings are fixed-size, NUL-padded, CP437.
+- **UNVERIFIED**: seeded from a quick source survey. Offsets may be incomplete.
+- **SURVEYED**: a complete offset table derived from the v3 headers, and exercised by the synthetic fixtures in `tests/fixtures/v3/synthetic/`. Not yet checked against files written by a real v3 install (none are available; see [fixture-generation.md](fixture-generation.md)).
+- **VERIFIED**: proved by fixture tests against authentic v3 output, which the page links to.
+
+Conventions: all integers are **little-endian**. v3 compiles every on-disk structure with 1-byte packing (no padding). The on-disk types are fixed width on every v3 target: `byte` is 8 bits, `word`/`sword` are 16 bits and `dword`/`sdword` are 32 bits (the typedefs switch C types between 16- and 32-bit compilers to keep these widths). So DOS, OS/2 and Win32 builds write identical layouts unless a page says otherwise. Strings are fixed-size, NUL-padded, CP437.
 
 | Page | Topic |
 |---|---|
