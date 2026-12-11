@@ -1,0 +1,8 @@
+# Lint levels live in [workspace.lints.clippy] in Cargo.toml; this file holds
+# lint configuration. The MSRV is read from `rust-version`.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-dbg-in-tests = true
+
+# Domain terms that are names, not code, in doc comments. ".." keeps clippy's defaults.
+doc-valid-idents = ["FidoNet", "RLogin", "AreaFix", "EchoMail", "NetMail", "BinkP", "QWK", ".."]

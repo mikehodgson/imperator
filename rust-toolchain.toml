@@ -1,0 +1,6 @@
+# The MSRV is this pinned stable release (see `rust-version` in Cargo.toml).
+# Bump both together.
+[toolchain]
+channel = "1.100"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

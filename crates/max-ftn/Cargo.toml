@@ -1,0 +1,15 @@
+[package]
+name = "max-ftn"
+description = "FidoNet technology: packets, bundles, BinkleyTerm-Style Outbound, tossing, scanning, routing, dupe checking, and AreaFix."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

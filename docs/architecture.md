@@ -36,7 +36,7 @@ This is the target architecture. Changes to it go through an ADR in
 
 | Crate | Kind | Responsibility |
 |---|---|---|
-| `max-core` | lib | Domain types: user, class/priv/keys, ACS evaluation, FTN address, timestamps (DOS `stamp_combo` ↔ chrono), CP437 tables, error types. |
+| `max-core` | lib | Domain types: user, class/priv/keys, ACS evaluation, FTN address, timestamps (DOS `stamp_combo` ↔ jiff), CP437 tables, error types. |
 | `max-paths` | lib | v3 path semantics: DOS path parsing, case-insensitive resolution, drive remap, safe joins (no traversal). |
 | `max-config` | lib | Lexer and parsers for every `.CTL`/`.CFG` file, the `.MAD` language source, and `squish.cfg`/`AREAS.BBS`. Produces a typed, validated `SystemConfig`, and reports diagnostics with file and line. |
 | `max-legacy` | lib | **Read-only** codecs for v3 binary formats: `USER.BBS`/`.IDX`, `LASTREAD`, Squish `.SQD/.SQI/.SQL`, `*.MSG`, `FILES.DAT/.IDX/.DMP`, `CALLERS`, `BBSTAT`, `.LTF`, compiled `.BBS` tokens, `.VM`. Explicit little-endian parsing; no `transmute`/`repr(C)` casting. |
