@@ -1,0 +1,16 @@
+# ADR-0007: Run v3 .VM files and provide a Rust MEX compiler
+
+- Status: Accepted
+- Date: 2026-12-11
+
+## Context
+
+Sysops have MEX scripts, sometimes only as compiled .VM files.
+
+## Decision
+
+max-mex implements a VM that runs v3 .VM images unchanged, and a compiler for .mex sources that targets the same format.
+
+## Consequences
+
+Full script compatibility. The .VM format becomes a long-term contract that must be documented precisely (docs/v3-reference/mex-vm.md).

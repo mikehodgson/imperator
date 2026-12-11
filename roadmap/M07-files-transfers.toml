@@ -1,0 +1,202 @@
+[[milestone]]
+id = "M7"
+title = "Files and transfers"
+goal = "File areas, the built-in X/Y/Zmodem protocols, the upload/download flows, and SFTP/SCP over SSH."
+
+[[milestone.epic]]
+id = "M7-E01"
+title = "File areas"
+labels = ["area:file"]
+summary = "Listing, search, view, tagging, and index maintenance."
+
+[[milestone.epic.story]]
+id = "M7-E01-S01"
+title = "File area selection and listings"
+summary = "File_Area selection (divisions, ACS), file_titles, file_raw (directory listing), file_newfiles (since last scan or a date; updates date_newfile), and file_contents (archive contents). The Filename_Format display file is honoured."
+reqs = ["REQ-FILE-01", "REQ-FILE-02"]
+v3 = ["max/f_area.c", "max/f_titles.c", "max/f_raw.c", "max/f_misc.c"]
+deps = ["M5-E01-S02", "M1-E03-S02", "M2-E01-S04"]
+ac = [
+  "Listing snapshots match v3 layout (description wrap, counters, offline markers)",
+]
+
+[[milestone.epic.story]]
+id = "M7-E01-S02"
+title = "Locate and view"
+summary = "File_Locate (wildcard and description keyword search across accessible areas) and file_view/file_type (display text files with paging; list archives via built-in ZIP or compress.cfg)."
+reqs = ["REQ-FILE-02", "REQ-FILE-08"]
+v3 = ["max/f_locate.c", "max/f_type.c"]
+deps = ["M7-E01-S01"]
+ac = [
+  "Search tests across areas with ACS",
+  "Viewing binary files is refused gracefully",
+]
+
+[[milestone.epic.story]]
+id = "M7-E01-S03"
+title = "Tagging and download queue"
+summary = "file_tag: tag files for download, list, and remove, persisting across areas for the session. Size and time estimates."
+reqs = ["REQ-FILE-02"]
+v3 = ["max/f_tag.c", "max/f_queue.c"]
+deps = ["M7-E01-S01"]
+ac = [
+  "E2E test: tag in two areas, then view the queue",
+]
+
+[[milestone.epic.story]]
+id = "M7-E01-S04"
+title = "maxfb: index maintenance and FILES.BBS policy"
+summary = "`max-tools maxfb` rescans area directories, adds new files, flags missing ones, and optionally imports or exports FILES.BBS. Decide (ADR) whether the DB is authoritative with optional FILES.BBS export, or FILES.BBS remains editable and is synced."
+reqs = ["REQ-FILE-07"]
+v3 = ["util/fb.c", "max/max_fbbs.c"]
+deps = ["M7-E01-S01", "M2-E02-S04"]
+ac = [
+  "ADR recorded",
+  "CLI tests on a temp area",
+]
+
+[[milestone.epic]]
+id = "M7-E02"
+title = "Transfer protocols"
+labels = ["area:xfer"]
+summary = "max-xfer: built-in protocols over an async byte stream."
+
+[[milestone.epic.story]]
+id = "M7-E02-S01"
+title = "Xmodem, Xmodem-CRC, and Xmodem-1K"
+summary = "Send and receive with checksum/CRC negotiation, 128 and 1K blocks, timeouts, retries, and cancel (CAN CAN)."
+reqs = ["REQ-FILE-03"]
+v3 = ["prot/xmodem.h", "max/max_prot.c"]
+deps = ["M0-E01-S01"]
+ac = [
+  "Loopback tests and an lrzsz (sx/rx) interop test on Linux CI",
+]
+
+[[milestone.epic.story]]
+id = "M7-E02-S02"
+title = "Ymodem batch and Ymodem-G"
+summary = "Block 0 header (name, size, date), batch sends and receives, and the streaming G variant."
+reqs = ["REQ-FILE-03"]
+v3 = ["prot/xmodem.h", "max/max_prot.c"]
+deps = ["M7-E02-S01"]
+ac = [
+  "lrzsz (sb/rb) interop tests",
+]
+
+[[milestone.epic.story]]
+id = "M7-E02-S03"
+title = "Zmodem send"
+summary = "ZRQINIT/ZRINIT/ZFILE/ZDATA/ZEOF/ZFIN, CRC-16 and CRC-32, ZDLE escaping, crash recovery (ZRPOS), and window/streaming."
+reqs = ["REQ-FILE-03"]
+v3 = ["prot/zm.c", "prot/zmodem.h", "prot/sz.c"]
+deps = ["M0-E01-S01"]
+ac = [
+  "lrzsz rz interop test, including resume",
+  "Throughput test over a loopback socket",
+]
+
+[[milestone.epic.story]]
+id = "M7-E02-S04"
+title = "Zmodem receive"
+summary = "Receive with resume, size/date handling, a safe filename policy (no traversal, area upload path only), and an abort path."
+reqs = ["REQ-FILE-03", "REQ-NFR-04"]
+v3 = ["prot/rz.c", "prot/zm.c", "prot/frecv.c"]
+deps = ["M7-E02-S03"]
+ac = [
+  "lrzsz sz interop test",
+  "Malicious filename tests",
+]
+
+[[milestone.epic.story]]
+id = "M7-E02-S05"
+title = "Protocol transport integration"
+summary = "Run the protocols over a session stream: Telnet BINARY mode with IAC escaping, SSH channel data, and the local console. Pause the idle timeout, report progress to the console, and handle carrier loss."
+reqs = ["REQ-FILE-03"]
+v3 = []
+deps = ["M7-E02-S02", "M7-E02-S04", "M3-E02-S01", "M3-E02-S03"]
+ac = [
+  "E2E: Zmodem download over a real Telnet socket and over SSH",
+]
+
+[[milestone.epic]]
+id = "M7-E03"
+title = "Download and upload flows"
+labels = ["area:file"]
+summary = "User-facing transfer flows with accounting."
+
+[[milestone.epic.story]]
+id = "M7-E03-S01"
+title = "Download flow and accounting"
+summary = "File_Download: select files (from args, prompt, or queue), protocol selection (default from user), ratio/limit checks (KB and files per day, class ratios, free areas and files), times-downloaded increment, user counters, caller-log flags, and system log lines."
+reqs = ["REQ-FILE-06"]
+v3 = ["max/f_down.c", "max/f_xfer.c", "max/f_logup.c", "max/f_okay.c"]
+deps = ["M7-E01-S03", "M7-E02-S05", "M4-E02-S03"]
+ac = [
+  "Tests for every limit and ratio path",
+  "E2E download",
+]
+
+[[milestone.epic.story]]
+id = "M7-E03-S02"
+title = "Upload flow"
+summary = "File_Upload: protocol receive into the area upload path, duplicate check (name across areas), description prompt or FILE_ID.DIZ extraction (built-in ZIP; others via compress.cfg), an optional virus/upload-check external hook, upload reward, and adding the file to the area."
+reqs = ["REQ-FILE-05"]
+v3 = ["max/f_up.c", "max/f_isval.c"]
+deps = ["M7-E02-S05", "M2-E01-S04"]
+ac = [
+  "E2E upload with a DIZ",
+  "Duplicate rejection test",
+  "Hook failure quarantines the file",
+]
+
+[[milestone.epic.story]]
+id = "M7-E03-S03"
+title = "Sysop file operations"
+summary = "file_kill, file_hurl (move between areas), override_path (File_Override), and raw directory listing (if not covered), with audit-log entries."
+reqs = ["REQ-FILE-07"]
+v3 = ["max/f_kill.c", "max/f_hurl.c", "max/f_over.c"]
+deps = ["M7-E01-S01"]
+ac = [
+  "Tests with permission checks",
+]
+
+[[milestone.epic]]
+id = "M7-E04"
+title = "SFTP and SCP"
+labels = ["area:net", "area:file"]
+summary = "File access over the SSH listener, with BBS access rules and accounting."
+
+[[milestone.epic.story]]
+id = "M7-E04-S01"
+title = "SFTP virtual filesystem (read-only browsing and download)"
+summary = "An SFTP subsystem (russh-sftp or equivalent) exposing /<division>/<area>/<file> for areas the user can access, plus /qwk for the user's packet. Read-only except the upload dir. Download accounting and limits apply per file."
+reqs = ["REQ-FILE-04", "REQ-NFR-04"]
+v3 = []
+deps = ["M7-E03-S01", "M4-E02-S05"]
+ac = [
+  "Tests with an SFTP client: list, get, denied area, and limit exceeded",
+  "Path traversal tests",
+]
+
+[[milestone.epic.story]]
+id = "M7-E04-S02"
+title = "SFTP uploads"
+summary = "Uploads to /upload/<area> run the same pipeline as File_Upload (dupe check, DIZ, hook, reward). A missing description is taken from the DIZ or set to a placeholder the user can edit later."
+reqs = ["REQ-FILE-04", "REQ-FILE-05"]
+v3 = []
+deps = ["M7-E04-S01", "M7-E03-S02"]
+ac = [
+  "SFTP put test",
+  "Reward and accounting verified",
+]
+
+[[milestone.epic.story]]
+id = "M7-E04-S03"
+title = "SCP support"
+summary = "The scp protocol over SSH exec (`scp -f` / `scp -t`), mapped to the same virtual filesystem and pipelines."
+reqs = ["REQ-FILE-04"]
+v3 = []
+deps = ["M7-E04-S01"]
+ac = [
+  "OpenSSH scp client tests (legacy -O mode and the SFTP-based default)",
+]

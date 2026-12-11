@@ -1,0 +1,171 @@
+[[milestone]]
+id = "M6"
+title = "Messages"
+goal = "Full message-base functionality: areas, reading, browsing, entering, editors, netmail, and QWK."
+
+[[milestone.epic]]
+id = "M6-E01"
+title = "Areas and reading"
+labels = ["area:msg"]
+summary = "Area selection, the reader, browse/scan, and pointers."
+
+[[milestone.epic.story]]
+id = "M6-E01-S01"
+title = "Message area selection and listing"
+summary = "Msg_Area: list areas and divisions with ACS filtering, select by name/number, navigate divisions, the [+]/[-] next/previous area, and the areachg MEX hook point."
+reqs = ["REQ-MSG-01"]
+v3 = ["max/m_area.c", "max/m_full.c", "m/areachg.mh"]
+deps = ["M5-E01-S02", "M1-E03-S01", "M2-E01-S03"]
+ac = [
+  "E2E tests with the fixture msgarea.ctl",
+  "Hidden and barricaded areas behave as in v3",
+]
+
+[[milestone.epic.story]]
+id = "M6-E01-S02"
+title = "Message reader core"
+summary = "read_next, read_previous, same_direction, read_nonstop, read_original, read_reply, read_individual, and msg_current. Header display (from/to/subject/date/attrs, netmail addresses), private-message visibility rules, the msg_toggle_kludges sysop view, and the received flag on reading."
+reqs = ["REQ-MSG-02"]
+v3 = ["max/m_read.c", "max/m_header.c", "max/m_misc.c"]
+deps = ["M6-E01-S01"]
+ac = [
+  "Snapshot tests of message display in TTY and ANSI",
+  "Private messages are visible only to the addressee, the sender, and sysops",
+]
+
+[[milestone.epic.story]]
+id = "M6-E01-S03"
+title = "Browse, list, scan, inquire, checkmail, and tag"
+summary = "Msg_Browse with all selection modes (current/tagged/all areas; new/your/from/search; read/list/pack-to-QWK), msg_list, msg_scan, msg_inquire, msg_checkmail, and msg_tag."
+reqs = ["REQ-MSG-02", "REQ-MSG-05"]
+v3 = ["max/m_browse.c", "max/m_scan.c", "max/m_inq.c", "max/api_brow.c", "max/m_tag.c"]
+deps = ["M6-E01-S02"]
+ac = [
+  "E2E tests per mode",
+  "Browse over 50 areas finishes under 1 s with the fixture DB",
+]
+
+[[milestone.epic.story]]
+id = "M6-E01-S04"
+title = "Last-read and high-water maintenance"
+summary = "Per-user last-read updates as in v3 (on read, on leaving an area, and on browse completion), plus the area high-water mark used by echomail export."
+reqs = ["REQ-MSG-05"]
+v3 = ["max/m_lread.c"]
+deps = ["M6-E01-S02"]
+ac = [
+  "Tests for pointer movement on next/prev/jump",
+]
+
+[[milestone.epic.story]]
+id = "M6-E01-S05"
+title = "Message tracking and restrict"
+summary = "msg_track (v3 message tracking: owner/status on messages) and msg_restrict (restrict browse by date). Decide during the story whether msg_track is kept or mapped to a 'not supported' handler, and record the decision in docs/compatibility.md."
+reqs = ["REQ-MENU-02"]
+v3 = ["max/t_menu.c", "max/t_misc.c", "max/m_restr.c"]
+deps = ["M6-E01-S03"]
+ac = [
+  "The decision is recorded, and the feature is implemented or explicitly handled",
+]
+
+[[milestone.epic]]
+id = "M6-E02"
+title = "Writing messages"
+labels = ["area:msg"]
+summary = "Message entry, editors, reply/forward/kill, and netmail."
+
+[[milestone.epic.story]]
+id = "M6-E02-S01"
+title = "Message entry flow and edit-menu commands"
+summary = "enter_message: To/Subject/handling prompts, alias/anonymous/real-name rules per area, private/public, netmail address entry with attribute flags gated by privilege, and matrix credit/debit. The EDIT_BLOCK commands: save, abort, list, edit, insert, delete, continue, to, from, subj, handling, quote, and read_diskfile."
+reqs = ["REQ-MSG-03", "REQ-MSG-06"]
+v3 = ["max/m_enter.c", "max/m_edit.c", "max/m_save.c"]
+deps = ["M6-E01-S02"]
+ac = [
+  "E2E test: post to local, echo, and netmail areas",
+  "Origin, tearline, and MSGID kludges are added for echo and netmail areas",
+]
+
+[[milestone.epic.story]]
+id = "M6-E02-S02"
+title = "Line editor (BORED)"
+summary = "The v3 line-oriented editor with its commands and the BOREDhelp file."
+reqs = ["REQ-MSG-04"]
+v3 = ["max/max_bor.c", "max/m_edit.c"]
+deps = ["M6-E02-S01"]
+ac = [
+  "E2E test: write, list, edit a line, and save",
+]
+
+[[milestone.epic.story]]
+id = "M6-E02-S03"
+title = "Full-screen editor (MaxEd)"
+summary = "The full-screen editor: cursor movement, insert/overwrite, word wrap, block/line ops, quoting window, ^K/^Q style commands as in v3, the MaxEdHelp file, and redraw. Works with ANSI and AVATAR users."
+reqs = ["REQ-MSG-04"]
+v3 = ["max/med_add.c", "max/med_del.c", "max/med_move.c", "max/med_read.c", "max/med_scrn.c", "max/med_misc.c", "max/med_quot.c", "max/max_edit.h"]
+deps = ["M6-E02-S01"]
+ac = [
+  "E2E tests through the VT harness: type, wrap, move, delete, quote, and save",
+]
+
+[[milestone.epic.story]]
+id = "M6-E02-S04"
+title = "Reply, quote, forward, change, kill, hurl, unreceive, and reply-area"
+summary = "msg_reply (with quoting rules and initials prefix), msg_reply_area, forward, msg_change, msg_kill, msg_hurl, and msg_unreceive, with permission checks."
+reqs = ["REQ-MSG-03"]
+v3 = ["max/m_reply.c", "max/m_for.c", "max/m_change.c", "max/m_kill.c", "max/m_hurl.c", "max/m_misc.c"]
+deps = ["M6-E02-S01"]
+ac = [
+  "Reply links (replyto/replies) are maintained",
+  "Permission tests",
+]
+
+[[milestone.epic.story]]
+id = "M6-E02-S05"
+title = "Message upload, export, and file attaches"
+summary = "msg_upload (enter a message by uploading text via a protocol), xport (export a message to a file in the sysop's path), and msg_dload_attach with the file-attach store."
+reqs = ["REQ-MSG-03"]
+v3 = ["max/m_upload.c", "max/m_xport.c", "max/m_attach.c", "max/l_attach.c"]
+deps = ["M6-E02-S01", "M7-E02-S03"]
+ac = [
+  "E2E tests",
+]
+
+[[milestone.epic]]
+id = "M6-E03"
+title = "QWK offline reader"
+labels = ["area:msg", "area:qwk"]
+summary = "Build and accept QWK packets per reader.ctl."
+
+[[milestone.epic.story]]
+id = "M6-E03-S01"
+title = "QWK packet builder"
+summary = "Build CONTROL.DAT, MESSAGES.DAT, per-conference *.NDX, and optional DOOR.ID/bulletins for tagged areas, respecting reader.ctl limits and updating last-read pointers on successful download. Compress with the user's archiver (compress.cfg) or built-in ZIP."
+reqs = ["REQ-MSG-07"]
+v3 = ["max/mb_qwk.c", "max/mb_novl.c", "ctl/reader.ctl"]
+deps = ["M6-E01-S03", "M1-E04-S05"]
+ac = [
+  "Packet opens in a reference QWK reader (document which one)",
+  "Golden test of packet contents",
+]
+
+[[milestone.epic.story]]
+id = "M6-E03-S02"
+title = "REP packet import"
+summary = "Accept an uploaded .REP: unpack, validate the BBS ID, map conferences to areas, apply area rules (private, alias, and so on), and post the messages, reporting rejects."
+reqs = ["REQ-MSG-07"]
+v3 = ["max/mb_qwkup.c"]
+deps = ["M6-E03-S01", "M6-E02-S01"]
+ac = [
+  "Round-trip test: a reply in REP shows in the area with the correct reply link",
+]
+
+[[milestone.epic.story]]
+id = "M6-E03-S03"
+title = "QWK download and upload integration"
+summary = "Wire QWK into Msg_Browse pack mode, msg_upload_qwk, and file transfer (Zmodem and so on, plus SFTP for SSH users)."
+reqs = ["REQ-MSG-07", "REQ-FILE-04"]
+v3 = ["max/mb_qwk.c", "max/mb_qwkup.c"]
+deps = ["M6-E03-S02", "M7-E03-S01", "M7-E04-S02"]
+ac = [
+  "E2E: download a packet via Zmodem, upload a reply",
+]

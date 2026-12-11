@@ -1,0 +1,182 @@
+# Roadmap source of truth. Edit these TOML files, then run:
+#   python scripts/sync_issues.py --repo mikehodgson/maximus4
+# Story fields: id, title, summary, reqs[], v3[] (paths relative to ../v3), deps[] (story ids), ac[] (acceptance criteria)
+
+[[milestone]]
+id = "M0"
+title = "Foundations"
+goal = "Workspace, CI, fixtures, and core primitives that every later milestone builds on."
+
+[[milestone.epic]]
+id = "M0-E01"
+title = "Workspace and CI"
+labels = ["area:infra"]
+summary = "Create the Cargo workspace, crate skeletons, CI, and shared conventions."
+
+[[milestone.epic.story]]
+id = "M0-E01-S01"
+title = "Create Cargo workspace and crate skeletons"
+summary = "Create the workspace described in docs/architecture.md section 2. Every crate is an empty-but-compiling stub with a crate-level doc comment stating its responsibility. Pin stable Rust (edition 2024) with rust-toolchain.toml and add workspace-level lint settings."
+reqs = ["REQ-NFR-01"]
+v3 = []
+deps = []
+ac = [
+  "`cargo build --workspace` and `cargo test --workspace` succeed on Windows and Linux",
+  "Crates exist: max-core, max-paths, max-config, max-legacy, max-store, max-term, max-display, max-net, max-xfer, max-mex, max-ftn, max-session, max-import, maxd, maxcon, maxctl, max-tools",
+  "Workspace `[workspace.dependencies]` centralises versions; `[workspace.lints]` denies `unsafe_code` by default (crates opt out explicitly with justification)",
+  "rustfmt.toml and clippy configuration are committed",
+]
+
+[[milestone.epic.story]]
+id = "M0-E01-S02"
+title = "GitHub Actions CI for Windows and Linux"
+summary = "CI runs fmt, clippy (deny warnings), and tests on windows-latest and ubuntu-latest. Cache the cargo registry and target dirs."
+reqs = ["REQ-NFR-07"]
+v3 = []
+deps = ["M0-E01-S01"]
+ac = [
+  "Workflow runs on push and PR to main",
+  "Jobs: fmt check, clippy -D warnings, test, for both OSes",
+  "A failing test or lint fails the workflow",
+  "README shows the CI badge",
+]
+
+[[milestone.epic.story]]
+id = "M0-E01-S03"
+title = "Error, logging, and tracing conventions"
+summary = "Establish thiserror in libraries and anyhow in binaries, set up a tracing subscriber in binaries, and write a v3-compatible system-log writer (line format from max_v.h) with Log Mode filtering."
+reqs = ["REQ-NFR-05", "REQ-USER-08"]
+v3 = ["max/max_v.h", "max/log.c"]
+deps = ["M0-E01-S01"]
+ac = [
+  "max-core exposes a `SysLog` writer producing lines identical in format to v3 `%c %02d %s %02d:%02d:%02d %s %s`",
+  "Log levels map to v3 log-mode characters, documented in docs/v3-reference/logging.md",
+  "Unit tests cover formatting and month names",
+]
+
+[[milestone.epic.story]]
+id = "M0-E01-S04"
+title = "Dependency licence and audit policy (cargo-deny)"
+summary = "Add cargo-deny configuration that allows only MIT-compatible licences (no GPL dependencies), plus advisory checks, and run it in CI."
+reqs = ["REQ-NFR-08", "REQ-NFR-04"]
+v3 = []
+deps = ["M0-E01-S02"]
+ac = [
+  "deny.toml allows MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, MPL-2.0 (file-level), and similar; denies GPL/AGPL/LGPL",
+  "CI job `cargo deny check` passes",
+]
+
+[[milestone.epic]]
+id = "M0-E02"
+title = "v3 fixtures and reference data"
+labels = ["area:fixtures"]
+summary = "Authentic v3 sample systems and binary data files that later codec and importer stories test against."
+
+[[milestone.epic.story]]
+id = "M0-E02-S01"
+title = "Sample v3 system tree from shipped sources"
+summary = "Assemble tests/fixtures/v3/system/ from the shipped v3 sample config (ctl/, lang/, mec/, m/, ripmec/), laid out as an installed v3 system per max.ctl Path entries. The directory carries its own GPL-2.0 notice because it contains v3-distributed data files; no v3 code is linked into v4."
+reqs = ["REQ-COMPAT-01", "REQ-NFR-07"]
+v3 = ["ctl/max.ctl", "ctl/msgarea.ctl", "ctl/filearea.ctl", "lang/", "mec/", "m/"]
+deps = ["M0-E01-S01"]
+ac = [
+  "tests/fixtures/v3/system mirrors the default installed layout (Misc, Lang, Hlp, Menus, etc.) with Path System pointing at it via a test remap",
+  "tests/fixtures/v3/README.md lists each file's origin and licence",
+  "docs/v3-reference/install-layout.md documents the default v3 directory layout",
+]
+
+[[milestone.epic.story]]
+id = "M0-E02-S02"
+title = "Spike: obtain authentic v3 tools to generate binary fixtures"
+summary = "Find the most practical way to run genuine v3 tools: build v3 with OpenWatcom, use published 3.02/3.03 Win32 binaries, or run them under a VM or DOSBox. Then use SILT, MAID, MECCA, MEX, FB, and MAX itself to produce binary fixtures (USER.BBS with several users, Squish and *.MSG areas with threads and kludges, FILES.DAT/IDX/DMP, CALLERS, BBSTAT, LASTREAD, compiled .BBS/.LTF/.VM). Record the exact procedure."
+reqs = ["REQ-NFR-07", "REQ-COMPAT-10"]
+v3 = ["makefile.mk", "util/", "max/"]
+deps = ["M0-E02-S01"]
+ac = [
+  "docs/v3-reference/fixture-generation.md gives a reproducible procedure",
+  "tests/fixtures/v3/data/ contains the generated binary files with a manifest describing their contents (users, messages, areas, and so on)",
+  "The fixtures contain no real personal data",
+  "If authentic tools cannot be run, the spike documents why and M0-E02-S03 becomes the primary fixture source",
+]
+
+[[milestone.epic.story]]
+id = "M0-E02-S03"
+title = "Fixture writer for synthetic v3 binary files"
+summary = "A dev-only Python script (scripts/fixtures/) writes synthetic v3 binary files from documented layouts. It covers edge cases authentic tools rarely produce: deleted users, free Squish frames, unicode-hostile CP437 bytes, huge messages, and corrupt records."
+reqs = ["REQ-NFR-07"]
+v3 = ["max/max_u.h", "msgapi/api_sq.h", "msgapi/msgapi.h", "max/fb.h", "max/callinfo.h"]
+deps = ["M0-E02-S02"]
+ac = [
+  "Generated files are committed under tests/fixtures/v3/synthetic/ with a manifest",
+  "Where authentic fixtures exist, a comparison test shows synthetic and authentic layouts agree for the same input data",
+]
+
+[[milestone.epic]]
+id = "M0-E03"
+title = "Core primitives"
+labels = ["area:core"]
+summary = "Shared domain primitives: timestamps, CP437, paths, access control, and FTN addresses."
+
+[[milestone.epic.story]]
+id = "M0-E03-S01"
+title = "DOS stamp_combo and timestamp conversions"
+summary = "Implement the 4-byte DOS date/time union (date word: day 0-4, month 5-8, year-1980 9-15; time word: sec/2 0-4, min 5-10, hour 11-15), the FTS-0001 ASCII date, and conversions to and from chrono local and UTC time."
+reqs = ["REQ-COMPAT-10"]
+v3 = ["slib/stamp.h"]
+deps = ["M0-E01-S01"]
+ac = [
+  "Round-trip tests for valid dates; invalid or zero stamps map to None",
+  "Parses FTS-0001 `01 Jan 99  12:34:56` style dates, including common malformed variants",
+  "docs/v3-reference/timestamps.md is written and verified against fixtures",
+]
+
+[[milestone.epic.story]]
+id = "M0-E03-S02"
+title = "CP437 and charset conversion"
+summary = "Lossless CP437 <-> Unicode tables (including the 0x00-0x1F glyph mapping for display), FTN CHRS kludge charset handling (CP437, CP850, LATIN-1, UTF-8), and helpers for terminal output."
+reqs = ["REQ-COMPAT-14", "REQ-TERM-02"]
+v3 = []
+deps = ["M0-E01-S01"]
+ac = [
+  "All 256 CP437 bytes round-trip",
+  "Control bytes have a 'text' mode (preserved) and a 'glyph' mode (mapped to Unicode glyphs)",
+  "Property tests for round-tripping",
+]
+
+[[milestone.epic.story]]
+id = "M0-E03-S03"
+title = "SysPath: v3 path resolution and sandboxing"
+summary = "Implement max-paths per architecture section 5: DOS path parsing, Path System-relative resolution, Path Remap prefixes, case-insensitive component lookup on Linux, and allowed-root enforcement with no traversal."
+reqs = ["REQ-COMPAT-01", "REQ-COMPAT-02", "REQ-NFR-04"]
+v3 = ["ctl/max.ctl"]
+deps = ["M0-E01-S01"]
+ac = [
+  "`C:\\Max\\Misc\\Logo` resolves to `/opt/max/misc/LOGO.bbs` style paths on Linux given a remap",
+  "`..` escapes and absolute paths outside the allowed roots are rejected",
+  "Tests run on both OSes using temp dirs with mixed-case files",
+  "Extension search helper (for example .bbs/.ans/.avt/.rip display variants) exists",
+]
+
+[[milestone.epic.story]]
+id = "M0-E03-S04"
+title = "Privilege, class, keys, and ACS evaluator"
+summary = "Model v3 privilege levels, classes (from access.ctl), the 32 user keys (xkeys), and the access-string (ACS) syntax used by areas and menus, and evaluate them against a user context."
+reqs = ["REQ-COMPAT-15"]
+v3 = ["max/uclass.h", "max/max_accs.c", "max/max_clss.c", "max/max2priv.c", "ctl/access.ctl"]
+deps = ["M0-E01-S01"]
+ac = [
+  "ACS grammar is documented in docs/v3-reference/access.md, with examples from the shipped ctl files",
+  "Evaluator tests cover priv comparisons, keys (/1..8, A..X), class names, and negation",
+]
+
+[[milestone.epic.story]]
+id = "M0-E03-S05"
+title = "FTN address type"
+summary = "Parse and format 2D, 3D, 4D, and 5D FidoNet addresses, including the v3 wildcard and partial forms used in max.ctl and squish.cfg."
+reqs = ["REQ-FTN-01"]
+v3 = ["msgapi/msgapi.h", "slib/address.c"]
+deps = ["M0-E01-S01"]
+ac = [
+  "Parses `1:234/567.8@fidonet` and partials relative to a default address",
+  "Display formats match v3 output",
+]

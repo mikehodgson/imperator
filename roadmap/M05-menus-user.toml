@@ -1,0 +1,85 @@
+[[milestone]]
+id = "M5"
+title = "Menus and user commands"
+goal = "Menus from menus.ctl drive the BBS. The misc, main, and change command blocks work."
+
+[[milestone.epic]]
+id = "M5-E01"
+title = "Menu engine"
+labels = ["area:session"]
+summary = "Menu display, dispatch, and the misc command block."
+
+[[milestone.epic.story]]
+id = "M5-E01-S01"
+title = "Menu display and option filtering"
+summary = "Render menus as v3 does: HeaderFile/MenuFile, generated option lists (width, colours, MenuLength), novice/regular/expert help levels, ACS filtering, Local/UsrLocal/UsrRemote/NoDsp/RIP/NoRIP modifiers, and hotkey vs line input with stacked commands."
+reqs = ["REQ-MENU-01"]
+v3 = ["max/max_menu.c", "max/max.h", "ctl/menus.ctl"]
+deps = ["M1-E04-S02", "M4-E01-S03", "M4-E02-S01"]
+ac = [
+  "Snapshot tests of the shipped MAIN, MESSAGE, FILE, and CHANGE menus for novice and expert users",
+]
+
+[[milestone.epic.story]]
+id = "M5-E01-S02"
+title = "Dispatcher and misc command block"
+summary = "The command dispatcher and the MISC_BLOCK commands: display_menu, display_file, link_menu, return, clear_stacked, key_poke, press_enter, cls, if, menupath, and message/file/other area-type changes, with v3 menu-stack semantics."
+reqs = ["REQ-MENU-02", "REQ-MENU-03"]
+v3 = ["max/max_main.c", "max/max_menu.c", "max/option.h"]
+deps = ["M5-E01-S01"]
+ac = [
+  "Tests for link/return stack depth and clear_stacked",
+]
+
+[[milestone.epic.story]]
+id = "M5-E01-S03"
+title = "Command coverage matrix test"
+summary = "A test that iterates every MenuCommand and asserts it maps to an implementation or an explicit 'not yet implemented' handler (which shows a language string and logs). docs/compatibility.md's command matrix is generated from, or checked against, this list."
+reqs = ["REQ-MENU-02"]
+v3 = ["max/option.h"]
+deps = ["M5-E01-S02"]
+ac = [
+  "The test fails if a command is unmapped",
+  "The matrix in docs/compatibility.md is kept current by later stories",
+]
+
+[[milestone.epic]]
+id = "M5-E02"
+title = "Main and change commands"
+labels = ["area:session"]
+summary = "User-facing settings and main-menu commands."
+
+[[milestone.epic.story]]
+id = "M5-E02-S01"
+title = "Change-setup commands (Chg_*)"
+summary = "Every CHANGE_BLOCK command: city, password, help, nulls, width, length, tabs, more, video, editor, clear, IBM chars, phone, real name/alias, hotkeys, language, userlist, protocol, FSR, archiver, and RIP. Adds v4 settings: charset (CP437/UTF-8) and SSH public keys."
+reqs = ["REQ-USER-04"]
+v3 = ["max/max_chng.c"]
+deps = ["M5-E01-S02"]
+ac = [
+  "E2E test per command (a table-driven test is acceptable)",
+]
+
+[[milestone.epic.story]]
+id = "M5-E02-S02"
+title = "Main block: goodbye, userlist, version, yell, leave_comment, statistics"
+summary = "Main menu commands. Yell (sysop page) is wired to the console in M8. leave_comment posts to the configured comment area."
+reqs = ["REQ-MENU-02", "REQ-USER-06"]
+v3 = ["max/max_main.c", "max/max_main.c"]
+deps = ["M5-E01-S02", "M4-E02-S04"]
+ac = [
+  "Userlist honours the hide flag",
+  "Version shows v4 version info",
+]
+
+[[milestone.epic.story]]
+id = "M5-E02-S03"
+title = "Sysop user editor (in-BBS)"
+summary = "User_Editor and Msg_Edit_User: find a user by name or number, edit every field, delete/undelete, and reset password, with an audit-log entry."
+reqs = ["REQ-USER-05"]
+v3 = ["max/uedit.c", "max/ued_cmds.c", "max/ued_*.c"]
+deps = ["M5-E01-S02"]
+ac = [
+  "E2E test as a sysop-priv user",
+  "Non-sysop access is denied",
+]

@@ -1,0 +1,147 @@
+[[milestone]]
+id = "M12"
+title = "Hardening and release"
+goal = "Packaging, security, performance, and the migration documentation for the 4.0 release."
+
+[[milestone.epic]]
+id = "M12-E01"
+title = "Packaging"
+labels = ["area:release"]
+summary = "Installable artifacts for both platforms."
+
+[[milestone.epic.story]]
+id = "M12-E01-S01"
+title = "Windows Service"
+summary = "Run `maxd` as a Windows Service (windows-service crate): install/uninstall subcommands, event-log integration, and graceful stop."
+reqs = ["REQ-NFR-06"]
+v3 = []
+deps = ["M3-E03-S01"]
+ac = [
+  "Manual test script documented",
+  "CI builds the service binary",
+]
+
+[[milestone.epic.story]]
+id = "M12-E01-S02"
+title = "systemd unit"
+summary = "A sample unit with hardening (dedicated user, ProtectSystem, and so on), sd_notify readiness, and a socket-activation note."
+reqs = ["REQ-NFR-06"]
+v3 = []
+deps = ["M3-E03-S01"]
+ac = [
+  "systemd-analyze verify passes in CI",
+]
+
+[[milestone.epic.story]]
+id = "M12-E01-S03"
+title = "Release workflow"
+summary = "GitHub Actions on tag: build Windows x64 (MSVC) and Linux x86_64 (gnu and musl), run tests, and attach zip/tar.gz archives with checksums to a GitHub release."
+reqs = ["REQ-NFR-06", "REQ-NFR-01"]
+v3 = []
+deps = ["M0-E01-S03"]
+ac = [
+  "A dry-run tag produces artifacts",
+]
+
+[[milestone.epic.story]]
+id = "M12-E01-S04"
+title = "Sample system and `max init`"
+summary = "`maxctl init <dir>` writes a fresh sample system (clean-room config, display files, menus, and language file) so a new sysop can start without v3."
+reqs = ["REQ-NFR-06"]
+v3 = []
+deps = ["M5-E01-S03", "M4-E01-S05"]
+ac = [
+  "A fresh init boots, and a new user can register and post",
+]
+
+[[milestone.epic]]
+id = "M12-E02"
+title = "Security and performance"
+labels = ["area:security"]
+summary = "Release hardening."
+
+[[milestone.epic.story]]
+id = "M12-E02-S01"
+title = "Bans and brute-force protection"
+summary = "IP and CIDR bans, per-IP connection rate limits, and failed-login backoff across all transports, configured via max.ctl keywords and editable with maxctl."
+reqs = ["REQ-NET-08", "REQ-NFR-04"]
+v3 = []
+deps = ["M4-E02-S01", "M3-E02-S04"]
+ac = [
+  "Tests for each limit",
+]
+
+[[milestone.epic.story]]
+id = "M12-E02-S02"
+title = "Fuzzing"
+summary = "cargo-fuzz targets for every legacy codec, the CTL parser, the telnet parser, the packet codec, the MECCA compiler, and the VM loader. Run on a schedule in CI."
+reqs = ["REQ-NFR-07", "REQ-NFR-04"]
+v3 = []
+deps = ["M2-E02-S02", "M1-E01-S01", "M4-E01-S04", "M11-E01-S01", "M9-E01-S01"]
+ac = [
+  "Each target runs 10 minutes with no crash",
+  "Corpus committed",
+]
+
+[[milestone.epic.story]]
+id = "M12-E02-S03"
+title = "64-session load test"
+summary = "A scripted load generator: 64 concurrent Telnet/SSH sessions reading messages, listing files, and chatting. Measure latency and memory."
+reqs = ["REQ-NFR-02"]
+v3 = []
+deps = ["M6-E01-S03", "M8-E01-S02"]
+ac = [
+  "p99 prompt latency under 100 ms on reference hardware",
+  "No errors",
+]
+
+[[milestone.epic.story]]
+id = "M12-E02-S04"
+title = "Security review"
+summary = "Review authentication, path handling, door spawning, SFTP, MEX sandboxing, and the admin socket permissions. File findings as issues."
+reqs = ["REQ-NFR-04"]
+v3 = []
+deps = ["M7-E04-S03", "M10-E01-S03", "M9-E02-S03"]
+ac = [
+  "Report committed under docs/",
+  "High findings fixed",
+]
+
+[[milestone.epic]]
+id = "M12-E03"
+title = "Documentation"
+labels = ["area:docs"]
+summary = "Sysop-facing docs."
+
+[[milestone.epic.story]]
+id = "M12-E03-S01"
+title = "Migration guide (v3 to v4)"
+summary = "A step-by-step guide: back up, run max-import, add the v4 keywords (listeners, SSH, path remap), switch display/menu paths, set up doors and FidoNet, and verify."
+reqs = ["REQ-COMPAT-01"]
+v3 = []
+deps = ["M2-E03-S06"]
+ac = [
+  "Followed end-to-end on the fixture system by someone other than the author",
+]
+
+[[milestone.epic.story]]
+id = "M12-E03-S02"
+title = "Configuration reference"
+summary = "Every .ctl keyword supported, ignored, or new in v4, with examples. Generated where possible from the parser keyword tables."
+reqs = ["REQ-COMPAT-02"]
+v3 = []
+deps = ["M1-E05-S01"]
+ac = [
+  "A test fails if a parser keyword is undocumented",
+]
+
+[[milestone.epic.story]]
+id = "M12-E03-S03"
+title = "Final compatibility audit"
+summary = "Walk docs/compatibility.md: every v3 artifact and menu command is either supported (with a test link) or explicitly documented as not supported. Every docs/v3-reference page is VERIFIED."
+reqs = ["REQ-COMPAT-01"]
+v3 = ["max/option.h"]
+deps = ["M12-E03-S01", "M9-E03-S04", "M11-E03-S04", "M10-E01-S04"]
+ac = [
+  "No TODO rows remain in the matrix",
+]

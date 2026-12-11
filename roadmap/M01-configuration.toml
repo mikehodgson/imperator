@@ -1,0 +1,208 @@
+[[milestone]]
+id = "M1"
+title = "Configuration"
+goal = "Parse every v3 .CTL/.CFG file directly into a typed SystemConfig, plus the new v4 keywords."
+
+[[milestone.epic]]
+id = "M1-E01"
+title = "Config lexer and framework"
+labels = ["area:config"]
+summary = "SILT-compatible tokenising, section handling, diagnostics, and the SystemConfig loader."
+
+[[milestone.epic.story]]
+id = "M1-E01-S01"
+title = "SILT-compatible lexer with diagnostics"
+summary = "Tokenise .CTL files the way SILT does: case-insensitive keywords, % and ; comments, quoted strings, block sections (for example `MsgArea x` ... `End MsgArea`), and Include files. Every token carries file, line, and column."
+reqs = ["REQ-COMPAT-03"]
+v3 = ["util/s_parse.c", "util/silt.c", "ctl/max.ctl"]
+deps = ["M0-E03-S03"]
+ac = [
+  "Lexes every shipped ctl file in tests/fixtures/v3/system without error",
+  "Diagnostics render as `file:line:col: message`",
+  "Include cycles are detected",
+  "Behaviour notes in docs/v3-reference/config-syntax.md",
+]
+
+[[milestone.epic.story]]
+id = "M1-E01-S02"
+title = "SystemConfig model and loader"
+summary = "The top-level `SystemConfig` struct and a loader that starts from max.ctl and follows its references to the other control files. Unknown and obsolete keywords produce one warning each and never fail startup. Hard errors carry exact locations."
+reqs = ["REQ-COMPAT-03", "REQ-COMPAT-04"]
+v3 = ["util/silt.c", "max/prm.h"]
+deps = ["M1-E01-S01"]
+ac = [
+  "`SystemConfig::load(path)` returns config plus diagnostics",
+  "A registry of obsolete v3 keywords (modem, FOSSIL, swap, MCP, video hardware) is ignored with an info-level note",
+  "Snapshot test (insta) of the parsed shipped sample config",
+]
+
+[[milestone.epic]]
+id = "M1-E02"
+title = "max.ctl"
+labels = ["area:config"]
+summary = "Every section and keyword of max.ctl, plus the v4 additions."
+
+[[milestone.epic.story]]
+id = "M1-E02-S01"
+title = "max.ctl System section"
+summary = "Name, SysOp, Path (System, Misc, Language, Temp, IPC, ...), File (Password, Access, Callers), Log, Task, Address, Snoop, Video, and similar keywords, with exact v3 defaults and path semantics."
+reqs = ["REQ-COMPAT-03", "REQ-COMPAT-01"]
+v3 = ["util/s_system.c", "ctl/max.ctl", "max/prm.h"]
+deps = ["M1-E01-S02"]
+ac = [
+  "Every System-section keyword in s_system.c is either mapped or listed as obsolete",
+  "docs/v3-reference/config-keywords.md has a System section table",
+]
+
+[[milestone.epic.story]]
+id = "M1-E02-S02"
+title = "max.ctl Session, Uses, and remaining sections"
+summary = "Parse the rest of max.ctl: Session/Channel settings, all `Uses` display-file keywords, new-user defaults, limits, logon/logoff, message and file defaults, chat/yell, Matrix/netmail, colours references, and equivalents."
+reqs = ["REQ-COMPAT-03"]
+v3 = ["util/s_sessio.c", "util/s_matrix.c", "util/s_parse.c", "ctl/max.ctl"]
+deps = ["M1-E02-S01"]
+ac = [
+  "Every keyword in the shipped max.ctl parses into a typed field or is listed obsolete",
+  "The keyword table in docs/v3-reference/config-keywords.md is complete for max.ctl",
+]
+
+[[milestone.epic.story]]
+id = "M1-E02-S03"
+title = "v4-only max.ctl keywords"
+summary = "Add v4 keywords per ADR-0004: Listen (Telnet/RLogin/SSH address or `off`), SSH HostKey, SSH Guest, SSH AutoLogin, RLogin AutoLogin, Path Database, Path Remap, Nodes, Idle Timeout, Ban settings, Admin Socket, Charset Default. Document them and ship commented examples in the sample max.ctl."
+reqs = ["REQ-COMPAT-05", "REQ-NET-05", "REQ-NET-04"]
+v3 = []
+deps = ["M1-E02-S01"]
+ac = [
+  "Keywords are documented in docs/configuration.md with defaults",
+  "Defaults allow a v3 max.ctl with no v4 keywords to start (Telnet on 23, SSH off until a host key exists or auto-generation is enabled)",
+  "Tests for parsing and validation errors",
+]
+
+[[milestone.epic]]
+id = "M1-E03"
+title = "Area definitions"
+labels = ["area:config"]
+summary = "msgarea.ctl and filearea.ctl, including divisions and access."
+
+[[milestone.epic.story]]
+id = "M1-E03-S01"
+title = "msgarea.ctl parser"
+summary = "Message areas and divisions: tag, description, path, style (Squish/*.MSG, Local/Echo/Net/Conf, Pvt/Pub, Alias/Anon/RealName, ReadOnly, HiBit, ...), Origin, ACS (incl. per-operation access), Renum/Kill settings, menu overrides, and barricades."
+reqs = ["REQ-MSG-01", "REQ-COMPAT-03"]
+v3 = ["util/s_marea.c", "ctl/msgarea.ctl", "max/areadat.h"]
+deps = ["M1-E01-S02", "M0-E03-S04"]
+ac = [
+  "The shipped msgarea.ctl parses fully",
+  "Division nesting and area naming (`division.area`) match v3",
+  "The style flag table is documented",
+]
+
+[[milestone.epic.story]]
+id = "M1-E03-S02"
+title = "filearea.ctl parser"
+summary = "File areas and divisions: download/upload paths, FileList (FILES.BBS) location, ACS, flags (Slow, Staged, NoNew, FreeTime, FreeBytes, ...), menu overrides, and barricades."
+reqs = ["REQ-FILE-01", "REQ-COMPAT-03"]
+v3 = ["util/s_farea.c", "ctl/filearea.ctl"]
+deps = ["M1-E01-S02", "M0-E03-S04"]
+ac = [
+  "The shipped filearea.ctl parses fully",
+  "Flag semantics are documented",
+]
+
+[[milestone.epic]]
+id = "M1-E04"
+title = "Other control files"
+labels = ["area:config"]
+summary = "access, menus, language, protocol, compress, reader, colors, and events."
+
+[[milestone.epic.story]]
+id = "M1-E04-S01"
+title = "access.ctl parser (classes)"
+summary = "Class definitions: level, key, name, alias, description, time/call/day limits, baud fields (kept, ignored), ratios, file limit, upload reward, login file, access/mail/user flags, and old-priv mapping."
+reqs = ["REQ-COMPAT-15", "REQ-USER-03"]
+v3 = ["util/s_access.c", "ctl/access.ctl", "max/uclass.h"]
+deps = ["M1-E01-S02", "M0-E03-S04"]
+ac = [
+  "The shipped access.ctl parses into Class records",
+  "Flag names map to typed bitflags, documented in docs/v3-reference/access.md",
+]
+
+[[milestone.epic.story]]
+id = "M1-E04-S02"
+title = "menus.ctl parser"
+summary = "Menus: Title, HeaderFile, MenuFile, MenuLength, MenuColour, OptionWidth, menu options (command, ACS, hotkey/description, argument), modifiers (NoDsp, NoRIP, RIP, Local, UsrLocal, UsrRemote, Ctl, ...), and the full v3 command table (option.h silt_table, including aliases such as xtern_os2 -> xtern_dos)."
+reqs = ["REQ-MENU-01", "REQ-MENU-02"]
+v3 = ["util/s_menu.c", "max/option.h", "max/max.h", "ctl/menus.ctl"]
+deps = ["M1-E01-S02", "M0-E03-S04"]
+ac = [
+  "The shipped menus.ctl parses fully",
+  "A `MenuCommand` enum covers every silt_table entry; unknown commands produce diagnostics",
+  "docs/v3-reference/menu-commands.md lists every command with its argument semantics",
+]
+
+[[milestone.epic.story]]
+id = "M1-E04-S03"
+title = "language.ctl and .MAD language source parser"
+summary = "Parse language.ctl and the MAID source format (.MAD with #include of .LH/.MH headers): string IDs and names, heaps, RIP alternates, and user/system language selection."
+reqs = ["REQ-COMPAT-08", "REQ-NFR-09"]
+v3 = ["ctl/language.ctl", "lang/english.mad", "lang/english.lth", "lang/user.lh", "util/maid.c", "util/maid.h"]
+deps = ["M1-E01-S02"]
+ac = [
+  "english.mad loads with every string addressable by symbolic name and numeric ID identical to v3 MAID numbering",
+  "Embedded control codes are preserved byte-for-byte (CP437)",
+]
+
+[[milestone.epic.story]]
+id = "M1-E04-S04"
+title = "Compiled .LTF language file reader"
+summary = "Read compiled v3 .LTF files for systems whose .MAD source is missing, and verify equivalence with the .MAD parser where both exist."
+reqs = ["REQ-COMPAT-08"]
+v3 = ["util/maid.c", "lang/english.ltf", "max/language.c"]
+deps = ["M1-E04-S03"]
+ac = [
+  "english.ltf and english.mad produce identical string tables",
+  "docs/v3-reference/language-files.md describes the .LTF layout",
+]
+
+[[milestone.epic.story]]
+id = "M1-E04-S05"
+title = "protocol.ctl, compress.cfg, and reader.ctl parsers"
+summary = "Parse protocol definitions (kept for diagnostics; external protocols are out of scope and warn), archiver definitions in compress.cfg (used for file viewing, QWK, and FTN bundles), and reader.ctl (QWK settings)."
+reqs = ["REQ-FILE-08", "REQ-MSG-07", "REQ-COMPAT-04"]
+v3 = ["util/s_proto.c", "ctl/protocol.ctl", "ctl/compress.cfg", "ctl/reader.ctl"]
+deps = ["M1-E01-S02"]
+ac = [
+  "All three shipped files parse",
+  "Archiver entries expose add/extract/view commands and signature detection",
+]
+
+[[milestone.epic.story]]
+id = "M1-E04-S06"
+title = "colors.ctl and events file parsers"
+summary = "Parse colour definitions (named attribute slots used by the UI and language strings) and the events*.bbs scheduler files (time windows, days, flags, errorlevel/exit codes)."
+reqs = ["REQ-TERM-03", "REQ-SYSOP-04"]
+v3 = ["ctl/colors.ctl", "ctl/events00.bbs", "max/events.c"]
+deps = ["M1-E01-S02"]
+ac = [
+  "Both shipped events files and colors.ctl parse",
+  "Event semantics are documented in docs/v3-reference/events.md",
+]
+
+[[milestone.epic]]
+id = "M1-E05"
+title = "Config tooling"
+labels = ["area:config", "area:cli"]
+summary = "Sysop-facing validation of a v3 configuration under v4."
+
+[[milestone.epic.story]]
+id = "M1-E05-S01"
+title = "`maxctl config check` command"
+summary = "An offline command that loads a system directory, prints diagnostics grouped by file, and summarises areas, menus, classes, and languages. It also flags v3 features v4 will ignore."
+reqs = ["REQ-COMPAT-03", "REQ-COMPAT-04", "REQ-SYSOP-05"]
+v3 = []
+deps = ["M1-E02-S02", "M1-E03-S01", "M1-E03-S02", "M1-E04-S01", "M1-E04-S02", "M1-E04-S03", "M1-E04-S05", "M1-E04-S06"]
+ac = [
+  "Exit code is non-zero on errors and zero on warnings-only",
+  "Runs against the fixture system in CI",
+]

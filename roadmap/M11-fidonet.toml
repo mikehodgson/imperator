@@ -1,0 +1,165 @@
+[[milestone]]
+id = "M11"
+title = "FidoNet tosser (maxtoss)"
+goal = "Toss and scan FTN mail into and out of the SQLite message store, compatible with existing Squish setups."
+
+[[milestone.epic]]
+id = "M11-E01"
+title = "FTN formats and configuration"
+labels = ["area:ftn"]
+summary = "Codecs and configuration."
+
+[[milestone.epic.story]]
+id = "M11-E01-S01"
+title = "Packet codec (Type-2, 2+, 2.2)"
+summary = "Read and write packet headers and packed messages, with capability-word detection, 5D addressing, and kludge/SEEN-BY/PATH parsing. Written from FTS-0001/FSC-0039/FSC-0048/FSC-0045."
+reqs = ["REQ-FTN-01", "REQ-FTN-02"]
+v3 = []
+deps = ["M0-E03-S05"]
+ac = [
+  "Round-trip and fuzz tests",
+  "Real-world sample packets parse",
+]
+
+[[milestone.epic.story]]
+id = "M11-E01-S02"
+title = "Bundles"
+summary = "Unpack ARCmail bundles (*.MO?..*.SU? day names): ZIP built-in, others via compress.cfg. Pack outbound bundles."
+reqs = ["REQ-FTN-02", "REQ-FILE-08"]
+v3 = []
+deps = ["M11-E01-S01"]
+ac = [
+  "Tests with ZIP bundles",
+  "External archiver path tested where available",
+]
+
+[[milestone.epic.story]]
+id = "M11-E01-S03"
+title = "BinkleyTerm-Style Outbound"
+summary = "BSO paths per zone and point, flavours (crash/hold/direct/normal), flow files (?LO), and busy flags (.BSY) for coexistence with binkd."
+reqs = ["REQ-FTN-03", "REQ-FTN-04"]
+v3 = []
+deps = ["M11-E01-S01"]
+ac = [
+  "Unit tests for path generation and BSY locking",
+]
+
+[[milestone.epic.story]]
+id = "M11-E01-S04"
+title = "squish.cfg and AREAS.BBS"
+summary = "Parse the Squish configuration (addresses, inbound/outbound paths, routes, echo areas and links, dupe settings) and AREAS.BBS. Link echo areas to msgarea.ctl areas by tag."
+reqs = ["REQ-FTN-05"]
+v3 = ["squish"]
+deps = ["M1-E03-S01", "M0-E03-S05"]
+ac = [
+  "Parses the v3 sample squish.cfg",
+  "Unknown keywords warn",
+]
+
+[[milestone.epic]]
+id = "M11-E02"
+title = "Toss"
+labels = ["area:ftn"]
+summary = "Inbound processing."
+
+[[milestone.epic.story]]
+id = "M11-E02-S01"
+title = "Echomail toss"
+summary = "Unpack bundles, parse packets, verify packet passwords, and write messages to their areas in one transaction per packet. Dupe detection (MSGID plus a header hash), BAD_MSGS and DUPES areas, and SEEN-BY/PATH stored in the message."
+reqs = ["REQ-FTN-02"]
+v3 = ["squish"]
+deps = ["M11-E01-S02", "M11-E01-S04", "M6-E01-S01"]
+ac = [
+  "Integration test: packets in, messages and dupes counted",
+  "A crash mid-toss is idempotent",
+]
+
+[[milestone.epic.story]]
+id = "M11-E02-S02"
+title = "Netmail toss"
+summary = "Netmail goes to the netmail area. Netmail for our AKAs is marked as local; in-transit netmail is queued for routing."
+reqs = ["REQ-FTN-02", "REQ-FTN-04"]
+v3 = ["squish"]
+deps = ["M11-E02-S01"]
+ac = [
+  "Tests for local versus in-transit mail",
+]
+
+[[milestone.epic.story]]
+id = "M11-E02-S03"
+title = "Echo export tracking"
+summary = "Record locally entered echomail and netmail needing export (the v3 echotoss.log equivalent), stored in the DB and also written to echotoss.log if one is configured, for external tools."
+reqs = ["REQ-FTN-03"]
+v3 = ["max/m_save.c"]
+deps = ["M6-E02-S01"]
+ac = [
+  "Entering a message in an echo area marks it for export",
+]
+
+[[milestone.epic]]
+id = "M11-E03"
+title = "Scan and route"
+labels = ["area:ftn"]
+summary = "Outbound processing and the CLI."
+
+[[milestone.epic.story]]
+id = "M11-E03-S01"
+title = "Echomail scan"
+summary = "Export marked messages per link, with origin/tearline, MSGID/REPLY, SEEN-BY/PATH updates, and packet passwords; pack into bundles in the BSO. Echomail tossed from one link is forwarded to the other links."
+reqs = ["REQ-FTN-03"]
+v3 = ["squish"]
+deps = ["M11-E02-S03", "M11-E01-S03"]
+ac = [
+  "Integration test of export and forward",
+]
+
+[[milestone.epic.story]]
+id = "M11-E03-S02"
+title = "Netmail routing"
+summary = "Route statements (direct, via hub, zone-gate, and flavours) applied to outbound and in-transit netmail."
+reqs = ["REQ-FTN-04"]
+v3 = ["squish"]
+deps = ["M11-E02-S02", "M11-E01-S03"]
+ac = [
+  "Route table tests",
+]
+
+[[milestone.epic.story]]
+id = "M11-E03-S03"
+title = "maxtoss CLI and event integration"
+summary = "`max-tools maxtoss in|out|squash|link`, with logging, exit codes, and invocation from events."
+reqs = ["REQ-SYSOP-05", "REQ-FTN-02", "REQ-FTN-03"]
+v3 = ["squish"]
+deps = ["M11-E03-S01", "M11-E03-S02", "M8-E03-S02"]
+ac = [
+  "CLI tests",
+  "Event-run toss test",
+]
+
+[[milestone.epic.story]]
+id = "M11-E03-S04"
+title = "Two-node end-to-end"
+summary = "Two v4 systems in a test harness exchange echomail and netmail through BSO directories (no mailer)."
+reqs = ["REQ-FTN-02", "REQ-FTN-03", "REQ-FTN-04"]
+v3 = []
+deps = ["M11-E03-S03"]
+ac = [
+  "Messages round-trip with correct SEEN-BY/PATH",
+]
+
+[[milestone.epic]]
+id = "M11-E04"
+title = "binkp mailer (stretch)"
+labels = ["area:ftn", "priority:could"]
+summary = "Optional built-in mailer."
+
+[[milestone.epic.story]]
+id = "M11-E04-S01"
+title = "binkp mailer"
+summary = "A binkp/1.1 client and server (FTS-1026) with CRAM-MD5, working the BSO, as an optional maxd listener. Interop with binkd."
+reqs = ["REQ-FTN-07"]
+v3 = []
+deps = ["M11-E01-S03"]
+ac = [
+  "Interop test against binkd in CI (Linux)",
+]

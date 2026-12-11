@@ -1,0 +1,166 @@
+[[milestone]]
+id = "M3"
+title = "Terminal and networking"
+goal = "maxd accepts Telnet, RLogin, and SSH callers, allocates nodes, and drives a terminal. This is the first runnable server."
+
+[[milestone.epic]]
+id = "M3-E01"
+title = "Terminal layer"
+labels = ["area:term"]
+summary = "max-term: output encoding, AVATAR, input decoding, and paging, plus a test harness."
+
+[[milestone.epic.story]]
+id = "M3-E01-S01"
+title = "Output encoder and attribute model"
+summary = "A `Terminal` writer over an async byte sink. It models DOS attributes (fg/bg/blink/bright), cursor ops, CLS, and CP437 text, and encodes them for TTY (strip), ANSI (minimal SGR diffs), or AVATAR, in a CP437 or UTF-8 charset."
+reqs = ["REQ-TERM-01", "REQ-TERM-02"]
+v3 = ["max/max_out.c", "max/colour.h"]
+deps = ["M0-E03-S02"]
+ac = [
+  "Golden tests for each mode and charset combination",
+  "The ANSI encoder emits the minimal SGR change per attribute change",
+]
+
+[[milestone.epic.story]]
+id = "M3-E01-S02"
+title = "AVATAR/0+ parser and translator"
+summary = "Parse AVATAR/0 and AVATAR/0+ sequences (^V commands, ^Y repeat, ^L) from display content and translate them to the encoder ops, for callers without AVATAR."
+reqs = ["REQ-TERM-03", "REQ-COMPAT-06"]
+v3 = ["max/max_out.c", "util/mecca.h"]
+deps = ["M3-E01-S01"]
+ac = [
+  "The AVATAR command table is documented in docs/v3-reference/avatar.md",
+  "Translation tests against hand-crafted samples and fixture display files",
+]
+
+[[milestone.epic.story]]
+id = "M3-E01-S03"
+title = "Input key decoder and line input"
+summary = "Decode bytes into Key events (ANSI/VT cursor, Home/End/Ins/Del, F-keys, and backspace/DEL variants), with escape-timeout handling. Line input supports max length, echo/mask, word wrap, and a hotkey mode, matching v3 prompt behaviour."
+reqs = ["REQ-TERM-07", "REQ-NFR-04"]
+v3 = ["max/max_in.c", "max/max_gets.c"]
+deps = ["M3-E01-S01"]
+ac = [
+  "Decoder tests for PuTTY, SyncTERM, NetRunner, and xterm key sequences",
+  "Inputs never exceed configured limits",
+]
+
+[[milestone.epic.story]]
+id = "M3-E01-S04"
+title = "More pager, screen settings, and hotkeys"
+summary = "The 'More [Y,n,=]' prompt (language-file driven), screen length and width, nulls, tabs expansion, clear-screen enable, and hotkey vs line mode, driven by user settings."
+reqs = ["REQ-TERM-04"]
+v3 = ["max/f_con.c", "max/max_outl.c"]
+deps = ["M3-E01-S03"]
+ac = [
+  "Pager behaviour matches v3 for Y, N, =, and Enter",
+  "Tests through the VT harness",
+]
+
+[[milestone.epic.story]]
+id = "M3-E01-S05"
+title = "Session test harness (virtual terminal plus expect client)"
+summary = "A test utility crate (dev-only) that connects a Session to an in-memory duplex, renders output through a VT emulator, and offers expect/send helpers and screen snapshots. Later milestones use it for E2E tests."
+reqs = ["REQ-NFR-07"]
+v3 = []
+deps = ["M3-E01-S01"]
+ac = [
+  "Example test: write ANSI art, assert on the rendered screen text and colours",
+  "Snapshots via insta",
+]
+
+[[milestone.epic]]
+id = "M3-E02"
+title = "Transports and node management"
+labels = ["area:net"]
+summary = "max-net listeners, the node manager, and the maxd skeleton."
+
+[[milestone.epic.story]]
+id = "M3-E02-S01"
+title = "Telnet transport"
+summary = "Telnet option negotiation (BINARY, ECHO, SGA, NAWS, TTYPE), IAC escaping in both directions, CR NUL and CR LF handling, and a fallback for clients that do not negotiate. Exposes window size and terminal type."
+reqs = ["REQ-NET-01", "REQ-NET-09"]
+v3 = ["comdll/ntcomm.c"]
+deps = ["M3-E01-S01"]
+ac = [
+  "Unit tests for the negotiation state machine",
+  "Integration test using a raw TCP client",
+  "Binary-safe mode for file transfers",
+]
+
+[[milestone.epic.story]]
+id = "M3-E02-S02"
+title = "RLogin transport"
+summary = "An RFC 1282 server: read the client/server user names and terminal/speed, handle window-size urgent data, and expose the remote user for optional auto-login."
+reqs = ["REQ-NET-02"]
+v3 = []
+deps = ["M3-E01-S01"]
+ac = [
+  "Integration test with a scripted client",
+  "Auto-login is off by default",
+]
+
+[[milestone.epic.story]]
+id = "M3-E02-S03"
+title = "SSH transport (shell channel)"
+summary = "A russh-based server: host key load or generate (ed25519 plus optional RSA), password and public-key auth callbacks, PTY and window-change requests, and a shell channel as a duplex stream. Authentication policy (account match vs guest) is wired in M4."
+reqs = ["REQ-NET-03", "REQ-NFR-04"]
+v3 = []
+deps = ["M3-E01-S01"]
+ac = [
+  "Host key file is created with restrictive permissions",
+  "Integration test with the russh client: connect, get a PTY, exchange bytes",
+]
+
+[[milestone.epic.story]]
+id = "M3-E02-S04"
+title = "Node manager, limits, and bans"
+summary = "Allocate the lowest free node (1..Nodes). Show a system-busy display and disconnect when full. Per-IP connection rate limiting, a deny/allow list, temporary bans after failed logins, and idle timeout plumbing."
+reqs = ["REQ-NET-06", "REQ-NET-07", "REQ-NET-08"]
+v3 = []
+deps = ["M3-E02-S01"]
+ac = [
+  "Tests for allocation, reuse, busy, rate limiting, and ban expiry",
+]
+
+[[milestone.epic.story]]
+id = "M3-E02-S05"
+title = "maxd skeleton with graceful shutdown"
+summary = "maxd loads SystemConfig, opens the DB, starts the configured listeners, and runs a placeholder session (logo display + 'press any key'). Ctrl-C/SIGTERM warns sessions and drains within a timeout."
+reqs = ["REQ-NFR-02", "REQ-NET-10", "REQ-NET-05"]
+v3 = []
+deps = ["M3-E02-S04", "M3-E02-S02", "M3-E02-S03", "M1-E02-S03", "M2-E01-S01"]
+ac = [
+  "`maxd --system <dir>` serves Telnet, RLogin, and SSH concurrently",
+  "An E2E test connects over each transport and sees the logo",
+  "Shutdown test",
+]
+
+[[milestone.epic]]
+id = "M3-E03"
+title = "Admin channel"
+labels = ["area:admin"]
+summary = "Local admin endpoint and maxctl basics."
+
+[[milestone.epic.story]]
+id = "M3-E03-S01"
+title = "Admin protocol and server"
+summary = "A local-only admin endpoint (a Windows named pipe with an ACL; a Unix socket with 0600 permissions) carrying versioned length-prefixed messages: status, node list, broadcast, kick, reload, shutdown, and event subscription (used later by maxcon and snoop)."
+reqs = ["REQ-SYSOP-01", "REQ-SYSOP-05", "REQ-NFR-04"]
+v3 = []
+deps = ["M3-E02-S05"]
+ac = [
+  "Protocol is documented in docs/admin-protocol.md",
+  "Unauthorised local users cannot connect (OS permissions)",
+]
+
+[[milestone.epic.story]]
+id = "M3-E03-S02"
+title = "maxctl status, broadcast, kick, reload, and shutdown"
+summary = "CLI commands that use the admin protocol."
+reqs = ["REQ-SYSOP-05"]
+v3 = []
+deps = ["M3-E03-S01"]
+ac = [
+  "Commands are tested against an in-process maxd",
+]

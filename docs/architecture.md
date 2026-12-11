@@ -1,0 +1,171 @@
+# Maximus v4 — Architecture
+
+This is the target architecture. Changes to it go through an ADR in
+[decisions/](decisions/).
+
+## 1. Process model
+
+```text
+                    +--------------------------- maxd (one process, tokio) ---------------------------+
+ telnet :23  --->   | listeners --> NodeManager --(node n)--> Session task ---> MenuEngine/Commands    |
+ rlogin :513 --->   |   (max-net)    (alloc/free,            (max-session)       |  |  |  |            |
+ ssh    :22  --->   |                 limits, ban)                               |  |  |  +--> MEX VM  |
+                    |                                                            |  |  +-----> Doors    |
+                    |   EventScheduler    ChatHub (broadcast/mpsc)   SnoopTap ---+  +--------> Storage  |
+                    |   AdminServer (named pipe / unix socket) <---- maxcon (TUI), maxctl (CLI)       |
+                    +---------------------------------------------------------------------------------+
+   maxtoss / max-import / mecca / mex / maxfb: separate CLIs that share the library crates and the DB
+```
+
+- **maxd** is the single long-running server. Each caller is a tokio task
+  that owns a `Session`, with a `Terminal` wrapping a transport-agnostic duplex
+  byte stream (`AsyncRead + AsyncWrite`). Telnet, RLogin, SSH channels, the
+  local console, and test harnesses all supply that stream.
+- **Node numbers** keep v3 semantics (task number 1..N). They appear in
+  logs, drop files, MECCA tokens, and MEX `id.task`.
+- **Inter-node communication** (who's on, paging, chat, snoop, "user X
+  logged in") uses in-process channels on a `ChatHub`. No IPC files.
+- **The admin channel** is a local-only endpoint: a Windows named pipe, or a
+  Unix domain socket with 0600 permissions. It carries a small
+  length-prefixed JSON (or CBOR) protocol for `maxcon` and `maxctl`.
+- **Blocking work** (SQLite, file scanning, archive extraction, the MEX VM,
+  and PTY I/O where needed) runs under `spawn_blocking` or on dedicated
+  threads. The async reactor never blocks.
+
+## 2. Workspace crates
+
+| Crate | Kind | Responsibility |
+|---|---|---|
+| `max-core` | lib | Domain types: user, class/priv/keys, ACS evaluation, FTN address, timestamps (DOS `stamp_combo` ↔ chrono), CP437 tables, error types. |
+| `max-paths` | lib | v3 path semantics: DOS path parsing, case-insensitive resolution, drive remap, safe joins (no traversal). |
+| `max-config` | lib | Lexer and parsers for every `.CTL`/`.CFG` file, the `.MAD` language source, and `squish.cfg`/`AREAS.BBS`. Produces a typed, validated `SystemConfig`, and reports diagnostics with file and line. |
+| `max-legacy` | lib | **Read-only** codecs for v3 binary formats: `USER.BBS`/`.IDX`, `LASTREAD`, Squish `.SQD/.SQI/.SQL`, `*.MSG`, `FILES.DAT/.IDX/.DMP`, `CALLERS`, `BBSTAT`, `.LTF`, compiled `.BBS` tokens, `.VM`. Explicit little-endian parsing; no `transmute`/`repr(C)` casting. |
+| `max-store` | lib | SQLite schema, migrations, and repositories (users, areas, messages, last-read, files, callers, stats, sessions, bans). Built on `rusqlite` (bundled). |
+| `max-term` | lib | Terminal layer: output encoder (TTY/ANSI/AVATAR/RIP × CP437/UTF-8), AVATAR→ANSI translator, colour model, input key decoder, line input with limits, the More pager, and hotkey handling. |
+| `max-display` | lib | Display-file engine: the compiled MECCA token interpreter, plain/ANSI/AVATAR/RIP files, language-string formatting, and the MECCA compiler library. |
+| `max-net` | lib | Listeners and transports: Telnet protocol, RLogin, SSH (via `russh`) including the SFTP/SCP subsystems, node allocation, rate limits, and bans. |
+| `max-xfer` | lib | Xmodem/Ymodem/Zmodem senders and receivers over a byte stream, plus the transfer-accounting hooks. |
+| `max-mex` | lib | MEX compiler (lexer, parser, code generation to `.VM`) and the VM (loader, interpreter, intrinsic trait). |
+| `max-ftn` | lib | FTN packets, bundles, BSO outbound, tosser, scanner, router, and dupe database. |
+| `max-session` | lib | The BBS itself: login, menu engine, command implementations (messages, files, users, chat), editors, QWK, doors, and MEX intrinsic bindings. |
+| `max-import` | lib+bin | The v3 → v4 importer (uses `max-config` + `max-legacy` → `max-store`). |
+| `maxd` | bin | The server: config load, listeners, scheduler, admin server, Windows Service and systemd integration. |
+| `maxcon` | bin | The sysop TUI (`ratatui` + `crossterm`). |
+| `maxctl` | bin | The admin CLI. |
+| `mecca`, `mex`, `maxfb`, `maxtoss` | bin | v3-equivalent utilities. They may be subcommands of one `max-tools` binary; see ADR-0006. |
+
+Dependency direction:
+`core ← paths ← config ← legacy ← store ← term ← display ← (net, xfer, mex, ftn) ← session ← maxd`.
+`import` depends on config, legacy, and store only. Lower crates never
+depend on higher ones.
+
+## 3. Storage
+
+- One SQLite database (default `<System>\maximus.db`, overridable by the
+  `Path Database` keyword). WAL mode, `foreign_keys=ON`, migrations embedded
+  and versioned.
+- Text is stored as UTF-8. The original charset, where relevant (FTN `CHRS`),
+  is kept so export can re-encode.
+- Message bodies keep kludge lines in a separate column (`kludges` text with
+  `\x01` stripped, one per line) plus `seen_by` and `path` columns. The body
+  text uses `\r` paragraph semantics, normalised to `\n`.
+- Areas are identified by their `.CTL` tag (name). The database keeps per-area
+  state (high-water mark, last message number) keyed by tag, so editing
+  `msgarea.ctl` stays the source of truth for area definitions.
+- Message numbers within an area are stable 1..N ordinals, renumbered only by
+  an explicit pack/renumber maintenance task (v3 semantics). A separate
+  immutable `uid` corresponds to UMSGID for reply links and MSGID mapping.
+- Users keep v3 field semantics (priv, xkeys, class, limits, flags) in typed
+  columns; nothing is stored as a raw `_usr` blob.
+
+## 4. Configuration
+
+- `.CTL` files are parsed at startup and on `maxctl reload` (in-flight
+  sessions keep their snapshot; new sessions get the new one).
+- Parsing has two passes: a **lexer** that reproduces SILT's tokenising
+  (comments `%` and `;`, section blocks such as `MsgArea ... End MsgArea`,
+  `Include`, case-insensitive keywords), then **semantic** builders per file.
+- v4-only keywords are added to `max.ctl` (ADR-0004), for example:
+
+  ```text
+  Listen Telnet 0.0.0.0:23
+  Listen SSH    [::]:22
+  Listen RLogin off
+  SSH HostKey   Misc\ssh_host_ed25519_key
+  SSH Guest     new
+  Path Database Maximus.db
+  Path Remap    C:\Max\  /opt/max/
+  Nodes         32
+  ```
+
+  Final syntax is settled in the config stories and documented in
+  `docs/v3-reference/config-keywords.md`.
+
+## 5. Paths
+
+`max-paths::SysPath` resolves a v3 path string. The steps:
+
+1. Apply the `Path Remap` prefixes (longest first).
+2. Make the path absolute relative to `Path System` (v3 semantics).
+3. Split on `\` and `/`.
+4. Resolve each component case-insensitively on case-sensitive filesystems.
+5. Reject any result outside the allowed roots (the system tree plus
+   configured area paths).
+
+Every file access in the session layer goes through `SysPath`.
+
+## 6. Terminal pipeline
+
+```text
+Session writes: Display ops (text, colour attr, cls, goto, AVATAR codes, RIP passthrough)
+   -> max-term encoder chooses TTY | ANSI | AVATAR | RIP and CP437 | UTF-8
+   -> transport framing (Telnet IAC escaping / SSH channel data)
+Input: transport bytes -> Telnet/SSH deframer -> KeyDecoder (ANSI/VT sequences) -> Key events
+```
+
+The internal display model is the v3 one: attribute bytes (DOS colours),
+AVATAR semantics, and CP437 glyphs. Encoding happens only at the edge.
+
+## 7. MEX
+
+- `max-mex` loads `.VM` (v3 layout) into a `Program`. The interpreter
+  executes quads, and intrinsics are resolved **by name** through an
+  `Intrinsics` trait implemented in `max-session`.
+- Global struct instances (`usr`, `marea`, `farea`, `msg`, `id`, `sys`,
+  `input`) are marshalled to and from the VM data segment using layout
+  descriptors taken from the `max.mh` struct definitions (the MEX compiler's
+  layout rules, not C's).
+- The compiler emits the same `.VM` format, so v3 and v4 compiled scripts are
+  interchangeable.
+
+## 8. Doors
+
+The session creates `<Path Temp>\node<N>\` and writes the drop files. It then
+runs the door in one of three modes, chosen per `Xtern_*`/`protocol.ctl`
+option:
+
+- **stdio**: PTY on Linux (`openpty`) or ConPTY on Windows, bridged to the
+  caller stream.
+- **socket**: DOOR32 handle or fd inheritance. Telnet passes the real socket.
+  SSH and local sessions get a loopback TCP bridge socket.
+- **dosbox**: a documented recipe only. v4 does not ship DOS emulation.
+
+## 9. FidoNet
+
+`maxtoss` mirrors Squish's verbs: `in` (toss), `out` (scan), `squash`
+(pack/bundle), `link`. It reads `squish.cfg`/`AREAS.BBS` plus `max.ctl`
+addresses, and operates on the same SQLite DB. It uses `BEGIN IMMEDIATE`
+transactions so it can run while `maxd` is online. `maxd` can also run it as
+a scheduled event.
+
+## 10. Testing
+
+- **Golden fixtures** in `tests/fixtures/v3/` come from authentic v3 tools
+  (see story M0-E02-S02). Codecs and parsers are tested against them.
+- **Session E2E**: an in-memory duplex stream plus a scripted "expect" client
+  drives login, menus, and commands, then asserts on the screen output
+  (rendered through a small VT emulator such as `vt100` or `avt100`).
+- **Protocol tests**: Zmodem and the others against `lrzsz` in CI (Linux) and
+  against loopback v4 sender/receiver pairs.
+- **Network tests**: real Telnet/SSH listeners on ephemeral ports using
+  `russh` client and raw TCP.

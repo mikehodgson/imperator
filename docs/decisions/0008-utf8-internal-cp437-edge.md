@@ -1,0 +1,16 @@
+# ADR-0008: UTF-8 internally, CP437 at the edges
+
+- Status: Accepted
+- Date: 2026-12-11
+
+## Context
+
+v3 data and display files are CP437. Modern terminals (SSH clients) expect UTF-8, while classic BBS clients (SyncTERM, NetRunner) expect CP437.
+
+## Decision
+
+Text is decoded to UTF-8 when read from legacy files or legacy-encoded clients. Output is encoded per session (CP437 or UTF-8, chosen by user setting, terminal detection, or `Charset Default`). Display files stay byte-oriented and are translated on output.
+
+## Consequences
+
+Correct rendering for both client kinds. Characters outside CP437 are replaced on CP437 sessions.

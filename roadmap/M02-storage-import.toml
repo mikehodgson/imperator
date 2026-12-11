@@ -1,0 +1,219 @@
+[[milestone]]
+id = "M2"
+title = "Storage and v3 import"
+goal = "The SQLite schema plus read-only v3 codecs and the one-time importer, so a v3 system's data lands in v4 intact."
+
+[[milestone.epic]]
+id = "M2-E01"
+title = "SQLite schema and repositories"
+labels = ["area:storage"]
+summary = "max-store: migrations, connection handling, and typed repositories."
+
+[[milestone.epic.story]]
+id = "M2-E01-S01"
+title = "SQLite infrastructure and migrations"
+summary = "rusqlite (bundled) with WAL, foreign keys, busy timeout, embedded versioned migrations, and a connection strategy usable from async code (a dedicated DB thread/actor or spawn_blocking pool). Write ADR-0009 for the choice."
+reqs = ["REQ-NFR-03", "REQ-MSG-08"]
+v3 = []
+deps = ["M0-E01-S03"]
+ac = [
+  "Opening a new DB creates the schema; reopening is a no-op; downgrade is refused",
+  "Concurrent writer test (two processes) shows busy handling works",
+  "Async callers have a documented API",
+]
+
+[[milestone.epic.story]]
+id = "M2-E01-S02"
+title = "Users schema and repository"
+summary = "User table with every v3 _usr field that has meaning in v4 (typed columns), aliases unique case-insensitively, a password column holding argon2id or a legacy (md5/plain) marker, plus indexes. CRUD, find-by-name/alias, list, and soft delete."
+reqs = ["REQ-USER-04", "REQ-USER-05", "REQ-COMPAT-12", "REQ-NFR-04"]
+v3 = ["max/max_u.h", "m/max.mh"]
+deps = ["M2-E01-S01", "M0-E03-S04"]
+ac = [
+  "Field mapping table from _usr to columns is in docs/v3-reference/users.md",
+  "Password verify supports argon2id and the legacy md5 digest, with an upgrade hook",
+  "Repository tests",
+]
+
+[[milestone.epic.story]]
+id = "M2-E01-S03"
+title = "Message schema and repository"
+summary = "Tables for area state (keyed by ctl tag), messages (ordinal number + immutable uid, from/to/subject, FTN orig/dest, dates written/arrived, attrs, reply-to and replies, body, kludges, seen_by, path, charset), per-user last-read, and tagged areas. Operations: append, read by number/uid, next/prev with filters, kill, renumber/pack, high-water."
+reqs = ["REQ-MSG-05", "REQ-MSG-08"]
+v3 = ["msgapi/msgapi.h", "msgapi/api_sq.h"]
+deps = ["M2-E01-S01"]
+ac = [
+  "Message attribute bitflags mirror MsgAPI values",
+  "Benchmarks: read next in a 100k-message area under 1 ms",
+  "Repository tests including renumber",
+]
+
+[[milestone.epic.story]]
+id = "M2-E01-S04"
+title = "File database schema and repository"
+summary = "Tables for files per area (name, size, dates, uploader, description (multi-line), download count, flags such as offline/comment/notime/nobytes/deleted, password, and path override), plus a filename index for locate and per-user tagged/queued downloads."
+reqs = ["REQ-FILE-01", "REQ-FILE-02", "REQ-FILE-06"]
+v3 = ["max/fb.h"]
+deps = ["M2-E01-S01"]
+ac = [
+  "Comment lines from FILES.BBS are representable in order",
+  "Locate by wildcard across areas is indexed",
+]
+
+[[milestone.epic.story]]
+id = "M2-E01-S05"
+title = "Callers, statistics, sessions, and bans schema"
+summary = "Caller log (the callinfo fields), system statistics (BBSTAT equivalents: callers, messages written, totals, today), last caller per node and global, ban/rate-limit tables, and an audit log for sysop actions."
+reqs = ["REQ-USER-07", "REQ-NET-07"]
+v3 = ["max/callinfo.h", "max/max.h"]
+deps = ["M2-E01-S01"]
+ac = [
+  "Every callinfo flag is represented",
+  "Repository tests",
+]
+
+[[milestone.epic]]
+id = "M2-E02"
+title = "Legacy v3 codecs (read-only)"
+labels = ["area:legacy"]
+summary = "max-legacy readers for v3 binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page."
+
+[[milestone.epic.story]]
+id = "M2-E02-S01"
+title = "USER.BBS, USER.IDX, and LASTREAD reader"
+summary = "Read the 460-byte _usr records (verify the size and offsets against fixtures; the struct_len field holds size/20), the USRNDX name/alias hashes, and the LASTREAD files referenced by lastread_ptr. Detect encrypted (MD5) versus plaintext passwords by BITS_ENCRYPT."
+reqs = ["REQ-COMPAT-10", "REQ-COMPAT-12"]
+v3 = ["max/max_u.h", "slib/userapi.c", "max/max_chng.c", "max/max_log.c"]
+deps = ["M0-E02-S02", "M0-E03-S01"]
+ac = [
+  "Reads every user in fixtures with all fields; deleted users are flagged",
+  "UserHash implementation matches the index file",
+  "docs/v3-reference/users.md is verified (offsets table marked VERIFIED)",
+]
+
+[[milestone.epic.story]]
+id = "M2-E02-S02"
+title = "Squish .SQD/.SQI/.SQL reader"
+summary = "Read the Squish base header, frame chain (skipping free and update frames), XMSG headers, control info (kludges), and text, plus the index (with hash and read bit) and the .SQL last-read file. Tolerate corruption by reporting and continuing."
+reqs = ["REQ-COMPAT-10"]
+v3 = ["msgapi/api_sq.h", "msgapi/msgapi.h", "msgapi/sq_read.c", "msgapi/sq_idx.c", "msgapi/sq_misc.c", "msgapi/sq_area.c"]
+deps = ["M0-E02-S02", "M0-E03-S01", "M0-E03-S05"]
+ac = [
+  "Reads every fixture area; message count matches num_msg",
+  "Verify the SQHDR size (field sum is 28 bytes; one note claims 32) and the XMSG layout against fixtures",
+  "docs/v3-reference/squish.md marked VERIFIED",
+]
+
+[[milestone.epic.story]]
+id = "M2-E02-S03"
+title = "*.MSG (SDM) reader"
+summary = "Read Fido/Opus *.MSG directories: the 190-byte header, body with kludges, the 1.MSG high-water marker convention, and the LASTREAD file for the area."
+reqs = ["REQ-COMPAT-10"]
+v3 = ["max/old_msg.h", "msgapi/api_sdm.c", "msgapi/api_sdmp.h"]
+deps = ["M0-E02-S02", "M0-E03-S01"]
+ac = [
+  "Reads fixture SDM areas including gaps in numbering",
+  "docs/v3-reference/sdm.md marked VERIFIED",
+]
+
+[[milestone.epic.story]]
+id = "M2-E02-S04"
+title = "FILES.BBS and FILES.DAT/IDX/DMP reader"
+summary = "Parse FILES.BBS (descriptions, continuation lines, comment lines, download counters such as [nn], offline markers) and the FB-built FILES.DAT/FILES.IDX/FILES.DMP and MAXFILES.IDX binary databases."
+reqs = ["REQ-COMPAT-10", "REQ-FILE-07"]
+v3 = ["max/fb.h", "util/fb.c", "max/f_idx.c", "max/f_idx.h"]
+deps = ["M0-E02-S02", "M0-E03-S01"]
+ac = [
+  "Both representations of a fixture area produce the same file list",
+  "docs/v3-reference/files.md marked VERIFIED, including the FILES.DMP layout",
+]
+
+[[milestone.epic.story]]
+id = "M2-E02-S05"
+title = "CALLERS, BBSTAT, and LASTUSER reader"
+summary = "Read the 128-byte callinfo records, the BBSTATxx.BBS statistics (verify time_t width), and the LASTUSER/LASTUSxx snapshots."
+reqs = ["REQ-COMPAT-10", "REQ-USER-07"]
+v3 = ["max/callinfo.h", "max/max.h", "max/max_fini.c"]
+deps = ["M0-E02-S02", "M2-E02-S01"]
+ac = [
+  "Reads fixture files",
+  "docs/v3-reference/callers-stats.md marked VERIFIED",
+]
+
+[[milestone.epic]]
+id = "M2-E03"
+title = "v3 importer"
+labels = ["area:import"]
+summary = "max-import: config-driven, read-only, re-runnable import with a report."
+
+[[milestone.epic.story]]
+id = "M2-E03-S01"
+title = "Importer framework and CLI"
+summary = "`max-import <v3-system-dir> [--db path] [--dry-run] [--report file]`. It loads SystemConfig, plans steps, refuses a non-empty target DB unless --force (which re-creates it), never writes to the v3 tree, and emits a human and JSON report with counts, warnings, and skipped items."
+reqs = ["REQ-COMPAT-10", "REQ-COMPAT-11"]
+v3 = []
+deps = ["M1-E01-S02", "M2-E01-S01"]
+ac = [
+  "A dry run touches nothing",
+  "A test asserts the v3 tree's file hashes are unchanged after import",
+  "A progress display for large bases",
+]
+
+[[milestone.epic.story]]
+id = "M2-E03-S02"
+title = "Import users and last-read pointers"
+summary = "Map _usr into the users table (CP437 -> UTF-8, dates, flags, keys, limits, and current areas by tag), keep the legacy password marker, and resolve last-read pointers per area from LASTREAD/.SQL into per-user rows."
+reqs = ["REQ-COMPAT-10", "REQ-COMPAT-12", "REQ-COMPAT-14"]
+v3 = []
+deps = ["M2-E03-S01", "M2-E02-S01", "M2-E01-S02", "M2-E01-S03"]
+ac = [
+  "A user imported from fixtures can log in with the original password (verified by a test using the store API)",
+  "Duplicate names and aliases are reported, not silently dropped",
+]
+
+[[milestone.epic.story]]
+id = "M2-E03-S03"
+title = "Import message areas"
+summary = "For each area in msgarea.ctl, read Squish or *.MSG and insert messages, preserving numbering, uid (UMSGID), reply links, attributes, kludges, SEEN-BY/PATH, and charset."
+reqs = ["REQ-COMPAT-10", "REQ-MSG-08"]
+v3 = []
+deps = ["M2-E03-S01", "M2-E02-S02", "M2-E02-S03", "M2-E01-S03"]
+ac = [
+  "Per-area counts and high-water marks match",
+  "Reply chains are navigable after import (test)",
+]
+
+[[milestone.epic.story]]
+id = "M2-E03-S04"
+title = "Import file areas"
+summary = "For each area in filearea.ctl, import the file list from FILES.DAT if present, else FILES.BBS. Keep descriptions, comments, counters, upload date and uploader, and flags. Report files listed but missing on disk."
+reqs = ["REQ-COMPAT-10", "REQ-FILE-01"]
+v3 = []
+deps = ["M2-E03-S01", "M2-E02-S04", "M2-E01-S04"]
+ac = [
+  "Per-area file counts match",
+  "Missing files are reported with paths",
+]
+
+[[milestone.epic.story]]
+id = "M2-E03-S05"
+title = "Import callers and statistics"
+summary = "Import the caller log, the BBSTAT totals, and last-user data."
+reqs = ["REQ-COMPAT-10", "REQ-USER-07"]
+v3 = []
+deps = ["M2-E03-S01", "M2-E02-S05", "M2-E01-S05"]
+ac = [
+  "Totals match fixture values",
+]
+
+[[milestone.epic.story]]
+id = "M2-E03-S06"
+title = "End-to-end import test and migration guide draft"
+summary = "Import the full fixture system and verify it with an invariant checker (counts, links, no orphans). Draft docs/migration-guide.md for sysops: back up, run import, check the report, then start maxd."
+reqs = ["REQ-COMPAT-10", "REQ-COMPAT-11"]
+v3 = []
+deps = ["M2-E03-S02", "M2-E03-S03", "M2-E03-S04", "M2-E03-S05"]
+ac = [
+  "A CI test imports the fixture system and runs the invariant checker",
+  "Migration guide draft committed",
+]

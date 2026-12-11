@@ -1,0 +1,134 @@
+[[milestone]]
+id = "M4"
+title = "Display, language, and login"
+goal = "v3 display files and language strings render, and callers can log in, apply as new users, and log off with full accounting."
+
+[[milestone.epic]]
+id = "M4-E01"
+title = "Display engine"
+labels = ["area:display"]
+summary = "max-display: compiled MECCA, ANSI/AVATAR/RIP files, language strings, and the MECCA compiler."
+
+[[milestone.epic.story]]
+id = "M4-E01-S01"
+title = "Compiled .BBS token decoder"
+summary = "Decode the compiled MECCA format (the ^O/^P/^V/^W/^Y and DLE token encodings, plus RLE 0x19 compression) into a token stream. Document the full token table with byte values."
+reqs = ["REQ-COMPAT-06"]
+v3 = ["util/mecca.c", "util/mecca.h", "max/display.c", "max/disp_dat.c", "max/disp_qu.c"]
+deps = ["M3-E01-S02", "M0-E02-S02"]
+ac = [
+  "docs/v3-reference/mecca-tokens.md covers every token, marked VERIFIED",
+  "Decodes every compiled fixture .BBS file without unknown tokens",
+]
+
+[[milestone.epic.story]]
+id = "M4-E01-S02"
+title = "MECCA token interpreter"
+summary = "Execute the token stream against the session: user and system variables, conditionals (priv/key/video/expressions), [menu]/[link]/[onexit]/[quit], file display chaining, questionnaire tokens, colour, cursor, and [mex]/:script calls (hooked; implemented in M9)."
+reqs = ["REQ-TERM-05", "REQ-COMPAT-06"]
+v3 = ["max/display.c", "max/disp_max.c", "max/disp_mis.c"]
+deps = ["M4-E01-S01", "M3-E01-S05"]
+ac = [
+  "Golden screen snapshots for the shipped compiled files under several user profiles (TTY/ANSI, priv levels)",
+  "Unimplemented tokens log once and are skipped",
+]
+
+[[milestone.epic.story]]
+id = "M4-E01-S03"
+title = "Display file resolution and plain/ANSI/AVATAR/RIP files"
+summary = "Implement v3's file lookup order by video mode and extension (.rbs/.bbs/.ans/.avt/.rip and per-language variants), :mex prefix handling, plain text/ANSI/AVATAR display, and RIP pass-through when RIP is enabled."
+reqs = ["REQ-COMPAT-06", "REQ-TERM-06"]
+v3 = ["max/display.c", "ripmec/"]
+deps = ["M4-E01-S02", "M0-E03-S03"]
+ac = [
+  "Resolution rules are documented and tested with fixture files",
+]
+
+[[milestone.epic.story]]
+id = "M4-E01-S04"
+title = "mecca compiler CLI"
+summary = "`max-tools mecca <file.mec>` compiles MECCA source (.mec/.mer) to .bbs/.rbs, matching v3 output byte-for-byte for the shipped sources."
+reqs = ["REQ-COMPAT-07"]
+v3 = ["util/mecca.c", "util/mecca.h", "mec/"]
+deps = ["M4-E01-S01"]
+ac = [
+  "A CI test compiles every mec/*.mec and compares the output with the authentic compiled fixtures",
+]
+
+[[milestone.epic.story]]
+id = "M4-E01-S05"
+title = "Language string engine"
+summary = "Look up strings by symbolic ID per user language, expand embedded parameters and colour codes, handle RIP alternates, and fall back to the default language. Provide a macro or typed accessor so Rust code references strings by name, with compile-time checking against english.mad."
+reqs = ["REQ-COMPAT-08", "REQ-NFR-09"]
+v3 = ["max/language.c", "lang/english.mad"]
+deps = ["M1-E04-S03", "M3-E01-S01"]
+ac = [
+  "Parameter substitution matches v3 (tests against sample strings)",
+  "A missing string ID is a build-time or test-time error, not a runtime panic",
+]
+
+[[milestone.epic]]
+id = "M4-E02"
+title = "Login and logoff"
+labels = ["area:session"]
+summary = "The complete v3 caller lifecycle."
+
+[[milestone.epic.story]]
+id = "M4-E02-S01"
+title = "Login sequence"
+summary = "Logo, name prompt (first/last handling as configured), alias lookup, password with retries and BadLogon handling, baduser.bbs and names.max checks, welcome files, and system log entries, with language strings throughout."
+reqs = ["REQ-USER-01", "REQ-USER-08"]
+v3 = ["max/max_log.c", "max/max_init.c", "ctl/baduser.bbs", "ctl/names.max"]
+deps = ["M4-E01-S03", "M4-E01-S05", "M2-E01-S02", "M3-E02-S05"]
+ac = [
+  "E2E tests: good login, wrong password (retry limit), unknown user, bad user name",
+  "Log lines match v3 wording where language strings define it",
+]
+
+[[milestone.epic.story]]
+id = "M4-E02-S02"
+title = "New-user application"
+summary = "The new-user flow: confirm name, alias, city, phone and other configured questions, password set with confirmation, video/charset detection and selection, default class/priv, the Application and NewUser display files, and an optional MEX hook."
+reqs = ["REQ-USER-02", "REQ-NET-09"]
+v3 = ["max/max_log.c", "max/max_chng.c"]
+deps = ["M4-E02-S01"]
+ac = [
+  "E2E test creates a user, who can then log in",
+  "Passwords are stored as argon2id",
+]
+
+[[milestone.epic.story]]
+id = "M4-E02-S03"
+title = "Limits and time accounting"
+summary = "Per-class time per call and day, calls per day, expiry by date or minutes with demotion or hang-up, time-until-event capping, time warnings (TimeWarn/DayLimit display files), and idle timeout behaviour."
+reqs = ["REQ-USER-03", "REQ-NET-08"]
+v3 = ["max/max_log.c", "max/max_in.c", "max/max_clss.c"]
+deps = ["M4-E02-S01", "M1-E04-S01"]
+ac = [
+  "Unit tests with an injectable clock",
+  "E2E test of time expiry",
+]
+
+[[milestone.epic.story]]
+id = "M4-E02-S04"
+title = "Logoff, caller record, and statistics"
+summary = "Goodbye flow (confirm, Byebye display), carrier-loss handling, caller-log row with flags, statistics update, last caller per node, and user record updates (times, ludate, time today)."
+reqs = ["REQ-USER-07"]
+v3 = ["max/max_fini.c", "max/max_fins.c", "max/callinfo.c"]
+deps = ["M4-E02-S01", "M2-E01-S05"]
+ac = [
+  "E2E test: caller row and stats updated on both normal logoff and disconnect",
+]
+
+[[milestone.epic.story]]
+id = "M4-E02-S05"
+title = "SSH and RLogin auto-login; legacy password upgrade"
+summary = "The SSH auth policy: account credentials (password or registered public key) skip the BBS login; the configured guest user gets the normal login. Optional RLogin auto-login. A successful legacy MD5/plaintext login rehashes to argon2id."
+reqs = ["REQ-NET-04", "REQ-NET-02", "REQ-COMPAT-12"]
+v3 = []
+deps = ["M4-E02-S01", "M3-E02-S03"]
+ac = [
+  "E2E SSH tests for both paths",
+  "Legacy hash upgrade test",
+  "User public keys are manageable from the user editor (stub acceptable, completed in M5)",
+]

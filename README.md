@@ -1,0 +1,44 @@
+# Maximus v4
+
+A from-scratch Rust re-creation of the **Maximus BBS** (v3.02), targeting 64-bit
+Windows and Linux. Callers connect over **Telnet, RLogin, and SSH**. Modems and
+FOSSIL drivers are not supported.
+
+The goal is a **drop-in upgrade path**. A sysop points v4 at an existing v3
+system directory, keeps their `.CTL` configuration, display files, menus,
+language files, and MEX scripts, and runs a one-time importer. The importer
+moves users, message areas, file areas, and statistics into v4's SQLite
+database.
+
+> Status: planning. See [docs/roadmap.md](docs/roadmap.md) and the GitHub
+> issues for the work breakdown.
+
+## Documents
+
+| Document | Purpose |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Rules and workflow for AI agents and contributors |
+| [docs/requirements.md](docs/requirements.md) | Functional and non-functional requirements (`REQ-*` IDs) |
+| [docs/architecture.md](docs/architecture.md) | Crate layout, runtime model, storage, and key flows |
+| [docs/compatibility.md](docs/compatibility.md) | Every v3 artefact and how v4 treats it |
+| [docs/decisions/](docs/decisions/) | Architecture decision records (ADRs) |
+| [docs/v3-reference/](docs/v3-reference/) | Notes on v3 formats and behaviour, verified against fixtures |
+| [docs/roadmap.md](docs/roadmap.md) | Milestones, epics, and stories (generated from `roadmap/*.toml` by `scripts/sync_issues.py`) |
+
+## Layout
+
+```text
+v4/
+  crates/          Rust workspace members (see docs/architecture.md)
+  docs/            Requirements, architecture, ADRs, v3 reference notes
+  roadmap/         Milestones/epics/stories (source of the GitHub issues)
+  scripts/         Tooling (roadmap -> GitHub issues sync)
+  tests/fixtures/  v3 sample systems and golden files
+```
+
+The original v3 source lives beside this repository in `../v3`. It is a
+read-only reference; see the clean-room rule in [AGENTS.md](AGENTS.md).
+
+## License
+
+MIT; see [LICENSE](LICENSE).

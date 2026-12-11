@@ -1,0 +1,155 @@
+# v3 → v4 compatibility matrix
+
+This is the living record of how v4 treats every v3 artifact and feature. **Update it in the same PR as the code.** The final audit (M12-E03-S03) requires that no row is left as `TODO`.
+
+The status column uses these values:
+
+| Status | Meaning |
+|---|---|
+| `TODO` | Not yet implemented. |
+| `PARSED` | v4 reads it live, in its v3 format (config). |
+| `IMPORTED` | `max-import` converts it to SQLite once. After import, v4 stops reading the v3 file. |
+| `RENDERED` | v4 displays or executes it live, in its v3 format. |
+| `REPLACED` | The feature exists, implemented differently (see the notes). |
+| `IGNORED` | Accepted, with a warning; not applicable to v4. |
+| `UNSUPPORTED` | Not supported, and documented as such. |
+
+## 1. Files and artifacts
+
+| v3 artifact | Typical path | v4 treatment | Story | Status |
+|---|---|---|---|---|
+| `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | PARSED directly (no SILT). v4 keywords added. | M1-E02-S01..S03 | TODO |
+| `msgarea.ctl` | | PARSED | M1-E03-S01 | TODO |
+| `filearea.ctl` | | PARSED | M1-E03-S02 | TODO |
+| `access.ctl` | | PARSED | M1-E04-S01 | TODO |
+| `menus.ctl` | | PARSED | M1-E04-S02 | TODO |
+| `language.ctl`, `*.mad` | `Lang\` | PARSED | M1-E04-S03 | TODO |
+| `*.ltf` compiled language | `Lang\` | RENDERED (fallback if no `.mad`) | M1-E04-S04 | TODO |
+| `protocol.ctl` | | PARSED. External protocols are IGNORED with a warning; the built-ins are used instead. | M1-E04-S05 | TODO |
+| `compress.cfg` | | PARSED (external archivers for bundles and archive listings) | M1-E04-S05 | TODO |
+| `reader.ctl` | | PARSED (QWK settings) | M1-E04-S05 | TODO |
+| `colors.ctl` | | PARSED | M1-E04-S06 | TODO |
+| Events files (`events*.bbs`) | | PARSED | M1-E04-S06, M8-E03-S01 | TODO |
+| `*.prm` (SILT output) | | IGNORED. v4 reads the `.ctl` sources. | M1-E02-S01 | TODO |
+| `*.mnu` (compiled menus) | | IGNORED (v4 uses `menus.ctl`) | M1-E04-S02 | TODO |
+| `marea.dat/idx`, `farea.dat/idx` | | IGNORED (rebuilt from the `.ctl` files) | M1-E03-S01 | TODO |
+| `ACCESS.DAT` | | IGNORED (rebuilt from `access.ctl`) | M1-E04-S01 | TODO |
+| `USER.BBS` + `USER.IDX` | `File Password` | IMPORTED (legacy password hashes upgraded at next login) | M2-E02-S01, M2-E03-S02 | TODO |
+| `LASTREAD.BBS` / Squish `.SQL` / SDM lastread | | IMPORTED | M2-E03-S02 | TODO |
+| Squish bases `.SQD/.SQI/.SQL` | area paths | IMPORTED | M2-E02-S02, M2-E03-S03 | TODO |
+| `*.MSG` (SDM) areas | area paths | IMPORTED | M2-E02-S03, M2-E03-S03 | TODO |
+| `FILES.BBS` | area paths | IMPORTED; `maxfb` keeps the index in sync (policy is ADR'd in M7-E01-S04) | M2-E02-S04, M7-E01-S04 | TODO |
+| `FILES.DAT/IDX/DMP` (FB index) | | IMPORTED (download counters and upload info) | M2-E02-S04 | TODO |
+| `CALLERS.BBS` | `File Callers` | IMPORTED | M2-E02-S05, M2-E03-S05 | TODO |
+| `BBSTAT??.BBS`, `LASTUS??.BBS` | | IMPORTED (stats) | M2-E02-S05 | TODO |
+| `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format, plus tracing logs. | M0-E01-S03 | TODO |
+| Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED | M4-E01-S01..S03 | TODO |
+| MECCA sources `*.mec` | | RENDERED after `max-tools mecca` compiles them | M4-E01-S04 | TODO |
+| `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED | M4-E01-S03 | TODO |
+| MEX `*.vm` | `M\` | RENDERED (VM) | M9-E01..E02 | TODO |
+| MEX `*.mex`, `max.mh` | `M\` | Compiled by `max-tools mex` | M9-E03 | TODO |
+| `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | REPLACED by the in-process ChatHub | M8-E01-S01 | TODO |
+| `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
+| `squish.cfg`, `AREAS.BBS` | | PARSED | M11-E01-S04 | TODO |
+| FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
+| Drop files (`DORINFO`, `DOOR.SYS`, …) | | REPLACED (generated per node) | M10-E01-S01 | TODO |
+| QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | TODO |
+| Modem/FOSSIL settings, `Answer`, `Baud`, `Busy`, … | `max.ctl` | IGNORED with a warning | M1-E02-S02 | TODO |
+| Errorlevel exits | events and menus | REPLACED by named actions (ADR) | M8-E03-S01, M10-E01-S04 | TODO |
+| OS/2 and DOS-only features (swap, DLL) | | UNSUPPORTED | — | TODO |
+
+## 2. Menu commands (`menus.ctl`)
+
+Source: the `option` enum and keyword table in v3 `max/option.h`. Aliases are noted in the keyword column.
+
+### Misc block
+
+| Keyword | Story | Status | Notes |
+|---|---|---|---|
+| `display_menu` | M5-E01-S02 | TODO | |
+| `display_file` | M5-E01-S02 | TODO | |
+| `message` | M5-E01-S02 | TODO | Go to the message menu |
+| `file` | M5-E01-S02 | TODO | Go to the file menu |
+| `other` | M5-E01-S02 | TODO | |
+| `press_enter` | M5-E01-S02 | TODO | |
+| `key_poke` | M5-E01-S02 | TODO | |
+| `clear_stacked` | M5-E01-S02 | TODO | |
+| `if` | M5-E01-S02 | TODO | |
+| `menupath` | M5-E01-S02 | TODO | |
+| `cls` | M5-E01-S02 | TODO | |
+| `mex` | M9-E02-S06 | TODO | |
+| `link_menu` | M5-E01-S02 | TODO | |
+| `return` | M5-E01-S02 | TODO | |
+
+### Xtern block
+
+| Keyword | Story | Status | Notes |
+|---|---|---|---|
+| `xtern_erlvl` | M10-E01-S04 | TODO | Errorlevel becomes a named action |
+| `xtern_dos` (aliases `xtern_os2`, `xtern_shell`) | M10-E01-S04 | TODO | |
+| `xtern_run` | M10-E01-S04 | TODO | |
+| `xtern_chain` | M10-E01-S04 | TODO | |
+| `xtern_concur` | M10-E01-S04 | TODO | Not in the keyword table; the enum value exists only |
+
+### Main block
+
+| Keyword | Story | Status | Notes |
+|---|---|---|---|
+| `goodbye` | M5-E02-S02 | TODO | |
+| `statistics` | M5-E02-S02 | TODO | Commented out of the v3 keyword table |
+| `yell` | M8-E02-S05 | TODO | |
+| `userlist` | M5-E02-S02 | TODO | |
+| `version` | M5-E02-S02 | TODO | |
+| `user_editor` | M5-E02-S03 | TODO | |
+| `leave_comment` | M5-E02-S02 | TODO | |
+| `climax` | M5-E01-S03 | TODO | Undocumented; investigate, likely UNSUPPORTED |
+
+### Message block
+
+| Keyword | Story | Status |
+|---|---|---|
+| `msg_area` | M6-E01-S01 | TODO |
+| `same_direction`, `read_next`, `read_previous`, `read_nonstop`, `read_original`, `read_reply`, `read_individual`, `msg_current` | M6-E01-S02 | TODO |
+| `msg_list`, `msg_scan`, `msg_inquire`, `msg_checkmail`, `msg_tag`, `msg_browse` | M6-E01-S03 | TODO |
+| `msg_track`, `msg_restrict` | M6-E01-S05 | TODO |
+| `msg_enter` | M6-E02-S01 | TODO |
+| `msg_reply`, `msg_kill`, `msg_hurl`, `msg_forward`, `msg_change`, `msg_unreceive`, `msg_reply_area` | M6-E02-S04 | TODO |
+| `msg_upload`, `msg_xport`, `msg_download_attach` | M6-E02-S05 | TODO |
+| `msg_edit_user` | M5-E02-S03 | TODO |
+| `msg_kludges` | M6-E01-S02 | TODO |
+| `msg_upload_qwk` | M6-E03-S03 | TODO |
+
+### File block
+
+| Keyword | Story | Status |
+|---|---|---|
+| `file_area`, `file_titles`, `file_raw`, `file_newfiles`, `file_contents` | M7-E01-S01 | TODO |
+| `file_locate`, `file_view` | M7-E01-S02 | TODO |
+| `file_tag` | M7-E01-S03 | TODO |
+| `file_download` | M7-E03-S01 | TODO |
+| `file_upload` | M7-E03-S02 | TODO |
+| `file_kill`, `file_hurl`, `file_override` | M7-E03-S03 | TODO |
+
+### Change block
+
+| Keyword | Story | Status | Notes |
+|---|---|---|---|
+| `chg_city`, `chg_password`, `chg_help`, `chg_nulls`, `chg_width`, `chg_length`, `chg_tabs`, `chg_more`, `chg_video`, `chg_editor`, `chg_clear`, `chg_ibm`, `chg_phone`, `chg_realname` (alias `chg_alias`), `chg_hotkeys`, `chg_language`, `chg_userlist`, `chg_protocol`, `chg_fsr`, `chg_archiver`, `chg_rip` | M5-E02-S01 | TODO | `chg_nulls` is accepted but has no effect; `chg_ibm` controls CP437 vs. UTF-8 output |
+
+### Edit block
+
+| Keyword | Story | Status |
+|---|---|---|
+| `edit_save`, `edit_abort`, `edit_list`, `edit_edit`, `edit_insert`, `edit_delete`, `edit_continue`, `edit_to`, `edit_from`, `edit_subj`, `edit_handling`, `read_diskfile`, `edit_quote` | M6-E02-S01 | TODO |
+
+### Chat block
+
+| Keyword | Story | Status |
+|---|---|---|
+| `who_is_on` | M8-E01-S01 | TODO |
+| `chat_page`, `chat_pvt`, `chat_toggle` | M8-E01-S02 | TODO |
+| `chat_cb` | M8-E01-S03 | TODO |
+
+## 3. MEX intrinsics
+
+The full table is generated by M9-E02-S05 from the v3 intrinsic name list. Every entry ends up as implemented or stubbed (with a reason).

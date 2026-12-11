@@ -1,0 +1,57 @@
+[[milestone]]
+id = "M10"
+title = "Doors and external programs"
+goal = "Run classic and modern doors over Telnet and SSH with standard drop files."
+
+[[milestone.epic]]
+id = "M10-E01"
+title = "Door runner"
+labels = ["area:door"]
+summary = "Drop files, process bridging, and the Xtern_* menu commands."
+
+[[milestone.epic.story]]
+id = "M10-E01-S01"
+title = "Drop file writers"
+summary = "Write DOOR32.SYS, DOOR.SYS, DORINFOx.DEF, and CHAIN.TXT to a per-node directory. Field contents come from public specs; the comm type is set to telnet/socket where applicable."
+reqs = ["REQ-DOOR-01"]
+v3 = ["max/max_xtrn.c"]
+deps = ["M4-E02-S03"]
+ac = [
+  "Golden tests per format",
+  "A per-node directory is created and cleaned up",
+]
+
+[[milestone.epic.story]]
+id = "M10-E01-S02"
+title = "stdio door runner (PTY/ConPTY)"
+summary = "Spawn the door with a PTY on Linux (portable-pty or equivalent) and ConPTY on Windows. Bridge bytes in both directions, enforce time left, and kill the process tree on carrier loss."
+reqs = ["REQ-DOOR-02"]
+v3 = ["max/max_xtrn.c"]
+deps = ["M10-E01-S01", "M3-E02-S04"]
+ac = [
+  "E2E test with a small test door binary built in the workspace",
+  "Carrier-loss kill verified on both OSes",
+]
+
+[[milestone.epic.story]]
+id = "M10-E01-S03"
+title = "DOOR32 socket handoff"
+summary = "Pass a duplicated socket handle to DOOR32 doors (WSADuplicateSocket/handle inheritance on Windows; an inherited fd on Linux). SSH sessions use a loopback TCP bridge so the door sees a plain socket."
+reqs = ["REQ-DOOR-03"]
+v3 = []
+deps = ["M10-E01-S02"]
+ac = [
+  "E2E test with a socket-mode test door over Telnet and SSH",
+]
+
+[[milestone.epic.story]]
+id = "M10-E01-S04"
+title = "Xtern_* semantics and substitutions"
+summary = "Map Xtern_Run, Xtern_Dos, Xtern_Erlvl, and Xtern_Chain to v4 behaviour (errorlevel exits become named actions). Support the v3 % substitutions in arguments, and Uses hooks (REQ-DOOR-05)."
+reqs = ["REQ-DOOR-04", "REQ-DOOR-05"]
+v3 = ["max/max_xtrn.c", "max/option.h"]
+deps = ["M10-E01-S02", "M5-E01-S02"]
+ac = [
+  "Each Xtern_* command is mapped in docs/compatibility.md",
+  "Substitution tests",
+]

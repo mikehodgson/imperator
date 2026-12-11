@@ -1,0 +1,191 @@
+[[milestone]]
+id = "M9"
+title = "MEX"
+goal = "Run v3 compiled .VM scripts unchanged, and compile .mex sources with a Rust compiler."
+
+[[milestone.epic]]
+id = "M9-E01"
+title = "MEX virtual machine"
+labels = ["area:mex"]
+summary = "Execute v3 .VM images."
+
+[[milestone.epic.story]]
+id = "M9-E01-S01"
+title = "VM image loader and disassembler"
+summary = "Document the .VM file format in docs/v3-reference/mex-vm.md (header, globals, function table, imports, quads, and string/data segments) and implement a loader plus `max-tools mex --disasm`."
+reqs = ["REQ-MEX-01"]
+v3 = ["mex/vm.h", "mex/vm_read.c", "mex/mex.h"]
+deps = ["M0-E02-S02", "M0-E01-S01"]
+ac = [
+  "Disassembles every shipped m/*.vm (built during the fixture spike) without error",
+  "Format doc marked VERIFIED",
+]
+
+[[milestone.epic.story]]
+id = "M9-E01-S02"
+title = "Core interpreter: arithmetic, flow, and stack"
+summary = "Data/stack model, arithmetic and comparison quads (byte/word/dword/unsigned variants), jumps, and the conditional flow ops, with v3 integer width semantics (16-bit int, 32-bit long)."
+reqs = ["REQ-MEX-01"]
+v3 = ["mex/vm_run.c", "mex/vm_opmth.c", "mex/vm_opflo.c", "mex/vm_opstk.c", "mex/vm_op.h"]
+deps = ["M9-E01-S01"]
+ac = [
+  "Unit tests for each opcode, including overflow and wraparound",
+]
+
+[[milestone.epic.story]]
+id = "M9-E01-S03"
+title = "Strings and heap"
+summary = "Reference-counted strings and the v3 heap semantics (string concatenation, assignment, and descriptors), plus arrays."
+reqs = ["REQ-MEX-01"]
+v3 = ["mex/vm_opstr.c", "mex/vm_heap.c"]
+deps = ["M9-E01-S02"]
+ac = [
+  "Heap stress test with no leaks",
+  "String semantics match the documented behaviour",
+]
+
+[[milestone.epic.story]]
+id = "M9-E01-S04"
+title = "Function calls, imports, and runtime limits"
+summary = "Call frames, argument passing (by value and by reference), return values, resolving imported intrinsics by name, and instruction, time, and recursion limits."
+reqs = ["REQ-MEX-01", "REQ-MEX-05"]
+v3 = ["mex/vm_opfun.c", "mex/vm_symt.c", "mex/vm_ifc.h"]
+deps = ["M9-E01-S03"]
+ac = [
+  "A runaway loop is stopped by the instruction limit and logged",
+]
+
+[[milestone.epic.story]]
+id = "M9-E01-S05"
+title = "Global struct marshalling"
+summary = "Populate the usr, marea, farea, msg, id, sys, and input globals from v4 state before a run (using the layouts in max.mh) and write the permitted fields back afterwards."
+reqs = ["REQ-MEX-03"]
+v3 = ["m/max.mh", "max/mexstat.c", "max/mexuser.c"]
+deps = ["M9-E01-S04", "M2-E01-S02"]
+ac = [
+  "A round-trip test: a script that modifies usr changes the user record",
+]
+
+[[milestone.epic]]
+id = "M9-E02"
+title = "MEX intrinsics"
+labels = ["area:mex"]
+summary = "The v3 intrinsic table, bound to v4 services."
+
+[[milestone.epic.story]]
+id = "M9-E02-S01"
+title = "I/O intrinsics"
+summary = "print, input_*, keyboard and hotkey intrinsics, display_file, menu_cmd, and colour/AVATAR output, routed through the session terminal."
+reqs = ["REQ-MEX-02"]
+v3 = ["max/mexoutp.c", "max/mexinp.c", "max/mex.c"]
+deps = ["M9-E01-S04", "M4-E01-S04"]
+ac = [
+  "Each intrinsic is covered by a VM-level test",
+]
+
+[[milestone.epic.story]]
+id = "M9-E02-S02"
+title = "String and time intrinsics"
+summary = "strlen, substr, strfind, itostr/strtoi, upper/lower, time/timestamp, and the stamp conversions."
+reqs = ["REQ-MEX-02"]
+v3 = ["max/mexstr.c", "max/mextime.c", "max/mexrtl.c"]
+deps = ["M9-E01-S04"]
+ac = [
+  "Table-driven tests",
+]
+
+[[milestone.epic.story]]
+id = "M9-E02-S03"
+title = "Sandboxed file I/O intrinsics"
+summary = "open, read, write, seek, close, and filefind*, resolved through SysPath and confined to the system tree."
+reqs = ["REQ-MEX-02", "REQ-MEX-05", "REQ-COMPAT-13"]
+v3 = ["max/mexfile.c", "max/mexffind.c"]
+deps = ["M9-E01-S04", "M0-E03-S03"]
+ac = [
+  "Path-escape attempts fail",
+  "Backslash paths are remapped",
+]
+
+[[milestone.epic.story]]
+id = "M9-E02-S04"
+title = "User, area, message, and file intrinsics"
+summary = "Message and file area iteration and selection, message read/write, user file access (userfindopen etc.), class/priv helpers, tagging, and the language string lookup."
+reqs = ["REQ-MEX-02"]
+v3 = ["max/mexmarea.c", "max/mexfarea.c", "max/mexuser.c", "max/mexclass.c", "max/mextag.c", "max/mexlang.c"]
+deps = ["M9-E01-S05", "M6-E01-S01", "M7-E01-S01"]
+ac = [
+  "Tests against a seeded DB",
+]
+
+[[milestone.epic.story]]
+id = "M9-E02-S05"
+title = "Miscellaneous intrinsics and documented stubs"
+summary = "Chat and node intrinsics, the RIP helpers, xtern (via the door runner), and call-tracking helpers. Modem/FOSSIL-only calls are stubbed with sensible return values, listed in docs/compatibility.md."
+reqs = ["REQ-MEX-02"]
+v3 = ["max/mexint.c", "max/mexintu.c", "max/mexrip.c", "max/mexxtrn.c", "max/mexcall.c"]
+deps = ["M9-E02-S01"]
+ac = [
+  "Every name in the v3 intrinsic table is implemented or stubbed, enforced by a test",
+]
+
+[[milestone.epic.story]]
+id = "M9-E02-S06"
+title = "Run the shipped scripts"
+summary = "Run every shipped m/*.vm (for example the new-user questionnaire, statistics, and the menu helpers) end-to-end in scripted sessions. Wire MEX into display files (:script), menu MEX commands, and login hooks."
+reqs = ["REQ-MEX-01", "REQ-MEX-02", "REQ-MEX-03", "REQ-COMPAT-09"]
+v3 = ["m", "max/display.c"]
+deps = ["M9-E02-S01", "M9-E02-S02", "M9-E02-S03", "M9-E02-S04", "M9-E02-S05"]
+ac = [
+  "All shipped scripts run in E2E tests with snapshot output",
+]
+
+[[milestone.epic]]
+id = "M9-E03"
+title = "MEX compiler"
+labels = ["area:mex"]
+summary = "A Rust compiler that emits .VM files compatible with v3."
+
+[[milestone.epic.story]]
+id = "M9-E03-S01"
+title = "Lexer, preprocessor, and parser"
+summary = "Tokens, #include and #define, and a parser for the MEX grammar (written from the documented language, not translated from the yacc file), producing an AST with spans."
+reqs = ["REQ-MEX-04"]
+v3 = ["mex/mex_tab.y", "mex/mex_lex.c"]
+deps = ["M0-E01-S01"]
+ac = [
+  "Every shipped .mex file and max.mh parse",
+  "Error messages carry line and column",
+]
+
+[[milestone.epic.story]]
+id = "M9-E03-S02"
+title = "Semantic analysis"
+summary = "Scopes, types (char, int, long, unsigned, string, arrays, structs, refs), implicit conversions as in v3, function prototypes, and goto/labels."
+reqs = ["REQ-MEX-04"]
+v3 = ["mex/sem_decl.c", "mex/sem_expr.c", "mex/sem_scop.c", "mex/sem_func.c"]
+deps = ["M9-E03-S01"]
+ac = [
+  "Negative tests for type errors",
+]
+
+[[milestone.epic.story]]
+id = "M9-E03-S03"
+title = "Code generation"
+summary = "Emit quads and write a .VM image the M9-E01 loader accepts. The `max-tools mex` CLI matches v3 options where they make sense."
+reqs = ["REQ-MEX-04"]
+v3 = ["mex/sem_gen.c", "mex/sem_vm.c", "mex/mex_main.c"]
+deps = ["M9-E03-S02", "M9-E01-S04"]
+ac = [
+  "Compiled shipped scripts run in the VM",
+]
+
+[[milestone.epic.story]]
+id = "M9-E03-S04"
+title = "Golden comparisons against v3 output"
+summary = "For each shipped script, compare behaviour (and, where practical, bytes) between v3-compiled and v4-compiled .VM files in scripted sessions."
+reqs = ["REQ-MEX-04", "REQ-COMPAT-09"]
+v3 = []
+deps = ["M9-E03-S03", "M9-E02-S06"]
+ac = [
+  "Identical session transcripts for every shipped script",
+]

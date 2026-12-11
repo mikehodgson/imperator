@@ -1,0 +1,12 @@
+/target/
+**/*.rs.bk
+*.pdb
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+/run/
+/local/
+.vscode/
+.idea/
+__pycache__/

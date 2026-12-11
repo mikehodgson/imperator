@@ -1,0 +1,146 @@
+[[milestone]]
+id = "M8"
+title = "Chat, sysop console, and events"
+goal = "Multinode interaction, the maxcon TUI with snoop and chat, and the event scheduler."
+
+[[milestone.epic]]
+id = "M8-E01"
+title = "Multinode"
+labels = ["area:chat"]
+summary = "ChatHub, who's on, paging, private chat, and chat rooms."
+
+[[milestone.epic.story]]
+id = "M8-E01-S01"
+title = "ChatHub and Who's On"
+summary = "An in-process hub that tracks per-node status (user, activity, availability) and delivers messages. Who_Is_On display."
+reqs = ["REQ-CHAT-01", "REQ-USER-06"]
+v3 = ["max/max_chat.c", "max/max_cho.c", "max/max_chat.h"]
+deps = ["M5-E01-S02"]
+ac = [
+  "Two-session E2E test shows both users",
+  "Hidden users are respected",
+]
+
+[[milestone.epic.story]]
+id = "M8-E01-S02"
+title = "Paging and private chat"
+summary = "Chat_Page (page another node), Chat_Pvt (accept or enter private chat), split or line-mode chat display, and Chat_Toggle availability."
+reqs = ["REQ-CHAT-02"]
+v3 = ["max/max_chat.c", "max/max_cho.c"]
+deps = ["M8-E01-S01"]
+ac = [
+  "Two-session E2E test of page, accept, chat, and exit",
+]
+
+[[milestone.epic.story]]
+id = "M8-E01-S03"
+title = "Multinode chat rooms (Chat_CB)"
+summary = "CB-style group chat channels as in v3, with join, leave, and who-is-in."
+reqs = ["REQ-CHAT-02"]
+v3 = ["max/max_cho.c"]
+deps = ["M8-E01-S01"]
+ac = [
+  "Three-session E2E test",
+]
+
+[[milestone.epic.story]]
+id = "M8-E01-S04"
+title = "Inter-node notifications"
+summary = "Deliver queued inter-node messages and system broadcasts between prompts, without corrupting the current input line."
+reqs = ["REQ-CHAT-04"]
+v3 = ["max/max_chat.c"]
+deps = ["M8-E01-S01"]
+ac = [
+  "E2E test: a broadcast arrives during a menu prompt and the prompt is redrawn",
+]
+
+[[milestone.epic]]
+id = "M8-E02"
+title = "Sysop console (maxcon)"
+labels = ["area:admin", "area:tui"]
+summary = "TUI over the admin channel."
+
+[[milestone.epic.story]]
+id = "M8-E02-S01"
+title = "maxcon node overview"
+summary = "A ratatui app that connects to the admin socket and shows a live node table (node, user, location, activity, time left, transport, IP), system stats, and a log tail."
+reqs = ["REQ-SYSOP-01"]
+v3 = ["max/max_locl.c", "max/max_wfc.c"]
+deps = ["M3-E03-S01"]
+ac = [
+  "Works in Windows Terminal and common Linux terminals",
+  "Reconnects if maxd restarts",
+]
+
+[[milestone.epic.story]]
+id = "M8-E02-S02"
+title = "Snoop"
+summary = "Stream a node's output (and the caller's keystrokes) to maxcon, render it in a virtual terminal pane, and offer a v3-style status line."
+reqs = ["REQ-SYSOP-02"]
+v3 = ["max/max_locl.c"]
+deps = ["M8-E02-S01"]
+ac = [
+  "Snoop does not slow the caller (bounded buffer that drops when full)",
+]
+
+[[milestone.epic.story]]
+id = "M8-E02-S03"
+title = "Break-in chat, kick, time, and priv changes"
+summary = "From the snoop view: sysop chat break-in (v3 Alt-C), kick, add or subtract time, temporary priv change, and lock-out. Each action is audit-logged."
+reqs = ["REQ-SYSOP-02", "REQ-CHAT-03"]
+v3 = ["max/max_locl.c", "max/max_chat.c"]
+deps = ["M8-E02-S02"]
+ac = [
+  "E2E tests via the admin protocol",
+]
+
+[[milestone.epic.story]]
+id = "M8-E02-S04"
+title = "Local login node"
+summary = "Run a local BBS session from maxcon (or `maxd --local`) as a node, with no network, equivalent to v3 -k."
+reqs = ["REQ-SYSOP-03"]
+v3 = ["max/max_args.c"]
+deps = ["M8-E02-S01", "M4-E02-S01"]
+ac = [
+  "Sysop can log in locally and use menus",
+]
+
+[[milestone.epic.story]]
+id = "M8-E02-S05"
+title = "Yell / sysop page"
+summary = "o_yell: paging-hours check, a notification in maxcon (and optional desktop notification), a sysop accept that starts chat, and an after-hours flag in the caller log."
+reqs = ["REQ-CHAT-03"]
+v3 = ["max/max_main.c", "max/max_chat.c"]
+deps = ["M8-E02-S03", "M5-E02-S02"]
+ac = [
+  "E2E test of accept and no-answer paths",
+]
+
+[[milestone.epic]]
+id = "M8-E03"
+title = "Event scheduler"
+labels = ["area:events"]
+summary = "v3 events semantics without errorlevel exits."
+
+[[milestone.epic.story]]
+id = "M8-E03-S01"
+title = "Event scheduler and time-until-event limits"
+summary = "Load the events files, compute the next event, cap caller time before exclusive events, and warn users as the event approaches. Map v3 errorlevel exits to named actions configured in max.ctl (ADR)."
+reqs = ["REQ-SYSOP-04"]
+v3 = ["max/events.c", "max/events.h", "max/max_wfc.c"]
+deps = ["M1-E04-S06", "M4-E02-S03"]
+ac = [
+  "Unit tests with an injectable clock",
+  "ADR for errorlevel mapping",
+]
+
+[[milestone.epic.story]]
+id = "M8-E03-S02"
+title = "Event actions"
+summary = "Actions: run an external command, run maxtoss in/out, run maintenance (pack, renumber, purge per msgarea settings), and block new logins during exclusive events."
+reqs = ["REQ-SYSOP-04", "REQ-DOOR-05"]
+v3 = ["max/events.c"]
+deps = ["M8-E03-S01"]
+ac = [
+  "Integration test of each action type",
+]
