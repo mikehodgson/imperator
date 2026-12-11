@@ -51,6 +51,14 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  fixtures:
+    name: synthetic fixtures up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # ubuntu-latest ships Python 3; the generator uses only the standard library.
+      - run: python3 scripts/fixtures/gen_synthetic.py --check
+
   deny:
     name: cargo-deny
     runs-on: ubuntu-latest

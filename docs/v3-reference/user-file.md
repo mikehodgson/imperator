@@ -1,39 +1,152 @@
 # User file: USER.BBS, USER.IDX, last-read
 
-> **Status: UNVERIFIED** — seeded from a source survey. Confirm every offset against fixtures (M0-E02) and set the status to VERIFIED in the PR that proves it.
+> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures. It has not been checked against authentic v3 output.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
-v3 pointers: `max/max_u.h` (the record), `slib/userapi.c` (the index and its hash).
+v3 pointers: `max/max_u.h` (the record), `slib/userapi.c` (the index and its hash), `max/m_lread.c` (last-read files).
 
 ## USER.BBS
 
-This is an array of fixed-size records. The record holds a self-describing length field; always use it as the record stride when reading. The expected size is 460 bytes.
+USER.BBS is an array of fixed-size records with no file header. A record is **460 bytes**.
 
-| Offset | Size | Field | Notes |
-|---|---|---|---|
-| 0 | 36 | name | |
-| 36 | 36 | city | |
-| 72 | 21 | alias | |
-| 93 | 15 | phone | |
-| 108 | 2 | lastread_ptr | index into the last-read files |
-| 112 | 16 | pwd | plaintext, or a 16-byte MD5 digest if BITS_ENCRYPT is set |
-| 135 | 1 | bits | 0x40 = password encrypted; 0x80 = RIP |
-| 138 | 2 | bits2 | |
-| 161 | 1 | struct_len | record length ÷ 20 |
-| 196 | 4 | xkeys | key bitmask (keys 1–8, A–X) |
-| 404 | 2 | priv | privilege level |
+`struct_len` holds the record length divided by 20, so 23 for a 460-byte record. v3 itself always steps through the file at a fixed 460-byte stride and does not consult `struct_len` when reading. v4 does the same: it uses a 460-byte stride, warns about records whose `struct_len` is not 23, and treats a file whose length is not a multiple of 460 as having a truncated final record. Strings are NUL-padded CP437.
 
-The remaining fields (dates, counters, video, help level, width/length, language, protocol, archiver, time and download counters, msg/file area names, and so on) are to be filled in from `max/max_u.h` during M2-E02-S01, recording each offset here.
+| Offset | Size | Type | Field | Notes |
+|---|---|---|---|---|
+| 0 | 36 | str | name | real name |
+| 36 | 36 | str | city | |
+| 72 | 21 | str | alias | handle |
+| 93 | 15 | str | phone | voice phone |
+| 108 | 2 | u16 | lastread_ptr | slot in the last-read files (see below) |
+| 110 | 2 | u16 | timeremaining | minutes left; only meaningful while passing the user to an external program |
+| 112 | 16 | bytes | pwd | plaintext, NUL-padded; or a raw 16-byte MD5 digest when `bits` has 0x40 |
+| 128 | 2 | u16 | times | total previous calls |
+| 130 | 1 | u8 | help | help level |
+| 131 | 2 | u16 | group | unused by v3 |
+| 133 | 1 | u8 | video | 0 TTY, 1 ANSI, 2 AVATAR, 3 RIP |
+| 134 | 1 | u8 | nulls | NULs sent after CR |
+| 135 | 1 | u8 | bits | flag set 1 (below) |
+| 136 | 2 | u16 | dob_year | full year, e.g. 1970 |
+| 138 | 2 | u16 | bits2 | flag set 2 (below) |
+| 140 | 2 | u16 | max2priv | obsolete Max 2.x priv; ignore |
+| 142 | 19 | str | dataphone | data/business phone |
+| 161 | 1 | u8 | struct_len | record length ÷ 20 (23) |
+| 162 | 2 | u16 | time | minutes online today |
+| 164 | 2 | u16 | delflag | in USER.BBS: 0x01 deleted, 0x02 permanent (never purge) |
+| 166 | 4 | u32 | msgs_posted | |
+| 170 | 4 | u32 | msgs_read | |
+| 174 | 1 | u8 | width | screen columns |
+| 175 | 1 | u8 | len | screen rows |
+| 176 | 2 | u16 | credit | NetMail credit, cents |
+| 178 | 2 | u16 | debit | NetMail debit, cents |
+| 180 | 2 | u16 | xp_priv | priv to demote to on expiry |
+| 182 | 4 | stamp | xp_date | expiry date; zero = none |
+| 186 | 4 | u32 | xp_mins | minutes until expiry |
+| 190 | 1 | u8 | xp_flag | 0x01 by date, 0x02 by minutes, 0x04 demote, 0x08 hang up |
+| 191 | 1 | u8 | sex | 0 unknown, 1 male, 2 female |
+| 192 | 4 | stamp | ludate | last call |
+| 196 | 4 | u32 | xkeys | keys; bit 0 = key 1 … bit 7 = key 8, bit 8 = A … bit 31 = X |
+| 200 | 1 | u8 | lang | language index |
+| 201 | 1 | i8 | def_proto | default protocol; negative = built-in / none |
+| 202 | 4 | u32 | up | KB uploaded, all calls |
+| 206 | 4 | u32 | down | KB downloaded, all calls |
+| 210 | 4 | i32 | downtoday | KB downloaded today |
+| 214 | 18 | bytes | reserved | preserve on rewrite |
+| 232 | 2 | u16 | call | calls today |
+| 234 | 1 | u8 | compress | default archiver index |
+| 235 | 1 | u8 | df_save | holds the real delflag while in a door |
+| 236 | 4 | u32 | extra | unused |
+| 240 | 4 | stamp | date_1stcall | |
+| 244 | 4 | stamp | date_pwd_chg | |
+| 248 | 4 | u32 | nup | files uploaded |
+| 252 | 4 | u32 | ndown | files downloaded |
+| 256 | 4 | i32 | ndowntoday | files downloaded today |
+| 260 | 2 | u16 | time_added | minutes credited today |
+| 262 | 64 | str | msg | current message area name |
+| 326 | 64 | str | files | current file area name |
+| 390 | 1 | u8 | dob_day | |
+| 391 | 1 | u8 | dob_month | |
+| 392 | 4 | u32 | point_credit | |
+| 396 | 4 | u32 | point_debit | |
+| 400 | 4 | stamp | date_newfile | last new-files scan |
+| 404 | 2 | u16 | priv | privilege level |
+| 406 | 54 | bytes | reserved | preserve on rewrite |
 
-Video modes: 0 TTY, 1 ANSI, 2 AVATAR, 3 RIP (verify).
+Stamps use the layout in [stamp.md](stamp.md).
 
-Password hashing: when BITS_ENCRYPT is set, `pwd` holds an unsalted MD5 of the **lower-cased** password. v4 verifies this on first login and then rehashes with argon2id.
+### `bits` (offset 135)
+
+| Bit | Meaning |
+|---|---|
+| 0x01 | hotkeys |
+| 0x02 | not available for chat |
+| 0x04 | full-screen reader |
+| 0x08 | "nerd": yells make no noise at the console |
+| 0x10 | hidden from the user list |
+| 0x20 | can receive raw tabs |
+| 0x40 | `pwd` is an MD5 digest |
+| 0x80 | RIP graphics |
+
+### `bits2` (offset 138)
+
+| Bit | Meaning |
+|---|---|
+| 0x0001 | last logon attempt failed |
+| 0x0002 | can receive high-bit (IBM) characters |
+| 0x0004 | obsolete (old AVATAR flag) |
+| 0x0008 | uses the line editor rather than the full-screen editor |
+| 0x0010 | wants "More?" prompts |
+| 0x0020 | obsolete (old ANSI flag) |
+| 0x0040 | has configured their profile |
+| 0x0080 | send form feed / clear screen |
+| 0x0100–0x8000 | obsolete; preserve |
+
+### Deleted users
+
+A deleted user keeps their slot. Bit 0x01 of `delflag` is set, and the record stays in place until a purge. A purge rewrites USER.BBS and USER.IDX together, renumbering the slots.
+
+### Passwords
+
+When `bits & 0x40` is set, `pwd` holds the 16-byte MD5 digest of the password, with no salt. v3 lower-cases the password before hashing it.
+
+v4 verifies this hash on first login, then rehashes with argon2id.
 
 ## USER.IDX
 
-One 8-byte entry per USER.BBS record, in the same order: a 32-bit hash of the name and a 32-bit hash of the alias. Describe the hash function here in prose before implementing it.
+USER.IDX holds one 8-byte entry per USER.BBS record, in the same order:
 
-## Last-read
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | hash of `name` |
+| 4 | 4 | hash of `alias` |
 
-To be documented: the per-area last-read storage for Squish (`.SQL`) and SDM (`LASTREAD.BBS` / `lastread`), indexed by `lastread_ptr`.
+USER.IDX is only an accelerator. v3 always reads the USER.BBS record to confirm a match, and rebuilds the index from USER.BBS when the two files' record counts disagree. v4 may do the same. If an index entry and its record disagree, v4 should trust USER.BBS.
+
+### Hash function
+
+Squish uses the same function for the `.SQI` To-hash and the area-name hashes. Call it the *Maximus hash*.
+
+1. Start with a 32-bit accumulator of 0.
+2. For each byte of the NUL-terminated string:
+   1. Fold the byte to lower case. Only ASCII `A`–`Z` change; other bytes pass through.
+   2. Shift the accumulator left by 4 bits, then add the folded byte, wrapping at 32 bits.
+   3. Take the top nibble of the accumulator (bits 28–31). If it is non-zero, OR into the accumulator both that nibble shifted right by 24 bits and the nibble itself. The nibble is never cleared. This is unlike the classic ELF hash, which XORs the nibble in and then clears it.
+3. Return the accumulator ANDed with `0x7FFFFFFF`.
+
+An empty string hashes to 0.
+
+**High-bit bytes.** The user-index variant processes the string through a *signed* character pointer, while the Squish variant uses the compiler's default `char`. For bytes ≥ 0x80 the two may disagree, and the user-index variant depends on undefined `tolower` behaviour for negative values.
+
+v4 uses the unsigned interpretation: add the byte value 0x80–0xFF. When the index lookup misses, v4 falls back to a linear scan of USER.BBS, so a mismatch can never hide a user.
+
+## Last-read pointers
+
+Each user owns a slot number, `lastread_ptr`. v3 allocates a new user the next unused slot number. Slots are per user, not per area: every message area has its own last-read file, and the user's value sits at `lastread_ptr × entry size`.
+
+| Area type | File | Entry |
+|---|---|---|
+| Squish | `<base>.SQL` beside the `.SQD` | u32 UMSGID |
+| *.MSG | `LASTREAD.BBS` in the area directory; the legacy single-user file `LASTREAD` (no extension) is used when `lastread_ptr` is 0 | u16 message number |
+
+v3 extends the files with zero entries as needed. A missing file, or an offset past the end, means "nothing read" (0).

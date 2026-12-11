@@ -1,11 +1,60 @@
 # *.MSG (SDM / Opus) message base
 
-> **Status: UNVERIFIED** — seeded from a source survey. Confirm every offset against fixtures (M0-E02) and set the status to VERIFIED in the PR that proves it.
+> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures. It has not been checked against authentic v3 output.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
 v3 pointers: `max/old_msg.h`, `msgapi/api_sdm.c`.
 
-Each message is a separate `N.MSG` file in the area directory. Each file has a 190-byte FTS-0001-style header (from 36, to 36, subject 72, date 20, times read, dest/orig node, cost, orig/dest net, written and arrived stamps, reply, attr, next reply), followed by NUL-terminated body text with embedded SOH kludges.
+An SDM area is a directory. Each message is a separate file named `<n>.MSG`, where `<n>` is the message number in decimal with no leading zeros. v3 is case-insensitive about the name, and v4 is too.
 
-Maximus stores the high-water mark in `1.MSG`. List the field offsets here.
+The numbers can have gaps. v3 renumbers a directory only when the sysop runs a renumber utility.
+
+## Header, 190 bytes
+
+| Offset | Size | Type | Field | Notes |
+|---|---|---|---|---|
+| 0 | 36 | str | from | |
+| 36 | 36 | str | to | |
+| 72 | 72 | str | subj | |
+| 144 | 20 | str | date | FTS-0001 ASCII date, e.g. `05 Jan 01  14:03:22`; informational |
+| 164 | 2 | u16 | times | times read; legacy |
+| 166 | 2 | i16 | dest_node | |
+| 168 | 2 | i16 | orig_node | |
+| 170 | 2 | u16 | cost | |
+| 172 | 2 | i16 | orig_net | |
+| 174 | 2 | i16 | dest_net | |
+| 176 | 4 | stamp | date_written | Opus binary date; see [stamp.md](stamp.md) |
+| 180 | 4 | stamp | date_arrived | |
+| 184 | 2 | u16 | reply | message number this replies to |
+| 186 | 2 | u16 | attr | low 16 bits of the attribute set in [msg-attributes.md](msg-attributes.md) |
+| 188 | 2 | u16 | up | message number of the next reply in the thread |
+
+The body starts at offset 190 and continues to end of file:
+
+- Text lines end with CR. A LF may follow and is ignored.
+- Kludge lines begin with SOH (0x01) and can appear anywhere.
+- The text ends at the first NUL, or at end of file if there is no NUL.
+
+The header has no zone or point fields. Zones and points travel in the `INTL`, `FMPT` and `TOPT` kludges.
+
+## High-water mark (`1.MSG`)
+
+In an echo area, v3 keeps a marker message in `1.MSG` to record the high-water mark. The marker is recognised by its `from` field, which equals the 18-byte string:
+
+`2D 3D 7C FF 53 71 75 69 73 68 4D 61 69 6C FF 7C 3D 2D`
+
+That is `-=|`, 0xFF, `SquishMail`, 0xFF, `|=-`. The 0xFF bytes stop any caller from logging on with that name.
+
+| Field | Value |
+|---|---|
+| `to` | the same string as `from` |
+| `subj` | the text "High wadda' mark" |
+| `attr` | private, received, sent and local |
+| `reply` | the high-water message number |
+
+When `1.MSG` is not such a marker, the high-water mark is 0. Readers must hide the marker message from users and from the message count.
+
+## Last-read
+
+See [user-file.md](user-file.md#last-read-pointers). It holds one u16 message number per user slot, in `LASTREAD.BBS` in the area directory.
