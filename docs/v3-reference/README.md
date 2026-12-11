@@ -7,6 +7,8 @@ Conventions: all integers are **little-endian**. Sizes assume v3's 16-bit `int` 
 | Page | Topic |
 |---|---|
 | [stamp.md](stamp.md) | DOS date/time stamps |
+| [install-layout.md](install-layout.md) | Directory layout of an installed v3 system |
+| [fixture-generation.md](fixture-generation.md) | How v3 fixtures are obtained (authentic and synthetic) |
 | [user-file.md](user-file.md) | USER.BBS, USER.IDX, last-read |
 | [squish.md](squish.md) | Squish message bases |
 | [sdm.md](sdm.md) | *.MSG (Fido/Opus) message bases |
