@@ -3,7 +3,7 @@
 These pages are clean-room descriptions of Maximus v3.02 file formats and behaviour, written in our own words. v4 code is implemented from them (see the clean-room rule in [AGENTS.md](../../AGENTS.md)). Each page has a **Status** line:
 
 - **UNVERIFIED**: seeded from a quick source survey. Offsets may be incomplete.
-- **SURVEYED**: a complete offset table derived from the v3 headers, and exercised by the synthetic fixtures in `tests/fixtures/v3/synthetic/`. Not yet checked against files written by a real v3 install (none are available; see [fixture-generation.md](fixture-generation.md)).
+- **SURVEYED**: a complete format or behaviour description derived from v3 headers/source and shipped configuration, and exercised by synthetic fixtures or focused tests. Not yet confirmed against files or runtime behaviour from a real v3 installation (see [fixture-generation.md](fixture-generation.md)).
 - **VERIFIED**: proved by fixture tests against authentic v3 output, which the page links to.
 
 Conventions: all integers are **little-endian**. v3 compiles every on-disk structure with 1-byte packing (no padding). The on-disk types are fixed width on every v3 target: `byte` is 8 bits, `word`/`sword` are 16 bits and `dword`/`sdword` are 32 bits (the typedefs switch C types between 16- and 32-bit compilers to keep these widths). So DOS, OS/2 and Win32 builds write identical layouts unless a page says otherwise. Strings are fixed-size, NUL-padded, CP437.
@@ -11,6 +11,7 @@ Conventions: all integers are **little-endian**. v3 compiles every on-disk struc
 | Page | Topic |
 |---|---|
 | [stamp.md](stamp.md) | DOS date/time stamps |
+| [timestamps.md](timestamps.md) | DOS stamp and FTS-0001 conversion semantics |
 | [install-layout.md](install-layout.md) | Directory layout of an installed v3 system |
 | [fixture-generation.md](fixture-generation.md) | How v3 fixtures are obtained (authentic and synthetic) |
 | [user-file.md](user-file.md) | USER.BBS, USER.IDX, last-read |

@@ -1,9 +1,12 @@
 //! Core domain types shared by every Maximus v4 crate.
 //!
-//! This crate will grow to hold users, privilege/class/keys, ACS evaluation, FTN addresses, DOS
-//! timestamps, and CP437 tables. It currently provides:
+//! This crate provides the shared user-access, charset, FTN-address, and timestamp primitives:
 //!
+//! - [`access`]: privilege/class/key data and v3 ACS evaluation.
+//! - [`charset`]: CP437/CP850/Latin-1/UTF-8 conversion and FTN `CHRS` support.
+//! - [`ftn_address`]: complete, partial, and wildcard FTN addresses.
 //! - [`syslog`]: the v3-compatible system log (`MAX.LOG`) writer.
+//! - [`timestamp`]: DOS stamps and FTS-0001 dates.
 //! - `telemetry` (feature `subscriber`): tracing subscriber setup for binaries.
 //!
 //! # Error and logging conventions
@@ -14,7 +17,11 @@
 //! - The v3-format system log is a separate sink ([`syslog::SysLog`]) because its format is a
 //!   compatibility contract with v3 log analysers.
 
+pub mod access;
+pub mod charset;
+pub mod ftn_address;
 pub mod syslog;
+pub mod timestamp;
 
 #[cfg(feature = "subscriber")]
 pub mod telemetry;
