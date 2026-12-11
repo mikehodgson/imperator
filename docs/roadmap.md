@@ -8,474 +8,474 @@
 
 Workspace, CI, fixtures, and core primitives that every later milestone builds on.
 
-### M0-E01 Workspace and CI
+### M0-E01 Workspace and CI [#152](https://github.com/mikehodgson/maximus4/issues/152)
 
 Create the Cargo workspace, crate skeletons, CI, and shared conventions.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M0-E01-S01 | Create Cargo workspace and crate skeletons |  |  | REQ-NFR-01 |
-| M0-E01-S02 | GitHub Actions CI for Windows and Linux |  | M0-E01-S01 | REQ-NFR-07 |
-| M0-E01-S03 | Error, logging, and tracing conventions |  | M0-E01-S01 | REQ-NFR-05, REQ-USER-08 |
-| M0-E01-S04 | Dependency licence and audit policy (cargo-deny) |  | M0-E01-S02 | REQ-NFR-08, REQ-NFR-04 |
+| M0-E01-S01 | Create Cargo workspace and crate skeletons | [#1](https://github.com/mikehodgson/maximus4/issues/1) |  | REQ-NFR-01 |
+| M0-E01-S02 | GitHub Actions CI for Windows and Linux | [#2](https://github.com/mikehodgson/maximus4/issues/2) | M0-E01-S01 | REQ-NFR-07 |
+| M0-E01-S03 | Error, logging, and tracing conventions | [#3](https://github.com/mikehodgson/maximus4/issues/3) | M0-E01-S01 | REQ-NFR-05, REQ-USER-08 |
+| M0-E01-S04 | Dependency licence and audit policy (cargo-deny) | [#4](https://github.com/mikehodgson/maximus4/issues/4) | M0-E01-S02 | REQ-NFR-08, REQ-NFR-04 |
 
-### M0-E02 v3 fixtures and reference data
+### M0-E02 v3 fixtures and reference data [#153](https://github.com/mikehodgson/maximus4/issues/153)
 
 Authentic v3 sample systems and binary data files that later codec and importer stories test against.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M0-E02-S01 | Sample v3 system tree from shipped sources |  | M0-E01-S01 | REQ-COMPAT-01, REQ-NFR-07 |
-| M0-E02-S02 | Spike: obtain authentic v3 tools to generate binary fixtures |  | M0-E02-S01 | REQ-NFR-07, REQ-COMPAT-10 |
-| M0-E02-S03 | Fixture writer for synthetic v3 binary files |  | M0-E02-S02 | REQ-NFR-07 |
+| M0-E02-S01 | Sample v3 system tree from shipped sources | [#5](https://github.com/mikehodgson/maximus4/issues/5) | M0-E01-S01 | REQ-COMPAT-01, REQ-NFR-07 |
+| M0-E02-S02 | Spike: obtain authentic v3 tools to generate binary fixtures | [#6](https://github.com/mikehodgson/maximus4/issues/6) | M0-E02-S01 | REQ-NFR-07, REQ-COMPAT-10 |
+| M0-E02-S03 | Fixture writer for synthetic v3 binary files | [#7](https://github.com/mikehodgson/maximus4/issues/7) | M0-E02-S02 | REQ-NFR-07 |
 
-### M0-E03 Core primitives
+### M0-E03 Core primitives [#154](https://github.com/mikehodgson/maximus4/issues/154)
 
 Shared domain primitives: timestamps, CP437, paths, access control, and FTN addresses.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M0-E03-S01 | DOS stamp_combo and timestamp conversions |  | M0-E01-S01 | REQ-COMPAT-10 |
-| M0-E03-S02 | CP437 and charset conversion |  | M0-E01-S01 | REQ-COMPAT-14, REQ-TERM-02 |
-| M0-E03-S03 | SysPath: v3 path resolution and sandboxing |  | M0-E01-S01 | REQ-COMPAT-01, REQ-COMPAT-02, REQ-NFR-04 |
-| M0-E03-S04 | Privilege, class, keys, and ACS evaluator |  | M0-E01-S01 | REQ-COMPAT-15 |
-| M0-E03-S05 | FTN address type |  | M0-E01-S01 | REQ-FTN-01 |
+| M0-E03-S01 | DOS stamp_combo and timestamp conversions | [#8](https://github.com/mikehodgson/maximus4/issues/8) | M0-E01-S01 | REQ-COMPAT-10 |
+| M0-E03-S02 | CP437 and charset conversion | [#9](https://github.com/mikehodgson/maximus4/issues/9) | M0-E01-S01 | REQ-COMPAT-14, REQ-TERM-02 |
+| M0-E03-S03 | SysPath: v3 path resolution and sandboxing | [#10](https://github.com/mikehodgson/maximus4/issues/10) | M0-E01-S01 | REQ-COMPAT-01, REQ-COMPAT-02, REQ-NFR-04 |
+| M0-E03-S04 | Privilege, class, keys, and ACS evaluator | [#11](https://github.com/mikehodgson/maximus4/issues/11) | M0-E01-S01 | REQ-COMPAT-15 |
+| M0-E03-S05 | FTN address type | [#12](https://github.com/mikehodgson/maximus4/issues/12) | M0-E01-S01 | REQ-FTN-01 |
 
 ## M1: Configuration
 
 Parse every v3 .CTL/.CFG file directly into a typed SystemConfig, plus the new v4 keywords.
 
-### M1-E01 Config lexer and framework
+### M1-E01 Config lexer and framework [#155](https://github.com/mikehodgson/maximus4/issues/155)
 
 SILT-compatible tokenising, section handling, diagnostics, and the SystemConfig loader.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M1-E01-S01 | SILT-compatible lexer with diagnostics |  | M0-E03-S03 | REQ-COMPAT-03 |
-| M1-E01-S02 | SystemConfig model and loader |  | M1-E01-S01 | REQ-COMPAT-03, REQ-COMPAT-04 |
+| M1-E01-S01 | SILT-compatible lexer with diagnostics | [#13](https://github.com/mikehodgson/maximus4/issues/13) | M0-E03-S03 | REQ-COMPAT-03 |
+| M1-E01-S02 | SystemConfig model and loader | [#14](https://github.com/mikehodgson/maximus4/issues/14) | M1-E01-S01 | REQ-COMPAT-03, REQ-COMPAT-04 |
 
-### M1-E02 max.ctl
+### M1-E02 max.ctl [#156](https://github.com/mikehodgson/maximus4/issues/156)
 
 Every section and keyword of max.ctl, plus the v4 additions.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M1-E02-S01 | max.ctl System section |  | M1-E01-S02 | REQ-COMPAT-03, REQ-COMPAT-01 |
-| M1-E02-S02 | max.ctl Session, Uses, and remaining sections |  | M1-E02-S01 | REQ-COMPAT-03 |
-| M1-E02-S03 | v4-only max.ctl keywords |  | M1-E02-S01 | REQ-COMPAT-05, REQ-NET-05, REQ-NET-04 |
+| M1-E02-S01 | max.ctl System section | [#15](https://github.com/mikehodgson/maximus4/issues/15) | M1-E01-S02 | REQ-COMPAT-03, REQ-COMPAT-01 |
+| M1-E02-S02 | max.ctl Session, Uses, and remaining sections | [#16](https://github.com/mikehodgson/maximus4/issues/16) | M1-E02-S01 | REQ-COMPAT-03 |
+| M1-E02-S03 | v4-only max.ctl keywords | [#17](https://github.com/mikehodgson/maximus4/issues/17) | M1-E02-S01 | REQ-COMPAT-05, REQ-NET-05, REQ-NET-04 |
 
-### M1-E03 Area definitions
+### M1-E03 Area definitions [#157](https://github.com/mikehodgson/maximus4/issues/157)
 
 msgarea.ctl and filearea.ctl, including divisions and access.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M1-E03-S01 | msgarea.ctl parser |  | M1-E01-S02, M0-E03-S04 | REQ-MSG-01, REQ-COMPAT-03 |
-| M1-E03-S02 | filearea.ctl parser |  | M1-E01-S02, M0-E03-S04 | REQ-FILE-01, REQ-COMPAT-03 |
+| M1-E03-S01 | msgarea.ctl parser | [#18](https://github.com/mikehodgson/maximus4/issues/18) | M1-E01-S02, M0-E03-S04 | REQ-MSG-01, REQ-COMPAT-03 |
+| M1-E03-S02 | filearea.ctl parser | [#19](https://github.com/mikehodgson/maximus4/issues/19) | M1-E01-S02, M0-E03-S04 | REQ-FILE-01, REQ-COMPAT-03 |
 
-### M1-E04 Other control files
+### M1-E04 Other control files [#158](https://github.com/mikehodgson/maximus4/issues/158)
 
 access, menus, language, protocol, compress, reader, colors, and events.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M1-E04-S01 | access.ctl parser (classes) |  | M1-E01-S02, M0-E03-S04 | REQ-COMPAT-15, REQ-USER-03 |
-| M1-E04-S02 | menus.ctl parser |  | M1-E01-S02, M0-E03-S04 | REQ-MENU-01, REQ-MENU-02 |
-| M1-E04-S03 | language.ctl and .MAD language source parser |  | M1-E01-S02 | REQ-COMPAT-08, REQ-NFR-09 |
-| M1-E04-S04 | Compiled .LTF language file reader |  | M1-E04-S03 | REQ-COMPAT-08 |
-| M1-E04-S05 | protocol.ctl, compress.cfg, and reader.ctl parsers |  | M1-E01-S02 | REQ-FILE-08, REQ-MSG-07, REQ-COMPAT-04 |
-| M1-E04-S06 | colors.ctl and events file parsers |  | M1-E01-S02 | REQ-TERM-03, REQ-SYSOP-04 |
+| M1-E04-S01 | access.ctl parser (classes) | [#20](https://github.com/mikehodgson/maximus4/issues/20) | M1-E01-S02, M0-E03-S04 | REQ-COMPAT-15, REQ-USER-03 |
+| M1-E04-S02 | menus.ctl parser | [#21](https://github.com/mikehodgson/maximus4/issues/21) | M1-E01-S02, M0-E03-S04 | REQ-MENU-01, REQ-MENU-02 |
+| M1-E04-S03 | language.ctl and .MAD language source parser | [#22](https://github.com/mikehodgson/maximus4/issues/22) | M1-E01-S02 | REQ-COMPAT-08, REQ-NFR-09 |
+| M1-E04-S04 | Compiled .LTF language file reader | [#23](https://github.com/mikehodgson/maximus4/issues/23) | M1-E04-S03 | REQ-COMPAT-08 |
+| M1-E04-S05 | protocol.ctl, compress.cfg, and reader.ctl parsers | [#24](https://github.com/mikehodgson/maximus4/issues/24) | M1-E01-S02 | REQ-FILE-08, REQ-MSG-07, REQ-COMPAT-04 |
+| M1-E04-S06 | colors.ctl and events file parsers | [#25](https://github.com/mikehodgson/maximus4/issues/25) | M1-E01-S02 | REQ-TERM-03, REQ-SYSOP-04 |
 
-### M1-E05 Config tooling
+### M1-E05 Config tooling [#159](https://github.com/mikehodgson/maximus4/issues/159)
 
 Sysop-facing validation of a v3 configuration under v4.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M1-E05-S01 | `maxctl config check` command |  | M1-E02-S02, M1-E03-S01, M1-E03-S02, M1-E04-S01, M1-E04-S02, M1-E04-S03, M1-E04-S05, M1-E04-S06 | REQ-COMPAT-03, REQ-COMPAT-04, REQ-SYSOP-05 |
+| M1-E05-S01 | `maxctl config check` command | [#26](https://github.com/mikehodgson/maximus4/issues/26) | M1-E02-S02, M1-E03-S01, M1-E03-S02, M1-E04-S01, M1-E04-S02, M1-E04-S03, M1-E04-S05, M1-E04-S06 | REQ-COMPAT-03, REQ-COMPAT-04, REQ-SYSOP-05 |
 
 ## M2: Storage and v3 import
 
 The SQLite schema plus read-only v3 codecs and the one-time importer, so a v3 system's data lands in v4 intact.
 
-### M2-E01 SQLite schema and repositories
+### M2-E01 SQLite schema and repositories [#160](https://github.com/mikehodgson/maximus4/issues/160)
 
 max-store: migrations, connection handling, and typed repositories.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M2-E01-S01 | SQLite infrastructure and migrations |  | M0-E01-S03 | REQ-NFR-03, REQ-MSG-08 |
-| M2-E01-S02 | Users schema and repository |  | M2-E01-S01, M0-E03-S04 | REQ-USER-04, REQ-USER-05, REQ-COMPAT-12, REQ-NFR-04 |
-| M2-E01-S03 | Message schema and repository |  | M2-E01-S01 | REQ-MSG-05, REQ-MSG-08 |
-| M2-E01-S04 | File database schema and repository |  | M2-E01-S01 | REQ-FILE-01, REQ-FILE-02, REQ-FILE-06 |
-| M2-E01-S05 | Callers, statistics, sessions, and bans schema |  | M2-E01-S01 | REQ-USER-07, REQ-NET-07 |
+| M2-E01-S01 | SQLite infrastructure and migrations | [#27](https://github.com/mikehodgson/maximus4/issues/27) | M0-E01-S03 | REQ-NFR-03, REQ-MSG-08 |
+| M2-E01-S02 | Users schema and repository | [#28](https://github.com/mikehodgson/maximus4/issues/28) | M2-E01-S01, M0-E03-S04 | REQ-USER-04, REQ-USER-05, REQ-COMPAT-12, REQ-NFR-04 |
+| M2-E01-S03 | Message schema and repository | [#29](https://github.com/mikehodgson/maximus4/issues/29) | M2-E01-S01 | REQ-MSG-05, REQ-MSG-08 |
+| M2-E01-S04 | File database schema and repository | [#30](https://github.com/mikehodgson/maximus4/issues/30) | M2-E01-S01 | REQ-FILE-01, REQ-FILE-02, REQ-FILE-06 |
+| M2-E01-S05 | Callers, statistics, sessions, and bans schema | [#31](https://github.com/mikehodgson/maximus4/issues/31) | M2-E01-S01 | REQ-USER-07, REQ-NET-07 |
 
-### M2-E02 Legacy v3 codecs (read-only)
+### M2-E02 Legacy v3 codecs (read-only) [#161](https://github.com/mikehodgson/maximus4/issues/161)
 
 max-legacy readers for v3 binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M2-E02-S01 | USER.BBS, USER.IDX, and LASTREAD reader |  | M0-E02-S02, M0-E03-S01 | REQ-COMPAT-10, REQ-COMPAT-12 |
-| M2-E02-S02 | Squish .SQD/.SQI/.SQL reader |  | M0-E02-S02, M0-E03-S01, M0-E03-S05 | REQ-COMPAT-10 |
-| M2-E02-S03 | *.MSG (SDM) reader |  | M0-E02-S02, M0-E03-S01 | REQ-COMPAT-10 |
-| M2-E02-S04 | FILES.BBS and FILES.DAT/IDX/DMP reader |  | M0-E02-S02, M0-E03-S01 | REQ-COMPAT-10, REQ-FILE-07 |
-| M2-E02-S05 | CALLERS, BBSTAT, and LASTUSER reader |  | M0-E02-S02, M2-E02-S01 | REQ-COMPAT-10, REQ-USER-07 |
+| M2-E02-S01 | USER.BBS, USER.IDX, and LASTREAD reader | [#32](https://github.com/mikehodgson/maximus4/issues/32) | M0-E02-S02, M0-E03-S01 | REQ-COMPAT-10, REQ-COMPAT-12 |
+| M2-E02-S02 | Squish .SQD/.SQI/.SQL reader | [#33](https://github.com/mikehodgson/maximus4/issues/33) | M0-E02-S02, M0-E03-S01, M0-E03-S05 | REQ-COMPAT-10 |
+| M2-E02-S03 | *.MSG (SDM) reader | [#34](https://github.com/mikehodgson/maximus4/issues/34) | M0-E02-S02, M0-E03-S01 | REQ-COMPAT-10 |
+| M2-E02-S04 | FILES.BBS and FILES.DAT/IDX/DMP reader | [#35](https://github.com/mikehodgson/maximus4/issues/35) | M0-E02-S02, M0-E03-S01 | REQ-COMPAT-10, REQ-FILE-07 |
+| M2-E02-S05 | CALLERS, BBSTAT, and LASTUSER reader | [#36](https://github.com/mikehodgson/maximus4/issues/36) | M0-E02-S02, M2-E02-S01 | REQ-COMPAT-10, REQ-USER-07 |
 
-### M2-E03 v3 importer
+### M2-E03 v3 importer [#162](https://github.com/mikehodgson/maximus4/issues/162)
 
 max-import: config-driven, read-only, re-runnable import with a report.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M2-E03-S01 | Importer framework and CLI |  | M1-E01-S02, M2-E01-S01 | REQ-COMPAT-10, REQ-COMPAT-11 |
-| M2-E03-S02 | Import users and last-read pointers |  | M2-E03-S01, M2-E02-S01, M2-E01-S02, M2-E01-S03 | REQ-COMPAT-10, REQ-COMPAT-12, REQ-COMPAT-14 |
-| M2-E03-S03 | Import message areas |  | M2-E03-S01, M2-E02-S02, M2-E02-S03, M2-E01-S03 | REQ-COMPAT-10, REQ-MSG-08 |
-| M2-E03-S04 | Import file areas |  | M2-E03-S01, M2-E02-S04, M2-E01-S04 | REQ-COMPAT-10, REQ-FILE-01 |
-| M2-E03-S05 | Import callers and statistics |  | M2-E03-S01, M2-E02-S05, M2-E01-S05 | REQ-COMPAT-10, REQ-USER-07 |
-| M2-E03-S06 | End-to-end import test and migration guide draft |  | M2-E03-S02, M2-E03-S03, M2-E03-S04, M2-E03-S05 | REQ-COMPAT-10, REQ-COMPAT-11 |
+| M2-E03-S01 | Importer framework and CLI | [#37](https://github.com/mikehodgson/maximus4/issues/37) | M1-E01-S02, M2-E01-S01 | REQ-COMPAT-10, REQ-COMPAT-11 |
+| M2-E03-S02 | Import users and last-read pointers | [#38](https://github.com/mikehodgson/maximus4/issues/38) | M2-E03-S01, M2-E02-S01, M2-E01-S02, M2-E01-S03 | REQ-COMPAT-10, REQ-COMPAT-12, REQ-COMPAT-14 |
+| M2-E03-S03 | Import message areas | [#39](https://github.com/mikehodgson/maximus4/issues/39) | M2-E03-S01, M2-E02-S02, M2-E02-S03, M2-E01-S03 | REQ-COMPAT-10, REQ-MSG-08 |
+| M2-E03-S04 | Import file areas | [#40](https://github.com/mikehodgson/maximus4/issues/40) | M2-E03-S01, M2-E02-S04, M2-E01-S04 | REQ-COMPAT-10, REQ-FILE-01 |
+| M2-E03-S05 | Import callers and statistics | [#41](https://github.com/mikehodgson/maximus4/issues/41) | M2-E03-S01, M2-E02-S05, M2-E01-S05 | REQ-COMPAT-10, REQ-USER-07 |
+| M2-E03-S06 | End-to-end import test and migration guide draft | [#42](https://github.com/mikehodgson/maximus4/issues/42) | M2-E03-S02, M2-E03-S03, M2-E03-S04, M2-E03-S05 | REQ-COMPAT-10, REQ-COMPAT-11 |
 
 ## M3: Terminal and networking
 
 maxd accepts Telnet, RLogin, and SSH callers, allocates nodes, and drives a terminal. This is the first runnable server.
 
-### M3-E01 Terminal layer
+### M3-E01 Terminal layer [#163](https://github.com/mikehodgson/maximus4/issues/163)
 
 max-term: output encoding, AVATAR, input decoding, and paging, plus a test harness.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M3-E01-S01 | Output encoder and attribute model |  | M0-E03-S02 | REQ-TERM-01, REQ-TERM-02 |
-| M3-E01-S02 | AVATAR/0+ parser and translator |  | M3-E01-S01 | REQ-TERM-03, REQ-COMPAT-06 |
-| M3-E01-S03 | Input key decoder and line input |  | M3-E01-S01 | REQ-TERM-07, REQ-NFR-04 |
-| M3-E01-S04 | More pager, screen settings, and hotkeys |  | M3-E01-S03 | REQ-TERM-04 |
-| M3-E01-S05 | Session test harness (virtual terminal plus expect client) |  | M3-E01-S01 | REQ-NFR-07 |
+| M3-E01-S01 | Output encoder and attribute model | [#43](https://github.com/mikehodgson/maximus4/issues/43) | M0-E03-S02 | REQ-TERM-01, REQ-TERM-02 |
+| M3-E01-S02 | AVATAR/0+ parser and translator | [#44](https://github.com/mikehodgson/maximus4/issues/44) | M3-E01-S01 | REQ-TERM-03, REQ-COMPAT-06 |
+| M3-E01-S03 | Input key decoder and line input | [#45](https://github.com/mikehodgson/maximus4/issues/45) | M3-E01-S01 | REQ-TERM-07, REQ-NFR-04 |
+| M3-E01-S04 | More pager, screen settings, and hotkeys | [#46](https://github.com/mikehodgson/maximus4/issues/46) | M3-E01-S03 | REQ-TERM-04 |
+| M3-E01-S05 | Session test harness (virtual terminal plus expect client) | [#47](https://github.com/mikehodgson/maximus4/issues/47) | M3-E01-S01 | REQ-NFR-07 |
 
-### M3-E02 Transports and node management
+### M3-E02 Transports and node management [#164](https://github.com/mikehodgson/maximus4/issues/164)
 
 max-net listeners, the node manager, and the maxd skeleton.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M3-E02-S01 | Telnet transport |  | M3-E01-S01 | REQ-NET-01, REQ-NET-09 |
-| M3-E02-S02 | RLogin transport |  | M3-E01-S01 | REQ-NET-02 |
-| M3-E02-S03 | SSH transport (shell channel) |  | M3-E01-S01 | REQ-NET-03, REQ-NFR-04 |
-| M3-E02-S04 | Node manager, limits, and bans |  | M3-E02-S01 | REQ-NET-06, REQ-NET-07, REQ-NET-08 |
-| M3-E02-S05 | maxd skeleton with graceful shutdown |  | M3-E02-S04, M3-E02-S02, M3-E02-S03, M1-E02-S03, M2-E01-S01 | REQ-NFR-02, REQ-NET-10, REQ-NET-05 |
+| M3-E02-S01 | Telnet transport | [#48](https://github.com/mikehodgson/maximus4/issues/48) | M3-E01-S01 | REQ-NET-01, REQ-NET-09 |
+| M3-E02-S02 | RLogin transport | [#49](https://github.com/mikehodgson/maximus4/issues/49) | M3-E01-S01 | REQ-NET-02 |
+| M3-E02-S03 | SSH transport (shell channel) | [#50](https://github.com/mikehodgson/maximus4/issues/50) | M3-E01-S01 | REQ-NET-03, REQ-NFR-04 |
+| M3-E02-S04 | Node manager, limits, and bans | [#51](https://github.com/mikehodgson/maximus4/issues/51) | M3-E02-S01 | REQ-NET-06, REQ-NET-07, REQ-NET-08 |
+| M3-E02-S05 | maxd skeleton with graceful shutdown | [#52](https://github.com/mikehodgson/maximus4/issues/52) | M3-E02-S04, M3-E02-S02, M3-E02-S03, M1-E02-S03, M2-E01-S01 | REQ-NFR-02, REQ-NET-10, REQ-NET-05 |
 
-### M3-E03 Admin channel
+### M3-E03 Admin channel [#165](https://github.com/mikehodgson/maximus4/issues/165)
 
 Local admin endpoint and maxctl basics.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M3-E03-S01 | Admin protocol and server |  | M3-E02-S05 | REQ-SYSOP-01, REQ-SYSOP-05, REQ-NFR-04 |
-| M3-E03-S02 | maxctl status, broadcast, kick, reload, and shutdown |  | M3-E03-S01 | REQ-SYSOP-05 |
+| M3-E03-S01 | Admin protocol and server | [#53](https://github.com/mikehodgson/maximus4/issues/53) | M3-E02-S05 | REQ-SYSOP-01, REQ-SYSOP-05, REQ-NFR-04 |
+| M3-E03-S02 | maxctl status, broadcast, kick, reload, and shutdown | [#54](https://github.com/mikehodgson/maximus4/issues/54) | M3-E03-S01 | REQ-SYSOP-05 |
 
 ## M4: Display, language, and login
 
 v3 display files and language strings render, and callers can log in, apply as new users, and log off with full accounting.
 
-### M4-E01 Display engine
+### M4-E01 Display engine [#166](https://github.com/mikehodgson/maximus4/issues/166)
 
 max-display: compiled MECCA, ANSI/AVATAR/RIP files, language strings, and the MECCA compiler.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M4-E01-S01 | Compiled .BBS token decoder |  | M3-E01-S02, M0-E02-S02 | REQ-COMPAT-06 |
-| M4-E01-S02 | MECCA token interpreter |  | M4-E01-S01, M3-E01-S05 | REQ-TERM-05, REQ-COMPAT-06 |
-| M4-E01-S03 | Display file resolution and plain/ANSI/AVATAR/RIP files |  | M4-E01-S02, M0-E03-S03 | REQ-COMPAT-06, REQ-TERM-06 |
-| M4-E01-S04 | mecca compiler CLI |  | M4-E01-S01 | REQ-COMPAT-07 |
-| M4-E01-S05 | Language string engine |  | M1-E04-S03, M3-E01-S01 | REQ-COMPAT-08, REQ-NFR-09 |
+| M4-E01-S01 | Compiled .BBS token decoder | [#55](https://github.com/mikehodgson/maximus4/issues/55) | M3-E01-S02, M0-E02-S02 | REQ-COMPAT-06 |
+| M4-E01-S02 | MECCA token interpreter | [#56](https://github.com/mikehodgson/maximus4/issues/56) | M4-E01-S01, M3-E01-S05 | REQ-TERM-05, REQ-COMPAT-06 |
+| M4-E01-S03 | Display file resolution and plain/ANSI/AVATAR/RIP files | [#57](https://github.com/mikehodgson/maximus4/issues/57) | M4-E01-S02, M0-E03-S03 | REQ-COMPAT-06, REQ-TERM-06 |
+| M4-E01-S04 | mecca compiler CLI | [#58](https://github.com/mikehodgson/maximus4/issues/58) | M4-E01-S01 | REQ-COMPAT-07 |
+| M4-E01-S05 | Language string engine | [#59](https://github.com/mikehodgson/maximus4/issues/59) | M1-E04-S03, M3-E01-S01 | REQ-COMPAT-08, REQ-NFR-09 |
 
-### M4-E02 Login and logoff
+### M4-E02 Login and logoff [#167](https://github.com/mikehodgson/maximus4/issues/167)
 
 The complete v3 caller lifecycle.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M4-E02-S01 | Login sequence |  | M4-E01-S03, M4-E01-S05, M2-E01-S02, M3-E02-S05 | REQ-USER-01, REQ-USER-08 |
-| M4-E02-S02 | New-user application |  | M4-E02-S01 | REQ-USER-02, REQ-NET-09 |
-| M4-E02-S03 | Limits and time accounting |  | M4-E02-S01, M1-E04-S01 | REQ-USER-03, REQ-NET-08 |
-| M4-E02-S04 | Logoff, caller record, and statistics |  | M4-E02-S01, M2-E01-S05 | REQ-USER-07 |
-| M4-E02-S05 | SSH and RLogin auto-login; legacy password upgrade |  | M4-E02-S01, M3-E02-S03 | REQ-NET-04, REQ-NET-02, REQ-COMPAT-12 |
+| M4-E02-S01 | Login sequence | [#60](https://github.com/mikehodgson/maximus4/issues/60) | M4-E01-S03, M4-E01-S05, M2-E01-S02, M3-E02-S05 | REQ-USER-01, REQ-USER-08 |
+| M4-E02-S02 | New-user application | [#61](https://github.com/mikehodgson/maximus4/issues/61) | M4-E02-S01 | REQ-USER-02, REQ-NET-09 |
+| M4-E02-S03 | Limits and time accounting | [#62](https://github.com/mikehodgson/maximus4/issues/62) | M4-E02-S01, M1-E04-S01 | REQ-USER-03, REQ-NET-08 |
+| M4-E02-S04 | Logoff, caller record, and statistics | [#63](https://github.com/mikehodgson/maximus4/issues/63) | M4-E02-S01, M2-E01-S05 | REQ-USER-07 |
+| M4-E02-S05 | SSH and RLogin auto-login; legacy password upgrade | [#64](https://github.com/mikehodgson/maximus4/issues/64) | M4-E02-S01, M3-E02-S03 | REQ-NET-04, REQ-NET-02, REQ-COMPAT-12 |
 
 ## M5: Menus and user commands
 
 Menus from menus.ctl drive the BBS. The misc, main, and change command blocks work.
 
-### M5-E01 Menu engine
+### M5-E01 Menu engine [#168](https://github.com/mikehodgson/maximus4/issues/168)
 
 Menu display, dispatch, and the misc command block.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M5-E01-S01 | Menu display and option filtering |  | M1-E04-S02, M4-E01-S03, M4-E02-S01 | REQ-MENU-01 |
-| M5-E01-S02 | Dispatcher and misc command block |  | M5-E01-S01 | REQ-MENU-02, REQ-MENU-03 |
-| M5-E01-S03 | Command coverage matrix test |  | M5-E01-S02 | REQ-MENU-02 |
+| M5-E01-S01 | Menu display and option filtering | [#65](https://github.com/mikehodgson/maximus4/issues/65) | M1-E04-S02, M4-E01-S03, M4-E02-S01 | REQ-MENU-01 |
+| M5-E01-S02 | Dispatcher and misc command block | [#66](https://github.com/mikehodgson/maximus4/issues/66) | M5-E01-S01 | REQ-MENU-02, REQ-MENU-03 |
+| M5-E01-S03 | Command coverage matrix test | [#67](https://github.com/mikehodgson/maximus4/issues/67) | M5-E01-S02 | REQ-MENU-02 |
 
-### M5-E02 Main and change commands
+### M5-E02 Main and change commands [#169](https://github.com/mikehodgson/maximus4/issues/169)
 
 User-facing settings and main-menu commands.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M5-E02-S01 | Change-setup commands (Chg_*) |  | M5-E01-S02 | REQ-USER-04 |
-| M5-E02-S02 | Main block: goodbye, userlist, version, yell, leave_comment, statistics |  | M5-E01-S02, M4-E02-S04 | REQ-MENU-02, REQ-USER-06 |
-| M5-E02-S03 | Sysop user editor (in-BBS) |  | M5-E01-S02 | REQ-USER-05 |
+| M5-E02-S01 | Change-setup commands (Chg_*) | [#68](https://github.com/mikehodgson/maximus4/issues/68) | M5-E01-S02 | REQ-USER-04 |
+| M5-E02-S02 | Main block: goodbye, userlist, version, yell, leave_comment, statistics | [#69](https://github.com/mikehodgson/maximus4/issues/69) | M5-E01-S02, M4-E02-S04 | REQ-MENU-02, REQ-USER-06 |
+| M5-E02-S03 | Sysop user editor (in-BBS) | [#70](https://github.com/mikehodgson/maximus4/issues/70) | M5-E01-S02 | REQ-USER-05 |
 
 ## M6: Messages
 
 Full message-base functionality: areas, reading, browsing, entering, editors, netmail, and QWK.
 
-### M6-E01 Areas and reading
+### M6-E01 Areas and reading [#170](https://github.com/mikehodgson/maximus4/issues/170)
 
 Area selection, the reader, browse/scan, and pointers.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M6-E01-S01 | Message area selection and listing |  | M5-E01-S02, M1-E03-S01, M2-E01-S03 | REQ-MSG-01 |
-| M6-E01-S02 | Message reader core |  | M6-E01-S01 | REQ-MSG-02 |
-| M6-E01-S03 | Browse, list, scan, inquire, checkmail, and tag |  | M6-E01-S02 | REQ-MSG-02, REQ-MSG-05 |
-| M6-E01-S04 | Last-read and high-water maintenance |  | M6-E01-S02 | REQ-MSG-05 |
-| M6-E01-S05 | Message tracking and restrict |  | M6-E01-S03 | REQ-MENU-02 |
+| M6-E01-S01 | Message area selection and listing | [#71](https://github.com/mikehodgson/maximus4/issues/71) | M5-E01-S02, M1-E03-S01, M2-E01-S03 | REQ-MSG-01 |
+| M6-E01-S02 | Message reader core | [#72](https://github.com/mikehodgson/maximus4/issues/72) | M6-E01-S01 | REQ-MSG-02 |
+| M6-E01-S03 | Browse, list, scan, inquire, checkmail, and tag | [#73](https://github.com/mikehodgson/maximus4/issues/73) | M6-E01-S02 | REQ-MSG-02, REQ-MSG-05 |
+| M6-E01-S04 | Last-read and high-water maintenance | [#74](https://github.com/mikehodgson/maximus4/issues/74) | M6-E01-S02 | REQ-MSG-05 |
+| M6-E01-S05 | Message tracking and restrict | [#75](https://github.com/mikehodgson/maximus4/issues/75) | M6-E01-S03 | REQ-MENU-02 |
 
-### M6-E02 Writing messages
+### M6-E02 Writing messages [#171](https://github.com/mikehodgson/maximus4/issues/171)
 
 Message entry, editors, reply/forward/kill, and netmail.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M6-E02-S01 | Message entry flow and edit-menu commands |  | M6-E01-S02 | REQ-MSG-03, REQ-MSG-06 |
-| M6-E02-S02 | Line editor (BORED) |  | M6-E02-S01 | REQ-MSG-04 |
-| M6-E02-S03 | Full-screen editor (MaxEd) |  | M6-E02-S01 | REQ-MSG-04 |
-| M6-E02-S04 | Reply, quote, forward, change, kill, hurl, unreceive, and reply-area |  | M6-E02-S01 | REQ-MSG-03 |
-| M6-E02-S05 | Message upload, export, and file attaches |  | M6-E02-S01, M7-E02-S03 | REQ-MSG-03 |
+| M6-E02-S01 | Message entry flow and edit-menu commands | [#76](https://github.com/mikehodgson/maximus4/issues/76) | M6-E01-S02 | REQ-MSG-03, REQ-MSG-06 |
+| M6-E02-S02 | Line editor (BORED) | [#77](https://github.com/mikehodgson/maximus4/issues/77) | M6-E02-S01 | REQ-MSG-04 |
+| M6-E02-S03 | Full-screen editor (MaxEd) | [#78](https://github.com/mikehodgson/maximus4/issues/78) | M6-E02-S01 | REQ-MSG-04 |
+| M6-E02-S04 | Reply, quote, forward, change, kill, hurl, unreceive, and reply-area | [#79](https://github.com/mikehodgson/maximus4/issues/79) | M6-E02-S01 | REQ-MSG-03 |
+| M6-E02-S05 | Message upload, export, and file attaches | [#80](https://github.com/mikehodgson/maximus4/issues/80) | M6-E02-S01, M7-E02-S03 | REQ-MSG-03 |
 
-### M6-E03 QWK offline reader
+### M6-E03 QWK offline reader [#172](https://github.com/mikehodgson/maximus4/issues/172)
 
 Build and accept QWK packets per reader.ctl.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M6-E03-S01 | QWK packet builder |  | M6-E01-S03, M1-E04-S05 | REQ-MSG-07 |
-| M6-E03-S02 | REP packet import |  | M6-E03-S01, M6-E02-S01 | REQ-MSG-07 |
-| M6-E03-S03 | QWK download and upload integration |  | M6-E03-S02, M7-E03-S01, M7-E04-S02 | REQ-MSG-07, REQ-FILE-04 |
+| M6-E03-S01 | QWK packet builder | [#81](https://github.com/mikehodgson/maximus4/issues/81) | M6-E01-S03, M1-E04-S05 | REQ-MSG-07 |
+| M6-E03-S02 | REP packet import | [#82](https://github.com/mikehodgson/maximus4/issues/82) | M6-E03-S01, M6-E02-S01 | REQ-MSG-07 |
+| M6-E03-S03 | QWK download and upload integration | [#83](https://github.com/mikehodgson/maximus4/issues/83) | M6-E03-S02, M7-E03-S01, M7-E04-S02 | REQ-MSG-07, REQ-FILE-04 |
 
 ## M7: Files and transfers
 
 File areas, the built-in X/Y/Zmodem protocols, the upload/download flows, and SFTP/SCP over SSH.
 
-### M7-E01 File areas
+### M7-E01 File areas [#173](https://github.com/mikehodgson/maximus4/issues/173)
 
 Listing, search, view, tagging, and index maintenance.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M7-E01-S01 | File area selection and listings |  | M5-E01-S02, M1-E03-S02, M2-E01-S04 | REQ-FILE-01, REQ-FILE-02 |
-| M7-E01-S02 | Locate and view |  | M7-E01-S01 | REQ-FILE-02, REQ-FILE-08 |
-| M7-E01-S03 | Tagging and download queue |  | M7-E01-S01 | REQ-FILE-02 |
-| M7-E01-S04 | maxfb: index maintenance and FILES.BBS policy |  | M7-E01-S01, M2-E02-S04 | REQ-FILE-07 |
+| M7-E01-S01 | File area selection and listings | [#84](https://github.com/mikehodgson/maximus4/issues/84) | M5-E01-S02, M1-E03-S02, M2-E01-S04 | REQ-FILE-01, REQ-FILE-02 |
+| M7-E01-S02 | Locate and view | [#85](https://github.com/mikehodgson/maximus4/issues/85) | M7-E01-S01 | REQ-FILE-02, REQ-FILE-08 |
+| M7-E01-S03 | Tagging and download queue | [#86](https://github.com/mikehodgson/maximus4/issues/86) | M7-E01-S01 | REQ-FILE-02 |
+| M7-E01-S04 | maxfb: index maintenance and FILES.BBS policy | [#87](https://github.com/mikehodgson/maximus4/issues/87) | M7-E01-S01, M2-E02-S04 | REQ-FILE-07 |
 
-### M7-E02 Transfer protocols
+### M7-E02 Transfer protocols [#174](https://github.com/mikehodgson/maximus4/issues/174)
 
 max-xfer: built-in protocols over an async byte stream.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M7-E02-S01 | Xmodem, Xmodem-CRC, and Xmodem-1K |  | M0-E01-S01 | REQ-FILE-03 |
-| M7-E02-S02 | Ymodem batch and Ymodem-G |  | M7-E02-S01 | REQ-FILE-03 |
-| M7-E02-S03 | Zmodem send |  | M0-E01-S01 | REQ-FILE-03 |
-| M7-E02-S04 | Zmodem receive |  | M7-E02-S03 | REQ-FILE-03, REQ-NFR-04 |
-| M7-E02-S05 | Protocol transport integration |  | M7-E02-S02, M7-E02-S04, M3-E02-S01, M3-E02-S03 | REQ-FILE-03 |
+| M7-E02-S01 | Xmodem, Xmodem-CRC, and Xmodem-1K | [#88](https://github.com/mikehodgson/maximus4/issues/88) | M0-E01-S01 | REQ-FILE-03 |
+| M7-E02-S02 | Ymodem batch and Ymodem-G | [#89](https://github.com/mikehodgson/maximus4/issues/89) | M7-E02-S01 | REQ-FILE-03 |
+| M7-E02-S03 | Zmodem send | [#90](https://github.com/mikehodgson/maximus4/issues/90) | M0-E01-S01 | REQ-FILE-03 |
+| M7-E02-S04 | Zmodem receive | [#91](https://github.com/mikehodgson/maximus4/issues/91) | M7-E02-S03 | REQ-FILE-03, REQ-NFR-04 |
+| M7-E02-S05 | Protocol transport integration | [#92](https://github.com/mikehodgson/maximus4/issues/92) | M7-E02-S02, M7-E02-S04, M3-E02-S01, M3-E02-S03 | REQ-FILE-03 |
 
-### M7-E03 Download and upload flows
+### M7-E03 Download and upload flows [#175](https://github.com/mikehodgson/maximus4/issues/175)
 
 User-facing transfer flows with accounting.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M7-E03-S01 | Download flow and accounting |  | M7-E01-S03, M7-E02-S05, M4-E02-S03 | REQ-FILE-06 |
-| M7-E03-S02 | Upload flow |  | M7-E02-S05, M2-E01-S04 | REQ-FILE-05 |
-| M7-E03-S03 | Sysop file operations |  | M7-E01-S01 | REQ-FILE-07 |
+| M7-E03-S01 | Download flow and accounting | [#93](https://github.com/mikehodgson/maximus4/issues/93) | M7-E01-S03, M7-E02-S05, M4-E02-S03 | REQ-FILE-06 |
+| M7-E03-S02 | Upload flow | [#94](https://github.com/mikehodgson/maximus4/issues/94) | M7-E02-S05, M2-E01-S04 | REQ-FILE-05 |
+| M7-E03-S03 | Sysop file operations | [#95](https://github.com/mikehodgson/maximus4/issues/95) | M7-E01-S01 | REQ-FILE-07 |
 
-### M7-E04 SFTP and SCP
+### M7-E04 SFTP and SCP [#176](https://github.com/mikehodgson/maximus4/issues/176)
 
 File access over the SSH listener, with BBS access rules and accounting.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M7-E04-S01 | SFTP virtual filesystem (read-only browsing and download) |  | M7-E03-S01, M4-E02-S05 | REQ-FILE-04, REQ-NFR-04 |
-| M7-E04-S02 | SFTP uploads |  | M7-E04-S01, M7-E03-S02 | REQ-FILE-04, REQ-FILE-05 |
-| M7-E04-S03 | SCP support |  | M7-E04-S01 | REQ-FILE-04 |
+| M7-E04-S01 | SFTP virtual filesystem (read-only browsing and download) | [#96](https://github.com/mikehodgson/maximus4/issues/96) | M7-E03-S01, M4-E02-S05 | REQ-FILE-04, REQ-NFR-04 |
+| M7-E04-S02 | SFTP uploads | [#97](https://github.com/mikehodgson/maximus4/issues/97) | M7-E04-S01, M7-E03-S02 | REQ-FILE-04, REQ-FILE-05 |
+| M7-E04-S03 | SCP support | [#98](https://github.com/mikehodgson/maximus4/issues/98) | M7-E04-S01 | REQ-FILE-04 |
 
 ## M8: Chat, sysop console, and events
 
 Multinode interaction, the maxcon TUI with snoop and chat, and the event scheduler.
 
-### M8-E01 Multinode
+### M8-E01 Multinode [#177](https://github.com/mikehodgson/maximus4/issues/177)
 
 ChatHub, who's on, paging, private chat, and chat rooms.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M8-E01-S01 | ChatHub and Who's On |  | M5-E01-S02 | REQ-CHAT-01, REQ-USER-06 |
-| M8-E01-S02 | Paging and private chat |  | M8-E01-S01 | REQ-CHAT-02 |
-| M8-E01-S03 | Multinode chat rooms (Chat_CB) |  | M8-E01-S01 | REQ-CHAT-02 |
-| M8-E01-S04 | Inter-node notifications |  | M8-E01-S01 | REQ-CHAT-04 |
+| M8-E01-S01 | ChatHub and Who's On | [#99](https://github.com/mikehodgson/maximus4/issues/99) | M5-E01-S02 | REQ-CHAT-01, REQ-USER-06 |
+| M8-E01-S02 | Paging and private chat | [#100](https://github.com/mikehodgson/maximus4/issues/100) | M8-E01-S01 | REQ-CHAT-02 |
+| M8-E01-S03 | Multinode chat rooms (Chat_CB) | [#101](https://github.com/mikehodgson/maximus4/issues/101) | M8-E01-S01 | REQ-CHAT-02 |
+| M8-E01-S04 | Inter-node notifications | [#102](https://github.com/mikehodgson/maximus4/issues/102) | M8-E01-S01 | REQ-CHAT-04 |
 
-### M8-E02 Sysop console (maxcon)
+### M8-E02 Sysop console (maxcon) [#178](https://github.com/mikehodgson/maximus4/issues/178)
 
 TUI over the admin channel.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M8-E02-S01 | maxcon node overview |  | M3-E03-S01 | REQ-SYSOP-01 |
-| M8-E02-S02 | Snoop |  | M8-E02-S01 | REQ-SYSOP-02 |
-| M8-E02-S03 | Break-in chat, kick, time, and priv changes |  | M8-E02-S02 | REQ-SYSOP-02, REQ-CHAT-03 |
-| M8-E02-S04 | Local login node |  | M8-E02-S01, M4-E02-S01 | REQ-SYSOP-03 |
-| M8-E02-S05 | Yell / sysop page |  | M8-E02-S03, M5-E02-S02 | REQ-CHAT-03 |
+| M8-E02-S01 | maxcon node overview | [#103](https://github.com/mikehodgson/maximus4/issues/103) | M3-E03-S01 | REQ-SYSOP-01 |
+| M8-E02-S02 | Snoop | [#104](https://github.com/mikehodgson/maximus4/issues/104) | M8-E02-S01 | REQ-SYSOP-02 |
+| M8-E02-S03 | Break-in chat, kick, time, and priv changes | [#105](https://github.com/mikehodgson/maximus4/issues/105) | M8-E02-S02 | REQ-SYSOP-02, REQ-CHAT-03 |
+| M8-E02-S04 | Local login node | [#106](https://github.com/mikehodgson/maximus4/issues/106) | M8-E02-S01, M4-E02-S01 | REQ-SYSOP-03 |
+| M8-E02-S05 | Yell / sysop page | [#107](https://github.com/mikehodgson/maximus4/issues/107) | M8-E02-S03, M5-E02-S02 | REQ-CHAT-03 |
 
-### M8-E03 Event scheduler
+### M8-E03 Event scheduler [#179](https://github.com/mikehodgson/maximus4/issues/179)
 
 v3 events semantics without errorlevel exits.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M8-E03-S01 | Event scheduler and time-until-event limits |  | M1-E04-S06, M4-E02-S03 | REQ-SYSOP-04 |
-| M8-E03-S02 | Event actions |  | M8-E03-S01 | REQ-SYSOP-04, REQ-DOOR-05 |
+| M8-E03-S01 | Event scheduler and time-until-event limits | [#108](https://github.com/mikehodgson/maximus4/issues/108) | M1-E04-S06, M4-E02-S03 | REQ-SYSOP-04 |
+| M8-E03-S02 | Event actions | [#109](https://github.com/mikehodgson/maximus4/issues/109) | M8-E03-S01 | REQ-SYSOP-04, REQ-DOOR-05 |
 
 ## M9: MEX
 
 Run v3 compiled .VM scripts unchanged, and compile .mex sources with a Rust compiler.
 
-### M9-E01 MEX virtual machine
+### M9-E01 MEX virtual machine [#180](https://github.com/mikehodgson/maximus4/issues/180)
 
 Execute v3 .VM images.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M9-E01-S01 | VM image loader and disassembler |  | M0-E02-S02, M0-E01-S01 | REQ-MEX-01 |
-| M9-E01-S02 | Core interpreter: arithmetic, flow, and stack |  | M9-E01-S01 | REQ-MEX-01 |
-| M9-E01-S03 | Strings and heap |  | M9-E01-S02 | REQ-MEX-01 |
-| M9-E01-S04 | Function calls, imports, and runtime limits |  | M9-E01-S03 | REQ-MEX-01, REQ-MEX-05 |
-| M9-E01-S05 | Global struct marshalling |  | M9-E01-S04, M2-E01-S02 | REQ-MEX-03 |
+| M9-E01-S01 | VM image loader and disassembler | [#110](https://github.com/mikehodgson/maximus4/issues/110) | M0-E02-S02, M0-E01-S01 | REQ-MEX-01 |
+| M9-E01-S02 | Core interpreter: arithmetic, flow, and stack | [#111](https://github.com/mikehodgson/maximus4/issues/111) | M9-E01-S01 | REQ-MEX-01 |
+| M9-E01-S03 | Strings and heap | [#112](https://github.com/mikehodgson/maximus4/issues/112) | M9-E01-S02 | REQ-MEX-01 |
+| M9-E01-S04 | Function calls, imports, and runtime limits | [#113](https://github.com/mikehodgson/maximus4/issues/113) | M9-E01-S03 | REQ-MEX-01, REQ-MEX-05 |
+| M9-E01-S05 | Global struct marshalling | [#114](https://github.com/mikehodgson/maximus4/issues/114) | M9-E01-S04, M2-E01-S02 | REQ-MEX-03 |
 
-### M9-E02 MEX intrinsics
+### M9-E02 MEX intrinsics [#181](https://github.com/mikehodgson/maximus4/issues/181)
 
 The v3 intrinsic table, bound to v4 services.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M9-E02-S01 | I/O intrinsics |  | M9-E01-S04, M4-E01-S04 | REQ-MEX-02 |
-| M9-E02-S02 | String and time intrinsics |  | M9-E01-S04 | REQ-MEX-02 |
-| M9-E02-S03 | Sandboxed file I/O intrinsics |  | M9-E01-S04, M0-E03-S03 | REQ-MEX-02, REQ-MEX-05, REQ-COMPAT-13 |
-| M9-E02-S04 | User, area, message, and file intrinsics |  | M9-E01-S05, M6-E01-S01, M7-E01-S01 | REQ-MEX-02 |
-| M9-E02-S05 | Miscellaneous intrinsics and documented stubs |  | M9-E02-S01 | REQ-MEX-02 |
-| M9-E02-S06 | Run the shipped scripts |  | M9-E02-S01, M9-E02-S02, M9-E02-S03, M9-E02-S04, M9-E02-S05 | REQ-MEX-01, REQ-MEX-02, REQ-MEX-03, REQ-COMPAT-09 |
+| M9-E02-S01 | I/O intrinsics | [#115](https://github.com/mikehodgson/maximus4/issues/115) | M9-E01-S04, M4-E01-S04 | REQ-MEX-02 |
+| M9-E02-S02 | String and time intrinsics | [#116](https://github.com/mikehodgson/maximus4/issues/116) | M9-E01-S04 | REQ-MEX-02 |
+| M9-E02-S03 | Sandboxed file I/O intrinsics | [#117](https://github.com/mikehodgson/maximus4/issues/117) | M9-E01-S04, M0-E03-S03 | REQ-MEX-02, REQ-MEX-05, REQ-COMPAT-13 |
+| M9-E02-S04 | User, area, message, and file intrinsics | [#118](https://github.com/mikehodgson/maximus4/issues/118) | M9-E01-S05, M6-E01-S01, M7-E01-S01 | REQ-MEX-02 |
+| M9-E02-S05 | Miscellaneous intrinsics and documented stubs | [#119](https://github.com/mikehodgson/maximus4/issues/119) | M9-E02-S01 | REQ-MEX-02 |
+| M9-E02-S06 | Run the shipped scripts | [#120](https://github.com/mikehodgson/maximus4/issues/120) | M9-E02-S01, M9-E02-S02, M9-E02-S03, M9-E02-S04, M9-E02-S05 | REQ-MEX-01, REQ-MEX-02, REQ-MEX-03, REQ-COMPAT-09 |
 
-### M9-E03 MEX compiler
+### M9-E03 MEX compiler [#182](https://github.com/mikehodgson/maximus4/issues/182)
 
 A Rust compiler that emits .VM files compatible with v3.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M9-E03-S01 | Lexer, preprocessor, and parser |  | M0-E01-S01 | REQ-MEX-04 |
-| M9-E03-S02 | Semantic analysis |  | M9-E03-S01 | REQ-MEX-04 |
-| M9-E03-S03 | Code generation |  | M9-E03-S02, M9-E01-S04 | REQ-MEX-04 |
-| M9-E03-S04 | Golden comparisons against v3 output |  | M9-E03-S03, M9-E02-S06 | REQ-MEX-04, REQ-COMPAT-09 |
+| M9-E03-S01 | Lexer, preprocessor, and parser | [#121](https://github.com/mikehodgson/maximus4/issues/121) | M0-E01-S01 | REQ-MEX-04 |
+| M9-E03-S02 | Semantic analysis | [#122](https://github.com/mikehodgson/maximus4/issues/122) | M9-E03-S01 | REQ-MEX-04 |
+| M9-E03-S03 | Code generation | [#123](https://github.com/mikehodgson/maximus4/issues/123) | M9-E03-S02, M9-E01-S04 | REQ-MEX-04 |
+| M9-E03-S04 | Golden comparisons against v3 output | [#124](https://github.com/mikehodgson/maximus4/issues/124) | M9-E03-S03, M9-E02-S06 | REQ-MEX-04, REQ-COMPAT-09 |
 
 ## M10: Doors and external programs
 
 Run classic and modern doors over Telnet and SSH with standard drop files.
 
-### M10-E01 Door runner
+### M10-E01 Door runner [#183](https://github.com/mikehodgson/maximus4/issues/183)
 
 Drop files, process bridging, and the Xtern_* menu commands.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M10-E01-S01 | Drop file writers |  | M4-E02-S03 | REQ-DOOR-01 |
-| M10-E01-S02 | stdio door runner (PTY/ConPTY) |  | M10-E01-S01, M3-E02-S04 | REQ-DOOR-02 |
-| M10-E01-S03 | DOOR32 socket handoff |  | M10-E01-S02 | REQ-DOOR-03 |
-| M10-E01-S04 | Xtern_* semantics and substitutions |  | M10-E01-S02, M5-E01-S02 | REQ-DOOR-04, REQ-DOOR-05 |
+| M10-E01-S01 | Drop file writers | [#125](https://github.com/mikehodgson/maximus4/issues/125) | M4-E02-S03 | REQ-DOOR-01 |
+| M10-E01-S02 | stdio door runner (PTY/ConPTY) | [#126](https://github.com/mikehodgson/maximus4/issues/126) | M10-E01-S01, M3-E02-S04 | REQ-DOOR-02 |
+| M10-E01-S03 | DOOR32 socket handoff | [#127](https://github.com/mikehodgson/maximus4/issues/127) | M10-E01-S02 | REQ-DOOR-03 |
+| M10-E01-S04 | Xtern_* semantics and substitutions | [#128](https://github.com/mikehodgson/maximus4/issues/128) | M10-E01-S02, M5-E01-S02 | REQ-DOOR-04, REQ-DOOR-05 |
 
 ## M11: FidoNet tosser (maxtoss)
 
 Toss and scan FTN mail into and out of the SQLite message store, compatible with existing Squish setups.
 
-### M11-E01 FTN formats and configuration
+### M11-E01 FTN formats and configuration [#184](https://github.com/mikehodgson/maximus4/issues/184)
 
 Codecs and configuration.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M11-E01-S01 | Packet codec (Type-2, 2+, 2.2) |  | M0-E03-S05 | REQ-FTN-01, REQ-FTN-02 |
-| M11-E01-S02 | Bundles |  | M11-E01-S01 | REQ-FTN-02, REQ-FILE-08 |
-| M11-E01-S03 | BinkleyTerm-Style Outbound |  | M11-E01-S01 | REQ-FTN-03, REQ-FTN-04 |
-| M11-E01-S04 | squish.cfg and AREAS.BBS |  | M1-E03-S01, M0-E03-S05 | REQ-FTN-05 |
+| M11-E01-S01 | Packet codec (Type-2, 2+, 2.2) | [#129](https://github.com/mikehodgson/maximus4/issues/129) | M0-E03-S05 | REQ-FTN-01, REQ-FTN-02 |
+| M11-E01-S02 | Bundles | [#130](https://github.com/mikehodgson/maximus4/issues/130) | M11-E01-S01 | REQ-FTN-02, REQ-FILE-08 |
+| M11-E01-S03 | BinkleyTerm-Style Outbound | [#131](https://github.com/mikehodgson/maximus4/issues/131) | M11-E01-S01 | REQ-FTN-03, REQ-FTN-04 |
+| M11-E01-S04 | squish.cfg and AREAS.BBS | [#132](https://github.com/mikehodgson/maximus4/issues/132) | M1-E03-S01, M0-E03-S05 | REQ-FTN-05 |
 
-### M11-E02 Toss
+### M11-E02 Toss [#185](https://github.com/mikehodgson/maximus4/issues/185)
 
 Inbound processing.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M11-E02-S01 | Echomail toss |  | M11-E01-S02, M11-E01-S04, M6-E01-S01 | REQ-FTN-02 |
-| M11-E02-S02 | Netmail toss |  | M11-E02-S01 | REQ-FTN-02, REQ-FTN-04 |
-| M11-E02-S03 | Echo export tracking |  | M6-E02-S01 | REQ-FTN-03 |
+| M11-E02-S01 | Echomail toss | [#133](https://github.com/mikehodgson/maximus4/issues/133) | M11-E01-S02, M11-E01-S04, M6-E01-S01 | REQ-FTN-02 |
+| M11-E02-S02 | Netmail toss | [#134](https://github.com/mikehodgson/maximus4/issues/134) | M11-E02-S01 | REQ-FTN-02, REQ-FTN-04 |
+| M11-E02-S03 | Echo export tracking | [#135](https://github.com/mikehodgson/maximus4/issues/135) | M6-E02-S01 | REQ-FTN-03 |
 
-### M11-E03 Scan and route
+### M11-E03 Scan and route [#186](https://github.com/mikehodgson/maximus4/issues/186)
 
 Outbound processing and the CLI.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M11-E03-S01 | Echomail scan |  | M11-E02-S03, M11-E01-S03 | REQ-FTN-03 |
-| M11-E03-S02 | Netmail routing |  | M11-E02-S02, M11-E01-S03 | REQ-FTN-04 |
-| M11-E03-S03 | maxtoss CLI and event integration |  | M11-E03-S01, M11-E03-S02, M8-E03-S02 | REQ-SYSOP-05, REQ-FTN-02, REQ-FTN-03 |
-| M11-E03-S04 | Two-node end-to-end |  | M11-E03-S03 | REQ-FTN-02, REQ-FTN-03, REQ-FTN-04 |
+| M11-E03-S01 | Echomail scan | [#136](https://github.com/mikehodgson/maximus4/issues/136) | M11-E02-S03, M11-E01-S03 | REQ-FTN-03 |
+| M11-E03-S02 | Netmail routing | [#137](https://github.com/mikehodgson/maximus4/issues/137) | M11-E02-S02, M11-E01-S03 | REQ-FTN-04 |
+| M11-E03-S03 | maxtoss CLI and event integration | [#138](https://github.com/mikehodgson/maximus4/issues/138) | M11-E03-S01, M11-E03-S02, M8-E03-S02 | REQ-SYSOP-05, REQ-FTN-02, REQ-FTN-03 |
+| M11-E03-S04 | Two-node end-to-end | [#139](https://github.com/mikehodgson/maximus4/issues/139) | M11-E03-S03 | REQ-FTN-02, REQ-FTN-03, REQ-FTN-04 |
 
-### M11-E04 binkp mailer (stretch)
+### M11-E04 binkp mailer (stretch) [#187](https://github.com/mikehodgson/maximus4/issues/187)
 
 Optional built-in mailer.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M11-E04-S01 | binkp mailer |  | M11-E01-S03 | REQ-FTN-07 |
+| M11-E04-S01 | binkp mailer | [#140](https://github.com/mikehodgson/maximus4/issues/140) | M11-E01-S03 | REQ-FTN-07 |
 
 ## M12: Hardening and release
 
 Packaging, security, performance, and the migration documentation for the 4.0 release.
 
-### M12-E01 Packaging
+### M12-E01 Packaging [#188](https://github.com/mikehodgson/maximus4/issues/188)
 
 Installable artifacts for both platforms.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M12-E01-S01 | Windows Service |  | M3-E03-S01 | REQ-NFR-06 |
-| M12-E01-S02 | systemd unit |  | M3-E03-S01 | REQ-NFR-06 |
-| M12-E01-S03 | Release workflow |  | M0-E01-S03 | REQ-NFR-06, REQ-NFR-01 |
-| M12-E01-S04 | Sample system and `max init` |  | M5-E01-S03, M4-E01-S05 | REQ-NFR-06 |
+| M12-E01-S01 | Windows Service | [#141](https://github.com/mikehodgson/maximus4/issues/141) | M3-E03-S01 | REQ-NFR-06 |
+| M12-E01-S02 | systemd unit | [#142](https://github.com/mikehodgson/maximus4/issues/142) | M3-E03-S01 | REQ-NFR-06 |
+| M12-E01-S03 | Release workflow | [#143](https://github.com/mikehodgson/maximus4/issues/143) | M0-E01-S03 | REQ-NFR-06, REQ-NFR-01 |
+| M12-E01-S04 | Sample system and `max init` | [#144](https://github.com/mikehodgson/maximus4/issues/144) | M5-E01-S03, M4-E01-S05 | REQ-NFR-06 |
 
-### M12-E02 Security and performance
+### M12-E02 Security and performance [#189](https://github.com/mikehodgson/maximus4/issues/189)
 
 Release hardening.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M12-E02-S01 | Bans and brute-force protection |  | M4-E02-S01, M3-E02-S04 | REQ-NET-08, REQ-NFR-04 |
-| M12-E02-S02 | Fuzzing |  | M2-E02-S02, M1-E01-S01, M4-E01-S04, M11-E01-S01, M9-E01-S01 | REQ-NFR-07, REQ-NFR-04 |
-| M12-E02-S03 | 64-session load test |  | M6-E01-S03, M8-E01-S02 | REQ-NFR-02 |
-| M12-E02-S04 | Security review |  | M7-E04-S03, M10-E01-S03, M9-E02-S03 | REQ-NFR-04 |
+| M12-E02-S01 | Bans and brute-force protection | [#145](https://github.com/mikehodgson/maximus4/issues/145) | M4-E02-S01, M3-E02-S04 | REQ-NET-08, REQ-NFR-04 |
+| M12-E02-S02 | Fuzzing | [#146](https://github.com/mikehodgson/maximus4/issues/146) | M2-E02-S02, M1-E01-S01, M4-E01-S04, M11-E01-S01, M9-E01-S01 | REQ-NFR-07, REQ-NFR-04 |
+| M12-E02-S03 | 64-session load test | [#147](https://github.com/mikehodgson/maximus4/issues/147) | M6-E01-S03, M8-E01-S02 | REQ-NFR-02 |
+| M12-E02-S04 | Security review | [#148](https://github.com/mikehodgson/maximus4/issues/148) | M7-E04-S03, M10-E01-S03, M9-E02-S03 | REQ-NFR-04 |
 
-### M12-E03 Documentation
+### M12-E03 Documentation [#190](https://github.com/mikehodgson/maximus4/issues/190)
 
 Sysop-facing docs.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M12-E03-S01 | Migration guide (v3 to v4) |  | M2-E03-S06 | REQ-COMPAT-01 |
-| M12-E03-S02 | Configuration reference |  | M1-E05-S01 | REQ-COMPAT-02 |
-| M12-E03-S03 | Final compatibility audit |  | M12-E03-S01, M9-E03-S04, M11-E03-S04, M10-E01-S04 | REQ-COMPAT-01 |
+| M12-E03-S01 | Migration guide (v3 to v4) | [#149](https://github.com/mikehodgson/maximus4/issues/149) | M2-E03-S06 | REQ-COMPAT-01 |
+| M12-E03-S02 | Configuration reference | [#150](https://github.com/mikehodgson/maximus4/issues/150) | M1-E05-S01 | REQ-COMPAT-02 |
+| M12-E03-S03 | Final compatibility audit | [#151](https://github.com/mikehodgson/maximus4/issues/151) | M12-E03-S01, M9-E03-S04, M11-E03-S04, M10-E01-S04 | REQ-COMPAT-01 |
