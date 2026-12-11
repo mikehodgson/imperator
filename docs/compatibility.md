@@ -42,6 +42,11 @@ The status column uses these values:
 | `FILES.DAT/IDX/DMP` (FB index) | | IMPORTED (download counters and upload info) | M2-E02-S04 | TODO |
 | `CALLERS.BBS` | `File Callers` | IMPORTED | M2-E02-S05, M2-E03-S05 | TODO |
 | `BBSTAT??.BBS`, `LASTUS??.BBS` | | IMPORTED (stats) | M2-E02-S05 | TODO |
+| DOS `stamp_combo` and FTS-0001 dates | USER.BBS, messages, file records | Decoded as local civil time; v4 uses jiff for civil/zoned conversions | M0-E03-S01, M2-E03 | TODO (codec exists; import integration pending) |
+| CP437 text and FTN `CHRS` charset | users, messages, file descriptions | Decoded to UTF-8; CP437/CP850/Latin-1/UTF-8 converters are available at boundaries | M0-E03-S02, M2-E03 | TODO (codec exists; importer/session integration pending) |
+| DOS-style paths and drive remaps | `.CTL` and `.CFG` paths | Resolved through confined, case-insensitive `SysPath` | M0-E03-S03, M1-E02 | TODO (resolver exists; config integration pending) |
+| `access.ctl` classes and ACS | `access.ctl`, `menus.ctl`, area files | Core evaluator handles privilege, class, key, and name/alias terms | M0-E03-S04, M1-E04 | TODO (evaluator exists; config/session integration pending) |
+| FTN address text | `Address` lines, message kludges, `squish.cfg` | Core type parses 2D–5D, partial forms, and v3 `-1`/`All`/`World` wildcards | M0-E03-S05, M11-E01 | TODO (type exists; config/packet integration pending) |
 | `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format (UTF-8), plus tracing logs. Writer and format: [logging.md](v3-reference/logging.md) (M0-E01-S03). Still to do: reading `Log File`/`Log Mode` from `max.ctl`. | M0-E01-S03, M1-E02 | TODO |
 | Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED | M4-E01-S01..S03 | TODO |
 | MECCA sources `*.mec` | | RENDERED after `max-tools mecca` compiles them | M4-E01-S04 | TODO |
