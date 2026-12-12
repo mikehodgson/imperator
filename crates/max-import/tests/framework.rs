@@ -118,7 +118,7 @@ fn reports_progress_for_every_step() {
         },
     )
     .unwrap();
-    assert!(!steps.is_empty());
+    assert_ne!(steps.len(), 0);
     let total = steps[0].1;
     assert_eq!(steps.len(), total);
     assert!(steps.iter().enumerate().all(|(i, s)| s.0 == i + 1));

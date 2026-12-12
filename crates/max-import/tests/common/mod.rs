@@ -3,6 +3,7 @@
 #![allow(dead_code, clippy::unwrap_used)]
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -30,7 +31,7 @@ pub fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// The fixture system with the DOSBox lab data in place, plus a `*.MSG` area named `SDM`.
+/// The fixture system with the `DOSBox` lab data in place, plus a `*.MSG` area named `SDM`.
 /// Returns the temp dir (keep it alive) and the system directory inside it.
 pub fn lab_system() -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
@@ -84,7 +85,10 @@ fn hash_into(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, String>) {
             hash_into(root, &path, out);
         } else {
             let digest = Sha256::digest(fs::read(&path).unwrap());
-            let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+            let hex = digest.iter().fold(String::new(), |mut s, b| {
+                let _ = write!(s, "{b:02x}");
+                s
+            });
             out.insert(path.strip_prefix(root).unwrap().to_path_buf(), hex);
         }
     }

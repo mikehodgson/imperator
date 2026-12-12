@@ -85,7 +85,8 @@ pub struct MessageAreaReport {
 pub struct FileAreaReport {
     /// The area name (the v4 tag).
     pub tag: String,
-    /// Where the listing came from: `files.dat`, `files.bbs`, or `none`.
+    /// Where the listing came from: `files.bbs`, `files.bbs+files.dat`, `files.dat` (no
+    /// FILES.BBS), or `none`.
     pub source: String,
     /// The listing path.
     pub listing: String,
