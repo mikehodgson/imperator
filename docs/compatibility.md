@@ -28,8 +28,8 @@ The status column uses these values:
 | `protocol.ctl` | | Parsed into typed protocol definitions for diagnostics. Each external protocol is IGNORED with a warning; the built-ins are used instead ([reference](v3-reference/transfer-config.md#protocolctl)). | M1-E04-S05 | PARSED |
 | `compress.cfg` | | Parsed with v3 `DOS`/`OS2`/`NT` line prefixes (NT by default) into archivers with add/extract/view templates and signature detection; used for bundles, QWK, and archive listings ([reference](v3-reference/transfer-config.md#compresscfg)). | M1-E04-S05 | PARSED |
 | `reader.ctl` | | Parsed into QWK settings: archiver file, packet name (8 characters), work directory, phone, and max messages ([reference](v3-reference/transfer-config.md#readerctl)). | M1-E04-S05 | PARSED |
-| `colors.ctl` | | PARSED | M1-E04-S06 | TODO |
-| Events files (`events*.bbs`) | | PARSED | M1-E04-S06, M8-E03-S01 | TODO |
+| `colors.ctl` | | Parsed into PC text attributes for the 18 status, pop-up, and WFC slots, with v3 colour names, `on` backgrounds, and `blink`; obsolete v3.0 statements warn ([reference](v3-reference/events.md#colorsctl)). | M1-E04-S06 | PARSED |
+| Events files (`events*.bbs`) | `events%02x.bbs` per task | Parsed into ordered events (days, start/end, `exit`, `bells`, `maxyell`, `tune`) with v3 matching semantics ([reference](v3-reference/events.md)). The binary `.dat` cache is not read; `exit=` becomes a named action in M8-E03-S01. | M1-E04-S06, M8-E03-S01 | PARSED |
 | `*.prm` (SILT output) | | IGNORED. v4 reads the `.ctl` sources. | M1-E02-S01 | TODO |
 | `*.mnu` (compiled menus) | | IGNORED; v4 reads `menus.ctl` directly. | M1-E04-S02 | IGNORED |
 | `marea.dat/idx`, `farea.dat/idx` | | IGNORED; v4 reads `msgarea.ctl` and `filearea.ctl` directly. | M1-E03-S01..S02 | IGNORED |

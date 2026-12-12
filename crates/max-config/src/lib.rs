@@ -3,6 +3,8 @@
 mod access;
 mod archivers;
 mod areas;
+mod colors;
+mod events;
 mod language;
 mod lexer;
 mod loader;
@@ -18,6 +20,10 @@ pub use areas::{
     AreaBarricade, AreaDefinitions, AreaDivision, AreaEntry, AreaMenuName, AreaOverride, FileArea,
     FileAreaFlag, FileAreaType, MessageArea, MessageBaseFormat, MessageOrigin, MessageRenum,
     MessageStyle, MessageStyleFlag, OriginAddress,
+};
+pub use colors::{ColorDefinitions, ColorSlot, parse_attribute};
+pub use events::{
+    DAY_ALL, DAY_SUNDAY, DAY_WEEKDAYS, DAY_WEEKEND, Event, EventFile, EventTime, MAX_TUNE_NAME,
 };
 pub use language::{
     LanguageDefinitions, LanguageEntry, LanguageSymbol, MAX_HEAP_BYTES, MAX_HEAP_NAME_BYTES,
