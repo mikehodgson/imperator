@@ -168,8 +168,8 @@ ac = [
 [[milestone.epic.story]]
 id = "M1-E04-S05"
 title = "protocol.ctl, compress.cfg, and reader.ctl parsers"
-summary = "Parse protocol definitions (kept for diagnostics; external protocols are out of scope and warn), archiver definitions in compress.cfg (used for file viewing, QWK, and FTN bundles), and reader.ctl (QWK settings)."
-reqs = ["REQ-FILE-08", "REQ-MSG-07", "REQ-COMPAT-04"]
+summary = "Parse external protocol definitions (offered at runtime by M10-E01-S05; unusable definitions warn, and each command is classified as socket or stdio I/O), archiver definitions in compress.cfg (used for file viewing, QWK, and FTN bundles), and reader.ctl (QWK settings)."
+reqs = ["REQ-FILE-08", "REQ-FILE-09", "REQ-MSG-07", "REQ-COMPAT-04"]
 v3 = ["util/s_proto.c", "ctl/protocol.ctl", "ctl/compress.cfg", "ctl/reader.ctl"]
 deps = ["M1-E01-S02"]
 ac = [
