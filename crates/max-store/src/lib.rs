@@ -17,6 +17,7 @@
 
 mod db;
 mod error;
+pub mod files;
 pub mod messages;
 pub mod meta;
 mod migrate;
