@@ -150,3 +150,57 @@ Each user owns a slot number, `lastread_ptr`. v3 allocates a new user the next u
 | *.MSG | `LASTREAD.BBS` in the area directory; the legacy single-user file `LASTREAD` (no extension) is used when `lastread_ptr` is 0 | u16 message number |
 
 v3 extends the files with zero entries as needed. A missing file, or an offset past the end, means "nothing read" (0).
+
+## v4 storage mapping
+
+v4 stores users in the SQLite `users` table (`crates/max-store/migrations/0002_users.sql`, repository `max_store::users`). The importer (M2-E02) maps each `_usr` field as follows.
+
+| `_usr` field | v4 column(s) | Notes |
+|---|---|---|
+| name | `name` | Unique, case-insensitive (ASCII), and shares one namespace with `alias` |
+| city | `city` | |
+| alias | `alias` | An empty string becomes NULL |
+| phone | `voice_phone` | |
+| lastread_ptr | `lastread_slot` | Kept so the importer can map the last-read files. NULL for users created in v4 |
+| timeremaining | — | Dropped; only meaningful while handing off to an external program |
+| pwd + `bits` 0x40 | `password` | An MD5 digest becomes `md5:<hex>` and is upgraded to argon2id on the next successful login. Plaintext is hashed to argon2id at import and never stored |
+| times | `times_called` | |
+| help | `help_level` | |
+| group | — | Dropped; unused by v3 |
+| video | `video` | |
+| nulls | `nulls` | |
+| bits 0x01/0x02/0x04/0x08/0x10/0x20/0x80 | `hotkeys`, `chat_unavailable`, `fs_reader`, `nerd`, `hidden`, `raw_tabs`, `rip` | One boolean column per bit |
+| dob_year, dob_month, dob_day | `dob_year`, `dob_month`, `dob_day` | Zero becomes NULL (unknown) |
+| bits2 0x0001/0x0002/0x0008/0x0010/0x0040/0x0080 | `last_logon_failed`, `ibm_chars`, `line_editor`, `more_prompt`, `configured`, `clear_screen` | |
+| bits2 obsolete bits (0x0004, 0x0020, 0x0100–0x8000) | `legacy_bits2` | Preserved verbatim |
+| max2priv | — | Dropped; obsolete |
+| dataphone | `data_phone` | |
+| struct_len | — | Dropped; a format detail |
+| time | `minutes_today` | |
+| delflag 0x01 / 0x02 | `deleted_at` / `permanent` | A deleted user gets `deleted_at` set to the import time |
+| msgs_posted, msgs_read | `msgs_posted`, `msgs_read` | |
+| width, len | `screen_width`, `screen_height` | |
+| credit, debit | `netmail_credit`, `netmail_debit` | |
+| xp_priv, xp_date, xp_mins, xp_flag | `expiry_priv`, `expiry_date`, `expiry_minutes`, `expiry_flags` | A zero date becomes NULL |
+| sex | `sex` | |
+| ludate | `last_call_at` | |
+| xkeys | `keys` | Same bit layout |
+| lang | `language` | |
+| def_proto | `default_protocol` | Signed; negative means none / built-in |
+| up, down, downtoday | `kb_uploaded`, `kb_downloaded`, `kb_downloaded_today` | A negative `downtoday` becomes 0 |
+| call | `calls_today` | |
+| compress | `archiver` | |
+| df_save, extra, reserved bytes | — | Dropped; door hand-off scratch, unused, and padding. v4 has no v3 exporter (ADR-0003) |
+| date_1stcall | `first_call_at` | |
+| date_pwd_chg | `password_changed_at` | |
+| nup, ndown, ndowntoday | `files_uploaded`, `files_downloaded`, `files_downloaded_today` | A negative `ndowntoday` becomes 0 |
+| time_added | `minutes_added_today` | |
+| msg, files | `msg_area`, `file_area` | Area tags |
+| point_credit, point_debit | `point_credit`, `point_debit` | |
+| date_newfile | `new_files_since` | |
+| priv | `priv` | |
+| — | `id`, `created_at` | v4 row id and creation (import) time |
+
+Timestamps are stored as ISO 8601 local date-times (`2024-06-19T15:22:45`), the same local-time meaning as v3 stamps.
+
+v4 keeps v3's case-insensitive passwords: ASCII letters are folded to lower case before hashing, both for argon2id and for checking legacy MD5 digests (which hash the CP437 bytes).

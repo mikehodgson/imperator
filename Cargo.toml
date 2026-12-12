@@ -19,14 +19,17 @@ max-paths = { path = "crates/max-paths" }
 
 # Third-party crates. Keep versions here; member crates use `.workspace = true`.
 anyhow = "1.0.105"
+argon2 = { version = "0.6.0", features = ["getrandom"] }
 clap = { version = "4.6.10", features = ["derive"] }
 insta = { version = "1.49.0", default-features = false }
 jiff = "1.1.1"
 md-5 = "0.11.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 sha2 = "0.11.3"
 socket2 = { version = "0.6.7", features = ["all"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+tokio = "1.54.2"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
 
@@ -48,6 +51,16 @@ expect_used = "warn"
 todo = "warn"
 undocumented_unsafe_blocks = "warn"
 unwrap_used = "warn"
+
+# Keep password hashing and the bundled SQLite fast in debug test runs.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

@@ -134,3 +134,22 @@ A reader should handle each of these with a diagnostic rather than a panic:
 - a chain with a cycle;
 - an `.SQI` entry pointing at a free frame;
 - `msg_length` greater than `frame_length`, or `clen` greater than `msg_length − 238`.
+
+## v4 storage mapping
+
+v4 keeps messages in SQLite (`crates/max-store/migrations/0003_messages.sql`, repository `max_store::messages`). Squish and *.MSG bases are imported (M2-E03); v4 does not write them.
+
+| Squish data | v4 column(s) | Notes |
+|---|---|---|
+| Message number (position) | `messages.number` | Killing a message leaves a gap until the area is renumbered |
+| UMSGID | `messages.uid` | Never reused. `msg_areas.next_uid` holds the next one |
+| High-water mark | `msg_areas.high_water_uid` | |
+| XMSG attr | `attributes` | `Attributes` constants match MsgAPI `MSG*`; unknown bits are preserved |
+| from, to, subj, orig, dest | `from_name`, `to_name`, `subject`, `orig_addr`, `dest_addr` | Addresses are stored as text, e.g. `1:234/56.7` |
+| date_written, date_arrived | `written_at`, `arrived_at` | |
+| utc_ofs | `utc_offset` | Minutes |
+| replyto, replies[9] | `reply_to_uid`, `message_replies` | v4 allows any number of replies |
+| ftsc_date | `fts_date` | Kept for faithful re-export |
+| Control info | `kludges` | Newline-separated, without the leading `^A` |
+| SEEN-BY, PATH | `seen_by`, `path` | Taken from the text and control info |
+| Last-read files (SQL/LMR) | `last_read` | Per user and area, both as uids |

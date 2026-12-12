@@ -83,3 +83,17 @@ Each line is:
 4. the message.
 
 Example (illustrative): `+ 05 Jan 14:03:22 MAX  Mike Hodgson calling (1st call today)`. The two spaces come from the tag `MAX ` and its trailing space. Full details are in [logging.md](logging.md).
+
+## v4 storage mapping
+
+v4 keeps this data in SQLite (`crates/max-store/migrations/0005_callers.sql`, repositories `max_store::callers` and `max_store::security`). The importer (M2-E03) maps it as follows.
+
+| v3 data | v4 table | Notes |
+|---|---|---|
+| CALLERS.BBS record | `callers` | One row per call. The 16-bit counters are widened to 32 bits, and `added` to a signed 32-bit `minutes_added`. `task` becomes `node`. v4 adds `user_id` (set to NULL if the user is deleted), `remote_addr`, and `transport` |
+| callinfo flags | `callers.flags` | Every `CALL_*` bit is a `CallerFlags` constant; unknown bits are preserved |
+| BBSTATnn.BBS | `node_stats` | One row per node. `online_date` (Unix seconds) becomes the `online_since` timestamp, and `date` becomes the `today` date |
+| LASTUSnn.BBS / LASTUSER.BBS | `callers` | The last caller on a node, or on any node, is the newest `callers` row. v4 does not keep a copy of the user record |
+| (none) | `sessions` | v4 only: who is online on each node |
+| (none) | `bans`, `login_failures` | v4 only: IP/CIDR deny list with optional expiry, and failed logins for rate limiting (REQ-NET-07) |
+| (none) | `audit_log` | v4 only: sysop actions |
