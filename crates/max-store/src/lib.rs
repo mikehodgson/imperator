@@ -15,6 +15,7 @@
 //! # }
 //! ```
 
+pub mod callers;
 mod db;
 mod error;
 pub mod files;
@@ -22,6 +23,7 @@ pub mod messages;
 pub mod meta;
 mod migrate;
 pub mod password;
+pub mod security;
 mod sql;
 pub mod users;
 

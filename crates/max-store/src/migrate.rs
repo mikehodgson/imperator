@@ -18,10 +18,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         include_str!("../migrations/0003_messages.sql"),
     ),
     ("0004_files", include_str!("../migrations/0004_files.sql")),
+    (
+        "0005_callers",
+        include_str!("../migrations/0005_callers.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 4;
+pub const SCHEMA_VERSION: u32 = 5;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

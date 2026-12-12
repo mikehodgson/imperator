@@ -69,3 +69,20 @@ FB sorts FILES.IDX by a byte-wise comparison of the 12-byte name. The system-wid
 | 0x10 | FF_NOTIME | download does not count against time |
 | 0x20 | FF_NOBYTES | download does not count against the byte limit |
 | 0x40 | FF_DLCTR | the FILES.BBS line had a download counter |
+
+## v4 storage mapping
+
+v4 keeps file listings in SQLite (`crates/max-store/migrations/0004_files.sql`, repository `max_store::files`). FILES.DAT, FILES.IDX, FILES.DMP, and MAXFILES.IDX have no v4 equivalent; the `files_name` index replaces them.
+
+| v3 data | v4 column(s) | Notes |
+|---|---|---|
+| FILES.BBS line order | `files.position` | Files and comment lines share one ordered sequence, so a listing can be written back as FILES.BBS |
+| Comment/header line | `files.name` NULL, text in `description` | |
+| FDAT name | `name` | Case-insensitive. Long names are allowed |
+| fsize | `size` | 64-bit |
+| fdate, udate | `file_date`, `upload_date` | |
+| uploader, desc, path, pwd, acs (FILES.DMP strings) | `uploader`, `description`, `path`, `password`, `access` | Description lines are newline-separated |
+| times_dl | `download_count` | |
+| flag | `flags` | `FileFlags` constants; unknown bits are preserved |
+| MAXFILES.IDX (locate) | `files_name` index | DOS `*`/`?` patterns become `LIKE` patterns; a literal prefix uses the index |
+| (none) | `file_queue` | v4 only: each user's queued downloads, in order |
