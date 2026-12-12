@@ -8,6 +8,7 @@
 
 pub mod report;
 mod system;
+mod users;
 
 use std::collections::HashMap;
 use std::fs;
@@ -73,7 +74,7 @@ pub(crate) struct Importer<'a> {
 type StepFn = fn(&mut Importer<'_>) -> Result<()>;
 
 /// The import steps, in order.
-const STEPS: &[(&str, StepFn)] = &[];
+const STEPS: &[(&str, StepFn)] = &[("users", users::import)];
 
 /// Runs an import and returns its report.
 ///
