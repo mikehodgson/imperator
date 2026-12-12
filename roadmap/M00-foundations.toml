@@ -111,6 +111,20 @@ ac = [
   "Where authentic fixtures exist, a comparison test shows synthetic and authentic layouts agree for the same input data",
 ]
 
+[[milestone.epic.story]]
+id = "M0-E02-S04"
+title = "Authentic Maximus 3.01 lab under DOSBox"
+summary = "Run the original Maximus 3.01 DOS release (from the owner's install archives, never committed) under DOSBox so SILT, MAID, FB and MAX write authentic data files. A dev-only verifier checks those files against v4's parsers and the docs/v3-reference layouts, so the layouts the synthetic fixtures assume are cross-checked before the M2 codecs exist."
+reqs = ["REQ-NFR-07", "REQ-COMPAT-10"]
+v3 = ["max/max_log.c", "max/max_u.h", "max/callinfo.h", "msgapi/api_sq.h"]
+deps = ["M0-E02-S03"]
+ac = [
+  "scripts/v3-lab/ holds DOSBox configuration templates and batch files that reproduce the lab from the release archives, without vendoring any v3 binary",
+  "crates/max-v3-lab checks an installed lab's .CTL files, ACCESS.DAT, Squish bases (frames, index, reply links, .SQL last-read), FB file base, USER.BBS/IDX, CALLERS.BBS, BBSTAT and LASTUS",
+  "docs/v3-reference/fixture-generation.md documents the procedure and records what the lab confirmed",
+  "No generated data file containing personal details is committed",
+]
+
 [[milestone.epic]]
 id = "M0-E03"
 title = "Core primitives"
