@@ -370,3 +370,19 @@ fn read_next_in_100k_area_is_under_a_millisecond() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn raise_next_uid_reserves_uids_but_never_lowers() -> TestResult {
+    let (_dir, db) = open()?;
+    let area = db.write(|tx| messages::create_area(tx, "SQUISH"))?;
+    db.write(|tx| messages::append_with_uid(tx, area, 4, &msg("A", "B", "one")))?;
+    db.write(|tx| messages::raise_next_uid(tx, area, 10))?;
+    db.write(|tx| messages::raise_next_uid(tx, area, 7))?;
+    let key = db.write(|tx| messages::append(tx, area, &msg("A", "B", "two")))?;
+    assert_eq!((key.number, key.uid), (2, 10));
+    assert!(matches!(
+        db.write(|tx| messages::raise_next_uid(tx, area + 1, 1)),
+        Err(Error::NotFound(_))
+    ));
+    Ok(())
+}

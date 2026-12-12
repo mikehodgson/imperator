@@ -318,6 +318,24 @@ pub fn set_high_water(conn: &Connection, area_id: AreaId, uid: u32) -> Result<()
     Ok(())
 }
 
+/// Raises the uid the next appended message receives to at least `next_uid`, as when
+/// importing a Squish base whose header reserves uids beyond its last message. Never lowers
+/// it, so uids are still never reused.
+///
+/// # Errors
+///
+/// Returns [`Error::NotFound`] if the area does not exist.
+pub fn raise_next_uid(conn: &Connection, area_id: AreaId, next_uid: u32) -> Result<()> {
+    if conn.execute(
+        "UPDATE msg_areas SET next_uid = max(next_uid, ?2) WHERE id = ?1",
+        params![area_id, next_uid],
+    )? == 0
+    {
+        return Err(Error::NotFound("message area"));
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------
 // Messages
 

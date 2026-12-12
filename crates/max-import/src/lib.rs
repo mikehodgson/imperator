@@ -6,6 +6,7 @@
 //! half-written database behind. The v3 tree is only ever read. A dry run imports into a
 //! temporary database that is deleted afterwards, so it reports exactly what a real run would.
 
+mod messages;
 pub mod report;
 mod system;
 mod users;
@@ -74,7 +75,7 @@ pub(crate) struct Importer<'a> {
 type StepFn = fn(&mut Importer<'_>) -> Result<()>;
 
 /// The import steps, in order.
-const STEPS: &[(&str, StepFn)] = &[("users", users::import)];
+const STEPS: &[(&str, StepFn)] = &[("users", users::import), ("messages", messages::import)];
 
 /// Runs an import and returns its report.
 ///
