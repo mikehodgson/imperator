@@ -50,3 +50,33 @@ nodelist format to version `6` and the login time limit to 10 minutes.
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings
 commented so it remains safe to enable them deliberately.
+
+## Checking a configuration
+
+`maxctl config check [PATH]` validates a system offline, without starting the
+BBS or opening any data files for writing. `PATH` is the entry control file
+or a directory that contains `max.ctl`; the default is `max.ctl` in the
+current directory.
+
+The check loads `max.ctl` and every included control file. It then parses the
+System, access, area, menu, colour, protocol, language, and reader settings,
+compiles each language's `.mad` (falling back to its `.ltf`), and loads the
+reader's archiver file and the `events%02x.bbs` file for the configured
+`Task`. Each part is checked independently, so one malformed file does not hide
+problems in the others.
+
+Output lists diagnostics grouped by file and ordered by line, then a summary
+of areas, divisions, menus, access classes, languages, protocols, archivers,
+and events. Each diagnostic has one of three levels:
+
+| Level | Meaning |
+|---|---|
+| `error` | The file cannot be used, for example a syntax error, a missing include, or a missing language file. |
+| `warning` | Accepted but probably not what was intended, for example an unknown keyword or a `Display_Menu` pointing at an undefined menu. |
+| `ignored` | A v3 feature v4 does not use, for example modem settings or `Xtern_Erlvl`, `Xtern_Chain`, and `Xtern_Concur` menu options. |
+
+The command exits with status `1` when any error is reported and `0` when
+there are only warnings or ignored features. Paths are resolved with the same
+confined resolver as the server, including `Path Remap`. When `Path System` is
+a DOS path that no remap covers (such as `C:\Max\` in an unmodified v3
+`max.ctl`), it is treated as the directory that contains `max.ctl`.

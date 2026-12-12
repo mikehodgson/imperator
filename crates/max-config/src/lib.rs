@@ -3,6 +3,7 @@
 mod access;
 mod archivers;
 mod areas;
+mod check;
 mod colors;
 mod events;
 mod language;
@@ -21,6 +22,7 @@ pub use areas::{
     FileAreaFlag, FileAreaType, MessageArea, MessageBaseFormat, MessageOrigin, MessageRenum,
     MessageStyle, MessageStyleFlag, OriginAddress,
 };
+pub use check::{CheckSummary, ConfigCheck};
 pub use colors::{ColorDefinitions, ColorSlot, parse_attribute};
 pub use events::{
     DAY_ALL, DAY_SUNDAY, DAY_WEEKDAYS, DAY_WEEKEND, Event, EventFile, EventTime, MAX_TUNE_NAME,

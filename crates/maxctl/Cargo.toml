@@ -12,8 +12,12 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+max-config.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
 tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true
