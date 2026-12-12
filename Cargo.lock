@@ -464,8 +464,10 @@ dependencies = [
 name = "max-legacy"
 version = "0.1.0"
 dependencies = [
+ "max-core",
  "md-5",
  "sha2",
+ "thiserror",
 ]
 
 [[package]]

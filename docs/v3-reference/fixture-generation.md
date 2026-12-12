@@ -10,7 +10,7 @@ v4 has three fixture sources, in order of authority:
 
 | Source | Location | Status |
 |---|---|---|
-| Authentic data files written by a running v3 | `tests/fixtures/v3/data/` | **none committed** (reserved); a local [DOSBox lab](#dosbox-lab) produces them for cross-checks |
+| Authentic data files written by a running v3 | `tests/fixtures/v3/data/` | `data/dosbox-lab/`: anonymised output of the local [DOSBox lab](#dosbox-lab) (users, callers, statistics, Squish areas, one FB file area) |
 | Authentic files shipped with the v3 sources | `tests/fixtures/v3/system/` | sample `.ctl`/`.mec`/`.mad`/`.mex` sources, plus one compiled binary, `Lang/english.ltf` |
 | Synthetic files generated from our reference pages | `tests/fixtures/v3/synthetic/` | primary source for binary formats today |
 
@@ -60,13 +60,14 @@ Other findings:
 - Without `-c`, `MAX` gives a new local user `Logon Level` (Limited) rather than SysOp. The lab always runs `max -k -c`.
 - The 3.01 install has `m\headmsg.mex` but not the compiled `HEADMSG.VM`, so every session logs `MEX: can't read file 'm\headmsg'`. This is a v3 packaging issue.
 
-The verifier is a cross-check, not a test suite: CI builds it and runs its unit tests over the synthetic fixtures, but no CI test reads authentic files. `tests/fixtures/v3/data/` stays empty until lab output is anonymised and committed under the procedure below.
+The verifier is a cross-check, not a test suite: CI builds it and runs its unit tests over the synthetic fixtures. The lab output itself was anonymised by `scripts/fixtures/anonymise_lab.py` and committed as `tests/fixtures/v3/data/dosbox-lab/` (M2-E02), where the `max-legacy` codec tests read it in CI.
 
 ## Consequences
 
-- **Format pages stay below VERIFIED.** The pages in this directory are at most **SURVEYED**: a complete offset table derived from the headers, exercised by synthetic fixtures and cross-checked by the DOSBox lab. A page becomes **VERIFIED** only when a committed test reads an authentic file.
-- **Round-trip tests use synthetic fixtures.** Import and round-trip tests use `synthetic/`. Those tests prove that v4 matches *our reading* of the v3 headers. The lab confirms that reading for the files listed above, but reviewers should still keep that limit in mind for anything it doesn't cover.
-- **The only committed authentic binary is the compiled language file.** `system/Lang/english.ltf` is the compiled English language file shipped with the sources, together with the generated headers `english.lth` and `english.mh`. It will be the reference fixture for the language-file reader in M1-E04-S04. That reader should also be tested against a lab-built `.LTF`, given the size difference above.
+- **A page is VERIFIED only when a committed test reads an authentic file.** [user-file.md](user-file.md), [squish.md](squish.md), [file-areas.md](file-areas.md) and [callers-stats.md](callers-stats.md) are VERIFIED by the `max-legacy` tests over `data/dosbox-lab/`. Formats the lab has not produced, such as [sdm.md](sdm.md), stay **SURVEYED**: a complete offset table derived from the headers and exercised by synthetic fixtures.
+- **Edge cases still come from synthetic fixtures.** The lab data is small: two users, three messages and one file. Corruption, free frames, large messages and CP437 names are tested with `synthetic/`, which proves only that v4 matches *our reading* of the v3 headers.
+- **The compiled language file is the other authentic binary.** `system/Lang/english.ltf` is the compiled English language file shipped with the sources, together with the generated headers `english.lth` and `english.mh`. It will be the reference fixture for the language-file reader in M1-E04-S04. That reader should also be tested against a lab-built `.LTF`, given the size difference above.
+
 ## Synthetic fixtures
 
 Synthetic fixtures are produced by `scripts/fixtures/gen_synthetic.py` (dev-only, Python 3.11+, standard library only):
@@ -92,9 +93,9 @@ Each fixture includes edge cases that real systems produce:
 - a truncated trailing record;
 - a bad frame ID.
 
-## Adding authentic files later
+## Adding authentic files
 
-To commit lab output or files from a donated v3 system:
+To commit lab output or files from a donated v3 system (`scripts/fixtures/anonymise_lab.py` implements steps 2-4 for lab output):
 
 1. **Get consent** in writing from the system owner (for lab output, use only invented details) to publish the data under GPL-2.0-or-later, alongside the rest of `tests/fixtures/v3/`.
 2. **Anonymise** before committing:
