@@ -1,0 +1,193 @@
+//! `protocol.ctl` external protocol definitions.
+//!
+//! v4 has built-in transfer protocols only. External protocols are parsed so `maxctl config
+//! check` can report them, and each one produces a warning.
+
+use crate::{
+    ConfigItem, Diagnostic, Directive, SectionKind, Severity, SourceLocation, SystemConfig, Token,
+};
+
+/// Maximum number of external protocols v3 accepts.
+pub const MAX_EXTERNAL_PROTOCOLS: usize = 16;
+
+/// A `Type` flag of an external protocol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProtocolType {
+    /// Sends several files per session (`Type Batch`).
+    Batch,
+    /// Transfers in both directions at once (`Type Bi`).
+    Bidirectional,
+    /// Uses an Opus-style control file (`Type Opus`).
+    Opus,
+    /// Reports the result through the errorlevel (`Type Errorlevel`).
+    Errorlevel,
+}
+
+/// One `Protocol` block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExternalProtocol {
+    /// Protocol name from the `Protocol` line.
+    pub name: String,
+    /// `Type` flags in file order.
+    pub types: Vec<ProtocolType>,
+    /// `LogFile` path template.
+    pub log_file: Option<String>,
+    /// `ControlFile` path template.
+    pub control_file: Option<String>,
+    /// `DownloadCmd` command template.
+    pub download_command: Option<String>,
+    /// `UploadCmd` command template.
+    pub upload_command: Option<String>,
+    /// `DownloadString` control-file line template.
+    pub download_string: Option<String>,
+    /// `UploadString` control-file line template.
+    pub upload_string: Option<String>,
+    /// `DownloadKeyword` log keyword.
+    pub download_keyword: Option<String>,
+    /// `UploadKeyword` log keyword.
+    pub upload_keyword: Option<String>,
+    /// `FilenameWord`: file-name position in the log line, counting the keyword as word 0.
+    pub filename_word: Option<u16>,
+    /// `DescriptWord`: first description word, counting the keyword as word 1 (`0` = none).
+    pub description_word: Option<u16>,
+    /// Location of the `Protocol` line.
+    pub location: SourceLocation,
+}
+
+/// External protocols parsed from `protocol.ctl`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProtocolDefinitions {
+    /// Protocols in file order.
+    pub protocols: Vec<ExternalProtocol>,
+    /// One warning per protocol (they are ignored by v4), plus any limit warnings.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl ProtocolDefinitions {
+    /// Parses every `Protocol` section.
+    ///
+    /// # Errors
+    ///
+    /// Returns a located error for a missing name, an unknown `Type`, or a non-numeric word
+    /// index.
+    pub fn parse(config: &SystemConfig) -> Result<Self, Diagnostic> {
+        let mut definitions = Self::default();
+        for item in &config.items {
+            let ConfigItem::Section(section) = item else {
+                continue;
+            };
+            if section.kind != SectionKind::Protocol {
+                continue;
+            }
+            let protocol = parse_protocol(&section.header, &section.directives)?;
+            if definitions.protocols.len() == MAX_EXTERNAL_PROTOCOLS {
+                definitions.diagnostics.push(warning(
+                    &protocol.location,
+                    format!("more than {MAX_EXTERNAL_PROTOCOLS} external protocols"),
+                ));
+            }
+            definitions.diagnostics.push(warning(
+                &protocol.location,
+                format!(
+                    "external protocol `{}` is ignored; v4 uses its built-in protocols",
+                    protocol.name
+                ),
+            ));
+            definitions.protocols.push(protocol);
+        }
+        Ok(definitions)
+    }
+}
+
+fn warning(location: &SourceLocation, message: String) -> Diagnostic {
+    Diagnostic {
+        location: location.clone(),
+        severity: Severity::Warning,
+        message,
+    }
+}
+
+fn parse_protocol(header: &Directive, body: &[Directive]) -> Result<ExternalProtocol, Diagnostic> {
+    if header.arguments.is_empty() {
+        return Err(Diagnostic::error(
+            header.keyword.location.clone(),
+            "Protocol requires a name",
+        ));
+    }
+    let mut protocol = ExternalProtocol {
+        name: joined(&header.arguments),
+        types: Vec::new(),
+        log_file: None,
+        control_file: None,
+        download_command: None,
+        upload_command: None,
+        download_string: None,
+        upload_string: None,
+        download_keyword: None,
+        upload_keyword: None,
+        filename_word: None,
+        description_word: None,
+        location: header.keyword.location.clone(),
+    };
+    for directive in body {
+        let keyword = directive.keyword.text.to_ascii_lowercase();
+        let value = joined(&directive.arguments);
+        let first = directive.arguments.first().map(|token| token.text.clone());
+        match keyword.as_str() {
+            "type" => protocol.types.push(protocol_type(directive)?),
+            "logfile" => protocol.log_file = first,
+            "controlfile" => protocol.control_file = first,
+            "downloadcmd" => protocol.download_command = Some(value),
+            "uploadcmd" => protocol.upload_command = Some(value),
+            "downloadstring" => protocol.download_string = Some(value),
+            "uploadstring" => protocol.upload_string = Some(value),
+            "downloadkeyword" => protocol.download_keyword = Some(value),
+            "uploadkeyword" => protocol.upload_keyword = Some(value),
+            "filenameword" => protocol.filename_word = Some(word_index(directive)?),
+            "descriptword" => protocol.description_word = Some(word_index(directive)?),
+            _ => {}
+        }
+    }
+    Ok(protocol)
+}
+
+fn protocol_type(directive: &Directive) -> Result<ProtocolType, Diagnostic> {
+    let value = directive.arguments.first();
+    match value
+        .map(|token| token.text.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("batch") => Ok(ProtocolType::Batch),
+        Some("bi") => Ok(ProtocolType::Bidirectional),
+        Some("opus") => Ok(ProtocolType::Opus),
+        Some("errorlevel") => Ok(ProtocolType::Errorlevel),
+        _ => Err(Diagnostic::error(
+            value
+                .map_or(&directive.keyword, |token| token)
+                .location
+                .clone(),
+            "Type must be Batch, Bi, Opus, or Errorlevel",
+        )),
+    }
+}
+
+fn word_index(directive: &Directive) -> Result<u16, Diagnostic> {
+    directive
+        .arguments
+        .first()
+        .and_then(|token| token.text.parse().ok())
+        .ok_or_else(|| {
+            Diagnostic::error(
+                directive.keyword.location.clone(),
+                format!("{} requires a word number", directive.keyword.text),
+            )
+        })
+}
+
+fn joined(tokens: &[Token]) -> String {
+    tokens
+        .iter()
+        .map(|token| token.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}

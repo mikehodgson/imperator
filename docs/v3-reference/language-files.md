@@ -20,7 +20,7 @@ MAID reads the source one line at a time:
 
 1. Leading spaces and tabs are removed. Blank lines and lines starting with `;` are skipped.
 2. Platform prefixes are processed while the line starts with `@`:
-   - `@DOS`, `@OS2`, and `@NT` restrict the line to one platform build. Lines for other platforms are dropped. v4 uses the NT (Win32) rules by default; `MaidPlatform` selects another.
+   - `@DOS`, `@OS2`, and `@NT` restrict the line to one platform build. Lines for other platforms are dropped. v4 uses the NT (Win32) rules by default; `V3Platform` selects another.
    - `@RIP` and `@ALT` make the string an *alternate* (RIP) form of the most recent primary string. An alternate does not get its own string number.
    - `@MEX` exports the string to the MEX header (`.mh`).
 3. Lines not starting with `#`, `:`, or `=` continue until a physical line ends in `;`. Each continuation is appended after a single space.
@@ -109,4 +109,4 @@ String number *N* is in the heap where `start_num ≤ N < start_num + ndefs`, at
 
 ### Equivalence
 
-`english.ltf` from the v3 distribution was compiled by the Win32 (NT) MAID. Its string table is identical to v4's compile of `english.mad` with `MaidPlatform::Nt`: the same heaps, numbers, primary bytes, and alternate bytes. v4 prefers the `.mad` source when it exists and falls back to the `.ltf`.
+`english.ltf` from the v3 distribution was compiled by the Win32 (NT) MAID. Its string table is identical to v4's compile of `english.mad` with `V3Platform::Nt`: the same heaps, numbers, primary bytes, and alternate bytes. v4 prefers the `.mad` source when it exists and falls back to the `.ltf`.

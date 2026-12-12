@@ -5,7 +5,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use max_config::{
-    LanguageDefinitions, LtfFile, MadFile, MaidPlatform, Severity, SystemConfig, expand_rle,
+    LanguageDefinitions, LtfFile, MadFile, Severity, SystemConfig, V3Platform, expand_rle,
 };
 use max_paths::SysPath;
 
@@ -20,11 +20,11 @@ fn english() -> Result<MadFile, Box<dyn Error>> {
     Ok(MadFile::load(
         "lang\\english.mad",
         &resolver,
-        MaidPlatform::Nt,
+        V3Platform::Nt,
     )?)
 }
 
-fn compile_text(text: &str, platform: MaidPlatform) -> Result<MadFile, Box<dyn Error>> {
+fn compile_text(text: &str, platform: V3Platform) -> Result<MadFile, Box<dyn Error>> {
     let directory = tempfile::tempdir()?;
     std::fs::write(directory.path().join("test.mad"), text)?;
     let resolver = SysPath::new(directory.path())?;
@@ -171,7 +171,7 @@ fn compiles_defines_escapes_alternates_and_platform_lines() -> TestResult {
             "=userheap\n",
             "user = \"u\";\n",
         ),
-        MaidPlatform::Nt,
+        V3Platform::Nt,
     )?;
     let names: Vec<_> = mad
         .symbols
@@ -212,7 +212,7 @@ fn compiles_defines_escapes_alternates_and_platform_lines() -> TestResult {
 
     let dos = compile_text(
         "@DOS a = \"d\";\n@NT b = \"n\";\n:h\n@DOS c = \"d\";\n",
-        MaidPlatform::Dos,
+        V3Platform::Dos,
     )?;
     assert_eq!(dos.symbols.len(), 1);
     Ok(())
@@ -220,8 +220,8 @@ fn compiles_defines_escapes_alternates_and_platform_lines() -> TestResult {
 
 #[test]
 fn rejects_undefined_symbols_and_escaping_includes() {
-    assert!(compile_text(":h\nx = MISSING;\n", MaidPlatform::Nt).is_err());
-    assert!(compile_text("#include \"../outside.mi\"\n", MaidPlatform::Nt).is_err());
+    assert!(compile_text(":h\nx = MISSING;\n", V3Platform::Nt).is_err());
+    assert!(compile_text("#include \"../outside.mi\"\n", V3Platform::Nt).is_err());
 }
 
 #[test]

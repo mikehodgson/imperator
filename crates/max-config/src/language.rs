@@ -186,9 +186,10 @@ pub struct LanguageSymbol {
     pub location: SourceLocation,
 }
 
-/// Operating-system variant used for `@DOS`, `@OS2`, and `@NT` lines.
+/// The v3 build whose platform-specific lines apply: `@DOS`/`@OS2`/`@NT` in MAID sources and
+/// `DOS`/`OS2`/`NT` prefixes in `compress.cfg`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum MaidPlatform {
+pub enum V3Platform {
     /// Keep `@DOS` lines.
     Dos,
     /// Keep `@OS2` lines.
@@ -224,11 +225,7 @@ impl MadFile {
     ///
     /// Returns a located error for unreadable files, syntax errors, undefined `#define` names,
     /// or v3 MAID limits (heaps, strings per heap, total heap bytes).
-    pub fn load(
-        path: &str,
-        resolver: &SysPath,
-        platform: MaidPlatform,
-    ) -> Result<Self, Diagnostic> {
+    pub fn load(path: &str, resolver: &SysPath, platform: V3Platform) -> Result<Self, Diagnostic> {
         let normalized = path.replace('\\', "/");
         let file_name = normalized.rsplit(['/', ':']).next().unwrap_or(&normalized);
         let language = file_name.split('.').next().unwrap_or(file_name).to_owned();
@@ -260,7 +257,7 @@ struct HeapBuild {
 
 struct Compiler<'a> {
     resolver: &'a SysPath,
-    platform: MaidPlatform,
+    platform: V3Platform,
     language: String,
     stack: Vec<Source>,
     files: Vec<PathBuf>,
@@ -274,7 +271,7 @@ struct Compiler<'a> {
 }
 
 impl<'a> Compiler<'a> {
-    fn new(resolver: &'a SysPath, platform: MaidPlatform, language: String) -> Self {
+    fn new(resolver: &'a SysPath, platform: V3Platform, language: String) -> Self {
         Self {
             resolver,
             platform,
@@ -371,9 +368,9 @@ impl<'a> Compiler<'a> {
         while line.first() == Some(&b'@') {
             let tag = &line[1..];
             let skipped = match self.platform {
-                MaidPlatform::Dos => starts_ci(tag, b"OS2") || starts_ci(tag, b"NT"),
-                MaidPlatform::Os2 => starts_ci(tag, b"DOS") || starts_ci(tag, b"NT"),
-                MaidPlatform::Nt => starts_ci(tag, b"DOS") || starts_ci(tag, b"OS2"),
+                V3Platform::Dos => starts_ci(tag, b"OS2") || starts_ci(tag, b"NT"),
+                V3Platform::Os2 => starts_ci(tag, b"DOS") || starts_ci(tag, b"NT"),
+                V3Platform::Nt => starts_ci(tag, b"DOS") || starts_ci(tag, b"OS2"),
             };
             if skipped {
                 return Ok(());

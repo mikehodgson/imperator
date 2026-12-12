@@ -1,6 +1,7 @@
 //! Source-aware parsing and loading of Maximus control files.
 
 mod access;
+mod archivers;
 mod areas;
 mod language;
 mod lexer;
@@ -8,8 +9,11 @@ mod loader;
 mod ltf;
 mod maxctl;
 mod menus;
+mod protocols;
+mod reader;
 
 pub use access::{AccessClass, AccessDefinitions, AccessFlag, AccessFlags, MailFlag, MailFlags};
+pub use archivers::{ArchiveSignature, Archiver, ArchiverCommand, ArchiverDefinitions};
 pub use areas::{
     AreaBarricade, AreaDefinitions, AreaDivision, AreaEntry, AreaMenuName, AreaOverride, FileArea,
     FileAreaFlag, FileAreaType, MessageArea, MessageBaseFormat, MessageOrigin, MessageRenum,
@@ -17,7 +21,7 @@ pub use areas::{
 };
 pub use language::{
     LanguageDefinitions, LanguageEntry, LanguageSymbol, MAX_HEAP_BYTES, MAX_HEAP_NAME_BYTES,
-    MAX_HEAP_STRINGS, MAX_HEAPS, MAX_LANGUAGES, MadFile, MaidPlatform, StringHeap, StringTable,
+    MAX_HEAP_STRINGS, MAX_HEAPS, MAX_LANGUAGES, MadFile, StringHeap, StringTable, V3Platform,
     expand_rle,
 };
 pub use lexer::{Diagnostic, Severity, SourceLocation, Token, lex};
@@ -32,3 +36,5 @@ pub use menus::{
     AreaTypes, DisplayLevels, MenuCommand, MenuDefinition, MenuDefinitions, MenuDisplayFile,
     MenuHeader, MenuHotkey, MenuOption, OptionModifier, OptionModifiers,
 };
+pub use protocols::{ExternalProtocol, MAX_EXTERNAL_PROTOCOLS, ProtocolDefinitions, ProtocolType};
+pub use reader::{MAX_PACKET_NAME, ReaderSettings};

@@ -25,9 +25,9 @@ The status column uses these values:
 | `menus.ctl` | `C:\Max\menus.ctl` | Parsed into typed menus, options, modifiers, and `MenuCommand` values ([menu command reference](v3-reference/menu-commands.md)); execution is M5. | M1-E04-S02 | PARSED |
 | `language.ctl`, `*.mad` | `Lang\` | `language.ctl` is parsed into the ordered language list (first = default). `.mad` sources, including `#include`d `.lh`/`.mh` headers, are compiled into the same string numbering, heaps, and RIP alternates as v3 MAID (NT platform lines by default); see [language files](v3-reference/language-files.md). | M1-E04-S03 | PARSED |
 | `*.ltf` compiled language | `Lang\` | Read with bounds checks into the same string table as the `.mad` compiler; the shipped `english.ltf` matches `english.mad` exactly. Used as the fallback when no `.mad` exists ([layout](v3-reference/language-files.md#compiled-language-table-ltf)). | M1-E04-S04 | PARSED |
-| `protocol.ctl` | | PARSED. External protocols are IGNORED with a warning; the built-ins are used instead. | M1-E04-S05 | TODO |
-| `compress.cfg` | | PARSED (external archivers for bundles and archive listings) | M1-E04-S05 | TODO |
-| `reader.ctl` | | PARSED (QWK settings) | M1-E04-S05 | TODO |
+| `protocol.ctl` | | Parsed into typed protocol definitions for diagnostics. Each external protocol is IGNORED with a warning; the built-ins are used instead ([reference](v3-reference/transfer-config.md#protocolctl)). | M1-E04-S05 | PARSED |
+| `compress.cfg` | | Parsed with v3 `DOS`/`OS2`/`NT` line prefixes (NT by default) into archivers with add/extract/view templates and signature detection; used for bundles, QWK, and archive listings ([reference](v3-reference/transfer-config.md#compresscfg)). | M1-E04-S05 | PARSED |
+| `reader.ctl` | | Parsed into QWK settings: archiver file, packet name (8 characters), work directory, phone, and max messages ([reference](v3-reference/transfer-config.md#readerctl)). | M1-E04-S05 | PARSED |
 | `colors.ctl` | | PARSED | M1-E04-S06 | TODO |
 | Events files (`events*.bbs`) | | PARSED | M1-E04-S06, M8-E03-S01 | TODO |
 | `*.prm` (SILT output) | | IGNORED. v4 reads the `.ctl` sources. | M1-E02-S01 | TODO |
