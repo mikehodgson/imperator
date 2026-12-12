@@ -98,17 +98,7 @@ fn lab_areas_keep_their_messages_threads_and_pointers() {
 #[test]
 fn synthetic_bases_keep_uids_gaps_high_water_and_last_read() {
     let (_temp, system) = common::lab_system();
-    let synthetic = common::fixtures().join("synthetic");
-    for ext in ["SQD", "SQI", "SQL"] {
-        fs::copy(
-            synthetic.join(format!("squish/SYNTH.{ext}")),
-            system.join(format!("Msg/SYNTH.{ext}")),
-        )
-        .unwrap();
-    }
-    common::copy_dir(&synthetic.join("sdm"), &system.join("Msg/Echo"));
-    common::add_msg_area(&system, "SYN", "Squish Echo Pub", "Msg\\Synth");
-    common::add_msg_area(&system, "ECHO", "*.MSG Echo Pub", "Msg\\Echo");
+    common::add_synthetic_message_areas(&system);
     let (report, db, _out) = common::import(&system);
 
     let syn = area(&report, "SYN");

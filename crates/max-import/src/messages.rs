@@ -475,11 +475,13 @@ fn store(
 ) -> Result<usize> {
     let total = converted.len();
     let progress = &mut *imp.progress;
-    progress(Progress::Items {
-        name: tag,
-        done: 0,
-        total,
-    });
+    if total > 0 {
+        progress(Progress::Items {
+            name: tag,
+            done: 0,
+            total,
+        });
+    }
     imp.db.write(|tx| {
         for (done, item) in converted.iter().enumerate() {
             messages::append_with_uid(tx, area_id, item.uid, &item.data)?;

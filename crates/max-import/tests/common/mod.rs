@@ -111,6 +111,21 @@ pub fn import(system: &Path) -> (Report, Database, TempDir) {
     (report, Database::open(db_path).unwrap(), out)
 }
 
+/// Adds the synthetic Squish base as area `SYN` and the synthetic `*.MSG` base as `ECHO`.
+pub fn add_synthetic_message_areas(system: &Path) {
+    let synthetic = fixtures().join("synthetic");
+    for ext in ["SQD", "SQI", "SQL"] {
+        fs::copy(
+            synthetic.join(format!("squish/SYNTH.{ext}")),
+            system.join(format!("Msg/SYNTH.{ext}")),
+        )
+        .unwrap();
+    }
+    copy_dir(&synthetic.join("sdm"), &system.join("Msg/Echo"));
+    add_msg_area(system, "SYN", "Squish Echo Pub", "Msg\\Synth");
+    add_msg_area(system, "ECHO", "*.MSG Echo Pub", "Msg\\Echo");
+}
+
 /// Appends a message area to the system's `msgarea.ctl`.
 pub fn add_msg_area(system: &Path, name: &str, style: &str, path: &str) {
     append(

@@ -12,6 +12,7 @@ mod messages;
 pub mod report;
 mod system;
 mod users;
+mod verify;
 
 use std::collections::HashMap;
 use std::fs;
@@ -82,6 +83,7 @@ const STEPS: &[(&str, StepFn)] = &[
     ("messages", messages::import),
     ("files", files::import),
     ("callers", callers::import),
+    ("verify", verify::import),
 ];
 
 /// Runs an import and returns its report.
@@ -157,6 +159,18 @@ pub fn run(options: &Options, progress: &mut dyn FnMut(Progress<'_>)) -> Result<
         report.database = Some(target.display().to_string());
     }
     Ok(report)
+}
+
+/// Checks an imported database against its report: counts, links, SQLite integrity, and
+/// foreign keys. Returns the violated invariants; empty when the database is consistent.
+/// [`run`] does this as its last step and stores the result in
+/// [`Report::invariant_failures`].
+///
+/// # Errors
+///
+/// Returns an error when the database cannot be read.
+pub fn verify(db: &Database, report: &Report) -> Result<Vec<String>> {
+    verify::check(db, report)
 }
 
 /// `path` with `suffix` appended to its file name.
