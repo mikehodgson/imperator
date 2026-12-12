@@ -19,8 +19,8 @@ The status column uses these values:
 | v3 artifact | Typical path | v4 treatment | Story | Status |
 |---|---|---|---|---|
 | `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | [Lexer and loader](v3-reference/config-syntax.md) read blocks and follow includes; System, Matrix, Session, and v4 settings are typed by [`MaxCtlSettings`](v3-reference/config-keywords.md). Runtime consumers are implemented by later stories. | M1-E01, M1-E02-S01..S03 | PARSED |
-| `msgarea.ctl` | | PARSED | M1-E03-S01 | TODO |
-| `filearea.ctl` | | PARSED | M1-E03-S02 | TODO |
+| `msgarea.ctl` | `C:\Max\msgarea.ctl` | Parsed into typed message-area/division trees ([keyword and style reference](v3-reference/areas.md)); runtime use remains a later story. | M1-E03-S01 | PARSED |
+| `filearea.ctl` | `C:\Max\filearea.ctl` | Parsed into typed file-area/division trees ([keyword and flag reference](v3-reference/areas.md)); runtime use remains a later story. | M1-E03-S02 | PARSED |
 | `access.ctl` | | PARSED | M1-E04-S01 | TODO |
 | `menus.ctl` | | PARSED | M1-E04-S02 | TODO |
 | `language.ctl`, `*.mad` | `Lang\` | PARSED | M1-E04-S03 | TODO |
@@ -32,7 +32,7 @@ The status column uses these values:
 | Events files (`events*.bbs`) | | PARSED | M1-E04-S06, M8-E03-S01 | TODO |
 | `*.prm` (SILT output) | | IGNORED. v4 reads the `.ctl` sources. | M1-E02-S01 | TODO |
 | `*.mnu` (compiled menus) | | IGNORED (v4 uses `menus.ctl`) | M1-E04-S02 | TODO |
-| `marea.dat/idx`, `farea.dat/idx` | | IGNORED (rebuilt from the `.ctl` files) | M1-E03-S01 | TODO |
+| `marea.dat/idx`, `farea.dat/idx` | | IGNORED; v4 reads `msgarea.ctl` and `filearea.ctl` directly. | M1-E03-S01..S02 | IGNORED |
 | `ACCESS.DAT` | | IGNORED (rebuilt from `access.ctl`) | M1-E04-S01 | TODO |
 | `USER.BBS` + `USER.IDX` | `File Password` | IMPORTED (legacy password hashes upgraded at next login) | M2-E02-S01, M2-E03-S02 | TODO |
 | `LASTREAD.BBS` / Squish `.SQL` / SDM lastread | | IMPORTED | M2-E03-S02 | TODO |
