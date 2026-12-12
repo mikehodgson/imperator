@@ -1,2 +1,7 @@
-//! Lexer and parsers for the v3 `.CTL`/`.CFG` control files, `.MAD` language sources, and
-//! `squish.cfg`/`AREAS.BBS`, producing a validated `SystemConfig`.
+//! Source-aware parsing and loading of Maximus control files.
+
+mod lexer;
+mod loader;
+
+pub use lexer::{Diagnostic, Severity, SourceLocation, Token, lex};
+pub use loader::{ConfigItem, Directive, Section, SectionKind, SystemConfig};

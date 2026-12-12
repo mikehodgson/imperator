@@ -14,10 +14,12 @@ publish = false
 [workspace.dependencies]
 # Internal crates.
 max-core = { path = "crates/max-core" }
+max-paths = { path = "crates/max-paths" }
 
 # Third-party crates. Keep versions here; member crates use `.workspace = true`.
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
+insta = { version = "1.49.0", default-features = false }
 jiff = "1.1.1"
 md-5 = "0.11.0"
 sha2 = "0.11.3"

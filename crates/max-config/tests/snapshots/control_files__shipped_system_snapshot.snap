@@ -1,0 +1,112 @@
+---
+source: crates/max-config/tests/control_files.rs
+expression: snapshot
+---
+load max.ctl
+load access.ctl
+load colors.ctl
+load reader.ctl
+load language.ctl
+load msgarea.ctl
+load filearea.ctl
+load menus.ctl
+load protocol.ctl
+System Section (14 directives)
+  Name New Maximus System
+  SysOp New System Operator
+  Snoop
+  Path System C:\Max\
+  Path Misc Misc\
+  Path Language Lang\
+  Path Temp Temp\
+  Path IPC IPC
+  File Password User
+  File Access Access
+  File Callers Callers
+  Log File Max.Log
+  Log Mode Trace
+  Task 1
+Access Transient (14 directives)
+Access Demoted (14 directives)
+Access Limited (13 directives)
+Access Normal (13 directives)
+Access Worthy (13 directives)
+Access Privil (13 directives)
+Access Favored (13 directives)
+Access Extra (13 directives)
+Access Clerk (13 directives)
+Access AsstSysop (15 directives)
+Access Sysop (15 directives)
+Access Hidden (14 directives)
+Equipment Section (0 directives)
+Matrix and EchoMail Section (26 directives)
+Session Section (70 directives)
+Colors Section (18 directives)
+Reader Section (5 directives)
+Language Section (1 directives)
+MsgArea 1 (5 directives)
+  ACS Transient
+  Desc Comments to the SysOp
+  Style Squish Local Pvt
+  Path Msg\Private
+  Renum Max 100
+MsgArea 2 (5 directives)
+  ACS Demoted
+  Desc Public Messages
+  Style Squish Local Pub Pvt
+  Path Msg\Public
+  Renum Max 150
+MsgArea MUF (6 directives)
+  ACS Sysop
+  Desc FidoNet Echo: MUFFIN (Maximus Tips'n'Tricks)
+  Style Squish Echo Pub
+  Tag MUFFIN
+  Path Msg\Muffin
+  Renum Max 100
+MsgArea NET (5 directives)
+  ACS Sysop
+  Desc NetMail
+  Path Msg\Net
+  Style Net Pvt
+  Renum Max 100
+FileArea 0 (4 directives)
+  ACS Sysop
+  Desc Unchecked uploads
+  Download File\Uncheck
+  Upload File\Uncheck
+FileArea 1 (4 directives)
+  ACS Demoted
+  Desc New Files
+  Download File\NewUp\
+  Upload File\Uncheck\
+FileArea 2 (4 directives)
+  ACS Demoted
+  Desc General Utilities
+  Download File\Util\
+  Upload File\Uncheck\
+FileArea 3 (4 directives)
+  ACS Demoted
+  Desc Maximus-related files
+  Download File\Max\
+  Upload File\Uncheck\
+Menu MAIN (20 directives)
+Menu MESSAGE (54 directives)
+Menu FILE (25 directives)
+Menu CHANGE (27 directives)
+Menu EDIT (15 directives)
+Menu CHAT (9 directives)
+Menu READER (12 directives)
+Menu MEX (17 directives)
+Menu SYSOP (7 directives)
+Info max.ctl:83:9: obsolete keyword ignored: Video
+Info max.ctl:232:9: obsolete keyword ignored: MCP
+Info max.ctl:251:9: obsolete keyword ignored: Swap
+Info max.ctl:291:9: obsolete keyword ignored: Dos
+Info max.ctl:309:9: obsolete keyword ignored: Output
+Info max.ctl:323:9: obsolete keyword ignored: Baud
+Info max.ctl:338:9: obsolete keyword ignored: Busy
+Info max.ctl:354:9: obsolete keyword ignored: Init
+Info max.ctl:369:9: obsolete keyword ignored: Ring
+Info max.ctl:381:9: obsolete keyword ignored: Answer
+Info max.ctl:388:9: obsolete keyword ignored: Connect
+Info max.ctl:395:9: obsolete keyword ignored: Mask
