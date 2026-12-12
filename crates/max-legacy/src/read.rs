@@ -34,6 +34,10 @@ pub(crate) fn u16_at(data: &[u8], offset: usize) -> Result<u16, LegacyError> {
     Ok(u16::from_le_bytes(array(data, offset)?))
 }
 
+pub(crate) fn i16_at(data: &[u8], offset: usize) -> Result<i16, LegacyError> {
+    Ok(i16::from_le_bytes(array(data, offset)?))
+}
+
 pub(crate) fn u32_at(data: &[u8], offset: usize) -> Result<u32, LegacyError> {
     Ok(u32::from_le_bytes(array(data, offset)?))
 }

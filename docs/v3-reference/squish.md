@@ -1,6 +1,6 @@
 # Squish message base
 
-> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures. It has not been checked against authentic v3 output.
+> **Status: VERIFIED** by `crates/max-legacy/tests/squish.rs`, which reads the authentic Squish areas in `tests/fixtures/v3/data/dosbox-lab/MSG/` (an echo area with a reply, a private message and two empty areas) as well as the synthetic edge cases. LZSS frames remain unverified: v3 never wrote them.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
@@ -97,7 +97,7 @@ The index has no file header. It is an array of 12-byte entries, one per live me
 
 - **Message numbers** are positions in this array, counting from 1. **UMSGIDs** are stable and strictly increasing through the file.
 - **To-hash.** The low 31 bits are the *Maximus hash* of the XMSG `to` field (algorithm in [user-file.md](user-file.md#hash-function)). Bit 31 (`0x80000000`) is set once the message has been received by its addressee.
-- **Size.** The entry count should equal `num_msg`. v3 grows the file in blocks of 64 entries, so a file may end with unused space. Readers take `num_msg` entries and ignore anything beyond them.
+- **Size.** The entry count should equal `num_msg`. v3 can grow the file in blocks of 64 entries, so a file may end with unused space (the lab's 3.01 files were exactly `num_msg` entries long). Readers take `num_msg` entries and ignore anything beyond them. If the file holds fewer, v4 reports it and reads the message chain instead.
 
 ## XMSG (message header), 238 bytes
 
