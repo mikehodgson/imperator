@@ -62,3 +62,51 @@ Each heap has an alternate array parallel to its primary strings. When an `@RIP`
 - `.mh`: `#define str_name lstr(N)` for `@MEX` strings, or `hstr(lh_<heap>, N % 256)` for user-heap strings.
 
 v4 does not write these headers. Its tests compare the compiled symbol table with the shipped `english.lth` and `english.mh`.
+
+## Compiled language table (`.ltf`)
+
+All integers are little-endian, and structures are packed with no padding. `LtfFile` checks every offset and length against the file before using it.
+
+### Header (`_gheapinf`, 44 bytes)
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 32 | `language` | NUL-padded language name: the source file stem, or MAID's `-n` override |
+| 32 | 1 | `n_heap` | Number of heaps |
+| 33 | 1 | `rsvd1` | Reserved |
+| 34 | 2 | `max_gptrs_len` | Largest pointer table (`(primaries + alternates) × 2`) among heaps 2 and later |
+| 36 | 2 | `max_gheap_len` | Largest heap data block among heaps 2 and later |
+| 38 | 2 | `file_ptrs` | Primary strings in non-user heaps (`n_lang_ptrs`) |
+| 40 | 2 | `user_ptrs` | Primary strings in user heaps |
+| 42 | 2 | `hn_len` | Length of the heap-name block |
+
+Heaps 0 (`global`) and 1 (`sysop`) stay loaded in v3, so they are left out of the two `max_*` sizes.
+
+### Heap names
+
+`hn_len` bytes follow the header: each heap name, NUL-terminated, in heap order (at most 256 bytes in total).
+
+### Heap directory (`_heapdata`, 14 bytes × `n_heap`)
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 4 | `start_ofs` | File offset of the heap's pointer table (signed) |
+| 4 | 2 | `heapname` | Offset of the heap's name within the heap-name block |
+| 6 | 2 | `start_num` | String number of the heap's first string (heap index × 256) |
+| 8 | 2 | `ndefs` | Number of primary strings |
+| 10 | 2 | `adefs` | Number of alternate (RIP) strings |
+| 12 | 2 | `hlen` | Length of the heap's string data |
+
+### Heap body
+
+At `start_ofs`:
+- `ndefs + adefs` signed 16-bit offsets: the primary strings, then the alternates. Each offset is relative to the start of the string data.
+- `hlen` bytes of string data: NUL-terminated strings in source order, with primaries and alternates interleaved.
+
+Primary strings keep MAID run-length encoding (see above); the display layer expands it.
+
+String number *N* is in the heap where `start_num ≤ N < start_num + ndefs`, at index `N − start_num`. If that index is below `adefs`, the string's RIP alternate is at the same index in the alternate table.
+
+### Equivalence
+
+`english.ltf` from the v3 distribution was compiled by the Win32 (NT) MAID. Its string table is identical to v4's compile of `english.mad` with `MaidPlatform::Nt`: the same heaps, numbers, primary bytes, and alternate bytes. v4 prefers the `.mad` source when it exists and falls back to the `.ltf`.

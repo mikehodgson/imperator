@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use max_config::{LanguageDefinitions, MadFile, MaidPlatform, Severity, SystemConfig, expand_rle};
+use max_config::{
+    LanguageDefinitions, LtfFile, MadFile, MaidPlatform, Severity, SystemConfig, expand_rle,
+};
 use max_paths::SysPath;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -220,4 +222,33 @@ fn compiles_defines_escapes_alternates_and_platform_lines() -> TestResult {
 fn rejects_undefined_symbols_and_escaping_includes() {
     assert!(compile_text(":h\nx = MISSING;\n", MaidPlatform::Nt).is_err());
     assert!(compile_text("#include \"../outside.mi\"\n", MaidPlatform::Nt).is_err());
+}
+
+#[test]
+fn shipped_ltf_matches_the_mad_compile() -> TestResult {
+    let resolver = SysPath::new(fixture_root())?;
+    let ltf = LtfFile::load(&resolver.resolve_existing("lang\\english.ltf")?)?;
+    let mad = english()?;
+    assert_eq!(ltf.summary.file_pointers, mad.file_pointers);
+    assert_eq!(ltf.summary.user_pointers, mad.user_pointers);
+    assert_eq!(ltf.table.heaps.len(), 17);
+    for (from_ltf, from_mad) in ltf.table.heaps.iter().zip(&mad.table.heaps) {
+        assert_eq!(from_ltf, from_mad, "heap {}", from_mad.name);
+    }
+    assert_eq!(ltf.table, mad.table);
+
+    let symbol = mad.symbol("left_x").ok_or("left_x")?;
+    assert_eq!(
+        ltf.table.string(symbol.number),
+        mad.table.string(symbol.number)
+    );
+    assert!(
+        ltf.table
+            .heaps
+            .iter()
+            .flat_map(|heap| &heap.strings)
+            .any(|string| string.iter().any(|&byte| byte >= 0x80)),
+        "CP437 high bytes survive"
+    );
+    Ok(())
 }
