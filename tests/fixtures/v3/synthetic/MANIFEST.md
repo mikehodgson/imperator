@@ -13,7 +13,7 @@ are not authentic v3 output (see `docs/v3-reference/fixture-generation.md`).
 | `callers/bbstat01.bbs` | 67 | `9591bb9504485c94e582605947ba811051a3d743d07fdd1d41521a91f24c427c` | node 1 statistics (version 1) |
 | `callers/bbstat0a.bbs` | 61 | `bbc22eb8bb2049d5cc24f3dd6b19aeb05db85c4b38aaa2c49733ea4ee62dbdef` | node 10 statistics, truncated by 6 bytes (lower-case hex node name) |
 | `callers/lastus01.bbs` | 460 | `44a44aa3a2e0926248725410844315a90cae1dafaf7205b9fd8edc8459b0094c` | copy of user record 1 (Alice Example) |
-| `files/FILES.BBS` | 225 | `3892dc6a164c6f42b2a2b8977eea585c90bc6efc388ae93a5bee7537867adde0` | source listing: header comment, [nn] download counter, continuation line, CP437 |
+| `files/FILES.BBS` | 305 | `b93df6d98984dd35b8deb450fb7e7e78dc1d425bd104005128e3dd2fefa1477c` | source listing: header comment, [nn] download counter, /t flag, | continuation line, indented comment, explicit path, CP437 |
 | `files/FILES.DAT` | 256 | `703a8cfb35ab4e525084960418e3cf53c3309f9d634238ad02fdddb4c325cc37` | 4 FDAT records: DL counter + uploader, NOTIME, OFFLINE, explicit path + access string |
 | `files/FILES.DMP` | 172 | `27a62dccbbe000b973fd8a081ae4fa9443d0f2907ca7e09a8b72a833ce1a9a3d` | string heap: 3 NUL bytes, then length-prefixed strings |
 | `files/FILES.IDX` | 64 | `46bf9a80393e5ac9a67291c6bfbe796cbc5fab6105aa2216300cac37f8214b58` | 4 FIDX records sorted by name |

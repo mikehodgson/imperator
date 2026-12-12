@@ -490,10 +490,11 @@ def files_bbs() -> bytes:
     lines = [
         "-- Synthetic file area \u2550\u2550\u2550",
         "MAXIMUS.ZIP  [12] Maximus BBS archive",
-        "README.TXT   Read me first.",
-        "             Explains the synthetic area.",
+        "README.TXT   /t Read me first.",
+        "             | Explains the synthetic area.",
         "GONE.ZIP     Listed but missing from disk",
-        "ELSEWHER.ARC Lives in another directory \u2592",
+        "   An indented line without | is a comment, not a continuation",
+        "D:\\Archive\\ELSEWHER.ARC Lives in another directory \u2592",
     ]
     return "".join(line + "\r\n" for line in lines).encode("cp437")
 
@@ -525,8 +526,8 @@ def gen_files(files: Files) -> None:
         idx.append(e.name.encode("ascii").ljust(12, b"\0") + struct.pack("<HH", 0, n))
 
     files.add("files/FILES.BBS", files_bbs(),
-              "source listing: header comment, [nn] download counter, "
-              "continuation line, CP437")
+              "source listing: header comment, [nn] download counter, /t flag, "
+              "| continuation line, indented comment, explicit path, CP437")
     files.add("files/FILES.DAT", bytes(dat),
               "4 FDAT records: DL counter + uploader, NOTIME, OFFLINE, "
               "explicit path + access string")
