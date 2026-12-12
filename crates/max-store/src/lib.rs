@@ -1,2 +1,26 @@
 //! SQLite storage: schema, migrations, and repositories for users, areas, messages, last-read
 //! pointers, files, callers, statistics, sessions, and bans.
+//!
+//! [`Database`] owns the connections and is the entry point; see its documentation and
+//! ADR-0009 for the concurrency model. Repository modules expose plain functions that take a
+//! `&Connection`, so they compose inside one [`Database::read`] or [`Database::write`]
+//! transaction:
+//!
+//! ```no_run
+//! # fn main() -> max_store::Result<()> {
+//! let db = max_store::Database::open("maximus.db")?;
+//! db.write(|tx| max_store::meta::set(tx, "imported_from", "v3.02"))?;
+//! let source = db.read(|conn| max_store::meta::get(conn, "imported_from"))?;
+//! # Ok(())
+//! # }
+//! ```
+
+mod db;
+mod error;
+pub mod meta;
+mod migrate;
+
+pub use db::{BUSY_TIMEOUT, Database};
+pub use error::{Error, Result};
+pub use migrate::{SCHEMA_VERSION, schema_version};
+pub use rusqlite;

@@ -12,6 +12,6 @@ Each ADR records one decision. To supersede a decision, add a new ADR that refer
 | [ADR-0006](0006-tools-binary.md) | One max-tools binary for v3-style utilities | Accepted |
 | [ADR-0007](0007-mex-vm-and-compiler.md) | Run v3 .VM files and provide a Rust MEX compiler | Accepted |
 | [ADR-0008](0008-utf8-internal-cp437-edge.md) | UTF-8 internally, CP437 at the edges | Accepted |
-| [ADR-0009](0009-db-access-strategy.md) | Database access strategy (placeholder) | Proposed |
+| [ADR-0009](0009-db-access-strategy.md) | Database access strategy | Accepted |
 
 Template: copy any ADR and set its fields: Status (Proposed, Accepted, or Superseded by ADR-xxxx), Context, Decision, and Consequences.
