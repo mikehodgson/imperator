@@ -32,6 +32,20 @@ pub(crate) fn get_dt_req(row: &Row<'_>, col: &str) -> rusqlite::Result<DateTime>
     })
 }
 
+/// Joins lines for a multi-line text column.
+pub(crate) fn join_lines(lines: &[String]) -> String {
+    lines.join("\n")
+}
+
+/// Splits a multi-line text column. An empty column is no lines.
+pub(crate) fn split_lines(text: &str) -> Vec<String> {
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        text.split('\n').map(str::to_owned).collect()
+    }
+}
+
 /// Executes `sql` with owned named parameters.
 pub(crate) fn execute_named(
     conn: &Connection,
