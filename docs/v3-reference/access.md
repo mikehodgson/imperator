@@ -6,6 +6,36 @@
 
 v3 pointers: `max/uclass.h`, `max/max_clss.c`, `max/max_accs.c`, `ctl/access.ctl`.
 
+- `access.ctl` class records are now parsed into typed [`AccessDefinitions`](../../crates/max-config/src/access.rs) from each `Access <name>` block. The parser retains fields and source locations; runtime policy enforcement remains separate.
+- Defaults follow the v3 class initializer: level 10, key from the uppercased first class-name character, description equal to the class name, 45 minutes per call, 60 minutes cumulative per day, unlimited calls, 300 baud minimums, a 1000 KB file limit, and zero ratio/reward/flags. `Oldpriv -1` means no legacy mapping; `Calls -1` means unlimited.
+- Baud settings are stored by v3 in hundreds of baud. v4 accepts the configured baud value and retains the v3 truncation to a multiple of 100. `FileLimit` is a 32-bit kilobyte value; other numeric class limits use the v3 16-bit range.
+- `LoginFile`/`File` names a file shown after login. A filename without a directory is relative to the configured Misc path; the parser retains the configured value for path resolution by the system loader.
+- Class aliases and descriptions may contain multiple words. A later assignment to a scalar field replaces the earlier value; repeated `Flags` and `MailFlags` entries accumulate.
+- Unknown flag names produce located warnings and are ignored. Duplicate class names are errors; repeated levels or nonzero key letters produce warnings, matching the legacy distinction.
+- `UserFlags` accepts decimal values and hexadecimal values prefixed by `$`, `0x`, or `x` (case-insensitive). Access and mail flag masks retain their v3 numeric values:
+
+| `Flags` name | Typed flag | Mask |
+|---|---|---:|
+| `UploadAny` | `AccessFlag::UploadAny` | `0x00000001` |
+| `DloadHidden` | `AccessFlag::DownloadHidden` | `0x00000002` |
+| `ShowAllFiles` | `AccessFlag::ShowAllFiles` | `0x00000004` |
+| `ShowHidden` | `AccessFlag::ShowHidden` | `0x00000008` |
+| `Hide` | `AccessFlag::Hide` | `0x00000010` |
+| `Hangup` | `AccessFlag::Hangup` | `0x00000020` |
+| `NoFileLimit` | `AccessFlag::NoFileLimit` | `0x00000040` |
+| `NoTimeLimit` | `AccessFlag::NoTimeLimit` | `0x00000080` |
+| `NoLimits` | Both limit flags | `0x000000C0` |
+
+| `MailFlags` name | Typed flag | Mask |
+|---|---|---:|
+| `ShowPvt` | `MailFlag::ShowPrivate` | `0x01000000` |
+| `Editor` | `MailFlag::Editor` | `0x02000000` |
+| `LocalEditor` | `MailFlag::LocalEditor` | `0x04000000` |
+| `NetFree` | `MailFlag::NetFree` | `0x08000000` |
+| `MsgAttrAny` | `MailFlag::MessageAttributeAny` | `0x10000000` |
+| `WriteRdOnly` | `MailFlag::WriteReadOnly` | `0x40000000` |
+| `NoRealName` | `MailFlag::NoRealName` | `0x80000000` |
+
 - A user has a 16-bit numeric privilege (`priv`) and a 32-bit key mask (`xkeys`). Bits 0–7 are keys `1`–`8`; bits 8–31 are keys `A`–`X`. Each required key must be set, and each `/!key` must be clear.
 - `access.ctl` defines a named class and numeric level, plus limits, flags, aliases, and other policy. The shipped file defines `Normal` at level 30 and `Sysop` at level 100. Class names and aliases are matched without regard to ASCII case.
 - An ACS is a sequence of terms separated by `,`, `&`, or `|`. Comma and ampersand connect with AND; vertical bar connects with OR. v3 evaluates from left to right and short-circuits according to each term's following separator; there is no grouping syntax.

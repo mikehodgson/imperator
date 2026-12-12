@@ -1,10 +1,12 @@
 //! Source-aware parsing and loading of Maximus control files.
 
+mod access;
 mod areas;
 mod lexer;
 mod loader;
 mod maxctl;
 
+pub use access::{AccessClass, AccessDefinitions, AccessFlag, AccessFlags, MailFlag, MailFlags};
 pub use areas::{
     AreaBarricade, AreaDefinitions, AreaDivision, AreaEntry, AreaMenuName, AreaOverride, FileArea,
     FileAreaFlag, FileAreaType, MessageArea, MessageBaseFormat, MessageOrigin, MessageRenum,

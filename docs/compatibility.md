@@ -21,7 +21,7 @@ The status column uses these values:
 | `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | [Lexer and loader](v3-reference/config-syntax.md) read blocks and follow includes; System, Matrix, Session, and v4 settings are typed by [`MaxCtlSettings`](v3-reference/config-keywords.md). Runtime consumers are implemented by later stories. | M1-E01, M1-E02-S01..S03 | PARSED |
 | `msgarea.ctl` | `C:\Max\msgarea.ctl` | Parsed into typed message-area/division trees ([keyword and style reference](v3-reference/areas.md)); runtime use remains a later story. | M1-E03-S01 | PARSED |
 | `filearea.ctl` | `C:\Max\filearea.ctl` | Parsed into typed file-area/division trees ([keyword and flag reference](v3-reference/areas.md)); runtime use remains a later story. | M1-E03-S02 | PARSED |
-| `access.ctl` | | PARSED | M1-E04-S01 | TODO |
+| `access.ctl` | `C:\Max\access.ctl` | Parsed into typed access-class records and v3-compatible access/mail flag masks ([access reference](v3-reference/access.md)); runtime use remains a later story. | M1-E04-S01 | PARSED |
 | `menus.ctl` | | PARSED | M1-E04-S02 | TODO |
 | `language.ctl`, `*.mad` | `Lang\` | PARSED | M1-E04-S03 | TODO |
 | `*.ltf` compiled language | `Lang\` | RENDERED (fallback if no `.mad`) | M1-E04-S04 | TODO |
