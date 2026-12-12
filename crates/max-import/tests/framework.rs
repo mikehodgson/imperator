@@ -20,9 +20,11 @@ fn imports_into_the_configured_database_and_leaves_the_v3_tree_unchanged() {
     let report = run(&options(&system), &mut |_| {}).unwrap();
 
     let target = system.join("Maximus.db");
+    // Compared canonically: on Windows the temporary directory may be reported in its 8.3 form.
+    let reported = std::path::PathBuf::from(report.database.as_deref().unwrap());
     assert_eq!(
-        report.database.as_deref(),
-        Some(target.display().to_string().as_str())
+        reported.canonicalize().unwrap(),
+        target.canonicalize().unwrap()
     );
     let mut after = common::tree_hashes(&system);
     after.retain(|path, _| !path.starts_with("Maximus.db"));
