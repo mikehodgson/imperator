@@ -19,6 +19,9 @@ mod db;
 mod error;
 pub mod meta;
 mod migrate;
+pub mod password;
+mod sql;
+pub mod users;
 
 pub use db::{BUSY_TIMEOUT, Database};
 pub use error::{Error, Result};
