@@ -2,7 +2,7 @@
 
 This directory is **reserved** for binary data files written by a running Maximus v3 system: USER.BBS, Squish bases, FILES.DAT, CALLERS.BBS and the like.
 
-No such files exist yet. No v3 binaries or working v3 toolchain are available to the project; see [fixture-generation.md](../../../../docs/v3-reference/fixture-generation.md) for the reasons and the procedure for adding files later.
+None are committed yet. The local DOSBox lab (`scripts/v3-lab/`) produces them from the Maximus 3.01 DOS release and `crates/max-v3-lab` cross-checks them, but its output stays local until it is anonymised. See [fixture-generation.md](../../../../docs/v3-reference/fixture-generation.md) for the lab findings and the procedure for adding files.
 
 ## Manifest
 

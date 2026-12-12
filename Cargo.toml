@@ -13,6 +13,7 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates.
+max-config = { path = "crates/max-config" }
 max-core = { path = "crates/max-core" }
 max-paths = { path = "crates/max-paths" }
 

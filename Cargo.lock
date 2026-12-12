@@ -400,6 +400,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "max-v3-lab"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "jiff",
+ "max-config",
+ "max-core",
+ "max-paths",
+]
+
+[[package]]
 name = "max-xfer"
 version = "0.1.0"
 
