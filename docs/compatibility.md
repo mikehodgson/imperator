@@ -18,7 +18,7 @@ The status column uses these values:
 
 | v3 artifact | Typical path | v4 treatment | Story | Status |
 |---|---|---|---|---|
-| `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | [Lexer and loader](v3-reference/config-syntax.md) read blocks and follow includes directly. Typed settings and v4 keywords follow in M1-E02. | M1-E01, M1-E02-S01..S03 | TODO |
+| `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | [Lexer and loader](v3-reference/config-syntax.md) read blocks and follow includes; System, Matrix, Session, and v4 settings are typed by [`MaxCtlSettings`](v3-reference/config-keywords.md). Runtime consumers are implemented by later stories. | M1-E01, M1-E02-S01..S03 | PARSED |
 | `msgarea.ctl` | | PARSED | M1-E03-S01 | TODO |
 | `filearea.ctl` | | PARSED | M1-E03-S02 | TODO |
 | `access.ctl` | | PARSED | M1-E04-S01 | TODO |
@@ -47,7 +47,7 @@ The status column uses these values:
 | DOS-style paths and drive remaps | `.CTL` and `.CFG` paths | Resolved through confined, case-insensitive `SysPath` | M0-E03-S03, M1-E02 | TODO (resolver exists; config integration pending) |
 | `access.ctl` classes and ACS | `access.ctl`, `menus.ctl`, area files | Core evaluator handles privilege, class, key, and name/alias terms | M0-E03-S04, M1-E04 | TODO (evaluator exists; config/session integration pending) |
 | FTN address text | `Address` lines, message kludges, `squish.cfg` | Core type parses 2D–5D, partial forms, and v3 `-1`/`All`/`World` wildcards | M0-E03-S05, M11-E01 | TODO (type exists; config/packet integration pending) |
-| `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format (UTF-8), plus tracing logs. Writer and format: [logging.md](v3-reference/logging.md) (M0-E01-S03). Still to do: reading `Log File`/`Log Mode` from `max.ctl`. | M0-E01-S03, M1-E02 | TODO |
+| `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format (UTF-8), plus tracing logs. Writer and format: [logging.md](v3-reference/logging.md) (M0-E01-S03). `MaxCtlSettings` now exposes `Log File`/`Log Mode`; runtime sink wiring remains pending. | M0-E01-S03, M1-E02 | TODO |
 | Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED | M4-E01-S01..S03 | TODO |
 | MECCA sources `*.mec` | | RENDERED after `max-tools mecca` compiles them | M4-E01-S04 | TODO |
 | `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED | M4-E01-S03 | TODO |
@@ -60,7 +60,7 @@ The status column uses these values:
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |
 | Drop files (`DORINFO`, `DOOR.SYS`, …) | | REPLACED (generated per node) | M10-E01-S01 | TODO |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | TODO |
-| Modem/FOSSIL settings, `Answer`, `Baud`, `Busy`, … | `max.ctl` | IGNORED with a warning | M1-E02-S02 | TODO |
+| Modem/FOSSIL settings, `Answer`, `Baud`, `Busy`, … | `max.ctl` | IGNORED with an informational diagnostic | M1-E02-S02 | IGNORED |
 | Errorlevel exits | events and menus | REPLACED by named actions (ADR) | M8-E03-S01, M10-E01-S04 | TODO |
 | OS/2 and DOS-only features (swap, DLL) | | UNSUPPORTED | — | TODO |
 
