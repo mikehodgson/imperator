@@ -2,6 +2,7 @@
 
 mod access;
 mod areas;
+mod language;
 mod lexer;
 mod loader;
 mod maxctl;
@@ -12,6 +13,11 @@ pub use areas::{
     AreaBarricade, AreaDefinitions, AreaDivision, AreaEntry, AreaMenuName, AreaOverride, FileArea,
     FileAreaFlag, FileAreaType, MessageArea, MessageBaseFormat, MessageOrigin, MessageRenum,
     MessageStyle, MessageStyleFlag, OriginAddress,
+};
+pub use language::{
+    LanguageDefinitions, LanguageEntry, LanguageSymbol, MAX_HEAP_BYTES, MAX_HEAP_NAME_BYTES,
+    MAX_HEAP_STRINGS, MAX_HEAPS, MAX_LANGUAGES, MadFile, MaidPlatform, StringHeap, StringTable,
+    expand_rle,
 };
 pub use lexer::{Diagnostic, Severity, SourceLocation, Token, lex};
 pub use loader::{ConfigItem, Directive, Section, SectionKind, SystemConfig};

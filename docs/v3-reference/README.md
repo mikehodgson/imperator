@@ -28,3 +28,4 @@ Conventions: all integers are **little-endian**. v3 compiles every on-disk struc
 | [mex-vm.md](mex-vm.md) | MEX .VM image format and runtime model |
 | [access.md](access.md) | Privilege levels, classes, keys |
 | [menu-commands.md](menu-commands.md) | `menus.ctl` settings, option modifiers, and every menu command |
+| [language-files.md](language-files.md) | `language.ctl`, MAID `.mad` sources, and compiled `.ltf` tables |

@@ -23,7 +23,7 @@ The status column uses these values:
 | `filearea.ctl` | `C:\Max\filearea.ctl` | Parsed into typed file-area/division trees ([keyword and flag reference](v3-reference/areas.md)); runtime use remains a later story. | M1-E03-S02 | PARSED |
 | `access.ctl` | `C:\Max\access.ctl` | Parsed into typed access-class records and v3-compatible access/mail flag masks ([access reference](v3-reference/access.md)); runtime use remains a later story. | M1-E04-S01 | PARSED |
 | `menus.ctl` | `C:\Max\menus.ctl` | Parsed into typed menus, options, modifiers, and `MenuCommand` values ([menu command reference](v3-reference/menu-commands.md)); execution is M5. | M1-E04-S02 | PARSED |
-| `language.ctl`, `*.mad` | `Lang\` | PARSED | M1-E04-S03 | TODO |
+| `language.ctl`, `*.mad` | `Lang\` | `language.ctl` is parsed into the ordered language list (first = default). `.mad` sources, including `#include`d `.lh`/`.mh` headers, are compiled into the same string numbering, heaps, and RIP alternates as v3 MAID (NT platform lines by default); see [language files](v3-reference/language-files.md). | M1-E04-S03 | PARSED |
 | `*.ltf` compiled language | `Lang\` | RENDERED (fallback if no `.mad`) | M1-E04-S04 | TODO |
 | `protocol.ctl` | | PARSED. External protocols are IGNORED with a warning; the built-ins are used instead. | M1-E04-S05 | TODO |
 | `compress.cfg` | | PARSED (external archivers for bundles and archive listings) | M1-E04-S05 | TODO |
