@@ -1,6 +1,6 @@
 # *.MSG (SDM / Opus) message base
 
-> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures. It has not been checked against authentic v3 output.
+> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures (`crates/max-legacy/tests/sdm.rs`). It has not been checked against authentic v3 output: the DOSBox lab has produced only Squish areas so far.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
@@ -57,4 +57,4 @@ When `1.MSG` is not such a marker, the high-water mark is 0. Readers must hide t
 
 ## Last-read
 
-See [user-file.md](user-file.md#last-read-pointers). It holds one u16 message number per user slot, in `LASTREAD.BBS` in the area directory.
+See [user-file.md](user-file.md#last-read-pointers). It holds one u16 message number per user slot, in `LASTREAD.BBS` in the area directory. The file names are matched case-insensitively. v4 reads slot 0 from the legacy single-user `LASTREAD` file when the area has one, and otherwise from the first `LASTREAD.BBS` entry; slots past the end of the file read as 0.

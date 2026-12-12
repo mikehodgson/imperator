@@ -13,6 +13,7 @@
 mod hash;
 pub mod lastread;
 mod read;
+pub mod sdm;
 pub mod squish;
 pub mod text;
 pub mod users;
