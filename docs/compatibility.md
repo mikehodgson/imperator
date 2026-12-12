@@ -22,7 +22,7 @@ The status column uses these values:
 | `msgarea.ctl` | `C:\Max\msgarea.ctl` | Parsed into typed message-area/division trees ([keyword and style reference](v3-reference/areas.md)); runtime use remains a later story. | M1-E03-S01 | PARSED |
 | `filearea.ctl` | `C:\Max\filearea.ctl` | Parsed into typed file-area/division trees ([keyword and flag reference](v3-reference/areas.md)); runtime use remains a later story. | M1-E03-S02 | PARSED |
 | `access.ctl` | `C:\Max\access.ctl` | Parsed into typed access-class records and v3-compatible access/mail flag masks ([access reference](v3-reference/access.md)); runtime use remains a later story. | M1-E04-S01 | PARSED |
-| `menus.ctl` | | PARSED | M1-E04-S02 | TODO |
+| `menus.ctl` | `C:\Max\menus.ctl` | Parsed into typed menus, options, modifiers, and `MenuCommand` values ([menu command reference](v3-reference/menu-commands.md)); execution is M5. | M1-E04-S02 | PARSED |
 | `language.ctl`, `*.mad` | `Lang\` | PARSED | M1-E04-S03 | TODO |
 | `*.ltf` compiled language | `Lang\` | RENDERED (fallback if no `.mad`) | M1-E04-S04 | TODO |
 | `protocol.ctl` | | PARSED. External protocols are IGNORED with a warning; the built-ins are used instead. | M1-E04-S05 | TODO |
@@ -31,7 +31,7 @@ The status column uses these values:
 | `colors.ctl` | | PARSED | M1-E04-S06 | TODO |
 | Events files (`events*.bbs`) | | PARSED | M1-E04-S06, M8-E03-S01 | TODO |
 | `*.prm` (SILT output) | | IGNORED. v4 reads the `.ctl` sources. | M1-E02-S01 | TODO |
-| `*.mnu` (compiled menus) | | IGNORED (v4 uses `menus.ctl`) | M1-E04-S02 | TODO |
+| `*.mnu` (compiled menus) | | IGNORED; v4 reads `menus.ctl` directly. | M1-E04-S02 | IGNORED |
 | `marea.dat/idx`, `farea.dat/idx` | | IGNORED; v4 reads `msgarea.ctl` and `filearea.ctl` directly. | M1-E03-S01..S02 | IGNORED |
 | `ACCESS.DAT` | | IGNORED (rebuilt from `access.ctl`) | M1-E04-S01 | TODO |
 | `USER.BBS` + `USER.IDX` | `File Password` | IMPORTED (legacy password hashes upgraded at next login) | M2-E02-S01, M2-E03-S02 | TODO |

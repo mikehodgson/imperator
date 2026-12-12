@@ -5,6 +5,7 @@ mod areas;
 mod lexer;
 mod loader;
 mod maxctl;
+mod menus;
 
 pub use access::{AccessClass, AccessDefinitions, AccessFlag, AccessFlags, MailFlag, MailFlags};
 pub use areas::{
@@ -18,4 +19,8 @@ pub use maxctl::{
     DisplayFileKeyword, LogMode, MatrixKeyword, MaxCtlSettings, NodelistVersion, ParsedSetting,
     SessionKeyword, SshGuest, SystemFile, SystemKeyword, SystemPath, SystemSettings, Transport,
     V4Settings,
+};
+pub use menus::{
+    AreaTypes, DisplayLevels, MenuCommand, MenuDefinition, MenuDefinitions, MenuDisplayFile,
+    MenuHeader, MenuHotkey, MenuOption, OptionModifier, OptionModifiers,
 };
