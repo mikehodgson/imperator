@@ -50,13 +50,16 @@ The status column uses these values:
 | `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format (UTF-8), plus tracing logs. Writer and format: [logging.md](v3-reference/logging.md) (M0-E01-S03). `MaxCtlSettings` now exposes `Log File`/`Log Mode`; runtime sink wiring remains pending. | M0-E01-S03, M1-E02 | TODO |
 | Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED | M4-E01-S01..S03 | TODO |
 | MECCA sources `*.mec` | | RENDERED after `max-tools mecca` compiles them | M4-E01-S04 | TODO |
-| `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED | M4-E01-S03 | TODO |
+| `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED. ANSI files may also use v4 256-colour and 24-bit SGR, downsampled per session; SAUCE records are honoured and never shown ([ADR-0011](decisions/0011-extended-colour-and-rip.md)). | M4-E01-S03, M4-E01-S06 | TODO |
+| RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | RENDERED to at least the v3 level: detection at login, RIP-safe output, text windows, and resets | M3-E01-S08, M4-E01-S07 | TODO |
+| RIP icons and scenes | `Path RIP` | RENDERED: sent to RIP callers whose cache lacks them, as in v3 | M7-E03-S04 | TODO |
 | MEX `*.vm` | `M\` | RENDERED (VM) | M9-E01..E02 | TODO |
 | MEX `*.mex`, `max.mh` | `M\` | Compiled by `max-tools mex` | M9-E03 | TODO |
 | `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | REPLACED by the in-process ChatHub | M8-E01-S01 | TODO |
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
 | `squish.cfg`, `AREAS.BBS` | | PARSED | M11-E01-S04 | TODO |
 | FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
+| Fresh installation (new in v4; v3 had its own installer) | `maxctl init` | v4 feature: original MIT content in the v3 layout and formats; detects a v3 system and offers the upgrade instead ([ADR-0010](decisions/0010-fresh-install-default.md)) | M3-E04, M4-E03, M5-E03 | TODO |
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |
 | Drop files (`DORINFO`, `DOOR.SYS`, …) | | REPLACED (generated per node) | M10-E01-S01 | TODO |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | TODO |

@@ -41,8 +41,8 @@ This is the target architecture. Changes to it go through an ADR in
 | `max-config` | lib | Lexer and parsers for every `.CTL`/`.CFG` file, the `.MAD` language source, and `squish.cfg`/`AREAS.BBS`. Produces a typed, validated `SystemConfig`, and reports diagnostics with file and line. |
 | `max-legacy` | lib | **Read-only** codecs for v3 binary formats: `USER.BBS`/`.IDX`, `LASTREAD`, Squish `.SQD/.SQI/.SQL`, `*.MSG`, `FILES.DAT/.IDX/.DMP`, `CALLERS`, `BBSTAT`, `.LTF`, compiled `.BBS` tokens, `.VM`. Explicit little-endian parsing; no `transmute`/`repr(C)` casting. |
 | `max-store` | lib | SQLite schema, migrations, and repositories (users, areas, messages, last-read, files, callers, stats, sessions, bans). Built on `rusqlite` (bundled). |
-| `max-term` | lib | Terminal layer: output encoder (TTY/ANSI/AVATAR/RIP × CP437/UTF-8), AVATAR→ANSI translator, colour model, input key decoder, line input with limits, the More pager, and hotkey handling. |
-| `max-display` | lib | Display-file engine: the compiled MECCA token interpreter, plain/ANSI/AVATAR/RIP files, language-string formatting, and the MECCA compiler library. |
+| `max-term` | lib | Terminal layer: output encoder (TTY/ANSI/AVATAR/RIP × CP437/UTF-8 × 16/256/24-bit colour), AVATAR→ANSI translator, colour model with nearest-colour downsampling, RIP-safe output, capability detection, input key decoder, line input with limits, the More pager, and hotkey handling. |
+| `max-display` | lib | Display-file engine: the compiled MECCA token interpreter, plain/ANSI/AVATAR/RIP files (with SAUCE and extended colour), language-string formatting, and the MECCA compiler library. |
 | `max-net` | lib | Listeners and transports: Telnet protocol, RLogin, SSH (via `russh`) including the SFTP/SCP subsystems, node allocation, rate limits, and bans. |
 | `max-xfer` | lib | Xmodem/Ymodem/Zmodem senders and receivers over a byte stream, plus the transfer-accounting hooks. |
 | `max-mex` | lib | MEX compiler (lexer, parser, code generation to `.VM`) and the VM (loader, interpreter, intrinsic trait). |
@@ -51,7 +51,7 @@ This is the target architecture. Changes to it go through an ADR in
 | `max-import` | lib+bin | The v3 → v4 importer (uses `max-config` + `max-legacy` → `max-store`). |
 | `maxd` | bin | The server: config load, listeners, scheduler, admin server, Windows Service and systemd integration. |
 | `maxcon` | bin | The sysop TUI (`ratatui` + `crossterm`). |
-| `maxctl` | bin | The admin CLI. |
+| `maxctl` | bin | The admin CLI, including `maxctl init` (a fresh installation by default, or the v3 upgrade path; ADR-0010). |
 | `mecca`, `mex`, `maxfb`, `maxtoss` | bin | v3-equivalent utilities. They may be subcommands of one `max-tools` binary; see ADR-0006. |
 
 Dependency direction:
@@ -117,14 +117,19 @@ Every file access in the session layer goes through `SysPath`.
 ## 6. Terminal pipeline
 
 ```text
-Session writes: Display ops (text, colour attr, cls, goto, AVATAR codes, RIP passthrough)
-   -> max-term encoder chooses TTY | ANSI | AVATAR | RIP and CP437 | UTF-8
+Connect: capability probes (TTYPE/TERM, CPR, DA1/DA2, CTerm, XTVERSION, RIP query; bounded timeout)
+   -> session capabilities: video mode, charset, colour depth, extensions
+Session writes: Display ops (text, colour, cls, goto, AVATAR codes, RIP commands)
+   -> max-term encoder chooses TTY | ANSI | AVATAR | RIP, CP437 | UTF-8, and 16 | 256 | 24-bit colour
+      (RIP command lines are never wrapped, paged, or translated)
    -> transport framing (Telnet IAC escaping / SSH channel data)
 Input: transport bytes -> Telnet/SSH deframer -> KeyDecoder (ANSI/VT sequences) -> Key events
 ```
 
-The internal display model is the v3 one: attribute bytes (DOS colours),
-AVATAR semantics, and CP437 glyphs. Encoding happens only at the edge.
+The internal display model is the v3 one (attribute bytes with DOS colours,
+AVATAR semantics, and CP437 glyphs), extended so a colour may also be a
+256-palette index or 24-bit RGB (ADR-0011). Encoding happens only at the edge,
+where colours a session cannot show are mapped to the nearest one it can.
 
 ## 7. MEX
 

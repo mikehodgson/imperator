@@ -1,13 +1,13 @@
 [[milestone]]
 id = "M3"
 title = "Terminal and networking"
-goal = "maxd accepts Telnet, RLogin, and SSH callers, allocates nodes, and drives a terminal. This is the first runnable server."
+goal = "maxd accepts Telnet, RLogin, and SSH callers, allocates nodes, and drives a terminal with RIP and extended ANSI colour. `maxctl init` creates a fresh system for it to run. This is the first runnable server."
 
 [[milestone.epic]]
 id = "M3-E01"
 title = "Terminal layer"
 labels = ["area:term"]
-summary = "max-term: output encoding, AVATAR, input decoding, and paging, plus a test harness."
+summary = "max-term: output encoding (including 256-colour, truecolour, and RIP-safe output), AVATAR, capability detection, input decoding, and paging, plus a test harness."
 
 [[milestone.epic.story]]
 id = "M3-E01-S01"
@@ -67,6 +67,58 @@ deps = ["M3-E01-S01"]
 ac = [
   "Example test: write ANSI art, assert on the rendered screen text and colours",
   "Snapshots via insta",
+]
+
+[[milestone.epic.story]]
+id = "M3-E01-S06"
+title = "Extended colour model and downsampling"
+summary = "Extend the attribute model beyond DOS attributes: the 16 classic colours, the xterm 256-colour palette, and 24-bit RGB for foreground and background, plus iCE colour (bright backgrounds instead of blink). The ANSI encoder emits SGR 38;5/48;5 and 38;2/48;2 when the session's colour depth allows it. Otherwise it maps each colour to the nearest one the session can show (256 to 16, RGB to 256 or 16), and the AVATAR and TTY encoders do the same."
+reqs = ["REQ-TERM-08", "REQ-TERM-10"]
+v3 = []
+deps = ["M3-E01-S01"]
+ac = [
+  "Golden tests for every colour depth (16, 256, 24-bit) in each video mode and charset",
+  "Nearest-colour mapping is deterministic and tested against reference tables",
+  "Classic 16-colour output is byte-for-byte unchanged from M3-E01-S01",
+  "The colour model is documented in docs/terminal.md",
+]
+
+[[milestone.epic.story]]
+id = "M3-E01-S07"
+title = "Terminal capability detection"
+summary = "Build a per-session capability set from the Telnet TTYPE or SSH TERM and COLORTERM, the cursor-position probe (screen size and ANSI), DA1/DA2, the CTerm version query (CSI < c), XTVERSION, and the RIPscrip query (ESC[!). It covers the video mode, RIP version, charset hint, colour depth, iCE colour, font support, and the OSC extensions. Probes run in parallel with a short shared timeout, and replies are removed from the input stream."
+reqs = ["REQ-TERM-12", "REQ-NET-09", "REQ-TERM-06", "REQ-TERM-08"]
+v3 = ["max/max_init.c", "max/max_log.c"]
+deps = ["M3-E01-S03", "M3-E02-S01", "M3-E02-S03"]
+ac = [
+  "Recorded probe replies from SyncTERM, NetRunner, PuTTY, xterm, Windows Terminal, and a RIP client produce the expected capability sets",
+  "A terminal that answers nothing adds at most the configured timeout to the connection",
+  "Probe replies never reach the line-input layer",
+]
+
+[[milestone.epic.story]]
+id = "M3-E01-S08"
+title = "RIPscrip-safe output and text windows"
+summary = "Track RIP command lines in the output stream (!| at the start of a line, or after ^A/^B, with backslash line continuation). Never wrap, page, or charset-translate them, and keep them out of the column count. Apply RIP text-window commands to the usable screen size and the pager. RipReset clears and resets the windows when leaving RIP mode and at logoff. Document the host-relevant RIPscrip 1.54 subset (command framing, MegaNum encoding, text windows, resets, the query command, and mouse-field host commands) in our own words."
+reqs = ["REQ-TERM-06"]
+v3 = ["max/max_outr.c", "max/rip.h", "max/max_outl.c"]
+deps = ["M3-E01-S04"]
+ac = [
+  "docs/v3-reference/rip.md describes the subset and how v3 used it",
+  "Tests: a long RIP line is never wrapped or interrupted by a More prompt, and a text-window command changes the pager length",
+  "Output to non-RIP sessions is unchanged",
+]
+
+[[milestone.epic.story]]
+id = "M3-E01-S09"
+title = "Modern terminal extensions"
+summary = "Optional extensions, used only when capability detection reports support: SyncTERM/CTerm font selection, the window title (OSC 0/2), hyperlinks (OSC 8), bracketed paste (decoded by the input layer for the editors), and ANSI music (passed through when supported, removed otherwise)."
+reqs = ["REQ-TERM-11"]
+v3 = []
+deps = ["M3-E01-S07"]
+ac = [
+  "Each extension is tested against a capable and an incapable terminal profile",
+  "No extension bytes reach a terminal that has not reported support",
 ]
 
 [[milestone.epic]]
@@ -163,4 +215,37 @@ v3 = []
 deps = ["M3-E03-S01"]
 ac = [
   "Commands are tested against an in-process maxd",
+]
+
+[[milestone.epic]]
+id = "M3-E04"
+title = "Fresh installation"
+labels = ["area:install"]
+summary = "`maxctl init`: a fresh installation is the default, and upgrading a v3 system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive."
+
+[[milestone.epic.story]]
+id = "M3-E04-S01"
+title = "`maxctl init`: fresh system skeleton"
+summary = "Create a new system directory in the v3 layout (docs/v3-reference/install-layout.md) with original, MIT-licensed max.ctl and control files that use the v4 keywords. Create the empty database and the sysop account (argon2id). Interactive prompts ask for the BBS name, sysop name and password, the listeners and ports, and the node count, and every answer is also a command-line option for scripted installs. Refuse to write into a non-empty directory. Content templates are embedded in the binary and grow in later stories."
+reqs = ["REQ-INST-01", "REQ-INST-02", "REQ-INST-03"]
+v3 = ["install/install.c"]
+deps = ["M3-E02-S05", "M1-E05-S01", "M2-E01-S02"]
+ac = [
+  "`maxctl init --non-interactive ...` creates a system that passes `maxctl config check` with no errors",
+  "maxd starts on the new system and serves the placeholder session over Telnet, RLogin, and SSH",
+  "The sysop account exists with an argon2id hash, and no plaintext password is written anywhere",
+  "No v3 file is embedded, and every template carries an MIT notice",
+]
+
+[[milestone.epic.story]]
+id = "M3-E04-S02"
+title = "Upgrade detection and the guided upgrade path"
+summary = "When the target directory (or `--upgrade <dir>`) holds a v3 system (max.ctl or max.prm), `maxctl init` never overwrites it. Instead it offers the upgrade: back up max.ctl, append a commented block of v4 keywords (listeners, Path Database, Path Remap), run `maxctl config check`, then run the importer (max-import as a library) and show its report. `--dry-run` shows every change without making it."
+reqs = ["REQ-INST-05", "REQ-COMPAT-10", "REQ-COMPAT-11"]
+v3 = []
+deps = ["M3-E04-S01", "M2-E03-S06"]
+ac = [
+  "On the fixture v3 system, the upgrade leaves every v3 file byte-identical except max.ctl, whose original is kept as a backup",
+  "Running init on a v3 system without `--upgrade` changes nothing and explains both options",
+  "An end-to-end test upgrades the lab system, and maxd starts on it",
 ]

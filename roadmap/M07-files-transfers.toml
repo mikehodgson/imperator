@@ -160,6 +160,18 @@ ac = [
   "Tests with permission checks",
 ]
 
+[[milestone.epic.story]]
+id = "M7-E03-S04"
+title = "RIP icon and scene delivery"
+summary = "As in v3: when a RIP display file references icons or scenes from `Path RIP`, ask the client whether its cache already has each file. Send the missing ones with a batch protocol before display, at most once per file per session."
+reqs = ["REQ-FILE-10", "REQ-TERM-06"]
+v3 = ["max/max_rip.c", "max/rip.h"]
+deps = ["M7-E02-S03", "M4-E01-S07"]
+ac = [
+  "A scripted RIP client receives only the files it does not have",
+  "The delivery is documented in docs/v3-reference/rip.md",
+]
+
 [[milestone.epic]]
 id = "M7-E04"
 title = "SFTP and SCP"

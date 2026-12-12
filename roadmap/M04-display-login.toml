@@ -7,7 +7,7 @@ goal = "v3 display files and language strings render, and callers can log in, ap
 id = "M4-E01"
 title = "Display engine"
 labels = ["area:display"]
-summary = "max-display: compiled MECCA, ANSI/AVATAR/RIP files, language strings, and the MECCA compiler."
+summary = "max-display: compiled MECCA, ANSI/AVATAR/RIP files, extended colour, language strings, and the MECCA compiler."
 
 [[milestone.epic.story]]
 id = "M4-E01-S01"
@@ -67,6 +67,32 @@ ac = [
   "A missing string ID is a build-time or test-time error, not a runtime panic",
 ]
 
+[[milestone.epic.story]]
+id = "M4-E01-S06"
+title = "Extended colour in display files, language strings, and colors.ctl"
+summary = "ANSI display files with 256 and 24-bit SGR sequences are rendered through the colour model and so downsample for each session. SAUCE records are parsed and never displayed, and their iCE-colour, font, and width hints are applied. Design a v4 colour syntax for 256 and RGB colours in MECCA sources, language strings, and colors.ctl, which v3 content never contains. The interpreter, the language engine, and the mecca compiler support it, using a token v3 never emits."
+reqs = ["REQ-TERM-09", "REQ-TERM-10", "REQ-TERM-08"]
+v3 = ["util/mecca.c", "max/colour.h"]
+deps = ["M4-E01-S02", "M4-E01-S04", "M4-E01-S05", "M3-E01-S06"]
+ac = [
+  "The syntax is documented in docs/terminal.md with examples",
+  "Every v3 compiled fixture decodes and renders unchanged",
+  "Golden snapshots of a 24-bit sample file at 16, 256, and 24-bit depth",
+  "SAUCE tests cover a record with and without comments",
+]
+
+[[milestone.epic.story]]
+id = "M4-E01-S07"
+title = "RIP detection and RIP display at login"
+summary = "Apply the v3 `Check RIP` behaviour: probe at login and offer RIP when the client answers. Select RIP variants (.rip, .rbs, RIP language alternates) for RIP sessions, reset RIP windows when the user leaves RIP or logs off, and pass mouse-field and button host commands to the input layer as ordinary keystrokes."
+reqs = ["REQ-TERM-06", "REQ-TERM-12"]
+v3 = ["max/max_log.c", "max/max_rip.c", "max/rip.h", "util/s_sessio.c"]
+deps = ["M4-E01-S03", "M3-E01-S07", "M3-E01-S08"]
+ac = [
+  "E2E with a scripted RIP client: detection, a RIP logo, a RIP language alternate, and a reset at logoff",
+  "A non-RIP client sees no RIP bytes",
+]
+
 [[milestone.epic]]
 id = "M4-E02"
 title = "Login and logoff"
@@ -88,8 +114,8 @@ ac = [
 [[milestone.epic.story]]
 id = "M4-E02-S02"
 title = "New-user application"
-summary = "The new-user flow: confirm name, alias, city, phone and other configured questions, password set with confirmation, video/charset detection and selection, default class/priv, the Application and NewUser display files, and an optional MEX hook."
-reqs = ["REQ-USER-02", "REQ-NET-09"]
+summary = "The new-user flow: confirm name, alias, city, phone and other configured questions, password set with confirmation, video/charset/colour-depth detection and selection, default class/priv, the Application and NewUser display files, and an optional MEX hook."
+reqs = ["REQ-USER-02", "REQ-NET-09", "REQ-TERM-08"]
 v3 = ["max/max_log.c", "max/max_chng.c"]
 deps = ["M4-E02-S01"]
 ac = [
@@ -131,4 +157,34 @@ ac = [
   "E2E SSH tests for both paths",
   "Legacy hash upgrade test",
   "User public keys are manageable from the user editor (stub acceptable, completed in M5)",
+]
+
+[[milestone.epic]]
+id = "M4-E03"
+title = "Fresh-install content: language and screens"
+labels = ["area:content"]
+summary = "Original default content that `maxctl init` installs, so a fresh system needs no v3 files."
+
+[[milestone.epic.story]]
+id = "M4-E03-S01"
+title = "Default English language file"
+summary = "Write an original english.mad that defines every string symbol v4 uses, with the same symbol names and parameters as v3, so v3 menus, display files, and MEX scripts work with it. It includes RIP alternates. `maxctl init` installs it."
+reqs = ["REQ-INST-02", "REQ-COMPAT-08", "REQ-NFR-09"]
+v3 = ["lang/english.mad"]
+deps = ["M4-E01-S05", "M3-E04-S01"]
+ac = [
+  "A test checks that the symbol set and parameter counts match v3's (names only; no v3 text is copied)",
+  "The file compiles with the v4 language compiler, and every string v4 references resolves",
+]
+
+[[milestone.epic.story]]
+id = "M4-E03-S02"
+title = "Default display and help files"
+summary = "Original MECCA sources and compiled files for the logo, welcome, new-user, application, goodbye, busy, time-warning, and help screens. Each has TTY and ANSI forms and a RIP (.rbs/.rip) form, and the ANSI art uses extended colour with clean fallbacks. `maxctl init` installs them."
+reqs = ["REQ-INST-02", "REQ-INST-04", "REQ-TERM-06", "REQ-TERM-09"]
+v3 = []
+deps = ["M4-E03-S01", "M4-E01-S06", "M4-E01-S07"]
+ac = [
+  "Golden snapshots at TTY, ANSI 16/256/24-bit, and RIP",
+  "On a fresh system, the login and new-user flows run end to end with no missing-file warnings",
 ]

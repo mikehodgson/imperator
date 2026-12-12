@@ -13,5 +13,7 @@ Each ADR records one decision. To supersede a decision, add a new ADR that refer
 | [ADR-0007](0007-mex-vm-and-compiler.md) | Run v3 .VM files and provide a Rust MEX compiler | Accepted |
 | [ADR-0008](0008-utf8-internal-cp437-edge.md) | UTF-8 internally, CP437 at the edges | Accepted |
 | [ADR-0009](0009-db-access-strategy.md) | Database access strategy | Accepted |
+| [ADR-0010](0010-fresh-install-default.md) | Fresh installation is the default; upgrading from v3 is optional | Accepted |
+| [ADR-0011](0011-extended-colour-and-rip.md) | Extended colour model and first-class RIPscrip | Accepted |
 
 Template: copy any ADR and set its fields: Status (Proposed, Accepted, or Superseded by ADR-xxxx), Context, Decision, and Consequences.

@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M12"
 title = "Hardening and release"
-goal = "Packaging, security, performance, and the migration documentation for the 4.0 release."
+goal = "Installers, security, performance, and the installation and migration documentation for the 4.0 release."
 
 [[milestone.epic]]
 id = "M12-E01"
@@ -45,13 +45,15 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M12-E01-S04"
-title = "Sample system and `max init`"
-summary = "`maxctl init <dir>` writes a fresh sample system (clean-room config, display files, menus, and language file) so a new sysop can start without v3."
-reqs = ["REQ-NFR-06"]
+title = "Windows installer and Linux packages"
+summary = "A Windows installer (MSI) and Linux .deb and .rpm packages. A fresh installation is the default: they run `maxctl init` with platform paths and register the service. When they find a v3 system, they offer the upgrade path instead (M3-E04-S02)."
+reqs = ["REQ-INST-06", "REQ-INST-04", "REQ-NFR-06"]
 v3 = []
-deps = ["M5-E01-S03", "M4-E01-S05"]
+deps = ["M12-E01-S01", "M12-E01-S02", "M12-E01-S03", "M3-E04-S02", "M5-E03-S01", "M6-E02-S01", "M7-E03-S01"]
 ac = [
-  "A fresh init boots, and a new user can register and post",
+  "CI installs each package on a clean runner, and an E2E test logs in as a new user, posts a message, and downloads a file",
+  "Uninstall leaves the system directory and database in place",
+  "The upgrade path is offered when the installer finds the fixture v3 system",
 ]
 
 [[milestone.epic]]
@@ -116,8 +118,8 @@ summary = "Sysop-facing docs."
 [[milestone.epic.story]]
 id = "M12-E03-S01"
 title = "Migration guide (v3 to v4)"
-summary = "A step-by-step guide: back up, run max-import, add the v4 keywords (listeners, SSH, path remap), switch display/menu paths, set up doors and FidoNet, and verify."
-reqs = ["REQ-COMPAT-01"]
+summary = "A step-by-step guide to the optional upgrade: back up, run the upgrade path (`maxctl init --upgrade`, or max-import by hand), add the v4 keywords (listeners, SSH, path remap), switch display/menu paths, set up doors and FidoNet, and verify."
+reqs = ["REQ-COMPAT-01", "REQ-INST-05"]
 v3 = []
 deps = ["M2-E03-S06"]
 ac = [
@@ -141,7 +143,18 @@ title = "Final compatibility audit"
 summary = "Walk docs/compatibility.md: every v3 artifact and menu command is either supported (with a test link) or explicitly documented as not supported. Every docs/v3-reference page is VERIFIED."
 reqs = ["REQ-COMPAT-01"]
 v3 = ["max/option.h"]
-deps = ["M12-E03-S01", "M9-E03-S04", "M11-E03-S04", "M11-E05-S03", "M10-E01-S04"]
+deps = ["M12-E03-S01", "M12-E03-S04", "M9-E03-S04", "M11-E03-S04", "M11-E05-S03", "M10-E01-S04"]
 ac = [
   "No TODO rows remain in the matrix",
+]
+
+[[milestone.epic.story]]
+id = "M12-E03-S04"
+title = "Installation guide (fresh install)"
+summary = "The default path for new sysops: install the package or archive, run `maxctl init`, choose listeners and the SSH host key, start the service, log in as the sysop, and customise the menus, screens (including RIP and extended colour), and areas. It links to the migration guide for v3 upgrades."
+reqs = ["REQ-INST-01", "REQ-INST-03", "REQ-INST-04", "REQ-INST-06"]
+v3 = []
+deps = ["M12-E01-S04"]
+ac = [
+  "Followed end to end on clean Windows and Linux machines by someone other than the author",
 ]
