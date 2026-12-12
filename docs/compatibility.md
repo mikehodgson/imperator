@@ -34,16 +34,16 @@ The status column uses these values:
 | `*.mnu` (compiled menus) | | IGNORED; v4 reads `menus.ctl` directly. | M1-E04-S02 | IGNORED |
 | `marea.dat/idx`, `farea.dat/idx` | | IGNORED; v4 reads `msgarea.ctl` and `filearea.ctl` directly. | M1-E03-S01..S02 | IGNORED |
 | `ACCESS.DAT` | | IGNORED (rebuilt from `access.ctl`) | M1-E04-S01 | TODO |
-| `USER.BBS` + `USER.IDX` | `File Password` | IMPORTED (legacy password hashes upgraded at next login) | M2-E02-S01, M2-E03-S02 | TODO |
-| `LASTREAD.BBS` / Squish `.SQL` / SDM lastread | | IMPORTED | M2-E03-S02 | TODO |
-| Squish bases `.SQD/.SQI/.SQL` | area paths | IMPORTED | M2-E02-S02, M2-E03-S03 | TODO |
-| `*.MSG` (SDM) areas | area paths | IMPORTED | M2-E02-S03, M2-E03-S03 | TODO |
-| `FILES.BBS` | area paths | IMPORTED; `maxfb` keeps the index in sync (policy is ADR'd in M7-E01-S04) | M2-E02-S04, M7-E01-S04 | TODO |
-| `FILES.DAT/IDX/DMP` (FB index) | | IMPORTED (download counters and upload info) | M2-E02-S04 | TODO |
-| `CALLERS.BBS` | `File Callers` | IMPORTED | M2-E02-S05, M2-E03-S05 | TODO |
-| `BBSTAT??.BBS`, `LASTUS??.BBS` | | IMPORTED (stats) | M2-E02-S05 | TODO |
-| DOS `stamp_combo` and FTS-0001 dates | USER.BBS, messages, file records | Decoded as local civil time; v4 uses jiff for civil/zoned conversions | M0-E03-S01, M2-E03 | TODO (codec exists; import integration pending) |
-| CP437 text and FTN `CHRS` charset | users, messages, file descriptions | Decoded to UTF-8; CP437/CP850/Latin-1/UTF-8 converters are available at boundaries | M0-E03-S02, M2-E03 | TODO (codec exists; importer/session integration pending) |
+| `USER.BBS` + `USER.IDX` | `File Password` | Every named record becomes a `users` row (deleted users are kept soft-deleted; a duplicate name gets the v3 record number appended and a clashing alias is dropped, both reported). The index is only checked; legacy password hashes are upgraded at next login. See the [migration guide](migration-guide.md). | M2-E02-S01, M2-E03-S02 | IMPORTED |
+| `LASTREAD.BBS` / Squish `.SQL` / SDM lastread | | Mapped through each user's last-read slot into `last_read` (uids, so pointers survive renumbering). | M2-E03-S03 | IMPORTED |
+| Squish bases `.SQD/.SQI/.SQL` | area paths | Messages keep their UMSGIDs as uids, with reply links, the high-water mark, and kludges/SEEN-BY/PATH; out-of-order ids are renumbered and reported. | M2-E02-S02, M2-E03-S03 | IMPORTED |
+| `*.MSG` (SDM) areas | area paths | The file number becomes the uid; reply links, the `1.MSG` high-water marker, and INTL/FMPT/TOPT addressing are kept. | M2-E02-S03, M2-E03-S03 | IMPORTED |
+| `FILES.BBS` | area paths | IMPORTED in listing order, comments included; files missing from disk are marked offline and reported. `maxfb` keeps the index in sync (policy is ADR'd in M7-E01-S04). | M2-E02-S04, M2-E03-S04, M7-E01-S04 | IMPORTED |
+| `FILES.DAT/IDX/DMP` (FB index) | | Merged with `FILES.BBS`: download counters, uploader, dates, explicit paths, and access strings. A stale index is matched by name and reported. | M2-E02-S04, M2-E03-S04 | IMPORTED |
+| `CALLERS.BBS` | `File Callers` | One `callers` row per call, linked to the user by name or alias. | M2-E02-S05, M2-E03-S05 | IMPORTED |
+| `BBSTAT??.BBS`, `LASTUS??.BBS` | | Each node's statistics become a `node_stats` row; `LASTUS??.BBS` (or `LASTUSER.BBS`) is only cross-checked, because the newest call is the last caller. | M2-E02-S05, M2-E03-S05 | IMPORTED |
+| DOS `stamp_combo` and FTS-0001 dates | USER.BBS, messages, file records | Decoded as local civil time; v4 uses jiff for civil/zoned conversions. Invalid stamps import as unknown. | M0-E03-S01, M2-E03 | IMPORTED |
+| CP437 text and FTN `CHRS` charset | users, messages, file descriptions | Decoded to UTF-8 on import (a message's `CHRS` kludge selects CP437/CP850/Latin-1/UTF-8; unknown charsets fall back to CP437 with a warning). Session output conversion is M3. | M0-E03-S02, M2-E03 | IMPORTED |
 | DOS-style paths and drive remaps | `.CTL` and `.CFG` paths | Resolved through confined, case-insensitive `SysPath` | M0-E03-S03, M1-E02 | TODO (resolver exists; config integration pending) |
 | `access.ctl` classes and ACS | `access.ctl`, `menus.ctl`, area files | Core evaluator handles privilege, class, key, and name/alias terms | M0-E03-S04, M1-E04 | TODO (evaluator exists; config/session integration pending) |
 | FTN address text | `Address` lines, message kludges, `squish.cfg` | Core type parses 2D–5D, partial forms, and v3 `-1`/`All`/`World` wildcards | M0-E03-S05, M11-E01 | TODO (type exists; config/packet integration pending) |

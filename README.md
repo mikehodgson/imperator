@@ -23,6 +23,7 @@ database.
 | [docs/requirements.md](docs/requirements.md) | Functional and non-functional requirements (`REQ-*` IDs) |
 | [docs/architecture.md](docs/architecture.md) | Crate layout, runtime model, storage, and key flows |
 | [docs/compatibility.md](docs/compatibility.md) | Every v3 artefact and how v4 treats it |
+| [docs/migration-guide.md](docs/migration-guide.md) | Moving a v3 system to v4 with `max-import` (draft) |
 | [docs/decisions/](docs/decisions/) | Architecture decision records (ADRs) |
 | [docs/v3-reference/](docs/v3-reference/) | Notes on v3 formats and behaviour, verified against fixtures |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones, epics, and stories (generated from `roadmap/*.toml` by `scripts/sync_issues.py`) |

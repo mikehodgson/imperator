@@ -123,7 +123,7 @@ This header is shared by Squish frames and the MsgAPI in-memory form.
 
 v3 locks byte 0 of the `.SQD` while it updates the header.
 
-The importer reads only and runs while v3 is stopped, so it needs no locking. It refuses to run if a lock appears to be held.
+The importer only reads, and the [migration guide](../migration-guide.md) tells the sysop to stop v3 first, so it takes no locks. If v3 is still running and holds the lock, Windows refuses the read; the importer then skips that area and reports it.
 
 ## Corruption to tolerate
 

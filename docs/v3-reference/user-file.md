@@ -153,7 +153,7 @@ v3 extends the files with zero entries as needed. A missing file, or an offset p
 
 ## v4 storage mapping
 
-v4 stores users in the SQLite `users` table (`crates/max-store/migrations/0002_users.sql`, repository `max_store::users`). The importer (M2-E02) maps each `_usr` field as follows.
+v4 stores users in the SQLite `users` table (`crates/max-store/migrations/0002_users.sql`, repository `max_store::users`). The importer (M2-E03) maps each `_usr` field as follows.
 
 | `_usr` field | v4 column(s) | Notes |
 |---|---|---|
