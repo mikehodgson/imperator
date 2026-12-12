@@ -14,6 +14,7 @@ Conventions: all integers are **little-endian**. v3 compiles every on-disk struc
 | [timestamps.md](timestamps.md) | DOS stamp and FTS-0001 conversion semantics |
 | [install-layout.md](install-layout.md) | Directory layout of an installed v3 system |
 | [config-syntax.md](config-syntax.md) | SILT control-file syntax and include handling |
+| [config-keywords.md](config-keywords.md) | `max.ctl` System, Matrix, Session, obsolete, and v4 keyword inventory |
 | [fixture-generation.md](fixture-generation.md) | How v3 fixtures are obtained (authentic and synthetic) |
 | [user-file.md](user-file.md) | USER.BBS, USER.IDX, last-read |
 | [squish.md](squish.md) | Squish message bases |

@@ -36,3 +36,5 @@ References: v3 `util/s_parse.c`, `util/s_misc.c`, `util/s_menu.c`, `util/silt.c`
   directives report an informational note. Both are reported once per
   keyword (case-insensitive) per load. Recognized directives are retained
   without validating their setting values until the owning parser is added.
+  `MaxCtlSettings` now validates System, Matrix, Session, and v4-specific
+  `max.ctl` directives; other control-file kinds remain structural.

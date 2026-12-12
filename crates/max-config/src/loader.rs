@@ -349,7 +349,7 @@ fn is_obsolete(section: Option<SectionKind>, keyword: &str) -> bool {
             keyword,
         ),
         Some(SectionKind::System) | None => in_words(
-            "answer baud busy dos fossil mcp modem multitasker swap video version14 version17",
+            "answer baud busy dos fossil mcp modem multitasker reboot swap video version14 version17",
             keyword,
         ),
         _ => false,
@@ -365,13 +365,15 @@ fn is_known(section: Option<SectionKind>, keyword: &str) -> bool {
         None => {
             "app application max20area messagedata filedata msgdivisionbegin msgdivisionend filedivisionbegin filedivisionend"
         }
-        Some(System) => "app application file log name no path reboot snoop sysop task uses",
+        Some(System) => {
+            "admin app application ban charset file idle listen log name no nodes path rlogin snoop ssh sysop task uses"
+        }
         Some(Equipment) => "app application",
         Some(Matrix) => {
             "address after app application ask assume echomail edit fidouser gate log message netinfo nodelist path seenby send show"
         }
         Some(Session) => {
-            "after alias app application archiver area arrow ask attach capture change charset chat check comment define directories disable download edit errorlevel external file filedata filelist first format free input kill log logon mailchecker maxed maxmsgsize menu message messagedata min no phone protocol protocolctl reply rip save stage statusline time timelimit track upload userlist uses view virus welcome yell"
+            "after alias app application archiver area arrow ask attach capture change charset chat check comment define directories disable download edit errorlevel external file filedata filelist first format free input kill log logon mailchecker maxed maxmsgsize menu message messagedata min no phone protocol protocolctl reply rip save stage statusline time timelimit track upload userlist uses view virus welcome yell ratio strict"
         }
         Some(Colors) => "status popup wfc",
         Some(Reader) => "app application archivers max packet phone work",
