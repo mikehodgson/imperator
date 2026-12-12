@@ -10,6 +10,12 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+max-core.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true
