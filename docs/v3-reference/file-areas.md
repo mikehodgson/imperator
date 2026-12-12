@@ -1,6 +1,6 @@
 # File areas: FILES.BBS and the FB index files
 
-> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures. It has not been checked against authentic v3 output.
+> **Status: VERIFIED** by `crates/max-legacy/tests/files.rs`. It reads the authentic FB output in `tests/fixtures/v3/data/dosbox-lab/FILE/UTIL/` and `MAXFILES.IDX`, and the synthetic area (switches, counters, continuation lines, explicit paths, CP437). It checks that the FILES.BBS rules below reproduce what FB stored in FILES.DAT.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
@@ -8,12 +8,21 @@ v3 pointers: `max/fb.h`, `util/fb.c`, `max/max_fbbs.c`.
 
 ## FILES.BBS
 
-FILES.BBS is a text file with one entry per line:
+FILES.BBS is a CP437 text file. FB reads it one line at a time, using these rules:
 
-- **Entries.** A line holds the filename, whitespace, then the description.
-- **Continuation lines** start with whitespace, or with the configured continuation character.
-- **Comments and headers.** Lines starting with `-` or another character that cannot begin a filename are comments or headers.
-- **Download counters.** A leading counter such as `[nn]` may prefix the description. FB strips the counter and sets the `FF_DLCTR` flag.
+- **Comments and headers.** A line is a comment when its first byte is a space or a control character, `-`, or a byte of 127 or above. Comment lines are kept in order but produce no record.
+- **Entries.** Any other line is an entry. The first word (up to a space or tab) is the filename. The description starts at the next non-blank character.
+- **Explicit paths.** If the filename contains `/` or `\`, everything up to and including the last separator is the file's directory, stored in the DMP `path` string. The rest is the name.
+- **Name length.** FB keeps at most 12 characters of the name and upper-cases them.
+- **Continuation lines.** A line continues the previous entry when both of these hold:
+  - It starts with whitespace or `+`.
+  - Its first non-blank character is `|` or `+`.
+
+  FB drops that marker and appends the rest of the line to the description. If the marker is followed by a non-blank character, FB inserts a single space first. Indented lines without a marker are ordinary comments. A `|` line with no leading blank starts a new entry named after its first word.
+- **Switches.** A description starting with `/` may carry `t` (sets `FF_NOTIME`) and `b` (sets `FF_NOBYTES`), in either case and in any order. FB removes the switches and the blanks after them. The area-wide "free time" and "free size" settings set the same flags.
+- **Download counters.** After any switches, a counter is a `(`, `[` or `<`, then blanks and digits, then the matching `)`, `]` or `>`. FB reads the first run of digits as `times_dl` (0 if there are none) and removes the counter and the blanks after it. It sets `FF_DLCTR` so the counter can be written back. Anything else in the brackets means the text is not a counter and stays in the description.
+- **Fields FB does not take from FILES.BBS.** The uploader is never read from FILES.BBS; it comes from upload records. `FF_OFFLINE` is set when the file is missing from disk, and size and dates also come from the disk.
+- **Not supported by v4.** v4 does not support the "list date" area style, where FB strips a size and date column from the description.
 
 FILES.BBS remains the editable source of truth. The binary files below are generated from it by the FB utility.
 

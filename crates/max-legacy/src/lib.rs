@@ -10,6 +10,7 @@
 //! date fields are returned as raw [`DosStamp`](max_core::timestamp::DosStamp)s so that callers
 //! decide how to treat unset or invalid values.
 
+pub mod files;
 mod hash;
 pub mod lastread;
 mod read;

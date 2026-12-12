@@ -1,6 +1,7 @@
 -- Synthetic file area อออ
 MAXIMUS.ZIP  [12] Maximus BBS archive
-README.TXT   Read me first.
-             Explains the synthetic area.
+README.TXT   /t Read me first.
+             | Explains the synthetic area.
 GONE.ZIP     Listed but missing from disk
-ELSEWHER.ARC Lives in another directory ฑ
+   An indented line without | is a comment, not a continuation
+D:\Archive\ELSEWHER.ARC Lives in another directory ฑ
