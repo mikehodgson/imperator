@@ -120,6 +120,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-FILE-06 | M | Download accounting: ratios, daily limits, free files and areas, times-downloaded counters. |
 | REQ-FILE-07 | M | Sysop maintenance (`File_Kill`, `File_Hurl`, `File_Override`, `File_Raw`) and a CLI to rebuild indexes from `FILES.BBS` (FB-equivalent). |
 | REQ-FILE-08 | S | Archive handling via `compress.cfg` (external archivers), with built-in ZIP listing and extraction for `FILE_ID.DIZ`. |
+| REQ-FILE-09 | M | External transfer protocols from `protocol.ctl` (for example SEXYZ or lrzsz) are offered alongside the built-ins over Telnet, RLogin, and SSH. They are launched with a socket handle (`%P`) or stdio pipes, and their v3 control and log files are honoured for transfer accounting. |
 
 ## 9. Chat and multinode (CHAT)
 

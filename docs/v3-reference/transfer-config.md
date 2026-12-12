@@ -34,7 +34,33 @@ End Protocol
 
 v3 accepts at most 16 external protocols. The shipped file has every example commented out.
 
-**v4 behaviour:** protocols are parsed and reported, but never run. Each one produces a warning that v4 uses its built-in protocols instead.
+v3 expands the `%` codes in `LogFile`, `ControlFile`, and both commands with its general outside-command translator. This is the same translator `Xtern_*` doors use: `%K` is the task number in hex, `%v` is the upload path, `%m`/`%z` is the first file, and so on. On Windows NT, `%P` and `%p` became the connection's OS handle rather than a COM port number. Before a run, v3 deleted the old log file. It then wrote one `DownloadString`/`UploadString` line per file to the control file (`%s` is the file name). Afterwards it read the log: each line containing the direction's keyword names a file at `FilenameWord`. For `Bi` protocols, whichever keyword comes first decides the direction. Every file found that way counts as transferred. On success, v3 deleted both files.
+
+**v4 behaviour:** external protocols are offered alongside the built-in ones. They are parsed into [`ExternalProtocol`](../../crates/max-config/src/protocols.rs), and the parser warns when a definition can never work:
+
+- it has no `DownloadCmd` or `UploadCmd`;
+- it has no `LogFile` and is not `Type Errorlevel`, so a transfer can never be confirmed;
+- it writes control lines (or is `Type Opus`) but has no `ControlFile`.
+
+A command containing `%P` or `%p` runs in **socket** mode: v4 expands the token to an inheritable socket handle (Windows) or file descriptor (Linux). Any other command runs in **stdio** mode, with the caller bridged to the program's standard input and output through plain pipes. A PTY is never used, because transfers need an 8-bit clean channel. v4 also sets `DSZLOG` to the expanded `LogFile`. Launching protocols is story M10-E01-S05 (REQ-FILE-09).
+
+For example, [SEXYZ](https://www.synchro.net/docs/sexyz.txt) (Synchronet's socket-based X/Y/Zmodem driver) can be set up like this:
+
+```text
+Protocol Zmodem (SEXYZ)
+    Type            Batch
+    LogFile         %Ksexyz.log
+    ControlFile     %Ksexyz.lst
+    DownloadCmd     sexyz %P sz @%Ksexyz.lst
+    UploadCmd       sexyz %P rz %v
+    DownloadString  %s
+    DownloadKeyword z
+    UploadKeyword   Z
+    FilenameWord    10
+End Protocol
+```
+
+SEXYZ writes a DSZ-style log, where word 10 counts from the direction letter. It runs in Telnet mode by default. v4 gives it a Telnet-framed stream on every transport, so this same entry works for Telnet, RLogin, and SSH callers.
 
 ## `compress.cfg`
 

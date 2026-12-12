@@ -4,8 +4,8 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use max_config::{
-    ArchiverCommand, ArchiverDefinitions, ProtocolDefinitions, ProtocolType, ReaderSettings,
-    Severity, SystemConfig, V3Platform,
+    ArchiverCommand, ArchiverDefinitions, ProtocolDefinitions, ProtocolIo, ProtocolType,
+    ReaderSettings, Severity, SystemConfig, V3Platform,
 };
 use max_paths::SysPath;
 
@@ -32,7 +32,7 @@ fn shipped_protocol_file_defines_no_protocols() -> TestResult {
 }
 
 #[test]
-fn external_protocols_parse_and_warn() -> TestResult {
+fn external_protocols_parse_and_report_unusable_definitions() -> TestResult {
     let config = load_text(
         "protocol.ctl",
         concat!(
@@ -59,11 +59,71 @@ fn external_protocols_parse_and_warn() -> TestResult {
     );
     assert_eq!(protocol.download_keyword.as_deref(), Some(" S "));
     assert_eq!(protocol.filename_word, Some(10));
-    assert_eq!(protocols.diagnostics.len(), 1);
-    assert_eq!(protocols.diagnostics[0].severity, Severity::Warning);
+    assert_eq!(protocol.io(false), Some(ProtocolIo::Socket));
+    assert_eq!(protocol.io(true), None);
+    let messages: Vec<_> = protocols
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.severity, diagnostic.message.as_str()))
+        .collect();
+    assert_eq!(
+        messages,
+        [(
+            Severity::Warning,
+            "external protocol `DSZ/Moby` writes control lines but has no ControlFile"
+        )]
+    );
+
+    let empty = load_text("protocol.ctl", "Protocol Nothing\nEnd Protocol\n")?;
+    assert_eq!(ProtocolDefinitions::parse(&empty)?.diagnostics.len(), 2);
 
     let bad = load_text("protocol.ctl", "Protocol X\n Type Sideways\nEnd Protocol\n")?;
     assert!(ProtocolDefinitions::parse(&bad).is_err());
+    Ok(())
+}
+
+#[test]
+fn sexyz_definitions_are_usable() -> TestResult {
+    let config = load_text(
+        "protocol.ctl",
+        concat!(
+            "Protocol Zmodem (SEXYZ)\n",
+            "    Type Batch\n",
+            "    LogFile %Ksexyz.log\n",
+            "    ControlFile %Ksexyz.lst\n",
+            "    DownloadCmd sexyz %P sz @%Ksexyz.lst\n",
+            "    UploadCmd sexyz %P rz %v\n",
+            "    DownloadString %s\n",
+            "    DownloadKeyword z\n",
+            "    UploadKeyword Z\n",
+            "    FilenameWord 10\n",
+            "End Protocol\n",
+            "Protocol Zmodem (stdio)\n",
+            "    Type Batch\n",
+            "    LogFile 100%%.log\n",
+            "    DownloadCmd sexyz -raw sz %m\n",
+            "    UploadCmd sexyz -raw rz %%P%v\n",
+            "    DownloadKeyword z\n",
+            "    UploadKeyword Z\n",
+            "    FilenameWord 10\n",
+            "End Protocol\n",
+        ),
+    )?;
+    let protocols = ProtocolDefinitions::parse(&config)?;
+    assert_eq!(protocols.diagnostics, Vec::new());
+    let [socket, stdio] = protocols.protocols.as_slice() else {
+        return Err("expected two protocols".into());
+    };
+    assert_eq!(socket.name, "Zmodem (SEXYZ)");
+    assert!(socket.has_type(ProtocolType::Batch));
+    assert_eq!(
+        (socket.io(false), socket.io(true)),
+        (Some(ProtocolIo::Socket), Some(ProtocolIo::Socket))
+    );
+    assert_eq!(
+        (stdio.io(false), stdio.io(true)),
+        (Some(ProtocolIo::Stdio), Some(ProtocolIo::Stdio))
+    );
     Ok(())
 }
 

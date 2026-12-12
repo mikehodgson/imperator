@@ -1,7 +1,8 @@
 //! `protocol.ctl` external protocol definitions.
 //!
-//! v4 has built-in transfer protocols only. External protocols are parsed so `maxctl config
-//! check` can report them, and each one produces a warning.
+//! v4 offers each external protocol alongside its built-in ones, running the program with the
+//! caller's connection handed over as a socket handle or bridged to stdin/stdout (see
+//! [`ProtocolIo`]). Definitions that v4 could never run successfully produce warnings.
 
 use crate::{
     ConfigItem, Diagnostic, Directive, SectionKind, Severity, SourceLocation, SystemConfig, Token,
@@ -21,6 +22,16 @@ pub enum ProtocolType {
     Opus,
     /// Reports the result through the errorlevel (`Type Errorlevel`).
     Errorlevel,
+}
+
+/// How an external protocol program reaches the caller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProtocolIo {
+    /// The command line uses `%P` or `%p`, which v4 expands to an inheritable socket handle
+    /// (as v3 did on Windows NT). Socket-mode drivers such as SEXYZ use this.
+    Socket,
+    /// The program talks to the caller through its standard input and output.
+    Stdio,
 }
 
 /// One `Protocol` block.
@@ -54,12 +65,47 @@ pub struct ExternalProtocol {
     pub location: SourceLocation,
 }
 
+impl ExternalProtocol {
+    /// Whether the block has the given `Type` flag.
+    pub fn has_type(&self, kind: ProtocolType) -> bool {
+        self.types.contains(&kind)
+    }
+
+    /// How the program for the given direction reaches the caller, or `None` when the
+    /// protocol has no command for that direction.
+    pub fn io(&self, upload: bool) -> Option<ProtocolIo> {
+        let command = if upload {
+            self.upload_command.as_deref()
+        } else {
+            self.download_command.as_deref()
+        };
+        command.map(|command| {
+            if uses_port_token(command) {
+                ProtocolIo::Socket
+            } else {
+                ProtocolIo::Stdio
+            }
+        })
+    }
+}
+
+/// Whether a v3 `%` template contains a `%p` or `%P` token (not `%%P`).
+fn uses_port_token(template: &str) -> bool {
+    let mut chars = template.chars();
+    while let Some(c) = chars.next() {
+        if c == '%' && matches!(chars.next(), Some('p' | 'P')) {
+            return true;
+        }
+    }
+    false
+}
+
 /// External protocols parsed from `protocol.ctl`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProtocolDefinitions {
     /// Protocols in file order.
     pub protocols: Vec<ExternalProtocol>,
-    /// One warning per protocol (they are ignored by v4), plus any limit warnings.
+    /// Warnings for definitions v4 cannot run, plus any limit warnings.
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -86,16 +132,39 @@ impl ProtocolDefinitions {
                     format!("more than {MAX_EXTERNAL_PROTOCOLS} external protocols"),
                 ));
             }
-            definitions.diagnostics.push(warning(
-                &protocol.location,
-                format!(
-                    "external protocol `{}` is ignored; v4 uses its built-in protocols",
-                    protocol.name
-                ),
-            ));
+            check_usable(&protocol, &mut definitions.diagnostics);
             definitions.protocols.push(protocol);
         }
         Ok(definitions)
+    }
+}
+
+fn check_usable(protocol: &ExternalProtocol, diagnostics: &mut Vec<Diagnostic>) {
+    let name = &protocol.name;
+    if protocol.download_command.is_none() && protocol.upload_command.is_none() {
+        diagnostics.push(warning(
+            &protocol.location,
+            format!("external protocol `{name}` has no DownloadCmd or UploadCmd"),
+        ));
+    }
+    if protocol.log_file.is_none() && !protocol.has_type(ProtocolType::Errorlevel) {
+        diagnostics.push(warning(
+            &protocol.location,
+            format!(
+                "external protocol `{name}` has no LogFile, so transfers can never be confirmed"
+            ),
+        ));
+    }
+    let wants_control_file = protocol.has_type(ProtocolType::Opus)
+        || [&protocol.download_string, &protocol.upload_string]
+            .into_iter()
+            .flatten()
+            .any(|line| !line.is_empty());
+    if wants_control_file && protocol.control_file.is_none() {
+        diagnostics.push(warning(
+            &protocol.location,
+            format!("external protocol `{name}` writes control lines but has no ControlFile"),
+        ));
     }
 }
 

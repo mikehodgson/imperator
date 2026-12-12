@@ -55,3 +55,16 @@ ac = [
   "Each Xtern_* command is mapped in docs/compatibility.md",
   "Substitution tests",
 ]
+
+[[milestone.epic.story]]
+id = "M10-E01-S05"
+title = "External transfer protocols"
+summary = "Offer protocol.ctl protocols (such as SEXYZ) alongside the built-ins. Expand the v3 % codes, delete the old log, write the control file, and set DSZLOG. Run in socket mode when the command uses %P/%p and through stdio pipes (never a PTY) otherwise. Present a Telnet-framed stream on every transport, enforce time left, and read the log for transfer accounting (Bi, Errorlevel, Opus-style control files)."
+reqs = ["REQ-FILE-09", "REQ-DOOR-03"]
+v3 = ["max/max_prot.c", "max/f_down.c", "max/f_up.c", "max/max_ocmd.c"]
+deps = ["M10-E01-S03", "M10-E01-S04", "M7-E03-S01", "M7-E03-S02"]
+ac = [
+  "E2E: SEXYZ (or a workspace test driver) sends and receives files over Telnet and SSH on Linux and Windows",
+  "Log parsing marks exactly the files the log reports, for downloads, uploads, and Bi protocols",
+  "Stdio-mode transfer is 8-bit clean",
+]

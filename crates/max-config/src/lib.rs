@@ -42,5 +42,7 @@ pub use menus::{
     AreaTypes, DisplayLevels, MenuCommand, MenuDefinition, MenuDefinitions, MenuDisplayFile,
     MenuHeader, MenuHotkey, MenuOption, OptionModifier, OptionModifiers,
 };
-pub use protocols::{ExternalProtocol, MAX_EXTERNAL_PROTOCOLS, ProtocolDefinitions, ProtocolType};
+pub use protocols::{
+    ExternalProtocol, MAX_EXTERNAL_PROTOCOLS, ProtocolDefinitions, ProtocolIo, ProtocolType,
+};
 pub use reader::{MAX_PACKET_NAME, ReaderSettings};
