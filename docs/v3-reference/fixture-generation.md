@@ -64,7 +64,7 @@ The verifier is a cross-check, not a test suite: CI builds it and runs its unit 
 
 ## Consequences
 
-- **A page is VERIFIED only when a committed test reads an authentic file.** [user-file.md](user-file.md), [squish.md](squish.md), [file-areas.md](file-areas.md) and [callers-stats.md](callers-stats.md) are VERIFIED by the `max-legacy` tests over `data/dosbox-lab/`. Formats the lab has not produced, such as [sdm.md](sdm.md), stay **SURVEYED**: a complete offset table derived from the headers and exercised by synthetic fixtures.
+- **A page is VERIFIED only when a committed test reads an authentic file.** [user-file.md](user-file.md), [squish.md](squish.md), [sdm.md](sdm.md), [file-areas.md](file-areas.md) and [callers-stats.md](callers-stats.md) are VERIFIED by the `max-legacy` tests over `data/dosbox-lab/`. Formats the lab has not produced, such as LZSS Squish frames or the *.MSG high-water marker, stay **SURVEYED**: a complete offset table derived from the headers and exercised by synthetic fixtures.
 - **Edge cases still come from synthetic fixtures.** The lab data is small: two users, three messages and one file. Corruption, free frames, large messages and CP437 names are tested with `synthetic/`, which proves only that v4 matches *our reading* of the v3 headers.
 - **The compiled language file is the other authentic binary.** `system/Lang/english.ltf` is the compiled English language file shipped with the sources, together with the generated headers `english.lth` and `english.mh`. It will be the reference fixture for the language-file reader in M1-E04-S04. That reader should also be tested against a lab-built `.LTF`, given the size difference above.
 

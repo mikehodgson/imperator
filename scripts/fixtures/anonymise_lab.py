@@ -11,7 +11,8 @@ files later"). The script:
 1. reads every name, alias, city, voice phone and data phone from the lab's USER.BBS, so no
    personal value is written into this script;
 2. replaces each one, wherever it occurs in the copied files, with an invented value of the
-   same length (names and aliases in the default set below are kept);
+   same length (names and aliases in the default set below are kept). A name's first word is
+   replaced on its own too, by the invented name's first word, so "To: Mike" is covered;
 3. resets every password: MD5 records get MD5("lab"), plaintext records get "lab";
 4. recomputes USER.IDX and the Squish .SQI To-hashes, which depend on the replaced names,
    keeping the .SQI "received" bit;
@@ -43,7 +44,7 @@ FILES: dict[str, tuple[str, str]] = {
     "USER.BBS": (MAX_301, "2 users: the install's sysop record and a local caller"),
     "USER.IDX": (MAX_301, "name and alias hashes (recomputed after anonymisation)"),
     "LASTUS01.BBS": (MAX_301, "node 1 copy of the last caller's USER.BBS record"),
-    "CALLERS.BBS": (MAX_301, "3 calls"),
+    "CALLERS.BBS": (MAX_301, "4 calls"),
     "BBSTAT01.BBS": (MAX_301, "node 1 statistics"),
     "MSG/MUFFIN.SQD": (MAX_301, "public echo-style area: a message to All and a reply"),
     "MSG/MUFFIN.SQI": (MAX_301, "2 index entries (To-hashes recomputed)"),
@@ -57,6 +58,9 @@ FILES: dict[str, tuple[str, str]] = {
     "MSG/NET.SQD": (MAX_301, "freshly created, empty NetMail area"),
     "MSG/NET.SQI": (MAX_301, "empty index"),
     "MSG/NET.SQL": (MAX_301, "empty"),
+    "MSG/SDM/1.MSG": (MAX_301, "*.MSG area: a message to All (no high-water marker)"),
+    "MSG/SDM/2.MSG": (MAX_301, "*.MSG area: a message to the first caller by first name"),
+    "MSG/SDM/LASTREAD.BBS": (MAX_301, "empty: nobody has read the area"),
     "FILE/UTIL/FILES.BBS": ("`scripts/v3-lab/stage.py`", "one-file listing that FB compiled"),
     "FILE/UTIL/FILES.DAT": (FB_301, "1 FDAT record"),
     "FILE/UTIL/FILES.DMP": (FB_301, "description and the area access string"),
@@ -116,9 +120,11 @@ class Inventor:
         self.used.add(raw)
         return raw
 
-    def name(self, length: int) -> bytes:
+    def name(self, original: bytes) -> bytes:
+        first = len(original.split(b" ", 1)[0])
         pairs = [f"{f} {l}" for f in FIRST for l in LAST]
-        return self.pick(pairs, length, "Lab Caller ")
+        pairs.sort(key=lambda pair: len(pair.split(" ", 1)[0]) != first)
+        return self.pick(pairs, len(original), "Lab Caller ")
 
     def city(self, length: int) -> bytes:
         places = [f"{t}, {r}" for t in TOWNS for r in REGIONS]
@@ -139,11 +145,15 @@ def build_mapping(users: bytes) -> dict[bytes, bytes]:
             mapping[original] = make(original)
 
     for rec in (users[i:i + USER_LEN] for i in range(0, len(users) - USER_LEN + 1, USER_LEN)):
-        add(cstr(rec, 0, 36), lambda o: inventor.name(len(o)))
-        add(cstr(rec, 72, 21), lambda o: inventor.name(len(o)))
+        add(cstr(rec, 0, 36), inventor.name)
+        add(cstr(rec, 72, 21), inventor.name)
         add(cstr(rec, 36, 36), lambda o: inventor.city(len(o)))
         add(cstr(rec, 93, 15), Inventor.phone)
         add(cstr(rec, 142, 19), Inventor.phone)
+    for original, new in list(mapping.items()):
+        first, new_first = original.split(b" ", 1)[0], new.split(b" ", 1)[0]
+        if b" " in original and len(first) == len(new_first):
+            add(first, lambda _o, n=new_first: n)
     return mapping
 
 

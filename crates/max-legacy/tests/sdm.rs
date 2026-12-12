@@ -1,6 +1,4 @@
-//! `*.MSG` area decoding against the synthetic fixtures (M2-E02-S03).
-//!
-//! No authentic `*.MSG` area exists yet; the `DOSBox` lab has only Squish areas.
+//! `*.MSG` area decoding against synthetic and authentic fixtures (M2-E02-S03).
 
 #![allow(clippy::unwrap_used)]
 
@@ -96,4 +94,45 @@ fn lower_case_names_truncated_files_and_legacy_lastread() {
 #[test]
 fn missing_directory_is_an_error() {
     assert!(read_sdm_area(&common::synthetic_dir("no-such-area")).is_err());
+}
+
+#[test]
+fn authentic_area_written_by_maximus() {
+    let area = read_sdm_area(&common::lab_dir("MSG/SDM")).unwrap();
+    assert_eq!(area.diagnostics, Vec::<Diagnostic>::new());
+    // Maximus numbers a new local area from 1.MSG and writes no high-water marker.
+    assert_eq!(area.high_water, 0);
+    let numbers: Vec<u32> = area.messages.iter().map(|m| m.number).collect();
+    assert_eq!(numbers, [1, 2]);
+
+    let first = &area.messages[0];
+    assert_eq!(
+        (first.header.from.as_str(), first.header.to.as_str()),
+        ("Cora Bradley", "All")
+    );
+    assert_eq!(first.header.subject, "Test MSG");
+    assert_eq!(first.header.date, "12 Dec 26  14:58:46");
+    assert_eq!(
+        common::stamp(first.header.date_written),
+        "2026-12-12 14:58:46"
+    );
+    assert_eq!(first.header.date_written, first.header.date_arrived);
+    assert_eq!(
+        (first.header.attr, first.header.reply, first.header.up),
+        (0x0100, 0, 0)
+    );
+    assert_eq!(first.kludges, ["MSGID: 0:0/0.0 6b1da776"]);
+    assert_eq!(
+        cp437(&first.text),
+        "This is a test in a *.MSG type area\r\r"
+    );
+
+    let second = &area.messages[1];
+    assert_eq!(second.header.to, "Cora");
+    assert_eq!(second.header.subject, "Test");
+    assert_eq!(cp437(&second.text), "This is a test reply\r");
+
+    assert_eq!(area.last_read, Vec::<u16>::new());
+    assert_eq!(area.legacy_last_read, None);
+    assert_eq!(area.last_read(0), 0);
 }

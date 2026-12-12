@@ -25,6 +25,11 @@ pub fn lab(rel: &str) -> Vec<u8> {
     fs::read(v3().join("data/dosbox-lab").join(rel)).unwrap()
 }
 
+/// A directory under `tests/fixtures/v3/data/dosbox-lab/`.
+pub fn lab_dir(rel: &str) -> PathBuf {
+    v3().join("data/dosbox-lab").join(rel)
+}
+
 /// Formats a DOS stamp as `YYYY-MM-DD HH:MM:SS`.
 pub fn stamp(stamp: max_core::timestamp::DosStamp) -> String {
     stamp

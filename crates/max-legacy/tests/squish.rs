@@ -193,7 +193,7 @@ fn authentic_echo_area_decodes() {
         unreachable!()
     };
     assert_eq!((first.uid, reply.uid), (1, 2));
-    assert_eq!(first.header.from, "Ada Fletcher");
+    assert_eq!(first.header.from, "Cora Bradley");
     assert_eq!(first.header.to, "All");
     assert_eq!(first.header.subject, "Test");
     assert_eq!(first.header.attr, 0x0002_0100);

@@ -86,7 +86,7 @@ fn synthetic_last_user_is_a_user_record() {
 fn authentic_logs_agree_with_each_other() {
     let log = read_callers(&common::lab("CALLERS.BBS"));
     assert_eq!(log.diagnostics, Vec::<Diagnostic>::new());
-    assert_eq!(log.calls.len(), 3);
+    assert_eq!(log.calls.len(), 4);
     for call in &log.calls {
         assert_eq!(call.task, 1);
         assert_ne!(call.flags & call_flags::LOGGED_ON, 0);
@@ -100,10 +100,10 @@ fn authentic_logs_agree_with_each_other() {
     assert_eq!(stats.version, 1);
     let posted: u32 = log.calls.iter().map(|c| u32::from(c.posted)).sum();
     assert_eq!(stats.msgs_written, posted);
-    assert_eq!(stats.last_user, log.calls[2].name);
+    assert_eq!(stats.last_user, log.calls[3].name);
 
     let users = read_user_file(&common::lab("USER.BBS"));
     let last = read_last_user(&common::lab("LASTUS01.BBS")).unwrap();
     assert!(users.users.iter().any(|u| u.name == last.name));
-    assert_eq!(last.name, log.calls[2].name);
+    assert_eq!(last.name, log.calls[3].name);
 }

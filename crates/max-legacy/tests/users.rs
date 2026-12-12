@@ -134,11 +134,11 @@ fn authentic_users_decode() {
         unreachable!()
     };
     assert_eq!(sysop.name, "New Sysop");
-    assert_eq!(caller.name, "Ada Fletcher");
+    assert_eq!(caller.name, "Cora Bradley");
     assert_eq!(caller.city, "Milltown, Elsewhere");
     assert_eq!(caller.lastread_ptr, 1);
     assert_eq!((sysop.privilege, caller.privilege), (100, 100));
-    assert_eq!((sysop.times, caller.times), (1, 2));
+    assert_eq!((sysop.times, caller.times), (1, 3));
     assert_eq!((sysop.bits, caller.bits), (0x65, 0x65));
     for user in &file.users {
         let expected = if user.bits & max_legacy::users::bits::ENCRYPTED == 0 {

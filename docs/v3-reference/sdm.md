@@ -1,6 +1,6 @@
 # *.MSG (SDM / Opus) message base
 
-> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures (`crates/max-legacy/tests/sdm.rs`). It has not been checked against authentic v3 output: the DOSBox lab has produced only Squish areas so far.
+> **Status: VERIFIED** for message files by `crates/max-legacy/tests/sdm.rs`. It reads an authentic local area in `tests/fixtures/v3/data/dosbox-lab/MSG/SDM/` (two messages written by Maximus 3.01) as well as the synthetic edge cases. In the authentic messages, the ASCII `date` and the binary `date_written` agree to the second. The high-water marker and non-empty last-read files are still checked only against synthetic fixtures: Maximus created the local area's `LASTREAD.BBS` empty and wrote no marker.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
@@ -53,7 +53,7 @@ That is `-=|`, 0xFF, `SquishMail`, 0xFF, `|=-`. The 0xFF bytes stop any caller f
 | `attr` | private, received, sent and local |
 | `reply` | the high-water message number |
 
-When `1.MSG` is not such a marker, the high-water mark is 0. Readers must hide the marker message from users and from the message count.
+When `1.MSG` is not such a marker, the high-water mark is 0. This is the normal case in a local area: Maximus 3.01 stores the first message in `1.MSG`. Readers must hide the marker message from users and from the message count.
 
 ## Last-read
 
