@@ -4,7 +4,7 @@ This file is for AI coding agents and human contributors. Read it before you sta
 
 ## What this project is
 
-Maximus v4 is a **from-scratch Rust re-implementation** of the Maximus BBS v3.02. It targets 64-bit Windows and Linux, and callers connect over **Telnet, RLogin, and SSH** rather than modems or FOSSIL. A v3 sysop must be able to switch to v4 **without losing data**: v4 reads v3 `.CTL` configuration directly, and imports v3 binary data (users, Squish/`*.MSG` message bases, file areas, callers) into SQLite with `max-import`.
+Maximus v4 is a **from-scratch Rust re-implementation** of the Maximus BBS v3.02. It targets 64-bit Windows and Linux, and callers connect over **Telnet, RLogin, and SSH** rather than modems or FOSSIL. A v3 sysop must be able to switch to v4 **without losing data**: v4 reads v3 `.CTL` configuration directly, and imports v3 binary data (users, Squish/`*.MSG` message bases, file areas, callers) into SQLite with `max-import`. A **fresh installation** (`maxctl init`) is the default and upgrading is optional (ADR-0010). Default content shipped with v4 must be original and MIT licensed, never copied from v3. Terminals get RIPscrip plus 256-colour and 24-bit ANSI (ADR-0011).
 
 Read these first:
 

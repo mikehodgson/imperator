@@ -52,8 +52,8 @@ summary = "User-facing settings and main-menu commands."
 [[milestone.epic.story]]
 id = "M5-E02-S01"
 title = "Change-setup commands (Chg_*)"
-summary = "Every CHANGE_BLOCK command: city, password, help, nulls, width, length, tabs, more, video, editor, clear, IBM chars, phone, real name/alias, hotkeys, language, userlist, protocol, FSR, archiver, and RIP. Adds v4 settings: charset (CP437/UTF-8) and SSH public keys."
-reqs = ["REQ-USER-04"]
+summary = "Every CHANGE_BLOCK command: city, password, help, nulls, width, length, tabs, more, video, editor, clear, IBM chars, phone, real name/alias, hotkeys, language, userlist, protocol, FSR, archiver, and RIP. Adds v4 settings: charset (CP437/UTF-8), colour depth (16/256/24-bit), and SSH public keys."
+reqs = ["REQ-USER-04", "REQ-TERM-08"]
 v3 = ["max/max_chng.c"]
 deps = ["M5-E01-S02"]
 ac = [
@@ -82,4 +82,23 @@ deps = ["M5-E01-S02"]
 ac = [
   "E2E test as a sysop-priv user",
   "Non-sysop access is denied",
+]
+
+[[milestone.epic]]
+id = "M5-E03"
+title = "Fresh-install content: menus, classes, and areas"
+labels = ["area:content"]
+summary = "Original default menus and configuration, so a fresh system is usable out of the box."
+
+[[milestone.epic.story]]
+id = "M5-E03-S01"
+title = "Default menus, classes, and areas"
+summary = "Original menus.ctl (main, message, file, change, chat, and sysop menus, with RIP menus), access.ctl classes, a msgarea.ctl with a local general area and a sysop area, a filearea.ctl with an uploads area, and protocol.ctl entries for the built-in protocols. `maxctl init` installs them."
+reqs = ["REQ-INST-02", "REQ-INST-04"]
+v3 = []
+deps = ["M5-E01-S03", "M4-E03-S02"]
+ac = [
+  "`maxctl config check` reports no errors or warnings on a fresh system",
+  "Menu snapshots at TTY, ANSI, and RIP",
+  "Options for commands that are not implemented yet are listed in the coverage matrix and hidden until they are",
 ]

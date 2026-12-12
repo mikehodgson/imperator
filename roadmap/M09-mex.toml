@@ -139,6 +139,18 @@ ac = [
   "All shipped scripts run in E2E tests with snapshot output",
 ]
 
+[[milestone.epic.story]]
+id = "M9-E02-S07"
+title = "Extended-colour and terminal-capability intrinsics (v4)"
+summary = "v4-only intrinsics for setting 256 and 24-bit colours and querying the session's capabilities (colour depth, RIP, extensions). They are declared in a v4 header that the compiler ships, so v3 scripts are unaffected."
+reqs = ["REQ-TERM-09", "REQ-TERM-12"]
+v3 = []
+deps = ["M9-E02-S01", "M4-E01-S06"]
+ac = [
+  "Documented in docs/mex-extensions.md",
+  "A test script runs at each colour depth with the expected output",
+]
+
 [[milestone.epic]]
 id = "M9-E03"
 title = "MEX compiler"

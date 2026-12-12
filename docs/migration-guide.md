@@ -3,6 +3,9 @@
 > **Status: draft.** This covers the data import (`max-import`), which is complete. The
 > server (`maxd`) and the full cut-over checklist are finished in M12-E03-S01.
 
+Upgrading is optional. A new BBS starts with a fresh installation (`maxctl init`, or the
+installer). This guide is for sysops who already run v3 and want to keep their system.
+
 Maximus v4 runs from your existing v3 system directory. It reads your `.CTL` control files,
 menus, language files, and display files where they are, in their v3 formats. Your binary
 data (users, message bases, file listings, and caller statistics) is imported once into a

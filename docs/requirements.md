@@ -10,11 +10,17 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 
 1. Re-create Maximus 3.02 BBS functionality in Rust for 64-bit Windows and
    Linux (x86_64 first; aarch64 Linux should build).
-2. Let a v3 sysop switch to v4 without losing data or rewriting
-   configuration. The `.CTL` files, display files, menus, language files,
-   MEX scripts, and directory layout keep working.
-3. Replace modem/FOSSIL I/O with Telnet, RLogin, and SSH listeners.
-4. Keep FidoNet echomail and netmail processing (Squish-tosser equivalent).
+2. A fresh installation is the default. A new sysop can install v4 and run a
+   working BBS with no v3 files, using v4's own default configuration and
+   content in the familiar v3 layout and formats.
+3. Upgrading is an option: a v3 sysop can switch to v4 without losing data or
+   rewriting configuration. The `.CTL` files, display files, menus, language
+   files, MEX scripts, and directory layout keep working.
+4. Replace modem/FOSSIL I/O with Telnet, RLogin, and SSH listeners.
+5. Keep FidoNet echomail and netmail processing (Squish-tosser equivalent).
+6. Support the terminals callers use today as well as classic ones:
+   RIPscrip graphics, ANSI with 256-colour and 24-bit colour, and the
+   widely supported extensions of modern BBS terminals such as SyncTERM.
 
 **Non-goals**
 
@@ -27,11 +33,24 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 - Writing data back into v3 formats (no v4 → v3 round trip).
 - Binary compatibility of v4's own database with any v3 tool.
 
-## 2. Compatibility (COMPAT)
+## 2. Installation and upgrade (INST)
 
 | ID | Pri | Requirement |
 |---|---|---|
-| REQ-COMPAT-01 | M | v4 runs from an existing v3 system directory. Paths in `.CTL` files (`Path System`, `Path Misc`, `Uses ...`, area paths) resolve the same way v3 resolved them. |
+| REQ-INST-01 | M | Fresh installation is the default. `maxctl init <dir>` creates a complete, runnable system directory when no v3 system exists: `max.ctl` and the other control files, menus, display and help files, and a language file. It also creates an empty database. |
+| REQ-INST-02 | M | All default content that v4 ships is original and MIT licensed (no v3 files). It uses the v3 directory layout and file formats, so a fresh system and an upgraded one are configured, customised, and documented the same way. |
+| REQ-INST-03 | M | Setup asks for the BBS name, sysop name and password, the listeners and ports, and the node count, and creates the sysop account. Every answer can also be given as a command-line option for scripted, non-interactive installs. |
+| REQ-INST-04 | M | A fresh system works out of the box. It has default classes and menus, at least one local message area and one file area, and TTY, ANSI, and RIP screens, so a new caller can register, read and post messages, and list and download files without further setup. |
+| REQ-INST-05 | M | Upgrading from v3 is optional. When `maxctl init` finds an existing v3 system in the target directory, it never overwrites it. Instead it offers the upgrade path: add the v4 keywords to `max.ctl` and run the importer (REQ-COMPAT-10). |
+| REQ-INST-06 | M | The Windows installer and the Linux packages perform a fresh installation by default, register the service, and offer the upgrade path when they find a v3 system. |
+
+## 3. Compatibility (COMPAT)
+
+The COMPAT requirements apply when an existing v3 system is upgraded (REQ-INST-05). They also keep fresh systems in the same formats, so v3 knowledge, tools, and content keep applying.
+
+| ID | Pri | Requirement |
+|---|---|---|
+| REQ-COMPAT-01 | M | When upgrading, v4 runs from the existing v3 system directory. Paths in `.CTL` files (`Path System`, `Path Misc`, `Uses ...`, area paths) resolve the same way v3 resolved them. |
 | REQ-COMPAT-02 | M | DOS-style paths work on Linux: backslashes become separators, lookups are case-insensitive, and a configurable drive-letter remap (for example `C:\Max\` → `/opt/max/`) applies. |
 | REQ-COMPAT-03 | M | All v3 `.CTL` files (`max.ctl`, `msgarea.ctl`, `filearea.ctl`, `menus.ctl`, `access.ctl`, `language.ctl`, `protocol.ctl`, `colors.ctl`, `reader.ctl`, `compress.cfg`, event files) are parsed directly at startup. No SILT compile step. |
 | REQ-COMPAT-04 | M | Unknown or obsolete v3 keywords (modem, FOSSIL, swap, MCP, and so on) are accepted and ignored with one warning each. They never stop startup. |
@@ -40,14 +59,14 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-COMPAT-07 | M | MECCA sources (`*.MEC`, `*.MER`) can be compiled by a v4 `mecca` tool into the same compiled format. |
 | REQ-COMPAT-08 | M | Language files: `.MAD` sources (and their `.LH`/`.MH` headers) are read directly. Compiled `.LTF` files are readable when the source is missing. |
 | REQ-COMPAT-09 | M | MEX: v4 executes existing compiled `.VM` files unchanged. It also ships a MEX compiler that builds `.mex` sources into the same `.VM` format. |
-| REQ-COMPAT-10 | M | A one-time importer moves v3 data into the v4 database: users, last-read pointers, message areas (Squish and `*.MSG`), file-area databases and `FILES.BBS`, caller log, and statistics. Nothing is lost that v4 can represent. Anything it cannot represent is reported. |
+| REQ-COMPAT-10 | M | An optional one-time importer moves v3 data into the v4 database: users, last-read pointers, message areas (Squish and `*.MSG`), file-area databases and `FILES.BBS`, caller log, and statistics. Nothing is lost that v4 can represent. Anything it cannot represent is reported. |
 | REQ-COMPAT-11 | M | The importer never modifies v3 files. It is safe to re-run against a fresh copy, and it produces a report of counts, warnings, and skipped items. |
 | REQ-COMPAT-12 | M | Imported v3 passwords (MD5 digest or plaintext) still work. Each upgrades to a modern hash on the next successful login. |
 | REQ-COMPAT-13 | S | Third-party MEX scripts that keep their own data files under the system directory keep working (file I/O intrinsics honour the path rules). |
 | REQ-COMPAT-14 | M | Text stored by v3 is CP437 (or the area's charset). v4 stores UTF-8 internally and converts losslessly on import. |
 | REQ-COMPAT-15 | M | The privilege, class, key, and lock model (`access.ctl`, priv levels, xkeys, `ACS` strings in areas and menus) behaves as in v3. |
 
-## 3. Networking and sessions (NET)
+## 4. Networking and sessions (NET)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -59,22 +78,27 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-NET-06 | M | Node allocation: each connection gets the lowest free node number up to a configured maximum. When the system is full, the caller sees a "system busy" display and is disconnected. |
 | REQ-NET-07 | S | Per-IP connection rate limiting, a deny list, and an optional allow list. Failed logins can trigger a temporary ban. |
 | REQ-NET-08 | M | Idle (inactivity) timeout and per-call time limits, as in v3. |
-| REQ-NET-09 | S | Detect the terminal: ANSI cursor-position probe, TTYPE/SSH term, and UTF-8 probe; offer them as defaults to the user. |
+| REQ-NET-09 | S | Detect the terminal: ANSI cursor-position probe, TTYPE/SSH term, and UTF-8 probe; offer them as defaults to the user (see REQ-TERM-12 for the full set of capability probes). |
 | REQ-NET-10 | M | A clean shutdown warns online users, finishes writes, and disconnects within a bounded time. |
 
-## 4. Terminal and display (TERM)
+## 5. Terminal and display (TERM)
 
 | ID | Pri | Requirement |
 |---|---|---|
-| REQ-TERM-01 | M | Video modes TTY, ANSI, AVATAR, and RIP, matching the user's `video` setting. |
+| REQ-TERM-01 | M | Video modes TTY, ANSI, AVATAR, and RIP, matching the user's `video` setting. Colour depth (16, 256, or 24-bit) is a separate per-session setting (REQ-TERM-08). |
 | REQ-TERM-02 | M | Output charset per session is CP437 or UTF-8. The UTF-8 output is translated from CP437 internally. |
 | REQ-TERM-03 | M | AVATAR codes are translated to ANSI or TTY for callers without AVATAR, and colour attributes are honoured (`colors.ctl`). |
 | REQ-TERM-04 | M | The "More [Y,n,=]" pager, screen length and width, hotkeys, nulls, tabs, and clear-screen behaviour follow the user settings. |
 | REQ-TERM-05 | M | The MECCA token interpreter supports conditionals, user/system variables, menu and file commands, `[onexit]`, links, and MEX calls (`:script`). |
-| REQ-TERM-06 | S | RIPscrip pass-through for `.RIP` files and RIP menus (`ripmec` assets) when the user selects RIP. |
+| REQ-TERM-06 | M | RIPscrip 1.54 at least to the v3 level. Callers can be detected at login (`ESC[!` query, as v3's `Check RIP`), or they can choose RIP. RIP callers get RIP display files (`.rip`, `.rbs`), RIP language-string alternates, and RIP menus (the `RIP`/`NoRIP` modifiers). Output is RIP-safe: lines that carry RIP commands (`!|` at the start of a line, or after `^A`/`^B`) are never wrapped, paged, or charset-translated. Text-window commands set the usable screen size, and RIP windows are reset when leaving RIP or logging off. Commands sent by RIP mouse fields and buttons are accepted as normal input. Later RIPscrip versions (2.x and 3.0) pass through unchanged. |
 | REQ-TERM-07 | M | Input decoding handles ANSI/VT arrow, function, and navigation keys, plus backspace/delete variants from Telnet and SSH clients. |
+| REQ-TERM-08 | M | Extended ANSI colour: 256-colour (`SGR 38;5`/`48;5`) and 24-bit truecolour (`SGR 38;2`/`48;2`) foregrounds and backgrounds. Each session has a colour depth of 16, 256, or 24-bit. It is detected from the terminal type, the SSH `COLORTERM` environment, and capability probes, and the user can change it. Colours a session cannot show are mapped to the nearest colour it can, so any content displays on any terminal. |
+| REQ-TERM-09 | M | Authoring extended colour: ANSI display files may use 256 and 24-bit colour. MECCA sources, language strings, `colors.ctl`, and MEX get a v4 colour syntax for them. The syntax is a v4 extension that v3 files never contain, so v3 content keeps its meaning. |
+| REQ-TERM-10 | S | ANSI art conventions: SAUCE records in display files are read and never shown. Their iCE-colour, font, and width hints are applied when the terminal supports them. iCE colour (bright backgrounds instead of blinking, `CSI ?33h` on SyncTERM and CTerm) is supported. |
+| REQ-TERM-11 | S | Modern terminal extensions, sent only to terminals that report support for them: SyncTERM/CTerm font selection, the window title (`OSC 0`/`OSC 2`), hyperlinks (`OSC 8`), and bracketed paste in the editors. ANSI music is passed to terminals that support it and removed otherwise. |
+| REQ-TERM-12 | M | Terminal capabilities are detected at connect time: the Telnet TTYPE or SSH `TERM`, the cursor-position probe, DA1/DA2, the CTerm version query (`CSI < c`), XTVERSION, and the RIP query. Every probe has a short timeout, so terminals that do not answer are never stalled. The results set the session's defaults for video mode, charset, colour depth, and extensions (REQ-NET-09). |
 
-## 5. Users and login (USER)
+## 6. Users and login (USER)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -87,7 +111,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-USER-07 | M | The caller log records the same data as v3 `callinfo`. Statistics (BBSTAT-equivalent) and last-caller data are kept and shown by MECCA tokens. |
 | REQ-USER-08 | M | The system log uses the v3 line format (`%c %02d %s %02d:%02d:%02d %s %s`) and honours `Log Mode`. |
 
-## 6. Menus and commands (MENU)
+## 7. Menus and commands (MENU)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -95,7 +119,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-MENU-02 | M | Every v3 menu command is implemented or explicitly mapped (see the command matrix in [compatibility.md](compatibility.md)). |
 | REQ-MENU-03 | M | `Display_File`, `Display_Menu`, `MEX`, `Xtern_*`, `Link_Menu`/`Return` semantics, and menu stacking match v3. |
 
-## 7. Messages (MSG)
+## 8. Messages (MSG)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -108,7 +132,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-MSG-07 | M | QWK offline reader: build `.QWK` packets (control.dat, messages.dat, ndx), upload `.REP`, and honour `reader.ctl` limits. |
 | REQ-MSG-08 | M | Message storage is the v4 SQLite schema: reply links, kludges, SEEN-BY/PATH, FTN origin, and attributes (MsgAPI flag set) are kept. |
 
-## 8. Files (FILE)
+## 9. Files (FILE)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -121,8 +145,9 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-FILE-07 | M | Sysop maintenance (`File_Kill`, `File_Hurl`, `File_Override`, `File_Raw`) and a CLI to rebuild indexes from `FILES.BBS` (FB-equivalent). |
 | REQ-FILE-08 | S | Archive handling via `compress.cfg` (external archivers), with built-in ZIP listing and extraction for `FILE_ID.DIZ`. |
 | REQ-FILE-09 | M | External transfer protocols from `protocol.ctl` (for example SEXYZ or lrzsz) are offered alongside the built-ins over Telnet, RLogin, and SSH. They are launched with a socket handle (`%P`) or stdio pipes, and their v3 control and log files are honoured for transfer accounting. |
+| REQ-FILE-10 | M | RIP icon and scene files in `Path RIP` are sent to RIP callers when a display file needs them and the client's cache does not already have them, as in v3. |
 
-## 9. Chat and multinode (CHAT)
+## 10. Chat and multinode (CHAT)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -131,7 +156,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-CHAT-03 | M | Sysop page (yell) with paging hours, and sysop break-in chat from the console. |
 | REQ-CHAT-04 | S | Inter-node messages delivered between prompts (v3 IPC equivalent), without files. |
 
-## 10. External programs and doors (DOOR)
+## 11. External programs and doors (DOOR)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -141,7 +166,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-DOOR-04 | M | v3 `Xtern_*` command semantics and filename substitutions (`%` codes, task number) are supported. |
 | REQ-DOOR-05 | S | `Uses` hooks and events can run external commands (for example a nightly maintenance event). |
 
-## 11. MEX (MEX)
+## 12. MEX (MEX)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -151,7 +176,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-MEX-04 | M | A `mex` compiler CLI compiles the shipped `m\*.mex` scripts into `.VM` files the VM runs identically. |
 | REQ-MEX-05 | S | A sandbox: file I/O is restricted to the system tree, and there are time and instruction limits per run. |
 
-## 12. FidoNet (FTN)
+## 13. FidoNet (FTN)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -163,7 +188,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-FTN-06 | M | An AreaFix echo manager. Downlinks send netmail to `AreaFix` with their password to list, link (`+TAG`), and unlink (`-TAG`) echo areas, and to query (`%LIST`, `%QUERY`, `%UNLINKED`, `%HELP`). Every request gets a reply. Uplink forwarding and the sysop's settings (per-link access groups, area creation) are configured in `max.ctl` and `squish.cfg`. This goes beyond v3 and is required for the 4.0 release. |
 | REQ-FTN-07 | C | A built-in binkp mailer. Otherwise sysops use an external BSO mailer such as binkd. |
 
-## 13. Sysop console and administration (SYSOP)
+## 14. Sysop console and administration (SYSOP)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -173,7 +198,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-SYSOP-04 | M | Event scheduler: the v3 events files' semantics (time windows, errorlevel-style actions become named actions or external commands), and "time until event" limits on users. |
 | REQ-SYSOP-05 | M | CLI tools: `maxctl` (status, broadcast, shutdown, user admin), `max-import`, `mecca`, `mex`, `maxfb` (file index), and `maxtoss` (FTN). |
 
-## 14. Non-functional (NFR)
+## 15. Non-functional (NFR)
 
 | ID | Pri | Requirement |
 |---|---|---|
@@ -182,7 +207,7 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 | REQ-NFR-03 | M | Durability: SQLite in WAL mode. No data loss on crash beyond in-flight edits. Writes are transactional. |
 | REQ-NFR-04 | M | Security: no plaintext password storage (argon2id), constant-time comparison, SSH key storage permissions, input length limits on every prompt, and path-traversal protection for every file access. |
 | REQ-NFR-05 | M | Observability: structured `tracing` logs alongside the v3-format system log. Optional log-file rotation. |
-| REQ-NFR-06 | M | Packaging: a Windows Service and a systemd unit, release artifacts built by GitHub Actions, and a sample system directory. |
+| REQ-NFR-06 | M | Packaging: a Windows Service and a systemd unit, a Windows installer and Linux packages (REQ-INST-06), and release artifacts built by GitHub Actions. |
 | REQ-NFR-07 | M | Tests: unit tests and golden-fixture tests for every parser and codec, scripted end-to-end session tests over Telnet and SSH, and CI on Windows and Linux. |
 | REQ-NFR-08 | M | Clean room: v4 code is MIT. It must not copy or line-by-line translate GPL v3 source (see [AGENTS.md](../AGENTS.md)). |
 | REQ-NFR-09 | S | Internationalisation follows the v3 language-file mechanism. v4 adds new prompts as new language-file entries, never hard-coded English. |
