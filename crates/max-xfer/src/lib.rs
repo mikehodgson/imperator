@@ -1,2 +1,11 @@
-//! File transfer protocols (Xmodem, Ymodem, Ymodem-G, Zmodem) over an async byte stream, plus
-//! transfer-accounting hooks.
+//! File transfer protocols (Xmodem, Ymodem, Ymodem-G, Zmodem) over an async byte stream,
+//! external `protocol.ctl` programs such as SEXYZ, plus transfer-accounting hooks.
+
+mod external;
+mod protocol_log;
+pub mod telnet;
+mod template;
+
+pub use external::{CallerLink, ExternalTransfer, TransferError, TransferReport};
+pub use protocol_log::{Direction, LoggedFile, parse_log};
+pub use template::{CommandValues, control_line, expand};

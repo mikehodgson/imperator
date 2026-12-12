@@ -58,13 +58,13 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M10-E01-S05"
-title = "External transfer protocols"
-summary = "Offer protocol.ctl protocols (such as SEXYZ) alongside the built-ins. Expand the v3 % codes, delete the old log, write the control file, and set DSZLOG. Run in socket mode when the command uses %P/%p and through stdio pipes (never a PTY) otherwise. Present a Telnet-framed stream on every transport, enforce time left, and read the log for transfer accounting (Bi, Errorlevel, Opus-style control files)."
+title = "External transfer protocols in the file menus"
+summary = "Offer protocol.ctl protocols (such as SEXYZ) alongside the built-ins in the download and upload menus. Run them with max-xfer's ExternalTransfer (written in M1-E04-S05: % codes, control file, DSZLOG, socket or stdio mode, Telnet framing on every transport, time limit, log parsing). Fill the session's % codes, pause the session's own reading while the program runs, start programs one at a time so no other child inherits a caller's socket, and credit exactly the logged files (Bi, Errorlevel, Opus-style control files)."
 reqs = ["REQ-FILE-09", "REQ-DOOR-03"]
 v3 = ["max/max_prot.c", "max/f_down.c", "max/f_up.c", "max/max_ocmd.c"]
 deps = ["M10-E01-S03", "M10-E01-S04", "M7-E03-S01", "M7-E03-S02"]
 ac = [
-  "E2E: SEXYZ (or a workspace test driver) sends and receives files over Telnet and SSH on Linux and Windows",
-  "Log parsing marks exactly the files the log reports, for downloads, uploads, and Bi protocols",
-  "Stdio-mode transfer is 8-bit clean",
+  "E2E: SEXYZ (or max-xfer-testdriver) sends and receives files from the file menus over Telnet, RLogin, and SSH on Linux and Windows",
+  "Transfer accounting credits exactly the files the log reports, for downloads, uploads, and Bi protocols",
+  "Program launches are serialised while a caller's socket is inheritable",
 ]

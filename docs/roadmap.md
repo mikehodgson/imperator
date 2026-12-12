@@ -400,7 +400,7 @@ Drop files, process bridging, and the Xtern_* menu commands.
 | M10-E01-S02 | stdio door runner (PTY/ConPTY) | [#126](https://github.com/mikehodgson/maximus4/issues/126) | M10-E01-S01, M3-E02-S04 | REQ-DOOR-02 |
 | M10-E01-S03 | DOOR32 socket handoff | [#127](https://github.com/mikehodgson/maximus4/issues/127) | M10-E01-S02 | REQ-DOOR-03 |
 | M10-E01-S04 | Xtern_* semantics and substitutions | [#128](https://github.com/mikehodgson/maximus4/issues/128) | M10-E01-S02, M5-E01-S02 | REQ-DOOR-04, REQ-DOOR-05 |
-| M10-E01-S05 | External transfer protocols | [#205](https://github.com/mikehodgson/maximus4/issues/205) | M10-E01-S03, M10-E01-S04, M7-E03-S01, M7-E03-S02 | REQ-FILE-09, REQ-DOOR-03 |
+| M10-E01-S05 | External transfer protocols in the file menus | [#205](https://github.com/mikehodgson/maximus4/issues/205) | M10-E01-S03, M10-E01-S04, M7-E03-S01, M7-E03-S02 | REQ-FILE-09, REQ-DOOR-03 |
 
 ## M11: FidoNet tosser (maxtoss)
 
