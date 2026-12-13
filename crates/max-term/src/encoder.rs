@@ -119,6 +119,9 @@ pub enum TerminalError {
     /// AVATAR cursor coordinates are limited to one byte.
     #[error("AVATAR cursor position exceeds 255")]
     AvatarCursorOutOfRange,
+    /// The remote side closed the connection.
+    #[error("the caller disconnected")]
+    Disconnected,
 }
 
 /// Encodes terminal operations without owning an output sink.
