@@ -501,6 +501,7 @@ version = "0.1.0"
 dependencies = [
  "max-config",
  "max-term",
+ "socket2",
  "thiserror",
  "tokio",
  "tracing",

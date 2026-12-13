@@ -45,3 +45,24 @@ session as soon as everything has arrived, or when the time is up.
 - Are-you-there (`IAC AYT`) is answered with `[Yes]`.
 - Subnegotiations are capped at 256 bytes and terminal names at 40
   characters, so a hostile client cannot grow server memory.
+
+## RLogin (REQ-NET-02)
+
+The client opens with `\0client-user\0server-user\0terminal/speed\0` and
+has 10 seconds to do so. Each field is limited to 256 bytes, and a
+malformed or slow handshake closes the connection. The server replies with
+`\0`, then sends the urgent (out-of-band) byte `0x80` to ask for
+window-size messages. It waits up to 250 ms for the first one, so the
+session normally starts with a known window size.
+
+- The terminal type is the part before `/`, for example `ansi` from
+  `ansi/38400`.
+- The user names reach the session as `RemoteUser::RLogin`. They are only
+  used to log the caller in automatically when `RLogin AutoLogin Yes` is set
+  (default `No`). Otherwise the name only pre-fills the login prompt. RLogin
+  carries no password, so enable auto-login only behind a trusted gateway.
+- Window-size messages (`FF FF 's' 's'` followed by rows, columns, and
+  pixel sizes as big-endian 16-bit numbers) are removed from the input and
+  reported as window changes. In binary mode (file transfers) input passes
+  through untouched, so transferred data is never mistaken for a window
+  message.

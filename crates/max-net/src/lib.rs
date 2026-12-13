@@ -6,7 +6,9 @@
 //! terminal type, window size, and any remote user name).
 
 pub mod connection;
+pub mod rlogin;
 pub mod telnet;
 
 pub use connection::{Connection, ConnectionInfo, Control, RemoteUser, SshMethod, Transport};
+pub use rlogin::RloginOptions;
 pub use telnet::TelnetOptions;

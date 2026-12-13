@@ -323,13 +323,14 @@ where
     session
 }
 
+/// Leaves session output unchanged.
+pub(crate) fn encode_plain(data: &[u8], out: &mut Vec<u8>) {
+    out.extend_from_slice(data);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn encode_plain(data: &[u8], out: &mut Vec<u8>) {
-        out.extend_from_slice(data);
-    }
 
     struct Upper;
 
