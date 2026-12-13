@@ -59,7 +59,7 @@ The status column uses these values:
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
 | `squish.cfg`, `AREAS.BBS` | | PARSED | M11-E01-S04 | TODO |
 | FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
-| Fresh installation (new in v4; v3 had its own installer) | `maxctl init` | v4 feature: original MIT content in the v3 layout and formats; detects a v3 system and offers the upgrade instead ([ADR-0010](decisions/0010-fresh-install-default.md)) | M3-E04, M4-E03, M5-E03 | TODO |
+| Fresh installation (new in v4; v3 had its own installer) | `maxctl init` | Creates a runnable server skeleton and sysop account in the v3 layout, with original MIT-licensed control files ([ADR-0010](decisions/0010-fresh-install-default.md)). Menus, areas, screens, and language content follow later. | M3-E04, M4-E03, M5-E03 | TODO (skeleton done) |
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |
 | Drop files (`DORINFO`, `DOOR.SYS`, …) | | REPLACED (generated per node) | M10-E01-S01 | TODO |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | TODO |

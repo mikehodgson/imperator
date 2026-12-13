@@ -1,0 +1,225 @@
+//! Fresh installation for `maxctl init`.
+
+use std::fmt::Write as _;
+use std::fs::{self, OpenOptions};
+use std::io::{self, IsTerminal as _, Write as _};
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result, bail, ensure};
+use clap::Args;
+use max_store::Database;
+use max_store::password::PasswordHash;
+use max_store::users::{self, User};
+
+const DATABASE: &str = "Maximus.db";
+const HOST_KEY: &str = r"Keys\ssh_host_ed25519_key";
+const SYSOP_LEVEL: u16 = 100;
+const DIRECTORIES: &[&str] = &[
+    "Misc", "Hlp", "Lang", "M", "Rip", "Menus", "Temp", "IPC", "Stage", "Olr", "Msg", "File",
+];
+const CONTROL_FILES: &[(&str, &str)] = &[
+    ("access.ctl", include_str!("templates/access.ctl")),
+    ("msgarea.ctl", include_str!("templates/msgarea.ctl")),
+    ("filearea.ctl", include_str!("templates/filearea.ctl")),
+    ("menus.ctl", include_str!("templates/menus.ctl")),
+];
+
+#[derive(Args)]
+pub(crate) struct Init {
+    /// New or empty system directory.
+    directory: PathBuf,
+    /// Use flags and defaults instead of prompting.
+    #[arg(long)]
+    non_interactive: bool,
+    /// Name displayed to callers.
+    #[arg(long)]
+    name: Option<String>,
+    /// Sysop account name.
+    #[arg(long)]
+    sysop: Option<String>,
+    /// Sysop password; prefer --password-stdin to keep it out of process arguments.
+    #[arg(long, conflicts_with = "password_stdin")]
+    sysop_password: Option<String>,
+    /// Read one line from standard input for the sysop password.
+    #[arg(long)]
+    password_stdin: bool,
+    /// Maximum number of simultaneous callers (default 32).
+    #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+    nodes: Option<u16>,
+    #[command(flatten)]
+    listeners: Listeners,
+}
+
+#[derive(Args)]
+struct Listeners {
+    /// Telnet IP:port or off (default 127.0.0.1:2323).
+    #[arg(long)]
+    telnet: Option<String>,
+    /// RLogin IP:port or off (default 127.0.0.1:5130).
+    #[arg(long)]
+    rlogin: Option<String>,
+    /// SSH IP:port or off (default 127.0.0.1:2222).
+    #[arg(long)]
+    ssh: Option<String>,
+}
+
+impl Listeners {
+    fn directives(self, interactive: bool) -> Result<String> {
+        let mut lines = String::new();
+        let mut enabled = false;
+        for (transport, value, default) in [
+            ("Telnet", self.telnet, "127.0.0.1:2323"),
+            ("RLogin", self.rlogin, "127.0.0.1:5130"),
+            ("SSH", self.ssh, "127.0.0.1:2222"),
+        ] {
+            let value = answer(
+                value,
+                interactive,
+                &format!("{transport} IP:port or off"),
+                default,
+            )?;
+            if value.eq_ignore_ascii_case("off") {
+                writeln!(lines, "Listen {transport} off")?;
+            } else {
+                let address: SocketAddr = value
+                    .parse()
+                    .with_context(|| format!("{transport} requires an IP:port or off"))?;
+                writeln!(lines, "Listen {transport} {address}")?;
+                enabled = true;
+                if transport == "SSH" {
+                    writeln!(lines, "SSH HostKey {HOST_KEY}")?;
+                }
+            }
+        }
+        ensure!(enabled, "enable at least one listener");
+        Ok(lines)
+    }
+}
+
+pub(crate) fn run(options: Init) -> Result<()> {
+    let directory = &options.directory;
+    match fs::read_dir(directory) {
+        Ok(mut entries) => ensure!(
+            entries.next().transpose()?.is_none(),
+            "{} is not empty; choose a new or empty directory",
+            directory.display()
+        ),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot list {}", directory.display()));
+        }
+    }
+
+    let interactive = !options.non_interactive;
+    ensure!(
+        !interactive || io::stdin().is_terminal(),
+        "use --non-interactive when standard input is not a terminal"
+    );
+    let name = answer(options.name, interactive, "BBS name", "Maximus")?;
+    let sysop = answer(options.sysop, interactive, "Sysop name", "Sysop")?;
+    let quoted_name = config_value(&name)?;
+    let quoted_sysop = config_value(&sysop)?;
+    let nodes = answer(
+        options.nodes.map(|n| n.to_string()),
+        interactive,
+        "Nodes",
+        "32",
+    )?
+    .parse::<u16>()
+    .context("nodes must be a number from 1 to 65535")?;
+    ensure!(nodes != 0, "nodes must be greater than zero");
+    let listeners = options.listeners.directives(interactive)?;
+    let password = password(options.sysop_password, options.password_stdin, interactive)?;
+    let hash = PasswordHash::hash(&password)?;
+    drop(password);
+    let mut user = User::new(sysop, hash, jiff::ZonedDateTime::now().datetime());
+    user.priv_level = SYSOP_LEVEL;
+    user.permanent = true;
+
+    let config = format!(
+        include_str!("templates/max.ctl"),
+        name = quoted_name,
+        sysop = quoted_sysop,
+        nodes = nodes,
+        listeners = listeners,
+        database = DATABASE,
+    );
+    fs::create_dir_all(directory)
+        .with_context(|| format!("cannot create {}", directory.display()))?;
+    for subdir in DIRECTORIES {
+        let path = directory.join(subdir);
+        fs::create_dir(&path).with_context(|| format!("cannot create {}", path.display()))?;
+    }
+    for &(file, text) in CONTROL_FILES {
+        write_new(&directory.join(file), text.as_bytes())?;
+    }
+    let database = directory.join(DATABASE);
+    write_new(&database, b"")?;
+    let db = Database::open(database)?;
+    db.write(|tx| users::insert(tx, &user))?;
+    write_new(
+        &directory.join("max.ctl"),
+        format!("\u{feff}{config}").as_bytes(),
+    )?;
+    println!("Installed Maximus in {}", directory.display());
+    Ok(())
+}
+
+fn write_new(path: &Path, contents: &[u8]) -> Result<()> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(contents))
+        .with_context(|| format!("cannot create {}", path.display()))
+}
+
+fn config_value(value: &str) -> Result<String> {
+    ensure!(
+        !value.trim().is_empty() && !value.contains('"') && !value.chars().any(char::is_control),
+        "configuration values cannot be blank or contain quotes or control characters"
+    );
+    Ok(format!("\"{value}\""))
+}
+
+fn answer(value: Option<String>, interactive: bool, prompt: &str, default: &str) -> Result<String> {
+    if let Some(value) = value {
+        return Ok(value);
+    }
+    if !interactive {
+        return Ok(default.to_owned());
+    }
+    eprint!("{prompt} [{default}]: ");
+    io::stderr().flush()?;
+    let line = read_line()?;
+    let line = line.trim();
+    Ok(if line.is_empty() { default } else { line }.to_owned())
+}
+
+fn read_line() -> Result<String> {
+    let mut line = String::new();
+    ensure!(
+        io::stdin().read_line(&mut line)? != 0,
+        "unexpected end of input"
+    );
+    line.truncate(line.trim_end_matches(['\r', '\n']).len());
+    Ok(line)
+}
+
+fn password(value: Option<String>, from_stdin: bool, interactive: bool) -> Result<String> {
+    let password = if let Some(value) = value {
+        value
+    } else if from_stdin {
+        read_line()?
+    } else if interactive {
+        let first = rpassword::prompt_password("Sysop password: ")?;
+        let confirmation = rpassword::prompt_password("Confirm sysop password: ")?;
+        ensure!(first == confirmation, "passwords do not match");
+        first
+    } else {
+        bail!("provide --password-stdin or --sysop-password for non-interactive setup");
+    };
+    ensure!(!password.is_empty(), "the sysop password must not be empty");
+    Ok(password)
+}

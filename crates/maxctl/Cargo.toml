@@ -12,15 +12,19 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+jiff.workspace = true
 max-admin.workspace = true
 max-config.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
 max-paths.workspace = true
+max-store.workspace = true
+rpassword.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tracing.workspace = true
 
 [dev-dependencies]
 maxd = { path = "../maxd" }
+russh.workspace = true
 tempfile.workspace = true
 
 [lints]
