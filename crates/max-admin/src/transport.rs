@@ -243,9 +243,9 @@ impl AdminListener {
 impl Drop for AdminListener {
     fn drop(&mut self) {
         #[cfg(unix)]
-        if let Listener::Unix { path, .. } = &self.inner {
-            let _ = std::fs::remove_file(path);
-        }
+        let Listener::Unix { path, .. } = &self.inner;
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(path);
     }
 }
 
