@@ -35,8 +35,8 @@ impl Authenticator for Accounts {
         _peer: SocketAddr,
         user: &'a str,
         password: &'a str,
-    ) -> AuthFuture<'a> {
-        Box::pin(async move { user == "sysop" && password == "secret" })
+    ) -> AuthFuture<'a, Option<i64>> {
+        Box::pin(async move { (user == "sysop" && password == "secret").then_some(42) })
     }
 
     fn public_key<'a>(
@@ -44,8 +44,8 @@ impl Authenticator for Accounts {
         _peer: SocketAddr,
         user: &'a str,
         fingerprint: &'a str,
-    ) -> AuthFuture<'a> {
-        Box::pin(async move { user == "sysop" && fingerprint == self.fingerprint })
+    ) -> AuthFuture<'a, Option<i64>> {
+        Box::pin(async move { (user == "sysop" && fingerprint == self.fingerprint).then_some(42) })
     }
 }
 
@@ -175,7 +175,7 @@ async fn password_and_public_key_authentication() {
         connection.info.remote_user,
         Some(RemoteUser::Ssh {
             user: "sysop".to_owned(),
-            method: SshMethod::Password,
+            method: SshMethod::Password { account: 42 },
         })
     );
     assert_eq!(connection.info.term_type, None);
@@ -199,7 +199,7 @@ async fn password_and_public_key_authentication() {
     assert!(matches!(
         connection.info.remote_user,
         Some(RemoteUser::Ssh {
-            method: SshMethod::PublicKey(_),
+            method: SshMethod::PublicKey { account: 42, .. },
             ..
         })
     ));

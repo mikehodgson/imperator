@@ -11,7 +11,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use max_config::Transport;
+use max_store::callers::{self, CallerFlags};
+use max_store::password::PasswordHash;
+use max_store::users::{self, User};
 use maxd::Daemon;
+use russh::keys::{HashAlg, PrivateKeyWithHashAlg};
 use russh::{ChannelMsg, client};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -22,6 +26,7 @@ const MAX_CTL: &str = r"System Section
     Listen RLogin 127.0.0.1:0
     Listen SSH 127.0.0.1:0
     SSH HostKey keys\ssh_host_ed25519_key
+    SSH Guest guest
     Path Database data\max.db
 End System Section
 ";
@@ -72,23 +77,38 @@ impl client::Handler for Client {
 }
 
 async fn ssh_logo(address: SocketAddr) -> String {
-    let mut client = client::connect(Arc::new(client::Config::default()), address, Client)
-        .await
-        .unwrap();
+    let mut client = ssh_connect(address).await;
     assert!(client.authenticate_none("guest").await.unwrap().success());
-    let mut channel = client.channel_open_session().await.unwrap();
+    ssh_read_until(&mut ssh_shell(&client).await, "Name: ").await
+}
+
+async fn ssh_connect(address: SocketAddr) -> client::Handle<Client> {
+    client::connect(Arc::new(client::Config::default()), address, Client)
+        .await
+        .unwrap()
+}
+
+async fn ssh_shell(client: &client::Handle<Client>) -> russh::Channel<client::Msg> {
+    let channel = client.channel_open_session().await.unwrap();
     channel
         .request_pty(true, "xterm-256color", 80, 24, 0, 0, &[])
         .await
         .unwrap();
     channel.request_shell(true).await.unwrap();
+    channel
+}
+
+async fn ssh_read_until(channel: &mut russh::Channel<client::Msg>, needle: &str) -> String {
     let mut text = Vec::new();
     let read = async {
-        while !String::from_utf8_lossy(&text).contains("Press any key") {
+        while !String::from_utf8_lossy(&text).contains(needle) {
             match channel.wait().await {
                 Some(ChannelMsg::Data { data }) => text.extend_from_slice(&data),
                 Some(_) => {}
-                None => break,
+                None => panic!(
+                    "SSH closed before {needle:?}: {}",
+                    String::from_utf8_lossy(&text)
+                ),
             }
         }
     };
@@ -98,10 +118,457 @@ async fn ssh_logo(address: SocketAddr) -> String {
     String::from_utf8_lossy(&text).into_owned()
 }
 
+#[tokio::test]
+async fn ssh_guest_name_is_not_a_bbs_credential() {
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        MAX_CTL.replace("SSH Guest guest", "SSH Guest Enigma"),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    add_account(&daemon).await;
+    let address = daemon.address(Transport::Ssh).unwrap();
+    let mut guest = ssh_connect(address).await;
+    assert!(
+        guest
+            .authenticate_password("Enigma", "not the BBS password")
+            .await
+            .unwrap()
+            .success()
+    );
+    let mut shell = ssh_shell(&guest).await;
+    assert!(
+        !ssh_read_until(&mut shell, "Name: ")
+            .await
+            .contains("Signed in.")
+    );
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn ssh_account_logs_in_with_a_legacy_password_or_registered_key() {
+    let system = system();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    let address = daemon.address(Transport::Ssh).unwrap();
+    let (private, _) =
+        max_net::ssh::load_or_generate_host_key(&system.path().join("caller_key")).unwrap();
+    let fingerprint = private
+        .public_key()
+        .fingerprint(HashAlg::Sha256)
+        .to_string();
+    let key = PrivateKeyWithHashAlg::new(Arc::new(private), None);
+    daemon
+        .database()
+        .write(|tx| {
+            // The v3 MD5 digest of "secret".
+            let legacy = PasswordHash::from_stored("md5:5ebe2294ecd0e0f08eab7690d2a6ee69")?;
+            users::set_password(tx, id, &legacy, "2026-01-02T00:00:00".parse().unwrap())
+        })
+        .unwrap();
+
+    let mut caller = ssh_connect(address).await;
+    assert!(
+        !caller
+            .authenticate_none("Ada Lovelace")
+            .await
+            .unwrap()
+            .success()
+    );
+    assert!(
+        !caller
+            .authenticate_publickey("Ada Lovelace", key.clone())
+            .await
+            .unwrap()
+            .success()
+    );
+    assert!(
+        !caller
+            .authenticate_password("Ada Lovelace", "wrong")
+            .await
+            .unwrap()
+            .success()
+    );
+    assert!(
+        caller
+            .authenticate_password("Ada Lovelace", "SeCrEt")
+            .await
+            .unwrap()
+            .success()
+    );
+    let mut shell = ssh_shell(&caller).await;
+    assert!(
+        !ssh_read_until(&mut shell, "Signed in.")
+            .await
+            .contains("Name: ")
+    );
+    shell.data(&b"\ry"[..]).await.unwrap();
+    ssh_read_until(&mut shell, "Goodbye!").await;
+    let stored = daemon
+        .database()
+        .read(|tx| users::get(tx, id))
+        .unwrap()
+        .unwrap();
+    assert!(!stored.password.is_legacy());
+    assert_eq!(
+        stored.password_changed_at.unwrap().to_string(),
+        "2026-01-02T00:00:00"
+    );
+    daemon
+        .database()
+        .write(|tx| max_store::ssh_keys::add(tx, id, &fingerprint))
+        .unwrap();
+
+    let mut caller = ssh_connect(address).await;
+    assert!(
+        caller
+            .authenticate_publickey("Enigma", key)
+            .await
+            .unwrap()
+            .success()
+    );
+    assert!(
+        !ssh_read_until(&mut ssh_shell(&caller).await, "Signed in.")
+            .await
+            .contains("Name: ")
+    );
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn rlogin_prefills_an_editable_name_unless_auto_login_is_enabled() {
+    for auto in [false, true] {
+        let system = system();
+        if auto {
+            std::fs::write(
+                system.path().join("max.ctl"),
+                MAX_CTL.replace(
+                    "End System Section",
+                    "RLogin AutoLogin on\nEnd System Section",
+                ),
+            )
+            .unwrap();
+        }
+        let daemon = Daemon::start(system.path()).await.unwrap();
+        add_account(&daemon).await;
+        let mut client = TcpStream::connect(daemon.address(Transport::RLogin).unwrap())
+            .await
+            .unwrap();
+        client
+            .write_all(b"\0client\0Enigma\0ansi/38400\0")
+            .await
+            .unwrap();
+        if auto {
+            let output = read_until(&mut client, "Signed in.").await;
+            assert!(!output.contains("Name: ") && !output.contains("Password: "));
+        } else {
+            read_until(&mut client, "Name: Enigma").await;
+            // Replace the supplied alias instead of treating it as proof of identity.
+            client
+                .write_all(b"\x08\x08\x08\x08\x08\x08Ada Lovelace\r")
+                .await
+                .unwrap();
+            read_until(&mut client, "Password: ").await;
+            client.write_all(b"analytical-engine\r").await.unwrap();
+            read_until(&mut client, "Signed in.").await;
+        }
+        daemon.shutdown("Done", Duration::from_secs(2)).await;
+    }
+}
+
 async fn telnet_logo(address: SocketAddr) -> (TcpStream, String) {
     let mut stream = TcpStream::connect(address).await.unwrap();
-    let text = read_until(&mut stream, "Press any key").await;
+    let text = read_until(&mut stream, "Name: ").await;
     (stream, text)
+}
+
+async fn add_account(daemon: &Daemon) -> i64 {
+    let mut user = User::new(
+        "Ada Lovelace",
+        PasswordHash::hash("analytical-engine").unwrap(),
+        "2026-01-01T00:00:00".parse().unwrap(),
+    );
+    user.alias = Some("Enigma".into());
+    daemon
+        .database()
+        .write_async(move |db| users::insert(db, &user))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn logoff_and_carrier_loss_record_one_call_each() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(
+        root.join("max.ctl"),
+        format!("{MAX_CTL}\nSession Section\n Uses ByeBye bye\nEnd Session Section\n"),
+    )
+    .unwrap();
+    std::fs::write(root.join("bye.bbs"), b"Configured goodbye\r\n").unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    let id = add_account(&daemon).await;
+    let address = daemon.address(Transport::Telnet).unwrap();
+
+    for (count, carrier_lost) in [(1, false), (2, true)] {
+        let (mut client, _) = telnet_logo(address).await;
+        client.write_all(b"Enigma\r").await.unwrap();
+        read_until(&mut client, "Password: ").await;
+        client.write_all(b"analytical-engine\r").await.unwrap();
+        read_until(&mut client, "Signed in.").await;
+        let online = daemon.database().read(callers::online).unwrap();
+        assert_eq!(online.len(), 1);
+        assert_eq!(online[0].user_id, Some(id));
+        let node = online[0].node;
+        if !carrier_lost {
+            client.write_all(b"\r").await.unwrap();
+            read_until(&mut client, "Log off now?").await;
+            client.write_all(b"n").await.unwrap();
+            read_until(&mut client, "Signed in.").await;
+            client.write_all(b"\ry").await.unwrap();
+            let output = read_until(&mut client, "Goodbye!").await;
+            assert!(output.contains("Configured goodbye"));
+        }
+        drop(client);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while daemon.server().nodes().in_use() != 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        daemon
+            .database()
+            .read(|db| {
+                assert_eq!(callers::online(db)?, []);
+                assert_eq!(callers::for_user(db, id, 10)?.len(), count);
+                let last = callers::last_caller(db, Some(node))?.unwrap().data;
+                assert_eq!(last.name, "Ada Lovelace");
+                assert_eq!(last.transport.as_deref(), Some("telnet"));
+                assert_eq!(last.user_id, Some(id));
+                assert!(last.logoff_at.is_some());
+                assert!(last.flags.contains(CallerFlags::LOGON));
+                assert_eq!(last.flags.contains(CallerFlags::LOST_CARRIER), carrier_lost);
+                let user = users::get(db, id)?.unwrap();
+                assert_eq!(user.stats.times_called, last.calls);
+                assert_eq!(user.stats.calls_today, last.calls);
+                assert_eq!(user.last_call_at, Some(last.login_at));
+                let stats = callers::node_stats(db, node)?;
+                assert_eq!(stats.num_callers, last.calls);
+                assert_eq!(stats.today_callers, last.calls);
+                assert_eq!(stats.last_user, last.name);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn authenticated_call_warns_and_ends_at_subscription_expiry() {
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!("{MAX_CTL}\nSession Section\n Uses TimeWarn timewarn\nEnd Session Section\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        system.path().join("timewarn.bbs"),
+        b"Configured time warning\r\n",
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    let now = jiff::ZonedDateTime::now();
+    let expires = now
+        .checked_add(jiff::SignedDuration::from_secs(5))
+        .unwrap()
+        .datetime();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get(db, id)?.unwrap();
+            user.expiry.date = Some(expires);
+            user.expiry.flags = 0x01 | 0x08;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    let output = read_until(&mut client, "Configured time warning").await;
+    assert!(output.contains("Signed in."));
+    let output = read_until(&mut client, "subscription has expired").await;
+    assert!(output.contains("Goodbye!"));
+    let user = daemon
+        .database()
+        .read_async(move |db| users::get(db, id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(user.is_deleted());
+    assert_eq!(user.stats.times_called, 1);
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn login_checks_names_and_passwords_and_shows_configured_displays() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(root.join("max.ctl"), MAX_CTL.replace(
+        "End System Section",
+        "    Log File max.log\nEnd System Section\nSession Section\n Logon Preregistered\n Uses Welcome hello\n Uses BadLogon badlogon\nEnd Session Section\nLanguage Section\n Language english\nEnd Language Section",
+    )).unwrap();
+    std::fs::create_dir(root.join("Lang")).unwrap();
+    std::fs::write(
+        root.join("Lang").join("english.mad"),
+        b":global\r\nso_and_so_calling=\"+Calling: %s\";\r\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("hello.bbs"), b"Configured welcome\r\n").unwrap();
+    std::fs::write(root.join("badlogon.bbs"), b"Configured bad logon\r\n").unwrap();
+    std::fs::write(root.join("baduser.bbs"), b"; local policy\r\n~blocked\r\n").unwrap();
+    std::fs::write(root.join("names.max"), b"reserved,Ada Lovelace\r\nend\r\n").unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    let account = add_account(&daemon).await;
+    let address = daemon.address(Transport::Telnet).unwrap();
+
+    for (first, last) in [("enigma", None), ("Ada", Some("Lovelace"))] {
+        let (mut client, _) = telnet_logo(address).await;
+        client
+            .write_all(format!("{first}\r").as_bytes())
+            .await
+            .unwrap();
+        if let Some(last) = last {
+            read_until(&mut client, "Last name: ").await;
+            client
+                .write_all(format!("{last}\r").as_bytes())
+                .await
+                .unwrap();
+        }
+        read_until(&mut client, "Password: ").await;
+        client.write_all(b"analytical-engine\r").await.unwrap();
+        let output = read_until(&mut client, "Signed in.").await;
+        assert!(output.contains("Configured welcome"));
+        assert!(!output.contains("analytical-engine"), "password was echoed");
+        client.write_all(b"\ry").await.unwrap();
+        read_until(&mut client, "Goodbye!").await;
+    }
+
+    for (name, expected) in [
+        ("No Account\r", "No account"),
+        ("Blocked Person\r", "That name is not allowed"),
+        ("Reserved\r\r", "That name is not allowed"),
+    ] {
+        let (mut client, _) = telnet_logo(address).await;
+        client.write_all(name.as_bytes()).await.unwrap();
+        let output = read_until(&mut client, "Goodbye!").await;
+        assert!(output.contains(expected), "{output}");
+        assert!(!output.contains("Password:"), "{output}");
+    }
+
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Enigma\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    for _ in 1..5 {
+        client.write_all(b"incorrect-secret\r").await.unwrap();
+        let output = read_until(&mut client, "Password: ").await;
+        assert!(output.contains("Incorrect password"));
+        assert!(!output.contains("incorrect-secret"));
+    }
+    client.write_all(b"incorrect-secret\r").await.unwrap();
+    let output = read_until(&mut client, "Goodbye!").await;
+    assert!(output.contains("Password retry limit reached"));
+    assert!(output.contains("Configured bad logon"));
+    let user = daemon
+        .database()
+        .read_async(move |db| users::get(db, account))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(user.flags.last_logon_failed);
+    let log = std::fs::read_to_string(root.join("max.log")).unwrap();
+    assert!(log.contains("MAX  Calling: enigma"), "{log}");
+    assert!(log.contains("Password retry limit reached"), "{log}");
+    assert!(!log.contains("incorrect-secret") && !log.contains("analytical-engine"));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn applicants_get_the_default_class_and_can_log_in_again() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(root.join("max.ctl"), format!(
+            "{MAX_CTL}\nAccess Members\n Level 30\nEnd Access\nSession Section\n Logon Level Members\n Ask Alias\n Ask Phone\n Uses Application application\n Uses NewUser1 before\n Uses NewUser2 after\nEnd Session Section\n"
+        )).unwrap();
+    for (name, text) in [
+        ("application", "Application art"),
+        ("before", "Before password"),
+        ("after", "Account ready"),
+    ] {
+        std::fs::write(root.join(format!("{name}.bbs")), format!("{text}\r\n")).unwrap();
+    }
+    let daemon = Daemon::start(root).await.unwrap();
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let (mut client, _) = telnet_logo(address).await;
+    for (input, following) in [
+        ("Grace Hopper\r", "Apply for an account as Grace Hopper"),
+        ("y\r", "Alias (optional): "),
+        ("Compiler\r", "City or location: "),
+        ("Arlington\r", "Voice phone"),
+        ("555-0101\r", "Data phone"),
+        ("\r", "Choose a password: "),
+        ("a test pass phrase\r", "Repeat the password: "),
+        ("not the same phrase\r", "Choose a password: "),
+        ("a test pass phrase\r", "Repeat the password: "),
+        ("a test pass phrase\r", "Video ["),
+        ("ANSI\r", "Charset ["),
+        ("UTF-8\r", "Colours ["),
+        ("256\r", "Signed in."),
+    ] {
+        client.write_all(input.as_bytes()).await.unwrap();
+        let output = read_until(&mut client, following).await;
+        if following.starts_with("Alias") {
+            assert!(output.contains("Application art"));
+        } else if input == "\r" {
+            assert!(output.contains("Before password"));
+        } else if input == "256\r" {
+            assert!(output.contains("Account ready"));
+        }
+        assert!(
+            !output.contains("a test pass phrase") && !output.contains("not the same phrase"),
+            "{output}"
+        );
+    }
+    drop(client);
+
+    let user = daemon
+        .database()
+        .read_async(|db| users::find_by_login(db, "Compiler"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (user.name.as_str(), user.city.as_str(), user.priv_level),
+        ("Grace Hopper", "Arlington", 30)
+    );
+    assert_eq!(user.voice_phone, "555-0101");
+    assert_eq!(user.settings.video, 1);
+    assert_eq!(user.settings.utf8, Some(true));
+    assert_eq!(user.settings.colour_bits, Some(8));
+    assert!(user.password.to_stored().starts_with("$argon2id$"));
+
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Compiler\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"a test pass phrase\r").await.unwrap();
+    read_until(&mut client, "Signed in.").await;
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
 #[tokio::test]
@@ -119,7 +586,7 @@ async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
     std::fs::create_dir(root.join("Lang")).unwrap();
     std::fs::write(
         root.join("Lang").join("english.mad"),
-        b":global\r\npress_enter_s=\"Text prompt\";\r\n@RIP press_enter_s=\"!|T0010RIP prompt\\n\";\r\n",
+        b":global\r\nwhat_first_name=\"Text prompt%s\";\r\n@RIP what_first_name=\"!|T0010RIP prompt%s\\n\";\r\n",
     ).unwrap();
     std::fs::write(
         root.join("logo.rbs"),
@@ -158,7 +625,7 @@ async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
         let text = read_until(&mut plain, "Text prompt").await;
         assert!(text.contains("Text logo"));
         assert!(!text.contains("!|") && !text.contains("\x01|"));
-        plain.write_all(b"x").await.unwrap();
+        plain.write_all(b"\r").await.unwrap();
         assert!(!read_until(&mut plain, "Goodbye!").await.contains("!|"));
     }
 
@@ -173,7 +640,7 @@ async fn rlogin_logo(address: SocketAddr) -> String {
         .write_all(b"\0local\0remote\0ansi/38400\0")
         .await
         .unwrap();
-    read_until(&mut stream, "Press any key").await
+    read_until(&mut stream, "Name: ").await
 }
 
 struct Process(Child);
@@ -259,7 +726,7 @@ async fn serves_the_logo_over_every_transport() {
     nodes.sort_unstable();
     assert_eq!(nodes, ["1", "2", "3"]);
 
-    telnet.write_all(b"x").await.unwrap();
+    telnet.write_all(b"\r").await.unwrap();
     assert!(
         read_until(&mut telnet, "Goodbye!")
             .await

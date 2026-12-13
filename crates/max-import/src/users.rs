@@ -228,6 +228,8 @@ fn convert(v3_user: &v3::User, now: jiff::civil::DateTime) -> Result<User> {
     user.keys = v3_user.xkeys;
     user.lastread_slot = Some(v3_user.lastread_ptr);
     user.settings = Settings {
+        utf8: None,
+        colour_bits: None,
         help_level: v3_user.help,
         video: v3_user.video,
         nulls: v3_user.nulls,

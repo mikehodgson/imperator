@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+jiff.workspace = true
 max-config.workspace = true
 max-admin.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }

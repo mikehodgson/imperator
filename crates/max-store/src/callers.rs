@@ -461,6 +461,15 @@ pub fn end_session(conn: &Connection, node: Node) -> Result<bool> {
     Ok(conn.execute("DELETE FROM sessions WHERE node = ?1", [node])? > 0)
 }
 
+/// Removes stale presence records when the daemon owns the system but has no live nodes.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`].
+pub fn clear_sessions(conn: &Connection) -> Result<usize> {
+    Ok(conn.execute("DELETE FROM sessions", [])?)
+}
+
 /// Everyone online, by node.
 ///
 /// # Errors

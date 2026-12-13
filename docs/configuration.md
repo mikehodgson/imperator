@@ -12,8 +12,8 @@ process arguments.
 The listeners default to loopback addresses on ports 2323 (Telnet), 5130
 (RLogin), and 2222 (SSH). Pass an explicit IP and port or `off` for each one.
 Start the installed system with `maxd --system <directory>`. At this stage
-callers see a pre-login welcome screen; account login and menus are added
-in later milestones.
+callers see a welcome screen and can sign in; the interactive menus are
+added in a later milestone.
 
 To keep an existing v3 system instead, follow the
 [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init).
@@ -34,9 +34,9 @@ in effect.
 | `Listen RLogin <address:port>` | off | RLogin listener; use `off` to disable. |
 | `Listen SSH <address:port>` | off | SSH listener; use `off` to disable. An enabled SSH listener requires `SSH HostKey`. |
 | `SSH HostKey <path>` | unset | Host-key path, relative to the system directory. If the file is missing, `maxd` generates an Ed25519 key there on first run (owner-only permissions on Unix). An existing OpenSSH-format key of any supported type (Ed25519, ECDSA, RSA) is used as is. |
-| `SSH Guest <new\|account>` | unset | Passwordless SSH guest identity. `new` starts the normal new-user flow. |
+| `SSH Guest <name>` | unset | Reserves one SSH username, such as `new`, for guest access with no password or any password. It always opens the normal BBS sign-in; it never grants access to a BBS account with that name. `maxctl init` sets `SSH Guest new` when SSH is enabled. |
 | `SSH AutoLogin [on\|off]` | on | Allows a successfully authenticated SSH account to bypass the BBS login prompt. A bare directive means on. |
-| `RLogin AutoLogin [on\|off]` | off | Allows the RLogin user field to bypass the BBS login prompt. |
+| `RLogin AutoLogin [on\|off]` | off | Trusts the unauthenticated RLogin server-user field to sign in as an existing account. Enable only on a listener reachable through a trusted gateway. Otherwise the field is editable at the name prompt. |
 | `Path Database <path>` | `Maximus.db` | SQLite database path. |
 | `Path Remap <DOS-prefix> <native-prefix>` | none | Maps a v3 path prefix to a Windows or Linux path. Longest source prefixes take precedence. |
 | `Nodes <positive integer>` | `32` | Maximum simultaneous nodes. |
@@ -116,3 +116,11 @@ language file cannot be loaded, the server logs a warning and uses its
 built-in prompt. See the [display
 lookup order](v3-reference/mecca.md#display-lookup) for file and language
 variants.
+
+## Login
+
+The login prompt takes a full name or handle, asking for a last name when
+needed. Use `Single` in `Session Section` to disable the second prompt.
+`Uses Welcome`, `Uses NotFound`, and `Uses BadLogon` select optional displays.
+The [legacy name-file rules](v3-reference/login.md) describe `baduser.bbs`
+and `names.max`. Passwords are masked and never written to `Log File`.

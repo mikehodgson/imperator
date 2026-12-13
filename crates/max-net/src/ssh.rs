@@ -40,49 +40,49 @@ const WRITE_BUFFER: usize = 16 * 1024;
 const STREAM_BUFFER: usize = 16 * 1024;
 
 /// A boxed authentication future.
-pub type AuthFuture<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+pub type AuthFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Decides who may log in over SSH.
 ///
 /// Every method defaults to refusing. The login policy (BBS passwords,
 /// registered keys, the guest account) is supplied by the session layer.
 pub trait Authenticator: Send + Sync + 'static {
-    /// Whether `user` may log in with `password`.
+    /// The account that `user` proved with `password`, if any.
     fn password<'a>(
         &'a self,
         peer: SocketAddr,
         user: &'a str,
         password: &'a str,
-    ) -> AuthFuture<'a> {
+    ) -> AuthFuture<'a, Option<i64>> {
         let _ = (peer, user, password);
-        Box::pin(async { false })
+        Box::pin(async { None })
     }
 
-    /// Whether `user` may log in with the key whose SHA-256 fingerprint is
+    /// The account `user` proved with the key whose SHA-256 fingerprint is
     /// `fingerprint`. The client has proven that it holds the key.
     fn public_key<'a>(
         &'a self,
         peer: SocketAddr,
         user: &'a str,
         fingerprint: &'a str,
-    ) -> AuthFuture<'a> {
+    ) -> AuthFuture<'a, Option<i64>> {
         let _ = (peer, user, fingerprint);
-        Box::pin(async { false })
+        Box::pin(async { None })
     }
 
     /// Whether `user` may log in as a guest without credentials.
-    fn guest<'a>(&'a self, peer: SocketAddr, user: &'a str) -> AuthFuture<'a> {
+    fn guest<'a>(&'a self, peer: SocketAddr, user: &'a str) -> AuthFuture<'a, bool> {
         let _ = (peer, user);
         Box::pin(async { false })
     }
 }
 
-/// Lets everyone in as a guest. For tests and the placeholder server only.
+/// Lets everyone in as a guest. For transport tests only.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AllowGuests;
 
 impl Authenticator for AllowGuests {
-    fn guest<'a>(&'a self, _peer: SocketAddr, _user: &'a str) -> AuthFuture<'a> {
+    fn guest<'a>(&'a self, _peer: SocketAddr, _user: &'a str) -> AuthFuture<'a, bool> {
         Box::pin(async { true })
     }
 }
@@ -253,8 +253,11 @@ impl russh::server::Handler for SshHandler {
     }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        if self.authenticator.password(self.peer, user, password).await {
-            return Ok(self.accept(user, SshMethod::Password));
+        if self.authenticator.guest(self.peer, user).await {
+            return Ok(self.accept(user, SshMethod::Guest));
+        }
+        if let Some(account) = self.authenticator.password(self.peer, user, password).await {
+            return Ok(self.accept(user, SshMethod::Password { account }));
         }
         tracing::info!(peer = %self.peer, user, "ssh password rejected");
         Ok(Auth::reject())
@@ -266,12 +269,18 @@ impl russh::server::Handler for SshHandler {
         key: VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
         let fingerprint = key.public_key.fingerprint(HashAlg::Sha256).to_string();
-        if self
+        if let Some(account) = self
             .authenticator
             .public_key(self.peer, user, &fingerprint)
             .await
         {
-            return Ok(self.accept(user, SshMethod::PublicKey(fingerprint)));
+            return Ok(self.accept(
+                user,
+                SshMethod::PublicKey {
+                    account,
+                    fingerprint,
+                },
+            ));
         }
         Ok(Auth::reject())
     }

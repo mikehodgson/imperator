@@ -16,6 +16,7 @@ use max_config::system_resolver;
 use max_config::{ConfigCheck, MaxCtlSettings, Severity, SystemConfig};
 
 mod install;
+mod user_keys;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -34,6 +35,9 @@ enum Command {
     /// Configuration tools.
     #[command(subcommand)]
     Config(ConfigCommand),
+    /// Manage registered public keys for a BBS account.
+    #[command(subcommand)]
+    UserKeys(user_keys::Command),
     /// Show server and node status.
     Status,
     /// List active nodes.
@@ -92,6 +96,10 @@ fn main() -> Result<ExitCode> {
                 ExitCode::SUCCESS
             })
         }
+        Command::UserKeys(command) => {
+            user_keys::run(&cli.system, command)?;
+            Ok(ExitCode::SUCCESS)
+        }
         command => {
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
@@ -145,7 +153,9 @@ async fn run_admin(system: &Path, command: Command) -> Result<()> {
             message,
             grace_seconds: grace,
         },
-        Command::Config(_) | Command::Events | Command::Init(_) => bail!("invalid admin command"),
+        Command::Config(_) | Command::Events | Command::Init(_) | Command::UserKeys(_) => {
+            bail!("invalid admin command")
+        }
     };
     let endpoint = resolve_endpoint(system)?;
     let mut stream = max_admin::connect(&endpoint)

@@ -109,7 +109,7 @@ async fn upgrade_dry_run_and_publish_preserve_the_dosbox_lab() {
     tokio::time::timeout(Duration::from_secs(10), async {
         let mut output = Vec::new();
         let mut chunk = [0; 512];
-        while !String::from_utf8_lossy(&output).contains("Press ENTER to continue") {
+        while !String::from_utf8_lossy(&output).contains("What is your name") {
             let count = caller.read(&mut chunk).await.unwrap();
             assert_ne!(count, 0);
             output.extend_from_slice(&chunk[..count]);

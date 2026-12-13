@@ -101,6 +101,7 @@ impl Listeners {
                 enabled = true;
                 if transport == "SSH" {
                     writeln!(lines, "SSH HostKey {HOST_KEY}")?;
+                    writeln!(lines, "SSH Guest new")?;
                 }
             }
         }
