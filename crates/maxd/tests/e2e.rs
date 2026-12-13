@@ -416,6 +416,170 @@ async fn authenticated_call_warns_and_ends_at_subscription_expiry() {
 }
 
 #[tokio::test]
+async fn change_menu_persists_caller_preferences() {
+    use std::fmt::Write as _;
+    let system = system();
+    let root = system.path();
+    std::fs::write(root.join("max.ctl"), format!(
+        "{MAX_CTL}\nInclude menus.ctl\nSession Section\n Check RIP\nEnd Session Section\nLanguage Section\n Language english\n Language second\nEnd Language Section\n"
+    )).unwrap();
+    std::fs::create_dir(root.join("Lang")).unwrap();
+    for (name, message) in [("english", "Saved."), ("second", "Stored.")] {
+        std::fs::write(
+            root.join("Lang").join(format!("{name}.mad")),
+            format!(":global\nv4_setting_saved=\"\\n{message}\\n\";\n"),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        root.join("compress.cfg"),
+        "Archiver ARC\nEnd Archiver\nArchiver ZIP\nEnd Archiver\n",
+    )
+    .unwrap();
+    let commands = [
+        ('a', "City", Some(("City: ", "Ottawa")), "Saved."),
+        ('b', "Help", Some(("Help level", "regular")), "Saved."),
+        ('c', "Nulls", Some(("NUL padding", "12")), "Saved."),
+        ('d', "Width", Some(("Screen width", "100")), "Saved."),
+        ('e', "Length", Some(("Screen length", "40")), "Saved."),
+        ('f', "Tabs", None, "Saved."),
+        ('g', "More", None, "Saved."),
+        ('h', "Video", Some(("Video [", "ANSI")), "Saved."),
+        ('i', "Editor", None, "Saved."),
+        ('j', "Clear", None, "Saved."),
+        ('k', "IBM", None, "Saved."),
+        ('l', "Phone", Some(("Voice phone", "555-0100")), "Saved."),
+        ('m', "RealName", Some(("Alias (", "New Handle")), "Saved."),
+        ('n', "Userlist", None, "Saved."),
+        ('o', "Protocol", Some(("Protocol [", "ZMODEM")), "Saved."),
+        ('p', "FSR", None, "Saved."),
+        ('q', "Archiver", Some(("Archiver [", "ZIP")), "Saved."),
+        ('r', "Charset", Some(("Charset [", "CP437")), "Saved."),
+        ('s', "Colour", Some(("Colours [", "256")), "Saved."),
+        ('t', "Language", Some(("Language [", "second")), "Stored."),
+    ];
+    let mut menus = String::from("Menu MAIN\nTitle Settings hub\n");
+    for (key, command, _, _) in commands {
+        writeln!(menus, "Chg_{command} \"\" \"{key} {command}\"").unwrap();
+    }
+    menus.push_str("Chg_Password \"\" \"u Password\"\nChg_Ssh_Keys \"\" \"v Keys\"\nChg_Hotkeys \"\" \"w Hotkeys\"\nChg_RIP \"\" \"x RIP\"\nReturn \"\" \"z Exit\"\nEnd Menu\n");
+    std::fs::write(root.join("menus.ctl"), menus).unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    let id = add_account(&daemon).await;
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Settings hub:").await;
+    for (key, _, input, expected) in commands {
+        client
+            .write_all(format!("{key}\r").as_bytes())
+            .await
+            .unwrap();
+        if let Some((prompt, value)) = input {
+            read_until(&mut client, prompt).await;
+            client
+                .write_all(format!("{value}\r").as_bytes())
+                .await
+                .unwrap();
+        }
+        read_until(&mut client, expected).await;
+    }
+    change_password_and_key(&mut client, &daemon, id).await;
+    client.write_all(b"x\r").await.unwrap();
+    read_until(&mut client, "RIP was not detected").await;
+    client.write_all(b"w\r").await.unwrap();
+    read_until(&mut client, "Stored.").await;
+    client.write_all(b"z").await.unwrap();
+    read_until(&mut client, "Goodbye!").await;
+    verify_preferences(&daemon, id).await;
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn change_password_and_key(client: &mut TcpStream, daemon: &Daemon, id: i64) {
+    client.write_all(b"u\r").await.unwrap();
+    read_until(client, "Current password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(client, "Choose a password: ").await;
+    client.write_all(b"difference-engine\r").await.unwrap();
+    read_until(client, "Repeat the password: ").await;
+    client.write_all(b"difference-engine\r").await.unwrap();
+    read_until(client, "Stored.").await;
+    let temp = tempfile::tempdir().unwrap();
+    let (private, _) =
+        max_net::ssh::load_or_generate_host_key(&temp.path().join("caller_key")).unwrap();
+    let key = private.public_key();
+    let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+    client.write_all(b"v\r").await.unwrap();
+    read_until(client, "SSH keys [").await;
+    client.write_all(b"add\r").await.unwrap();
+    read_until(client, "OpenSSH public key: ").await;
+    client
+        .write_all(format!("{}\r", key.to_openssh().unwrap()).as_bytes())
+        .await
+        .unwrap();
+    read_until(client, "Stored.").await;
+    assert_eq!(
+        daemon
+            .database()
+            .read_async(move |db| max_store::ssh_keys::list(db, id))
+            .await
+            .unwrap(),
+        std::slice::from_ref(&fingerprint)
+    );
+    client.write_all(b"v\r").await.unwrap();
+    let keys = read_until(client, "SSH keys [").await;
+    assert!(keys.contains(&fingerprint));
+    client.write_all(b"remove\r").await.unwrap();
+    read_until(client, "SHA256 fingerprint: ").await;
+    client
+        .write_all(format!("{fingerprint}\r").as_bytes())
+        .await
+        .unwrap();
+    read_until(client, "Stored.").await;
+    assert_eq!(
+        daemon
+            .database()
+            .read_async(move |db| max_store::ssh_keys::list(db, id))
+            .await
+            .unwrap(),
+        Vec::<String>::new()
+    );
+}
+
+async fn verify_preferences(daemon: &Daemon, id: i64) {
+    let user = daemon
+        .database()
+        .read_async(move |db| users::get(db, id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(user.city, "Ottawa");
+    assert_eq!(user.alias.as_deref(), Some("New Handle"));
+    assert_eq!(user.voice_phone, "555-0100");
+    assert_eq!(user.settings.help_level, 4);
+    assert_eq!(user.settings.nulls, 12);
+    assert_eq!(
+        (user.settings.screen_width, user.settings.screen_height),
+        (100, 40)
+    );
+    assert_eq!(user.settings.video, 1);
+    assert_eq!(user.settings.default_protocol, -6);
+    assert_eq!(user.settings.archiver, 1);
+    assert_eq!(user.settings.language, 1);
+    assert_eq!(user.settings.utf8, Some(false));
+    assert_eq!(user.settings.colour_bits, Some(8));
+    assert!(user.flags.raw_tabs && user.flags.more_prompt && user.flags.line_editor);
+    assert!(user.flags.clear_screen && user.flags.ibm_chars && user.flags.hidden);
+    assert!(user.flags.fs_reader && user.flags.hotkeys && !user.flags.rip);
+    assert_eq!(
+        user.password.verify("difference-engine").unwrap(),
+        max_store::password::Verification::Match
+    );
+}
+
+#[tokio::test]
 async fn configured_menu_runs_ordered_commands_and_discards_stacked_keys() {
     let system = system();
     let root = system.path();

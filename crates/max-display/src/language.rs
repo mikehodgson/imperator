@@ -92,6 +92,14 @@ pub enum StringId {
     MenuChange = 0xf012,
     /// Chat section heading.
     MenuChat = 0xf013,
+    /// Generic settings input prompt.
+    SettingPrompt = 0xf014,
+    /// A requested change was saved.
+    SettingSaved = 0xf015,
+    /// A requested change was rejected.
+    SettingRejected = 0xf016,
+    /// Prompts for the existing password before changing it.
+    CurrentPassword = 0xf017,
 }
 
 impl StringId {
@@ -140,6 +148,10 @@ impl StringId {
             Self::MenuFile => "v4_menu_file",
             Self::MenuChange => "v4_menu_change",
             Self::MenuChat => "v4_menu_chat",
+            Self::SettingPrompt => "v4_setting_prompt",
+            Self::SettingSaved => "v4_setting_saved",
+            Self::SettingRejected => "v4_setting_rejected",
+            Self::CurrentPassword => "v4_current_password",
         }
     }
 

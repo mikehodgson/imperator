@@ -20,8 +20,12 @@ use tokio::{
     time::Instant,
 };
 
-use crate::{login::LoginIo, login_display::LoginDisplays};
+use crate::{
+    login::{Login, LoginIo},
+    login_display::LoginDisplays,
+};
 
+mod change;
 mod dispatch;
 
 #[derive(Clone, Copy)]
@@ -78,6 +82,7 @@ pub(crate) struct Menus {
     access: AccessEvaluator,
     paths: SysPath,
     areas: Vec<AreaEntry<MessageArea>>,
+    preferences: change::Choices,
 }
 
 impl Menus {
@@ -113,6 +118,11 @@ impl Menus {
                 .message
         };
         Ok(Self {
+            preferences: if definitions.menus.is_empty() {
+                change::Choices::default()
+            } else {
+                change::Choices::load(config, &paths)?
+            },
             definitions: Arc::new(definitions),
             first,
             access,
@@ -265,10 +275,16 @@ impl Session<'_> {
                 .div_ceil(60)
                 .to_string(),
         );
-        let columns = io.caps.screen_size.map_or(
-            u16::from(user.settings.screen_width).max(1),
-            |(_, columns)| columns,
-        );
+        let columns = if user.flags.configured {
+            u16::from(user.settings.screen_width)
+        } else {
+            io.caps
+                .screen_size
+                .map_or(u16::from(user.settings.screen_width), |(_, columns)| {
+                    columns
+                })
+        }
+        .max(1);
         if let Some(custom) = &menu.menu_file
             && applies(custom.levels, self.help, rip)
             && show_file(displays, io, user, &custom.path).await?
@@ -300,15 +316,16 @@ impl Session<'_> {
 
     pub(crate) async fn accept<R, W>(
         &mut self,
-        displays: &LoginDisplays,
+        login: &Login,
         io: &mut LoginIo<R, W>,
-        user: &User,
+        user: &mut User,
         key: Key,
     ) -> Result<bool>
     where
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
+        let displays = &login.displays;
         let Some(key) = self.input(io, user, key).await? else {
             return Ok(false);
         };
@@ -353,6 +370,7 @@ impl Session<'_> {
         } else {
             self.help = user.settings.help_level.into();
         }
+        let previous_help = user.settings.help_level;
         self.redraw = true;
         for option in options {
             if option.modifiers.contains(OptionModifier::Then) && self.condition != Some(true)
@@ -363,9 +381,12 @@ impl Session<'_> {
             if let Some(text) = &option.key_poke {
                 self.stacked.poke(text);
             }
-            if self.dispatch(displays, io, user, &option, &context).await? {
+            if self.dispatch(login, io, user, &option, &context).await? {
                 return Ok(true);
             }
+        }
+        if previous_help != user.settings.help_level {
+            self.help = user.settings.help_level.into();
         }
         Ok(false)
     }

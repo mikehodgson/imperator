@@ -1428,3 +1428,7 @@ v4_menu_message = "\r\nMessage areas\r\n";
 v4_menu_file = "\r\nFile areas\r\n";
 v4_menu_change = "\r\nAccount settings\r\n";
 v4_menu_chat = "\r\nChat\r\n";
+v4_setting_prompt = "%s: ";
+v4_setting_saved = "\r\nSaved.\r\n";
+v4_setting_rejected = "\r\nChange rejected: %s\r\n";
+v4_current_password = "Current password: ";

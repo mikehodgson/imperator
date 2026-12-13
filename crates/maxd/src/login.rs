@@ -363,7 +363,9 @@ pub(crate) struct LoginIo<R, W> {
     pub(crate) keys: KeyReader<R>,
     pub(crate) writer: W,
     pub(crate) caps: Capabilities,
+    pub(crate) detected: Capabilities,
     pub(crate) charset: OutputCharset,
+    pub(crate) language: u8,
 }
 
 impl<R, W> LoginIo<R, W>
@@ -383,7 +385,14 @@ where
         params: &[Param<'_>],
         fallback: &[u8],
     ) -> Result<()> {
-        let bytes = displays.text(id, params, fallback, &self.caps, self.charset)?;
+        let bytes = displays.text_selected(
+            id,
+            params,
+            fallback,
+            &self.caps,
+            self.charset,
+            self.language,
+        )?;
         Ok(self.write(&bytes).await?)
     }
 
@@ -392,18 +401,27 @@ where
     }
 
     async fn line_with_initial(&mut self, echo: Echo, initial: String) -> Result<String> {
-        let mut options = LineOptions::new(INPUT_LIMIT);
+        self.read_line(echo, initial, INPUT_LIMIT).await
+    }
+
+    pub(crate) async fn long_line(&mut self, echo: Echo, limit: usize) -> Result<String> {
+        self.read_line(echo, String::new(), limit).await
+    }
+
+    async fn read_line(&mut self, echo: Echo, initial: String, limit: usize) -> Result<String> {
+        let mut options = LineOptions::new(limit);
         options.echo = echo;
         options.initial = initial;
         let mut terminal = Terminal::new(&mut self.writer, self.caps.video_mode(), self.charset);
         match max_term::read_line(&mut self.keys, &mut terminal, options).await? {
-            LineOutcome::Done(line) if line.chars().count() < INPUT_LIMIT => Ok(line),
+            LineOutcome::Done(line) if line.chars().count() < limit => Ok(line),
             LineOutcome::Done(_) => anyhow::bail!("session input exceeds the line limit"),
             _ => anyhow::bail!("unexpected line editor outcome"),
         }
     }
 
     pub(crate) async fn apply_terminal(&mut self, user: &User) -> io::Result<()> {
+        self.language = user.settings.language;
         if !user.flags.configured {
             return Ok(());
         }
@@ -421,12 +439,19 @@ where
                 OutputCharset::Cp437
             };
             self.keys.set_charset(self.charset);
+        } else {
+            self.charset = if self.detected.utf8 == Some(true) {
+                OutputCharset::Utf8
+            } else {
+                OutputCharset::Cp437
+            };
+            self.keys.set_charset(self.charset);
         }
         self.caps.colour_depth = match user.settings.colour_bits {
             Some(4) => ColourDepth::Classic16,
             Some(8) => ColourDepth::Indexed256,
             Some(24) => ColourDepth::TrueColor,
-            _ => self.caps.colour_depth,
+            _ => self.detected.colour_depth,
         };
         Ok(())
     }

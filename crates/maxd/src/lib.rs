@@ -381,8 +381,10 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     let mut io = LoginIo {
         keys,
         writer,
+        detected: capabilities.clone(),
         caps: capabilities,
         charset,
+        language: 0,
     };
     let start = async {
         if let Some(version) = io.caps.rip.take() {
@@ -640,7 +642,7 @@ where
                 };
                 if let Some(menu) = &mut menu {
                     if let Ok(result) = time::timeout_at(
-                        deadline, menu.accept(&login.displays, io, &call.user, key)
+                        deadline, menu.accept(login, io, &mut call.user, key)
                     ).await && result? {
                         return Ok(Ending::Logoff);
                     }
