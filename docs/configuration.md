@@ -27,7 +27,7 @@ in effect.
 | `Ban Window <duration>` | `15m` | Window for counting failed logins. |
 | `Ban Duration <duration>` | `1h` | Default temporary-ban length. |
 | `Ban Deny <address-or-CIDR>` | none | Adds an IP address or network to the deny list; repeatable. |
-| `Ban Allow <address-or-CIDR>` | none | Adds an IP address or network to the allow list; repeatable. |
+| `Ban Allow <address-or-CIDR>` | none | Adds an IP address or network to the allow list; repeatable. When the list is not empty, only addresses on it may connect. |
 | `Admin Socket <path>` | platform default | Overrides the local admin endpoint. |
 | `Charset Default <CP437\|CP850\|Latin-1\|UTF-8>` | `CP437` | Default charset for legacy/display text. |
 

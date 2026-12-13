@@ -100,3 +100,35 @@ the other transports, and `window-change` requests update the size. Exec
 and subsystem requests are refused; SFTP and SCP are added separately. A
 caller has 60 seconds to authenticate and start a shell. When the session
 ends, the channel is closed and the client is disconnected.
+
+## Nodes, limits, and bans (REQ-NET-04, REQ-NET-07)
+
+Each caller who completes the transport handshake gets the lowest free
+node number from 1 to `Nodes`. The node is freed when the session ends,
+however it ends. When every node is in use the caller sees
+"All lines are busy. Please try again later." and is disconnected.
+
+Every accepted connection is checked against the admission gate before
+any bytes are exchanged, in this order:
+
+1. An address on the `Ban Deny` list is dropped.
+2. If a `Ban Allow` list is configured, an address not on it is dropped.
+3. An address under a temporary ban is dropped. A ban starts once an
+   address fails `Ban Attempts` logins within `Ban Window` and lasts for
+   `Ban Duration`; a successful login clears the count. Administrators can
+   also ban and unban addresses directly.
+4. An address that has connected 10 times in the last minute is dropped.
+
+Refused connections are logged at the info level and closed without a
+banner. Failed logins are recorded by the login flow (M4); until then,
+SSH authentication failures are limited only by the per-connection
+attempt limit.
+
+Callers idle for `Idle Timeout` are disconnected by the session.
+
+## Shutdown (REQ-NET-10)
+
+On shutdown the server stops accepting callers and sends every session a
+warning. Sessions show the warning and log the caller off. Any session
+still running after the grace period is closed.
+

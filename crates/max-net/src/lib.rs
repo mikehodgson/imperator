@@ -6,11 +6,17 @@
 //! terminal type, window size, and any remote user name).
 
 pub mod connection;
+pub mod gate;
+pub mod nodes;
 pub mod rlogin;
+pub mod server;
 pub mod ssh;
 pub mod telnet;
 
 pub use connection::{Connection, ConnectionInfo, Control, RemoteUser, SshMethod, Transport};
+pub use gate::{Gate, GateSettings, IpNet, Verdict};
+pub use nodes::{NodeInfo, NodeLease, NodeManager};
 pub use rlogin::RloginOptions;
+pub use server::{Server, ServerSettings, Session, SessionHandler, ShutdownSignal};
 pub use ssh::{Authenticator, SshServer};
 pub use telnet::TelnetOptions;
