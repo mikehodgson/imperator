@@ -1,10 +1,11 @@
 use super::*;
 use max_config::{AccessDefinitions, MenuDefinitions, SystemConfig};
 use max_term::OutputCharset;
+use std::fmt::Write as _;
 use std::path::Path;
 
 #[test]
-fn shipped_v3_menu_snapshots() -> anyhow::Result<()> {
+fn shipped_v3_menu_snapshots() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/v3/system");
     let (config, _) = SystemConfig::load(root.join("menus.ctl"))?;
     let menus = MenuDefinitions::parse(&config)?;
@@ -30,10 +31,10 @@ fn shipped_v3_menu_snapshots() -> anyhow::Result<()> {
             .ok_or_else(|| anyhow::anyhow!("missing {name}"))?;
         for (level, help) in [("novice", Help::from(6)), ("expert", Help::from(2))] {
             if let Some(file) = &menu.menu_file {
-                assert!(!applies(&file.levels, help, false));
-                assert!(applies(&file.levels, help, true));
+                assert!(!applies(file.levels, help, false));
+                assert!(applies(file.levels, help, true));
             }
-            snapshots.push_str(&format!("[{name}: {level}]\n"));
+            writeln!(snapshots, "[{name}: {level}]")?;
             let bytes = generated(
                 menu,
                 name,
@@ -53,7 +54,7 @@ fn shipped_v3_menu_snapshots() -> anyhow::Result<()> {
 }
 
 #[test]
-fn line_keys_keep_order_and_support_default_and_scan_bindings() -> anyhow::Result<()> {
+fn line_keys_keep_order_and_support_default_and_scan_bindings() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("menus.ctl");
     std::fs::write(
@@ -77,5 +78,42 @@ fn line_keys_keep_order_and_support_default_and_scan_bindings() -> anyhow::Resul
     );
     assert!(matches_key(&menu.options[1], Key::Left));
     assert_eq!(stacked.next(), None);
+    Ok(())
+}
+
+#[test]
+fn seven_links_can_return_and_display_does_not_push() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("menus.ctl");
+    std::fs::write(
+        &path,
+        "Menu MAIN\nEnd Menu\nMenu CHILD\nEnd Menu\nMenu NEXT\nEnd Menu\n",
+    )?;
+    let (config, _) = SystemConfig::load(path)?;
+    let system = Menus::load(
+        &config,
+        &MaxCtlSettings::parse(&config)?,
+        SysPath::new(root.path())?,
+        AccessEvaluator::default(),
+    )?;
+    let user = User::new(
+        "Test",
+        max_store::password::PasswordHash::hash("test password")?,
+        "2026-01-01T00:00:00".parse()?,
+    );
+    let mut session = system
+        .session(&user)
+        .ok_or_else(|| anyhow::anyhow!("missing menu session"))?;
+    for _ in 0..7 {
+        assert!(session.enter("CHILD", true));
+    }
+    assert!(!session.enter("NEXT", true));
+    assert_eq!(session.current.names[0], "CHILD");
+    assert!(session.enter("NEXT", false));
+    for _ in 0..7 {
+        assert!(!session.return_to_parent());
+    }
+    assert_eq!(session.current.names[0], "MAIN");
+    assert!(session.return_to_parent());
     Ok(())
 }

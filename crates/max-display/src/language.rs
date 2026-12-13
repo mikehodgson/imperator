@@ -78,6 +78,20 @@ pub enum StringId {
     SignedIn = 0xf00b,
     /// Ask an authenticated caller to confirm logoff.
     ConfirmLogoff = 0xf00c,
+    /// Prompt beneath a generated novice menu.
+    MenuSelect = 0xf00d,
+    /// A key did not select an accessible option.
+    MenuInvalid = 0xf00e,
+    /// A configured command has no implementation yet.
+    MenuUnavailable = 0xf00f,
+    /// Message section heading.
+    MenuMessage = 0xf010,
+    /// File section heading.
+    MenuFile = 0xf011,
+    /// Change section heading.
+    MenuChange = 0xf012,
+    /// Chat section heading.
+    MenuChat = 0xf013,
 }
 
 impl StringId {
@@ -119,6 +133,13 @@ impl StringId {
             Self::NoAccount => "v4_no_account",
             Self::SignedIn => "v4_signed_in",
             Self::ConfirmLogoff => "v4_confirm_logoff",
+            Self::MenuSelect => "v4_menu_select",
+            Self::MenuInvalid => "v4_menu_invalid",
+            Self::MenuUnavailable => "v4_menu_unavailable",
+            Self::MenuMessage => "v4_menu_message",
+            Self::MenuFile => "v4_menu_file",
+            Self::MenuChange => "v4_menu_change",
+            Self::MenuChat => "v4_menu_chat",
         }
     }
 

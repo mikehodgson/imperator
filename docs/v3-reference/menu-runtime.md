@@ -1,6 +1,6 @@
 # Menu runtime
 
-Reference: `v3/max/max_menu.c` and `v3/max/max_runo.c`.
+Reference: `v3/max/max_menu.c`, `v3/max/max_runo.c`, and `v3/max/max_rmen.c`.
 
 - Custom header and menu files apply when either the caller's help level
   matches or the file is marked RIP and the caller has RIP. A custom menu
@@ -17,3 +17,10 @@ Reference: `v3/max/max_menu.c` and `v3/max/max_runo.c`.
 - Displaying another menu replaces the current menu. Linking saves the
   caller and returning resumes it. At most seven linked menus may be
   active above the root. Returning at the root exits the menu handler.
+
+In v4, `First Menu` selects the initial definition (`MAIN` by default).
+An installation without menu definitions retains the pre-menu login flow.
+`MenuPath` changes lookup for subsequent named transitions to `menus.ctl`
+in that directory, resolved through the system path policy. It does not load
+legacy compiled `.mnu` files. `MenuLength` records the custom body footprint;
+message reading will use it when that command block is implemented.
