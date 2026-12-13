@@ -147,15 +147,21 @@ where colours a session cannot show are mapped to the nearest one it can.
 
 ## 8. Doors
 
-The session creates `<Path Temp>\node<N>\` and writes the drop files. It then
-runs the door in one of three modes, chosen per `Xtern_*`/`protocol.ctl`
-option:
+Before launch, the session writes the configured drop file in a private
+per-node directory under `<Path Temp>\node<N>\`. Planned writers include
+the legacy formats, `DOOR32.SYS` Revision 1, `BBSDEV.DRP` 1.0, and
+`DOORDROP.INI` 1.0. The runner passes the file's path as required by the
+format and removes the file when the invocation ends.
 
-- **stdio**: PTY on Linux (`openpty`) or ConPTY on Windows, bridged to the
-  caller stream.
-- **socket**: DOOR32 handle or fd inheritance. Telnet passes the real socket.
-  SSH and local sessions get a loopback TCP bridge socket.
-- **dosbox**: a documented recipe only. v4 does not ship DOS emulation.
+- **Local** runs use the door's local console when no caller is connected.
+- **Stdio** runs use a PTY on Linux or ConPTY on Windows, bridged to the
+  caller's terminal stream.
+- **Socket** runs inherit a Windows socket handle or Linux file descriptor.
+  DOOR32 type `2` expects a Telnet stream even if v4 bridges a non-Telnet
+  caller. BBSDEV and DOORDROP `socket` mode use decoded terminal bytes.
+  DOORDROP `telnet` is distinct and is only for an actual Telnet caller.
+- **DOSBox** is a documented recipe only. v4 does not ship DOS emulation
+  or provide native serial, modem, or FOSSIL connections.
 
 ## 9. FidoNet
 

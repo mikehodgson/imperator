@@ -63,7 +63,10 @@ The status column uses these values:
 | FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
 | Fresh installation (new in v4; v3 had its own installer) | `maxctl init` | Creates a runnable server skeleton, default caller class, sysop account, original control files, English language, and original TTY/ANSI/RIP display content in the v3 layout. Detects existing systems and offers an explicit [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init). Menus and areas follow in M5-E03. | M3-E04, M4-E03, M5-E03 | TODO (skeleton, upgrade, language, and screens done) |
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |
-| Drop files (`DORINFO`, `DOOR.SYS`, …) | | REPLACED (generated per node) | M10-E01-S01 | TODO |
+| `DOOR.SYS`, `DORINFOx.DEF`, `CHAIN.TXT` | Per-node temporary directory | Generate legacy drop files before launching doors. | M10-E01-S01 | TODO |
+| `DOOR32.SYS` | `door32.sys` on case-sensitive systems | Revision 1 writer and socket handoff with Telnet framing. | M10-E01-S01, M10-E01-S03 | TODO |
+| `BBSDEV.DRP` (new in v4) | `BBSDEV_DRP` environment variable | Version 1.0 writer; socket mode carries decoded terminal bytes. | M10-E01-S01, M10-E01-S03 | TODO |
+| `DOORDROP.INI` (new in v4) | `DOORDROP_INI` environment variable or command-line path | Version 1.0 writer; supports both decoded `socket` and distinct Telnet-framed `telnet` mode. | M10-E01-S01, M10-E01-S03 | TODO |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | TODO |
 | Modem/FOSSIL settings, `Answer`, `Baud`, `Busy`, … | `max.ctl` | IGNORED with an informational diagnostic | M1-E02-S02 | IGNORED |
 | Errorlevel exits | events and menus | REPLACED by named actions (ADR) | M8-E03-S01, M10-E01-S04 | TODO |

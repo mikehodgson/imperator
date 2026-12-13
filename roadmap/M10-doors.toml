@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M10"
 title = "Doors and external programs"
-goal = "Run classic and modern doors over Telnet and SSH with standard drop files."
+goal = "Run classic and modern doors over Telnet, RLogin, and SSH with standard drop files."
 
 [[milestone.epic]]
 id = "M10-E01"
@@ -12,13 +12,14 @@ summary = "Drop files, process bridging, and the Xtern_* menu commands."
 [[milestone.epic.story]]
 id = "M10-E01-S01"
 title = "Drop file writers"
-summary = "Write DOOR32.SYS, DOOR.SYS, DORINFOx.DEF, and CHAIN.TXT to a per-node directory. Field contents come from public specs; the comm type is set to telnet/socket where applicable."
-reqs = ["REQ-DOOR-01"]
+summary = "Write the selected drop file per external program. Implement DOOR32.SYS Revision 1, BBSDEV.DRP 1.0, and DOORDROP.INI 1.0 to their published host specs, retaining DOOR.SYS, DORINFOx.DEF, and CHAIN.TXT. Represent the actual door-facing I/O and support the required filename, environment and command-line discovery conventions."
+reqs = ["REQ-DOOR-01", "REQ-DOOR-06", "REQ-DOOR-07"]
 v3 = ["max/max_xtrn.c"]
 deps = ["M4-E02-S03"]
 ac = [
-  "Golden tests per format",
-  "A per-node directory is created and cleaned up",
+  "Golden tests per format; check DOOR32 field order and filename, BBSDEV field count and encoding, and DOORDROP mandatory and conditional keys, defaults, sanitization, and byte limits",
+  "Verify stable user keys, deadline and terminal metadata, and omission of secrets and disallowed optional caller data",
+  "Concurrent nodes receive only their own private files, closed before launch; verify discovery and cleanup on normal exit and launch failure",
 ]
 
 [[milestone.epic.story]]
@@ -30,18 +31,20 @@ v3 = ["max/max_xtrn.c"]
 deps = ["M10-E01-S01", "M3-E02-S04"]
 ac = [
   "E2E test with a small test door binary built in the workspace",
+  "Test local and stdio launch and verify the configured drop file describes the I/O the door receives",
   "Carrier-loss kill verified on both OSes",
 ]
 
 [[milestone.epic.story]]
 id = "M10-E01-S03"
-title = "DOOR32 socket handoff"
-summary = "Pass a duplicated socket handle to DOOR32 doors (WSADuplicateSocket/handle inheritance on Windows; an inherited fd on Linux). SSH sessions use a loopback TCP bridge so the door sees a plain socket."
-reqs = ["REQ-DOOR-03"]
+title = "Door socket handoff"
+summary = "Pass a valid inherited socket handle on Windows or file descriptor on Linux. Provide Telnet framing for DOOR32 type 2 and for DOORDROP's telnet mode on actual Telnet calls only. Provide terminal bytes without transport framing for BBSDEV and DOORDROP socket mode, using a bridge where needed."
+reqs = ["REQ-DOOR-03", "REQ-DOOR-06", "REQ-DOOR-07"]
 v3 = []
 deps = ["M10-E01-S02"]
 ac = [
-  "E2E test with a socket-mode test door over Telnet and SSH",
+  "E2E tests on Linux and Windows for socket-mode doors over Telnet, RLogin, and SSH; verify the socket described in the file carries the expected stream, including byte 0xFF",
+  "Concurrent launch tests verify that no door inherits a different node's socket",
 ]
 
 [[milestone.epic.story]]

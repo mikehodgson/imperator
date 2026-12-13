@@ -422,7 +422,7 @@ A Rust compiler that emits .VM files compatible with v3.
 
 ## M10: Doors and external programs
 
-Run classic and modern doors over Telnet and SSH with standard drop files.
+Run classic and modern doors over Telnet, RLogin, and SSH with standard drop files.
 
 ### M10-E01 Door runner [#183](https://github.com/mikehodgson/maximus4/issues/183)
 
@@ -430,9 +430,9 @@ Drop files, process bridging, and the Xtern_* menu commands.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M10-E01-S01 | Drop file writers | [#125](https://github.com/mikehodgson/maximus4/issues/125) | M4-E02-S03 | REQ-DOOR-01 |
+| M10-E01-S01 | Drop file writers | [#125](https://github.com/mikehodgson/maximus4/issues/125) | M4-E02-S03 | REQ-DOOR-01, REQ-DOOR-06, REQ-DOOR-07 |
 | M10-E01-S02 | stdio door runner (PTY/ConPTY) | [#126](https://github.com/mikehodgson/maximus4/issues/126) | M10-E01-S01, M3-E02-S04 | REQ-DOOR-02 |
-| M10-E01-S03 | DOOR32 socket handoff | [#127](https://github.com/mikehodgson/maximus4/issues/127) | M10-E01-S02 | REQ-DOOR-03 |
+| M10-E01-S03 | Door socket handoff | [#127](https://github.com/mikehodgson/maximus4/issues/127) | M10-E01-S02 | REQ-DOOR-03, REQ-DOOR-06, REQ-DOOR-07 |
 | M10-E01-S04 | Xtern_* semantics and substitutions | [#128](https://github.com/mikehodgson/maximus4/issues/128) | M10-E01-S02, M5-E01-S02 | REQ-DOOR-04, REQ-DOOR-05 |
 | M10-E01-S05 | External transfer protocols in the file menus | [#205](https://github.com/mikehodgson/maximus4/issues/205) | M10-E01-S03, M10-E01-S04, M7-E03-S01, M7-E03-S02 | REQ-FILE-09, REQ-DOOR-03 |
 

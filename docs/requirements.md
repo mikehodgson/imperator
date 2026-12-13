@@ -160,11 +160,29 @@ The COMPAT requirements apply when an existing v3 system is upgraded (REQ-INST-0
 
 | ID | Pri | Requirement |
 |---|---|---|
-| REQ-DOOR-01 | M | Write drop files `DOOR32.SYS`, `DOOR.SYS`, `DORINFOx.DEF`, and `CHAIN.TXT` to a per-node directory. |
+| REQ-DOOR-01 | M | Write `DOOR.SYS`, `DORINFOx.DEF`, and `CHAIN.TXT`, and fully support [DOOR32.SYS Revision 1][door32]: all 11 fields in order, DOS text line endings, and lowercase `door32.sys` on case-sensitive systems. File contents describe the actual door session. |
 | REQ-DOOR-02 | M | Run external programs with stdio bridged to the caller (a PTY on Linux, ConPTY on Windows). Session time and carrier loss are enforced. |
-| REQ-DOOR-03 | M | DOOR32 socket handoff on Windows, for Telnet sessions and for SSH sessions through a loopback bridge. Linux passes an inherited socket fd. |
+| REQ-DOOR-03 | M | Support socket-mode doors on Windows and Linux over Telnet, RLogin, and SSH. Pass a valid inherited socket to the selected door without exposing other nodes' sockets. Use the framing required by the selected format and mode: Telnet framing for DOOR32 type `2` (bridged for non-Telnet callers), and a decoded terminal byte stream for the modern formats' `socket` mode. `DOORDROP.INI` may advertise `telnet` only for an actual Telnet caller with a Telnet-framed door socket. |
 | REQ-DOOR-04 | M | v3 `Xtern_*` command semantics and filename substitutions (`%` codes, task number) are supported. |
 | REQ-DOOR-05 | S | `Uses` hooks and events can run external commands (for example a nightly maintenance event). |
+| REQ-DOOR-06 | M | Fully support [BBSDEV.DRP 1.0][bbsdev-drp] as a host: write all 19 positional lines in UTF-8 without a BOM, with CRLF including the final terminator. Map the actual door I/O, terminal capabilities, stable non-reused user key and applicable UTC logoff deadline. Set `BBSDEV_DRP` in the door's environment to the absolute file path. |
+| REQ-DOOR-07 | M | Fully support [DOORDROP.INI 1.0][doordrop-ini] as a host: emit every applicable mandatory key and support defined optional keys when data is available and disclosure is allowed. Follow the specification's sections, value types, defaults, sanitization, line lengths and CRLF rules. Default to CP437 for text; enable UTF-8 only when the door is known to support it. Pass the absolute path as the door sees it via `DOORDROP_INI` where possible, and support a configured command-line argument for the path. |
+
+Allow the sysop to select the drop-file format per external program. Write
+and close drop files before launch in a private per-node directory, then
+remove them when the invocation ends, including failed launches. Do not write
+credentials or use a drop file to authenticate a user or accept account
+changes. Optional caller information in modern drop files follows the
+format's privacy rules and the sysop's disclosure settings.
+
+Full format support covers local runs and the applicable door-facing I/O
+modes for the supported network transports. It does not add native modem,
+serial, UART, or FOSSIL support, and writers must not advertise an I/O mode
+the door is not actually given.
+
+[door32]: https://github.com/NuSkooler/ansi-bbs/blob/master/docs/dropfile_formats/door32_sys.txt
+[bbsdev-drp]: https://realdeuce.github.io/bbsdev.drp/
+[doordrop-ini]: https://github.com/SynchronetBBS/sbbs/blob/master/docs/doordrop_ini.md
 
 ## 12. MEX (MEX)
 
