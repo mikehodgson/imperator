@@ -14,7 +14,13 @@ max-core.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "time"] }
 
+[features]
+# Exposes the in-memory session harness (virtual terminal plus expect/send
+# helpers) to other crates' tests.
+test-harness = []
+
 [dev-dependencies]
+insta.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]

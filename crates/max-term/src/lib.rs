@@ -6,6 +6,8 @@
 
 pub mod avatar;
 pub mod encoder;
+#[cfg(any(test, feature = "test-harness"))]
+pub mod harness;
 pub mod input;
 pub mod line;
 

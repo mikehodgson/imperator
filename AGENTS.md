@@ -58,7 +58,7 @@ The approach is: **document first, then implement from the document.** When you 
 - **Text:** use UTF-8 internally. Convert CP437 only at the edges (`max-legacy` decode and `max-term` encode). User-visible strings come from the language file. If a new prompt is needed, add a v4 language entry; never hard-code English in session code.
 - **Async:** tokio. Session code is `async`; blocking SQLite work goes through `max_store::Database::read_async`/`write_async`, which use `spawn_blocking` (see ADR-0009). No blocking calls on the runtime threads.
 - **Config:** v3 keywords keep their v3 meaning. New v4 settings are new keywords in `max.ctl` (ADR-0004). Unknown or unsupported keywords produce a warning, never a hard failure, unless the setting is essential.
-- **Tests:** session behaviour is tested with the scripted virtual-terminal harness (`max-session` test utilities) over real Telnet and SSH sockets on loopback.
+- **Tests:** session behaviour is tested with the scripted virtual-terminal harness: `max_term::harness` (enable the `max-term/test-harness` feature in dev-dependencies) for in-memory sessions with insta screen snapshots, and over real Telnet and SSH sockets on loopback once the transports exist.
 - **Dependencies:** must pass `cargo deny` (permissive licences only, so no GPL/LGPL/AGPL crates). Justify each new dependency in the PR.
 
 ## Definition of done
