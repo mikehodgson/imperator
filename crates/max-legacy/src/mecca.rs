@@ -137,7 +137,13 @@ impl<'a> Decoder<'a> {
     }
 
     fn read(&mut self) -> Result<Token<'a>, LegacyError> {
-        Ok(match self.take(1)?[0] {
+        let start = self.pos;
+        let byte = self.take(1)?[0];
+        if matches!(byte, 1 | 2) && self.input.get(self.pos) == Some(&b'|') {
+            self.pos += 1;
+            return Ok(Token::Text(&self.input[start..self.pos]));
+        }
+        Ok(match byte {
             1 => Token::Pause,
             2 => Token::AbortCheck(false),
             3 => Token::AbortCheck(true),

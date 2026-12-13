@@ -8,7 +8,8 @@ use max_core::access::{AccessContext, AccessEvaluator};
 use max_legacy::mecca::{Decoder, Family, Token};
 use max_legacy::text::cp437 as decode;
 use max_term::avatar::{AvatarOp, AvatarTranslator};
-use max_term::{TerminalEncoder, VideoMode};
+use max_term::rip::strip_chunk;
+use max_term::{RipFilter, TerminalEncoder, VideoMode};
 
 use crate::files::{ArtOptions, Document, Format, render_raw};
 
@@ -42,6 +43,8 @@ pub enum Action<'a> {
     AutoMore(bool),
     /// Enable or disable testing for abort.
     AbortCheck(bool),
+    /// Read one of the supplied CP437 menu keys.
+    ReadChoice(&'a [u8]),
     /// Call a MEX script via the session's sandbox.
     Mex(&'a str),
     /// Invoke a named numeric menu operation.
@@ -171,6 +174,7 @@ pub async fn render(
         frames: vec![Frame::new(document.into())],
         reported: HashSet::new(),
         choice: None,
+        rip_filter: (!profile.rip).then(RipFilter::new),
     };
     for _ in 0..STEPS {
         if !vm.step(host).await? {
@@ -186,12 +190,19 @@ struct Interpreter<'a> {
     frames: Vec<Frame>,
     reported: HashSet<(Family, u8)>,
     choice: Option<u8>,
+    rip_filter: Option<RipFilter>,
 }
 
 impl Interpreter<'_> {
     #[allow(clippy::too_many_lines)]
     async fn step(&mut self, host: &mut impl Host) -> Result<bool, DisplayError> {
         let Some(frame) = self.frames.last_mut() else {
+            if let Some(filter) = &mut self.rip_filter {
+                let trailing = strip_chunk(filter, b"", true);
+                if !trailing.is_empty() {
+                    host.write(&self.terminal.translate(&trailing)).await?;
+                }
+            }
             return Ok(false);
         };
         if frame.document.format != Format::Compiled {
@@ -224,11 +235,24 @@ impl Interpreter<'_> {
         let mut unhandled = None;
         let action = match item.token {
             Token::Text(bytes) => {
-                output = self.terminal.translate(bytes);
+                output = if let Some(filter) = &mut self.rip_filter {
+                    self.terminal.translate(&strip_chunk(filter, bytes, false))
+                } else {
+                    self.terminal.translate(bytes)
+                };
                 None
             }
             Token::Repeat { byte, count } => {
-                for _ in 0..count {
+                let bytes = [byte; 255];
+                let run = &bytes[..usize::from(count)];
+                let filtered;
+                let run = if let Some(filter) = &mut self.rip_filter {
+                    filtered = strip_chunk(filter, run, false);
+                    &filtered
+                } else {
+                    run
+                };
+                for &byte in run {
                     self.terminal
                         .translate_op(AvatarOp::Byte(byte), &mut output);
                 }
@@ -303,6 +327,10 @@ impl Interpreter<'_> {
                             frame.skip_line();
                         }
                         None
+                    }
+                    (Family::Flow, b'R') => {
+                        unhandled = Some((family, code));
+                        Some(Action::ReadChoice(argument))
                     }
                     (Family::Flow, b'F') => {
                         frame.on_exit = Some(decode(argument));

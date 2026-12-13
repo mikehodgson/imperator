@@ -41,7 +41,7 @@ impl Host for TestHost {
     fn action(&mut self, action: Action<'_>) -> impl Future<Output = io::Result<Response>> {
         self.actions.push(format!("{action:?}"));
         ready(Ok(match action {
-            Action::Command { code: b'R', .. } => Response::Choice(b'Y'),
+            Action::ReadChoice(_) => Response::Choice(b'Y'),
             Action::Command { .. } => Response::Unsupported,
             _ => Response::Continue,
         }))
@@ -116,7 +116,7 @@ async fn actions_and_guards_keep_their_order_across_a_link() {
     assert_eq!(
         host.actions,
         [
-            "Command { family: Flow, code: 82, fixed: [], argument: [109, 101, 110, 117] }",
+            "ReadChoice([109, 101, 110, 117])",
             "Mex(\"door\")",
             "Menu { operation: 258, argument: [32, 111, 112, 116, 105, 111, 110] }",
             "More",

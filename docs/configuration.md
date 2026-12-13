@@ -12,8 +12,8 @@ process arguments.
 The listeners default to loopback addresses on ports 2323 (Telnet), 5130
 (RLogin), and 2222 (SSH). Pass an explicit IP and port or `off` for each one.
 Start the installed system with `maxd --system <directory>`. At this stage
-callers see the placeholder session; menus, screens, and language content
-are added in later milestones.
+callers see a pre-login welcome screen; account login and menus are added
+in later milestones.
 
 To keep an existing v3 system instead, follow the
 [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init).
@@ -98,3 +98,21 @@ there are only warnings or ignored features. Paths are resolved with the same
 confined resolver as the server, including `Path Remap`. When `Path System` is
 a DOS path that no remap covers (such as `C:\Max\` in an unmodified v3
 `max.ctl`), it is treated as the directory that contains `max.ctl`.
+
+## Pre-login artwork and RIP
+
+```text
+Session Section
+    Check RIP
+    Uses Logo Misc\Logo
+End Session Section
+```
+
+`Check RIP` enables the login probe and offer. It is not required for
+ANSI or plain displays. When the caller accepts RIP, a `.rbs` or `.rip`
+logo takes priority over non-RIP variants. `Uses Logo` is optional;
+without it the server displays its built-in welcome. If the default
+language file cannot be loaded, the server logs a warning and uses its
+built-in prompt. See the [display
+lookup order](v3-reference/mecca.md#display-lookup) for file and language
+variants.

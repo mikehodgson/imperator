@@ -15,3 +15,12 @@ explicit extension selects just that format; `.rbs` and `.rip` still
 require RIP. A leading `:` selects the MEX hook, not a local program.
 Names and case-insensitive matches go through `SysPath`, including remaps
 and root checks. Loaded displays are limited to 2 MiB.
+
+## Verification
+
+The fixture suite checks compiler output against the original MECCA tool,
+then renders the compiled corpus with scripted input under TTY and ANSI
+profiles at different access levels. Screen fingerprints track the v4
+terminal harness output, including colour attributes, without redistributing
+the compiled artwork. They do not model RIP drawing or replace an end-to-end
+comparison of v3 application hooks.

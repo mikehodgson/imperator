@@ -15,6 +15,7 @@ clap.workspace = true
 max-config.workspace = true
 max-admin.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
+max-display.workspace = true
 max-net.workspace = true
 max-paths.workspace = true
 max-store.workspace = true

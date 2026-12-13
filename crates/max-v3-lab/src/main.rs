@@ -16,7 +16,7 @@ use max_config::{
     AccessClass as ParsedClass, AccessDefinitions, AreaDefinitions, AreaEntry, MaxCtlSettings,
     MessageArea, MessageBaseFormat, SystemConfig, SystemPath,
 };
-use max_core::access::{AccessClass, AccessContext, AccessEvaluator};
+use max_core::access::AccessContext;
 use max_paths::{PathRemap, SysPath};
 
 use layout::{
@@ -118,17 +118,7 @@ fn check_user_classes(
     access: &AccessDefinitions,
 ) -> Result<Vec<UserRecord>> {
     let user_records = check_users(users, index)?;
-    let evaluator = AccessEvaluator::new(
-        access
-            .classes
-            .iter()
-            .map(|class| AccessClass {
-                name: class.name.clone(),
-                aliases: class.alias.iter().cloned().collect(),
-                level: class.level,
-            })
-            .collect(),
-    );
+    let evaluator = access.evaluator();
     for user in &user_records {
         let class = access
             .classes

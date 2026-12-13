@@ -211,7 +211,13 @@ pub(crate) fn render_raw(
             if font {
                 out.extend(options.extensions.select_font(0, 0));
             }
-            let mut remaining = content;
+            let filtered;
+            let mut remaining = if rip {
+                content
+            } else {
+                filtered = max_term::rip::strip(content);
+                &filtered
+            };
             let mut sgr = crate::ansi::Sgr::default();
             while let Some((&byte, rest)) = remaining.split_first() {
                 if byte == 0x1a {
