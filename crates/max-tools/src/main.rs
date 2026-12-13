@@ -1,7 +1,11 @@
 //! Maximus v4 utilities: `mecca`, `mex`, `maxfb`, and `maxtoss` subcommands.
 
-use anyhow::{Result, bail};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
+use max_display::compiler::{SourceKind, compile};
+use max_paths::SysPath;
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -12,8 +16,14 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile MECCA display sources (`.mec`) into display files (`.bbs`).
-    Mecca,
+    /// Compile a MECCA display source (`.mec` or `.mer`).
+    Mecca {
+        /// Source file.
+        source: PathBuf,
+        /// Destination; defaults to the source with a `.bbs` or `.rbs` extension.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
     /// Compile MEX scripts (`.mex`) into VM images (`.vm`).
     Mex,
     /// Maintain file-area indexes (`FILES.BBS`).
@@ -26,12 +36,35 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     max_core::telemetry::init("info")?;
     let name = match cli.command {
-        Command::Mecca => "mecca",
+        Command::Mecca { source, output } => return mecca(&source, output.as_deref()),
         Command::Mex => "mex",
         Command::Maxfb => "maxfb",
         Command::Maxtoss => "maxtoss",
     };
     bail!("`max-tools {name}` is not implemented yet")
+}
+
+fn mecca(source: &Path, output: Option<&Path>) -> Result<()> {
+    let kind = SourceKind::from_path(source).context("MECCA input must be .mec or .mer")?;
+    let source = source
+        .canonicalize()
+        .with_context(|| format!("locate {}", source.display()))?;
+    let default_output = source.with_extension(kind.output_extension());
+    let output = output.unwrap_or(&default_output);
+    match output.canonicalize() {
+        Ok(path) if path == source => bail!("MECCA output must not overwrite the source"),
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error).with_context(|| format!("locate {}", output.display())),
+    }
+    let paths = SysPath::new(source.parent().context("MECCA source has no parent")?)?;
+    let name = source
+        .file_name()
+        .and_then(|value| value.to_str())
+        .context("MECCA filename is not Unicode")?;
+    let bytes = compile(&paths, name, kind)?;
+    std::fs::write(output, bytes).with_context(|| format!("write {}", output.display()))?;
+    Ok(())
 }
 
 #[cfg(test)]

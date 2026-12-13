@@ -20,6 +20,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 max-term = { workspace = true, features = ["test-harness"] }
+sha2.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 

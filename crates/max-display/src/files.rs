@@ -7,7 +7,7 @@ use max_paths::{PathError, SysPath};
 use max_term::VideoMode;
 use max_term::avatar::{AvatarOp, AvatarTranslator};
 
-const MAX_FILE_BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: usize = 2 * 1024 * 1024;
 const EXTENSIONS: &[&str] = &[".rbs", ".rip", ".gbs", ".bbs", ".ans", ".avt", ".txt", ""];
 
 /// Formats supported by the file display engine.
@@ -144,26 +144,28 @@ fn format_for(extension: &str) -> Format {
 /// Returns an error when the path cannot be opened, is not a regular file,
 /// or the read or size check fails.
 pub async fn read(path: PathBuf, format: Format) -> io::Result<Document> {
-    tokio::task::spawn_blocking(move || {
-        if !path.metadata()?.is_file() {
-            return Err(io::Error::other(format!(
-                "not a display file: {}",
-                path.display()
-            )));
-        }
-        let mut bytes = Vec::new();
-        std::fs::File::open(&path)?
-            .take((MAX_FILE_BYTES + 1) as u64)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() > MAX_FILE_BYTES {
-            return Err(io::Error::other(format!(
-                "display exceeds 2 MiB: {}",
-                path.display()
-            )));
-        }
-        Ok(Document { format, bytes })
-    })
-    .await?
+    tokio::task::spawn_blocking(move || read_bytes(&path).map(|bytes| Document { format, bytes }))
+        .await?
+}
+
+pub(crate) fn read_bytes(path: &std::path::Path) -> io::Result<Vec<u8>> {
+    if !path.metadata()?.is_file() {
+        return Err(io::Error::other(format!(
+            "not a display file: {}",
+            path.display()
+        )));
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take((MAX_FILE_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(io::Error::other(format!(
+            "display exceeds 2 MiB: {}",
+            path.display()
+        )));
+    }
+    Ok(bytes)
 }
 
 pub(crate) fn render_raw(

@@ -974,6 +974,7 @@ dependencies = [
  "max-legacy",
  "max-paths",
  "max-term",
+ "sha2",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1075,6 +1076,8 @@ dependencies = [
  "anyhow",
  "clap",
  "max-core",
+ "max-display",
+ "max-paths",
  "tracing",
 ]
 
