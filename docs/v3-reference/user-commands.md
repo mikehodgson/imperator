@@ -11,3 +11,6 @@ References: v3 `max/max_chng.c`, `max/max_main.c`, and `max/uedit.c`.
   graphics and More prompting.
 - Account lookup accepts the real name or alias. The user list suppresses
   accounts with the hide flag. Sysop edits must not disclose password hashes.
+- `Session` → `Comment Area` names a configured local message area where
+  `Leave_Comment` posts privately to the sysop. `Yell` logs the request;
+  delivery to the sysop console is scheduled for M8.

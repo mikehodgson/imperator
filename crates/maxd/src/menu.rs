@@ -27,6 +27,7 @@ use crate::{
 
 mod change;
 mod dispatch;
+mod main_commands;
 
 #[derive(Clone, Copy)]
 enum Help {
@@ -83,6 +84,7 @@ pub(crate) struct Menus {
     paths: SysPath,
     areas: Vec<AreaEntry<MessageArea>>,
     preferences: change::Choices,
+    main: main_commands::Settings,
 }
 
 impl Menus {
@@ -126,6 +128,7 @@ impl Menus {
             definitions: Arc::new(definitions),
             first,
             access,
+            main: main_commands::Settings::new(settings),
             paths,
             areas,
         })
@@ -147,6 +150,7 @@ impl Menus {
             redraw: true,
             menu_lines: 0,
             condition: None,
+            node: 0,
             section: Section::Other,
         })
     }
@@ -207,6 +211,7 @@ pub(crate) struct Session<'a> {
     redraw: bool,
     menu_lines: u16,
     condition: Option<bool>,
+    node: u16,
     section: Section,
 }
 
@@ -225,6 +230,9 @@ fn encoder<R, W>(io: &LoginIo<R, W>) -> TerminalEncoder {
 }
 
 impl Session<'_> {
+    pub(crate) fn set_node(&mut self, node: u16) {
+        self.node = node;
+    }
     pub(crate) fn queued(&self) -> Option<Key> {
         self.stacked.0.front().copied()
     }

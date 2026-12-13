@@ -416,6 +416,103 @@ async fn authenticated_call_warns_and_ends_at_subscription_expiry() {
 }
 
 #[tokio::test]
+async fn main_commands_list_visible_users_and_post_a_private_comment() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(root.join("max.ctl"), format!(
+        "{MAX_CTL}\nInclude menus.ctl\nSession Section\n Comment Area PRIVATE\nEnd Session Section\nMsgArea PRIVATE\n Style Private\nEnd MsgArea\n"
+    )).unwrap();
+    std::fs::write(
+        root.join("menus.ctl"),
+        r#"
+Menu MAIN
+Title Main desk
+Userlist "" "L List"
+Version "" "V Version"
+Statistics "" "S Statistics"
+Yell "" "Y Page"
+Leave_Comment "" "C Comment"
+Goodbye "" "G Goodbye"
+End Menu
+"#,
+    )
+    .unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(|db| {
+            for (name, hidden) in [("Visible Caller", false), ("Hidden Caller", true)] {
+                let mut user = User::new(
+                    name,
+                    PasswordHash::hash("test password")?,
+                    "2026-01-01T00:00:00".parse().unwrap(),
+                );
+                user.flags.hidden = hidden;
+                users::insert(db, &user)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    for (key, what) in [
+        ("l", "Visible Caller"),
+        ("v", concat!("Maximus v", env!("CARGO_PKG_VERSION"))),
+        ("s", "Calls: "),
+        ("y", "Your page request was logged."),
+    ] {
+        client
+            .write_all(format!("{key}\r").as_bytes())
+            .await
+            .unwrap();
+        let output = read_until(&mut client, "Select an option: ").await;
+        assert!(output.contains(what), "{output}");
+        assert!(!output.contains("Hidden Caller"), "{output}");
+    }
+    client.write_all(b"c\r").await.unwrap();
+    read_until(&mut client, "Comment subject").await;
+    client.write_all(b"Testing\r").await.unwrap();
+    read_until(&mut client, "private comment").await;
+    client
+        .write_all(b"First line\rSecond line\r.\r")
+        .await
+        .unwrap();
+    read_until(&mut client, "Saved.").await;
+    let message = daemon
+        .database()
+        .read_async(|db| {
+            let area = max_store::messages::area_by_tag(db, "PRIVATE")?.unwrap();
+            max_store::messages::by_uid(db, area.id, 1)
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(message.data.subject, "Testing");
+    assert_eq!(message.data.body, "First line\rSecond line");
+    assert_eq!(message.data.to_name, "Sysop");
+    assert!(
+        message
+            .data
+            .attributes
+            .contains(max_store::messages::Attributes::PRIVATE)
+    );
+    client.write_all(b"g\r").await.unwrap();
+    read_until(&mut client, "Log off now?").await;
+    client.write_all(b"n").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    client.write_all(b"g\r").await.unwrap();
+    read_until(&mut client, "Log off now?").await;
+    client.write_all(b"y").await.unwrap();
+    read_until(&mut client, "Goodbye!").await;
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn change_menu_persists_caller_preferences() {
     use std::fmt::Write as _;
     let system = system();
@@ -602,7 +699,7 @@ Menu Lobby
     NoDsp Key_Poke c "" "K chain"
     NoDsp MenuPath Alt "" "P use alternate definitions"
     NoDsp Display_Menu REMOTE "" "P open alternate menu"
-    Userlist "" "Unavailable"
+    Msg_List "" "Unavailable"
     Return "" "Quit"
 End Menu
 Menu SUB

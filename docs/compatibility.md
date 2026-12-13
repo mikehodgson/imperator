@@ -107,13 +107,13 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status | Notes |
 |---|---|---|---|
-| `goodbye` | M5-E02-S02 | TODO | |
-| `statistics` | M5-E02-S02 | TODO | Accepted in v4; commented out of the v3 keyword table |
-| `yell` | M8-E02-S05 | TODO | |
-| `userlist` | M5-E02-S02 | TODO | |
-| `version` | M5-E02-S02 | TODO | |
+| `goodbye` | M5-E02-S02 | IMPLEMENTED | Confirms logoff |
+| `statistics` | M5-E02-S02 | IMPLEMENTED | Accepted in v4; commented out of the v3 keyword table |
+| `yell` | M8-E02-S05 | IMPLEMENTED | Logs a page request; console delivery follows in M8 |
+| `userlist` | M5-E02-S02 | IMPLEMENTED | Excludes hidden and deleted callers |
+| `version` | M5-E02-S02 | IMPLEMENTED | |
 | `user_editor` | M5-E02-S03 | TODO | |
-| `leave_comment` | M5-E02-S02 | TODO | |
+| `leave_comment` | M5-E02-S02 | IMPLEMENTED | Private message to the configured local comment area |
 | `climax` | M5-E01-S03 | UNSUPPORTED | Legacy command has no v3 behaviour |
 
 ### Message block

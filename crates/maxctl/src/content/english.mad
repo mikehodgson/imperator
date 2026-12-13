@@ -1432,3 +1432,7 @@ v4_setting_prompt = "%s: ";
 v4_setting_saved = "\r\nSaved.\r\n";
 v4_setting_rejected = "\r\nChange rejected: %s\r\n";
 v4_current_password = "Current password: ";
+v4_system_version = "\r\nMaximus v%s\r\n";
+v4_system_stats = "\r\nCalls: %u (today: %u); messages: %u; downloads: %u; uploads: %u\r\n";
+v4_sysop_page = "\r\nYour page request was logged.\r\n";
+v4_comment_instructions = "Enter your private comment. Use a single dot to finish, or Enter on the first line to cancel.\r\n";

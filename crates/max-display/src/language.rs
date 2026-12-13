@@ -100,6 +100,14 @@ pub enum StringId {
     SettingRejected = 0xf016,
     /// Prompts for the existing password before changing it.
     CurrentPassword = 0xf017,
+    /// System version banner.
+    SystemVersion = 0xf018,
+    /// System activity counters.
+    SystemStats = 0xf019,
+    /// A sysop page was requested.
+    SysopPage = 0xf01a,
+    /// Instructions for entering a private comment.
+    CommentInstructions = 0xf01b,
 }
 
 impl StringId {
@@ -152,6 +160,10 @@ impl StringId {
             Self::SettingSaved => "v4_setting_saved",
             Self::SettingRejected => "v4_setting_rejected",
             Self::CurrentPassword => "v4_current_password",
+            Self::SystemVersion => "v4_system_version",
+            Self::SystemStats => "v4_system_stats",
+            Self::SysopPage => "v4_sysop_page",
+            Self::CommentInstructions => "v4_comment_instructions",
         }
     }
 

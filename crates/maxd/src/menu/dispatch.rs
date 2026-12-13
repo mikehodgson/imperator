@@ -30,6 +30,7 @@ pub(super) enum Handler {
     MenuPath,
     Cls,
     Change(MenuCommand),
+    Main(MenuCommand),
     Unavailable,
 }
 
@@ -60,13 +61,7 @@ impl From<MenuCommand> for Handler {
             | C::XternRun
             | C::XternChain
             | C::XternConcur
-            | C::Goodbye
-            | C::Statistics
-            | C::Yell
-            | C::Userlist
-            | C::Version
             | C::UserEditor
-            | C::LeaveComment
             | C::Climax
             | C::SameDirection
             | C::ReadNext
@@ -154,6 +149,9 @@ impl From<MenuCommand> for Handler {
             | C::ChgCharset
             | C::ChgColour
             | C::ChgSshKeys => Self::Change(command),
+            C::Goodbye | C::Statistics | C::Yell | C::Userlist | C::Version | C::LeaveComment => {
+                Self::Main(command)
+            }
         }
     }
 }
@@ -237,6 +235,7 @@ impl Session<'_> {
                     .run(login, io, user, command)
                     .await?;
             }
+            Handler::Main(command) => return self.main_command(login, io, user, command).await,
             Handler::Unavailable => {
                 tracing::info!(
                     command = option.command.keyword(),
