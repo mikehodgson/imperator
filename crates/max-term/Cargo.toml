@@ -21,7 +21,7 @@ test-harness = []
 
 [dev-dependencies]
 insta.workspace = true
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 [lints]
 workspace = true

@@ -76,6 +76,33 @@ At 16 colours, output is byte-for-byte what earlier v4 builds sent for
 the same DOS attribute, and only the SGR parameters that changed are
 sent. A classic attribute produces the same bytes at every depth.
 
+## Capability detection
+
+When a caller connects, v4 sends a short burst of probes and waits for
+the replies, for one second at most by default. It uses what the
+transport already knows as well: the Telnet terminal type or SSH `TERM`,
+the SSH `COLORTERM`, and the window size from Telnet NAWS or the SSH pty
+request.
+
+| Probe | What it tells v4 |
+|---|---|
+| Cursor position after moving to the far corner (`CSI 6 n`) | The terminal speaks ANSI, and the screen size |
+| Cursor position after printing one UTF-8 character | Whether the terminal decodes UTF-8 |
+| RIPscrip query (`ESC [ !`) | RIP support and version (`RIPSCRIP015400` is 1.54) |
+| CTerm attributes (`CSI < c`) | SyncTERM features: iCE colour, font selection, extended palette |
+| Secondary attributes (`CSI > c`) | An xterm-compatible terminal: 256 colours, window title, bracketed paste |
+| XTVERSION (`CSI > 0 q`) | The terminal's name; known modern terminals get 24-bit colour, and some get hyperlinks |
+| Primary attributes (`CSI c`) | ANSI support; SyncTERM answers with its CTerm version |
+
+Terminals answer in order, so the primary-attributes probe goes last
+and its reply ends the wait. A terminal that answers nothing costs
+exactly the timeout. Replies are removed from the input, so a caller who
+types during detection loses no keys and sees no stray characters.
+
+The results are defaults: the user can still choose the video mode,
+charset, colour depth, and extensions. Detection is conservative, and an
+extension is enabled only when the terminal reports it.
+
 ## Paging
 
 The More prompt (`More [Y,n,=]?`) follows the v3 rules:
