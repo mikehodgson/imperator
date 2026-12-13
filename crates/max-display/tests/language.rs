@@ -20,10 +20,21 @@ fn english() -> Result<MadFile, Box<dyn std::error::Error>> {
 fn symbolic_ids_match_english_source_and_compiled_slots() {
     let english = english().unwrap();
     for id in [
+        StringId::WrongPassword,
         StringId::PressEnter,
+        StringId::Password,
+        StringId::LogInvalidPassword,
+        StringId::InvalidPassword,
         StringId::ListOption,
         StringId::PressEnterContinue,
+        StringId::LogCalling,
         StringId::RipStatus,
+        StringId::LogUnknownName,
+        StringId::LogBadName,
+        StringId::FirstName,
+        StringId::LastName,
+        StringId::AliasSuffix,
+        StringId::InvalidName,
     ] {
         assert_eq!(english.symbol(id.symbol()).unwrap().number, id.number());
         let languages = Languages {

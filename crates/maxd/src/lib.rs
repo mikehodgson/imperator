@@ -5,6 +5,7 @@
 //! that shows the logo and waits for a key.
 
 pub mod admin;
+mod login;
 mod login_display;
 
 use std::net::SocketAddr;
@@ -14,14 +15,16 @@ use std::time::Duration;
 
 use admin::{AdminService, AdminState, ShutdownRequest};
 use anyhow::{Context, Result, anyhow, bail};
-use login_display::LoginDisplays;
+use login::{Login, LoginIo};
 use max_admin::{AdminListener, Endpoint};
-use max_config::{Diagnostic, MaxCtlSettings, Severity, SystemConfig, Transport, system_resolver};
+use max_config::{
+    Diagnostic, DisplayFileKeyword, MaxCtlSettings, Severity, SystemConfig, Transport,
+    system_resolver,
+};
 use max_net::ssh::{self, AllowGuests, SshServer};
 use max_net::{GateSettings, Server, ServerSettings, Session};
 use max_store::Database;
 use max_term::{ColourDepth, Key, KeyDecoder, KeyReader, OutputCharset, ProbeOptions};
-use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -88,7 +91,7 @@ impl Daemon {
         };
 
         let name: Arc<str> = settings.system.name.as_deref().unwrap_or("Maximus").into();
-        let displays = Arc::new(LoginDisplays::new(&config, &settings, resolver).await?);
+        let login = Arc::new(Login::new(&config, &settings, resolver, database.clone()).await?);
         let server = Server::new(
             ServerSettings {
                 nodes: v4.nodes,
@@ -98,7 +101,7 @@ impl Daemon {
                 ssh,
                 ..ServerSettings::default()
             },
-            Arc::new(move |session| placeholder(Arc::clone(&name), Arc::clone(&displays), session)),
+            Arc::new(move |session| run_session(Arc::clone(&name), Arc::clone(&login), session)),
         );
 
         let mut listeners = Vec::new();
@@ -294,27 +297,27 @@ pub const fn transport_name(transport: Transport) -> &'static str {
 enum Ending {
     Key,
     Idle,
+    LogonTimeout,
     Kick,
     Shutdown(String),
     Hangup,
 }
 
-/// The placeholder session: the logo, then "press any key".
 #[allow(clippy::too_many_lines)]
-async fn placeholder(name: Arc<str>, displays: Arc<LoginDisplays>, session: Session) {
+async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     let Session {
         mut connection,
         node,
         idle_timeout,
         mut shutdown,
-        gate: _,
+        gate,
         mut events,
     } = session;
     let info = connection.connect_info();
     let transport = connection.info.transport;
     let (mut reader, mut writer) = tokio::io::split(&mut connection.stream);
     let options = ProbeOptions {
-        rip: displays.check_rip,
+        rip: login.displays.check_rip,
         ..ProbeOptions::default()
     };
     let detection = match max_term::detect(&mut reader, &mut writer, &info, &options).await {
@@ -324,7 +327,7 @@ async fn placeholder(name: Arc<str>, displays: Arc<LoginDisplays>, session: Sess
             return;
         }
     };
-    let mut capabilities = detection.capabilities;
+    let capabilities = detection.capabilities;
     let charset = if capabilities.utf8 == Some(true) {
         OutputCharset::Utf8
     } else {
@@ -335,61 +338,59 @@ async fn placeholder(name: Arc<str>, displays: Arc<LoginDisplays>, session: Sess
     decoder.feed(&detection.other_input, &mut pending);
     let mut keys = KeyReader::new(reader, decoder);
     keys.push_front(pending);
+    let peer = connection.info.peer.ip();
+    let mut io = LoginIo {
+        keys,
+        writer,
+        caps: capabilities,
+        charset,
+    };
     let mut rip_active = false;
     let start = async {
-        if capabilities.rip.is_some() {
-            writer.write_all(b"\r\nEnable RIP graphics? [Y/n] ").await?;
-            writer.flush().await?;
+        if io.caps.rip.is_some() {
+            io.write(b"\r\nEnable RIP graphics? [Y/n] ").await?;
             loop {
-                match keys.read_key().await? {
+                match io.keys.read_key().await? {
                     Key::Enter | Key::Char('y' | 'Y') => {
                         rip_active = true;
                         break;
                     }
                     Key::Char('n' | 'N') | Key::Escape => {
-                        capabilities.rip = None;
+                        io.caps.rip = None;
                         break;
                     }
                     _ => {}
                 }
             }
         }
-        match displays
-            .show_logo(&mut keys, &mut writer, &capabilities, charset)
+        if !io
+            .show(&login.displays, DisplayFileKeyword::Logo, None)
             .await
         {
-            Ok(true) => {}
-            Ok(false) => {
-                writer
-                    .write_all(logo(&name, node.node(), transport, &capabilities).as_bytes())
-                    .await?;
-            }
-            Err(error) => {
-                tracing::warn!(%error, "could not show configured login display");
-                writer
-                    .write_all(logo(&name, node.node(), transport, &capabilities).as_bytes())
-                    .await?;
-            }
+            io.write(logo(&name, node.node(), transport, &io.caps).as_bytes())
+                .await?;
         }
-        let prompt = displays
-            .prompt(&capabilities, charset)
-            .unwrap_or_else(|error| {
-                tracing::warn!(%error, "could not render localized login prompt");
-                b"Press any key to disconnect.".to_vec()
-            });
-        writer.write_all(b"\r\n").await?;
-        writer.write_all(&prompt).await?;
-        writer.flush().await?;
-        Ok::<(), anyhow::Error>(())
+        io.write(b"\r\n").await?;
+        let Some(user) = login.authenticate(&mut io, peer, &gate).await? else {
+            return Ok(false);
+        };
+        io.show(&login.displays, DisplayFileKeyword::Welcome, Some(&user))
+            .await;
+        tracing::info!(user = user.id, "caller authenticated");
+        io.write(b"\r\nSigned in. Press any key to disconnect.\r\n")
+            .await?;
+        Ok::<_, anyhow::Error>(true)
     };
     let initial_ending = tokio::select! {
         result = start => match result {
-            Ok(()) => None,
+            Ok(true) => None,
+            Ok(false) => Some(Ending::Key),
             Err(error) => {
                 tracing::debug!(%error, "initial display ended");
                 Some(Ending::Hangup)
             }
         },
+        () = tokio::time::sleep(login.time_limit) => Some(Ending::LogonTimeout),
         () = connection.control.idle(idle_timeout) => Some(Ending::Idle),
         message = shutdown.wait() => Some(Ending::Shutdown(message)),
     };
@@ -398,7 +399,7 @@ async fn placeholder(name: Arc<str>, displays: Arc<LoginDisplays>, session: Sess
     } else {
         loop {
             tokio::select! {
-                read = keys.read_key() => break match read {
+                read = io.keys.read_key() => break match read {
                     Err(_) => Ending::Hangup,
                     Ok(_) => Ending::Key,
                 },
@@ -406,7 +407,7 @@ async fn placeholder(name: Arc<str>, displays: Arc<LoginDisplays>, session: Sess
                 message = shutdown.wait() => break Ending::Shutdown(message),
                 event = events.recv() => match event {
                     Some(max_net::SessionEvent::Broadcast(message)) => {
-                        if writer.write_all(format!("\r\n{message}\r\n").as_bytes()).await.is_err() {
+                        if io.write(format!("\r\n{message}\r\n").as_bytes()).await.is_err() {
                             break Ending::Hangup;
                         }
                     }
@@ -420,17 +421,17 @@ async fn placeholder(name: Arc<str>, displays: Arc<LoginDisplays>, session: Sess
         Ending::Hangup => return,
         Ending::Key => "Goodbye!".to_owned(),
         Ending::Idle => "You have been idle too long. Goodbye!".to_owned(),
+        Ending::LogonTimeout => "Login time has expired. Goodbye!".to_owned(),
         Ending::Kick => "You have been disconnected by the SysOp.".to_owned(),
         Ending::Shutdown(message) => message,
     };
-    if rip_active && let Err(error) = writer.write_all(max_term::rip::RIP_RESET.as_bytes()).await {
+    if rip_active && let Err(error) = io.write(max_term::rip::RIP_RESET.as_bytes()).await {
         tracing::debug!(%error, "could not reset RIP at logoff");
         return;
     }
-    let _ = writer
-        .write_all(format!("\r\n\r\n{farewell}\r\n").as_bytes())
-        .await;
-    let _ = writer.flush().await;
+    if let Err(error) = io.write(format!("\r\n\r\n{farewell}\r\n").as_bytes()).await {
+        tracing::debug!(%error, "could not write farewell");
+    }
 }
 
 fn logo(

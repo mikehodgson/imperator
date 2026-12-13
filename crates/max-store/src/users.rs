@@ -437,6 +437,19 @@ pub fn set_password(
     Ok(())
 }
 
+/// Marks that a caller exhausted the password retries for this account.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] when the update fails.
+pub fn mark_failed_login(conn: &Connection, id: UserId) -> Result<()> {
+    conn.execute(
+        "UPDATE users SET last_logon_failed = 1 WHERE id = ?1 AND deleted_at IS NULL",
+        [id],
+    )?;
+    Ok(())
+}
+
 /// Stores the result of a password check: when a legacy hash matched, the replacement
 /// argon2id hash is saved. This is the legacy-hash upgrade hook. Returns whether the password
 /// matched.

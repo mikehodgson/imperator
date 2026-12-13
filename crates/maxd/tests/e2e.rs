@@ -11,6 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use max_config::Transport;
+use max_store::password::PasswordHash;
+use max_store::users::{self, User};
 use maxd::Daemon;
 use russh::{ChannelMsg, client};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
@@ -84,7 +86,7 @@ async fn ssh_logo(address: SocketAddr) -> String {
     channel.request_shell(true).await.unwrap();
     let mut text = Vec::new();
     let read = async {
-        while !String::from_utf8_lossy(&text).contains("Press any key") {
+        while !String::from_utf8_lossy(&text).contains("Name: ") {
             match channel.wait().await {
                 Some(ChannelMsg::Data { data }) => text.extend_from_slice(&data),
                 Some(_) => {}
@@ -100,8 +102,105 @@ async fn ssh_logo(address: SocketAddr) -> String {
 
 async fn telnet_logo(address: SocketAddr) -> (TcpStream, String) {
     let mut stream = TcpStream::connect(address).await.unwrap();
-    let text = read_until(&mut stream, "Press any key").await;
+    let text = read_until(&mut stream, "Name: ").await;
     (stream, text)
+}
+
+async fn add_account(daemon: &Daemon) -> i64 {
+    let mut user = User::new(
+        "Ada Lovelace",
+        PasswordHash::hash("analytical-engine").unwrap(),
+        "2026-01-01T00:00:00".parse().unwrap(),
+    );
+    user.alias = Some("Enigma".into());
+    daemon
+        .database()
+        .write_async(move |db| users::insert(db, &user))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn login_checks_names_and_passwords_and_shows_configured_displays() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(root.join("max.ctl"), MAX_CTL.replace(
+        "End System Section",
+        "    Log File max.log\nEnd System Section\nSession Section\n Uses Welcome hello\n Uses BadLogon badlogon\nEnd Session Section\nLanguage Section\n Language english\nEnd Language Section",
+    )).unwrap();
+    std::fs::create_dir(root.join("Lang")).unwrap();
+    std::fs::write(
+        root.join("Lang").join("english.mad"),
+        b":global\r\nso_and_so_calling=\"+Calling: %s\";\r\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("hello.bbs"), b"Configured welcome\r\n").unwrap();
+    std::fs::write(root.join("badlogon.bbs"), b"Configured bad logon\r\n").unwrap();
+    std::fs::write(root.join("baduser.bbs"), b"; local policy\r\n~blocked\r\n").unwrap();
+    std::fs::write(root.join("names.max"), b"reserved,Ada Lovelace\r\nend\r\n").unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    let account = add_account(&daemon).await;
+    let address = daemon.address(Transport::Telnet).unwrap();
+
+    for (first, last) in [("enigma", None), ("Ada", Some("Lovelace"))] {
+        let (mut client, _) = telnet_logo(address).await;
+        client
+            .write_all(format!("{first}\r").as_bytes())
+            .await
+            .unwrap();
+        if let Some(last) = last {
+            read_until(&mut client, "Last name: ").await;
+            client
+                .write_all(format!("{last}\r").as_bytes())
+                .await
+                .unwrap();
+        }
+        read_until(&mut client, "Password: ").await;
+        client.write_all(b"analytical-engine\r").await.unwrap();
+        let output = read_until(&mut client, "Signed in.").await;
+        assert!(output.contains("Configured welcome"));
+        assert!(!output.contains("analytical-engine"), "password was echoed");
+        client.write_all(b"\r").await.unwrap();
+        read_until(&mut client, "Goodbye!").await;
+    }
+
+    for (name, expected) in [
+        ("No Account\r", "No account"),
+        ("Blocked Person\r", "That name is not allowed"),
+        ("Reserved\r\r", "That name is not allowed"),
+    ] {
+        let (mut client, _) = telnet_logo(address).await;
+        client.write_all(name.as_bytes()).await.unwrap();
+        let output = read_until(&mut client, "Goodbye!").await;
+        assert!(output.contains(expected), "{output}");
+        assert!(!output.contains("Password:"), "{output}");
+    }
+
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Enigma\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    for _ in 1..5 {
+        client.write_all(b"incorrect-secret\r").await.unwrap();
+        let output = read_until(&mut client, "Password: ").await;
+        assert!(output.contains("Incorrect password"));
+        assert!(!output.contains("incorrect-secret"));
+    }
+    client.write_all(b"incorrect-secret\r").await.unwrap();
+    let output = read_until(&mut client, "Goodbye!").await;
+    assert!(output.contains("Password retry limit reached"));
+    assert!(output.contains("Configured bad logon"));
+    let user = daemon
+        .database()
+        .read_async(move |db| users::get(db, account))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(user.flags.last_logon_failed);
+    let log = std::fs::read_to_string(root.join("max.log")).unwrap();
+    assert!(log.contains("MAX  Calling: enigma"), "{log}");
+    assert!(log.contains("Password retry limit reached"), "{log}");
+    assert!(!log.contains("incorrect-secret") && !log.contains("analytical-engine"));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
 #[tokio::test]
@@ -119,7 +218,7 @@ async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
     std::fs::create_dir(root.join("Lang")).unwrap();
     std::fs::write(
         root.join("Lang").join("english.mad"),
-        b":global\r\npress_enter_s=\"Text prompt\";\r\n@RIP press_enter_s=\"!|T0010RIP prompt\\n\";\r\n",
+        b":global\r\nwhat_first_name=\"Text prompt%s\";\r\n@RIP what_first_name=\"!|T0010RIP prompt%s\\n\";\r\n",
     ).unwrap();
     std::fs::write(
         root.join("logo.rbs"),
@@ -158,7 +257,7 @@ async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
         let text = read_until(&mut plain, "Text prompt").await;
         assert!(text.contains("Text logo"));
         assert!(!text.contains("!|") && !text.contains("\x01|"));
-        plain.write_all(b"x").await.unwrap();
+        plain.write_all(b"\r").await.unwrap();
         assert!(!read_until(&mut plain, "Goodbye!").await.contains("!|"));
     }
 
@@ -173,7 +272,7 @@ async fn rlogin_logo(address: SocketAddr) -> String {
         .write_all(b"\0local\0remote\0ansi/38400\0")
         .await
         .unwrap();
-    read_until(&mut stream, "Press any key").await
+    read_until(&mut stream, "Name: ").await
 }
 
 struct Process(Child);
@@ -259,7 +358,7 @@ async fn serves_the_logo_over_every_transport() {
     nodes.sort_unstable();
     assert_eq!(nodes, ["1", "2", "3"]);
 
-    telnet.write_all(b"x").await.unwrap();
+    telnet.write_all(b"\r").await.unwrap();
     assert!(
         read_until(&mut telnet, "Goodbye!")
             .await

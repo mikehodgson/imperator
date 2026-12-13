@@ -138,7 +138,7 @@ async fn check_transports(daemon: &Daemon) {
 
 fn logo_seen(bytes: &[u8]) -> bool {
     let text = String::from_utf8_lossy(bytes);
-    text.contains("Press any key")
+    text.contains("Name: ")
         && (text.contains("Caf\u{e9} BBS") || bytes.windows(8).any(|s| s == b"Caf\x82 BBS"))
 }
 

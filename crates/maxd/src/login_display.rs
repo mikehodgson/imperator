@@ -10,15 +10,16 @@ use max_config::{
 use max_core::access::{AccessContext, AccessEvaluator};
 use max_display::files::{self, ArtOptions, Document, Source, Variant};
 use max_display::interpreter::{self, Action, Host, Profile, Response};
-use max_display::language::{self, Language, Languages, StringId};
+use max_display::language::{self, Language, Languages, Param, StringId};
 use max_paths::SysPath;
+use max_store::users::User;
 use max_term::avatar::AvatarTranslator;
 use max_term::{Capabilities, Extensions, Key, KeyReader, OutputCharset, TerminalEncoder};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
 pub(crate) struct LoginDisplays {
     paths: SysPath,
-    logo: Option<String>,
+    files: Vec<(DisplayFileKeyword, String)>,
     language: Option<DefaultLanguage>,
     access: AccessEvaluator,
     pub(crate) check_rip: bool,
@@ -58,19 +59,22 @@ impl LoginDisplays {
                     .first()
                     .is_some_and(|argument| argument.is_keyword("rip"))
         });
-        let logo = settings
+        let files = settings
             .session
             .iter()
-            .rev()
-            .find(|entry| entry.keyword == SessionKeyword::DisplayFile(DisplayFileKeyword::Logo))
-            .map(|entry| {
-                entry
+            .filter_map(|entry| {
+                let SessionKeyword::DisplayFile(kind) = entry.keyword else {
+                    return None;
+                };
+                let path = entry
                     .arguments
                     .iter()
                     .map(|token| token.text.as_str())
                     .collect::<Vec<_>>()
-                    .join(" ")
-            });
+                    .join(" ");
+                Some((kind, path))
+            })
+            .collect();
         let languages =
             LanguageDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?;
         let language = if let Some(default) = languages.default_language() {
@@ -109,25 +113,27 @@ impl LoginDisplays {
         };
         Ok(Self {
             paths,
-            logo,
+            files,
             language,
             access,
             check_rip,
         })
     }
 
-    pub(crate) async fn show_logo<R, W>(
+    pub(crate) async fn show<R, W>(
         &self,
+        kind: DisplayFileKeyword,
         keys: &mut KeyReader<R>,
         writer: &mut W,
         caps: &Capabilities,
         charset: OutputCharset,
+        user: Option<&User>,
     ) -> Result<bool>
     where
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        let Some(name) = &self.logo else {
+        let Some((_, name)) = self.files.iter().rev().find(|(file, _)| *file == kind) else {
             return Ok(false);
         };
         let rip = caps.rip.is_some();
@@ -150,15 +156,25 @@ impl LoginDisplays {
                 return Ok(false);
             }
         };
-        let profile = Profile {
-            access: &self.access,
-            caller: &AccessContext {
+        let caller = user.map_or_else(
+            || AccessContext {
                 privilege: 0,
                 real_privilege: 0,
                 keys: 0,
                 name: String::new(),
                 alias: String::new(),
             },
+            |user| AccessContext {
+                privilege: user.priv_level,
+                real_privilege: user.priv_level,
+                keys: user.keys,
+                name: user.name.clone(),
+                alias: user.alias.clone().unwrap_or_default(),
+            },
+        );
+        let profile = Profile {
+            access: &self.access,
+            caller: &caller,
             class_keys: &[],
             rip,
             columns: caps.screen_size.map_or(80, |(_, columns)| columns),
@@ -171,18 +187,37 @@ impl LoginDisplays {
         Ok(true)
     }
 
-    pub(crate) fn prompt(&self, caps: &Capabilities, charset: OutputCharset) -> Result<Vec<u8>> {
-        let Some(language) = &self.language else {
-            return Ok(b"Press any key to disconnect.".to_vec());
-        };
-        let localized = Languages {
-            default: language.borrow(),
-            selected: None,
-        };
-        let template = localized.get(StringId::PressEnter, caps.rip.is_some())?;
+    pub(crate) fn text(
+        &self,
+        id: StringId,
+        parameters: &[Param<'_>],
+        fallback: &[u8],
+        caps: &Capabilities,
+        charset: OutputCharset,
+    ) -> Result<Vec<u8>> {
         let encoder =
             TerminalEncoder::new(caps.video_mode(), charset).with_colour(caps.colour_depth, false);
-        let rendered = language::render(template, &[], &mut AvatarTranslator::new(encoder))?;
+        let rendered = if let Some(language) = &self.language {
+            let localized = Languages {
+                default: language.borrow(),
+                selected: None,
+            };
+            match localized.get(id, caps.rip.is_some()).and_then(|template| {
+                language::render(
+                    template,
+                    parameters,
+                    &mut AvatarTranslator::new(encoder.clone()),
+                )
+            }) {
+                Ok(text) => text,
+                Err(error) => {
+                    tracing::debug!(?id, %error, "using built-in session string");
+                    language::render(fallback, parameters, &mut AvatarTranslator::new(encoder))?
+                }
+            }
+        } else {
+            language::render(fallback, parameters, &mut AvatarTranslator::new(encoder))?
+        };
         Ok(if caps.rip.is_some() {
             rendered
         } else {

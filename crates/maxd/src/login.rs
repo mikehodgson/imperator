@@ -1,0 +1,421 @@
+//! Account lookup and the caller-facing login dialogue.
+
+use std::io::{self, Read as _};
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use max_config::{DisplayFileKeyword, LogMode, MaxCtlSettings, SessionKeyword};
+use max_core::charset::{Charset, ControlMode};
+use max_core::syslog::{LogMode as Severity, Priority, SysLog, SysLogOptions};
+use max_display::language::{Param, StringId};
+use max_net::Gate;
+use max_paths::{PathError, SysPath};
+use max_store::Database;
+use max_store::users::{self, User};
+use max_term::{Capabilities, Echo, KeyReader, LineOptions, LineOutcome, OutputCharset, Terminal};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::time::Instant;
+
+use crate::login_display::LoginDisplays;
+
+const RETRIES: i64 = 5;
+const MAX_NAME: usize = 35;
+const INPUT_LIMIT: usize = 256;
+const NAME_FILE_LIMIT: u64 = 256 * 1024;
+
+pub(crate) struct Login {
+    pub(crate) displays: LoginDisplays,
+    pub(crate) database: Database,
+    pub(crate) time_limit: Duration,
+    log: Option<Arc<SysLog>>,
+    names: NamePolicy,
+    single: bool,
+    aliases: bool,
+}
+
+impl Login {
+    pub(crate) async fn new(
+        config: &max_config::SystemConfig,
+        settings: &MaxCtlSettings,
+        paths: SysPath,
+        database: Database,
+    ) -> Result<Self> {
+        let displays = LoginDisplays::new(config, settings, paths.clone()).await?;
+        let mode = match settings.system.log_mode {
+            LogMode::Terse => Severity::TERSE,
+            LogMode::Verbose => Severity::VERBOSE,
+            LogMode::Trace => Severity::TRACE,
+            LogMode::Numeric(level) => Severity(level),
+        };
+        let log_name = settings.system.log_file.clone();
+        let (names, log) = tokio::task::spawn_blocking(move || {
+            let names = NamePolicy::load(&paths)?;
+            let log = log_name
+                .map(|name| -> Result<_> {
+                    let path = paths.resolve(&name).context("invalid Log File path")?;
+                    Ok(Arc::new(SysLog::open(
+                        path,
+                        SysLogOptions {
+                            mode,
+                            ..SysLogOptions::default()
+                        },
+                    )?))
+                })
+                .transpose()?;
+            Ok::<_, anyhow::Error>((names, log))
+        })
+        .await??;
+        Ok(Self {
+            displays,
+            database,
+            time_limit: Duration::from_secs(u64::from(settings.logon_time_limit_minutes) * 60),
+            log,
+            names,
+            single: has_setting(settings, &SessionKeyword::Single, None),
+            aliases: has_setting(settings, &SessionKeyword::Alias, Some("system")),
+        })
+    }
+
+    pub(crate) async fn authenticate<R, W>(
+        &self,
+        io: &mut LoginIo<R, W>,
+        peer: IpAddr,
+        gate: &Gate,
+    ) -> Result<Option<User>>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let suffix = if self.aliases {
+            String::from_utf8_lossy(&self.displays.text(
+                StringId::AliasSuffix,
+                &[],
+                b" or alias",
+                &Capabilities::default(),
+                OutputCharset::Utf8,
+            )?)
+            .into_owned()
+        } else {
+            String::new()
+        };
+        let parameters = [Param::Text(&suffix)];
+        io.prompt(
+            &self.displays,
+            StringId::FirstName,
+            &parameters,
+            b"Name%s: ",
+        )
+        .await?;
+        let mut name = normalize_name(&io.line(Echo::Normal).await?);
+        if name.is_empty() {
+            return Ok(None);
+        }
+        let mut user = self.lookup(&name).await?;
+        if user.is_none() && !self.single && !name.contains(' ') && valid_name(&name) {
+            io.prompt(
+                &self.displays,
+                StringId::LastName,
+                &parameters,
+                b"Last name%s: ",
+            )
+            .await?;
+            let last = normalize_name(&io.line(Echo::Normal).await?);
+            if !last.is_empty() {
+                name.push(' ');
+                name.push_str(&last);
+                user = self.lookup(&name).await?;
+            }
+        }
+
+        if let Some(user) = user {
+            self.log(
+                StringId::LogCalling,
+                &[Param::Text(&name)],
+                b"+Login requested by %s",
+            )
+            .await?;
+            return self.password(io, user, peer, gate).await;
+        }
+        if !valid_name(&name) || !self.names.allowed(&name) {
+            self.log(StringId::LogBadName, &[], b"!Rejected caller name")
+                .await?;
+            io.prompt(
+                &self.displays,
+                StringId::InvalidName,
+                &[],
+                b"That name is not allowed.\r\n",
+            )
+            .await?;
+        } else {
+            self.log(
+                StringId::LogUnknownName,
+                &[Param::Text(&name)],
+                b"!No account for %s",
+            )
+            .await?;
+            io.show(&self.displays, DisplayFileKeyword::NotFound, None)
+                .await;
+            io.write(b"No account with that name.\r\n").await?;
+        }
+        Ok(None)
+    }
+
+    pub(crate) async fn lookup(&self, name: &str) -> Result<Option<User>> {
+        if name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
+            return Ok(None);
+        }
+        let name = name.to_owned();
+        Ok(self
+            .database
+            .read_async(move |db| users::find_by_login(db, &name))
+            .await?
+            .filter(|user| !user.is_deleted()))
+    }
+
+    async fn password<R, W>(
+        &self,
+        io: &mut LoginIo<R, W>,
+        user: User,
+        peer: IpAddr,
+        gate: &Gate,
+    ) -> Result<Option<User>>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        for attempt in 1..=RETRIES {
+            io.prompt(&self.displays, StringId::Password, &[], b"Password: ")
+                .await?;
+            let secret = io.line(Echo::Mask('.')).await?;
+            let db = self.database.clone();
+            let name = user.name.clone();
+            let result =
+                tokio::task::spawn_blocking(move || users::authenticate(&db, &name, &secret))
+                    .await??;
+            if let Some(user) = result {
+                gate.record_success(peer);
+                return Ok(Some(user));
+            }
+            if gate.record_failure(peer, Instant::now()).is_some() || attempt == RETRIES {
+                break;
+            }
+            io.prompt(
+                &self.displays,
+                StringId::WrongPassword,
+                &[Param::Int(attempt)],
+                b"Incorrect password (attempt %d).\r\n",
+            )
+            .await?;
+        }
+        let id = user.id;
+        self.database
+            .write_async(move |db| users::mark_failed_login(db, id))
+            .await?;
+        self.log(
+            StringId::LogInvalidPassword,
+            &[],
+            b"!Password retry limit reached",
+        )
+        .await?;
+        io.prompt(
+            &self.displays,
+            StringId::InvalidPassword,
+            &[],
+            b"Password retry limit reached.\r\n",
+        )
+        .await?;
+        io.show(&self.displays, DisplayFileKeyword::BadLogon, Some(&user))
+            .await;
+        Ok(None)
+    }
+
+    pub(crate) async fn log(
+        &self,
+        id: StringId,
+        params: &[Param<'_>],
+        fallback: &[u8],
+    ) -> Result<()> {
+        let Some(log) = self.log.clone() else {
+            return Ok(());
+        };
+        let bytes = self.displays.text(
+            id,
+            params,
+            fallback,
+            &Capabilities::default(),
+            OutputCharset::Utf8,
+        )?;
+        let text = std::str::from_utf8(&bytes)?.trim_start_matches('>');
+        let (priority, text) = text
+            .chars()
+            .next()
+            .and_then(Priority::from_char)
+            .map_or((Priority::Important, text), |priority| {
+                (priority, &text[1..])
+            });
+        let line: String = text.chars().filter(|ch| !ch.is_control()).collect();
+        tokio::task::spawn_blocking(move || log.log(priority, line.trim_start())).await??;
+        Ok(())
+    }
+}
+
+pub(crate) fn has_setting(
+    settings: &MaxCtlSettings,
+    kind: &SessionKeyword,
+    first: Option<&str>,
+) -> bool {
+    settings.session.iter().any(|entry| {
+        &entry.keyword == kind
+            && first.is_none_or(|word| {
+                entry
+                    .arguments
+                    .first()
+                    .is_some_and(|argument| argument.is_keyword(word))
+            })
+    })
+}
+
+pub(crate) struct LoginIo<R, W> {
+    pub(crate) keys: KeyReader<R>,
+    pub(crate) writer: W,
+    pub(crate) caps: Capabilities,
+    pub(crate) charset: OutputCharset,
+}
+
+impl<R, W> LoginIo<R, W>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    pub(crate) async fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.writer.write_all(bytes).await?;
+        self.writer.flush().await
+    }
+
+    pub(crate) async fn prompt(
+        &mut self,
+        displays: &LoginDisplays,
+        id: StringId,
+        params: &[Param<'_>],
+        fallback: &[u8],
+    ) -> Result<()> {
+        let bytes = displays.text(id, params, fallback, &self.caps, self.charset)?;
+        Ok(self.write(&bytes).await?)
+    }
+
+    pub(crate) async fn line(&mut self, echo: Echo) -> Result<String> {
+        let mut options = LineOptions::new(INPUT_LIMIT);
+        options.echo = echo;
+        let mut terminal = Terminal::new(&mut self.writer, self.caps.video_mode(), self.charset);
+        match max_term::read_line(&mut self.keys, &mut terminal, options).await? {
+            LineOutcome::Done(line) if line.chars().count() < INPUT_LIMIT => Ok(line),
+            LineOutcome::Done(_) => anyhow::bail!("session input exceeds the line limit"),
+            _ => anyhow::bail!("unexpected line editor outcome"),
+        }
+    }
+
+    pub(crate) async fn show(
+        &mut self,
+        displays: &LoginDisplays,
+        kind: DisplayFileKeyword,
+        user: Option<&User>,
+    ) -> bool {
+        match displays
+            .show(
+                kind,
+                &mut self.keys,
+                &mut self.writer,
+                &self.caps,
+                self.charset,
+                user,
+            )
+            .await
+        {
+            Ok(shown) => shown,
+            Err(error) => {
+                tracing::warn!(?kind, %error, "could not show session display");
+                false
+            }
+        }
+    }
+}
+
+fn normalize_name(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().count() <= MAX_NAME
+        && name.chars().any(char::is_alphanumeric)
+        && name
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || matches!(ch, ' ' | '\'' | '-' | '.'))
+}
+
+#[derive(Default)]
+struct NamePolicy {
+    bad_words: Vec<String>,
+    shorthands: Vec<String>,
+}
+
+impl NamePolicy {
+    fn load(paths: &SysPath) -> Result<Self> {
+        let bad = optional_text(paths, "baduser.bbs")?;
+        let names = optional_text(paths, "names.max")?;
+        Ok(Self {
+            bad_words: bad
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with(';'))
+                .map(str::to_lowercase)
+                .collect(),
+            shorthands: names
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.starts_with(';'))
+                .filter_map(|line| {
+                    let first = line.trim_start_matches('*').split(',').next()?.trim();
+                    (!first.is_empty()).then(|| first.to_lowercase())
+                })
+                .take_while(|word| word != "end")
+                .collect(),
+        })
+    }
+
+    fn allowed(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        !self.shorthands.contains(&name)
+            && !self.bad_words.iter().any(|entry| {
+                if let Some(substring) = entry.strip_prefix('~') {
+                    !substring.is_empty() && name.contains(substring)
+                } else {
+                    *entry == name || name.split_whitespace().any(|word| word == entry)
+                }
+            })
+    }
+}
+
+fn optional_text(paths: &SysPath, name: &str) -> Result<String> {
+    let path = match paths.resolve_existing(name) {
+        Ok(path) => path,
+        Err(PathError::NotFound(_)) => return Ok(String::new()),
+        Err(error) => return Err(error.into()),
+    };
+    anyhow::ensure!(path.metadata()?.is_file(), "{name} must be a regular file");
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(NAME_FILE_LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    anyhow::ensure!(
+        bytes.len() as u64 <= NAME_FILE_LIMIT,
+        "{name} exceeds {NAME_FILE_LIMIT} bytes"
+    );
+    let end = bytes
+        .iter()
+        .position(|byte| *byte == 0x1a)
+        .unwrap_or(bytes.len());
+    Ok(Charset::Cp437.decode(&bytes[..end], ControlMode::Text)?)
+}

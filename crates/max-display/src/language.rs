@@ -8,24 +8,57 @@ use max_term::avatar::{AvatarOp, AvatarParser, AvatarTranslator};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u16)]
 pub enum StringId {
+    /// Failed password attempt, with a decimal attempt count.
+    WrongPassword = 0x03,
     /// Standard Enter prompt.
     PressEnter = 0x42,
+    /// Password prompt.
+    Password = 0x43,
+    /// Log message for exhausting password attempts.
+    LogInvalidPassword = 0x4a,
+    /// Password retry limit message.
+    InvalidPassword = 0x4b,
     /// An entry in a numbered selection list.
     ListOption = 0x88,
     /// Enter prompt with the RIP control strip.
     PressEnterContinue = 0xb5,
+    /// Name of the caller, for the system log.
+    LogCalling = 0x107,
     /// Caller RIP status, with a left-aligned text parameter.
     RipStatus = 0x16f,
+    /// Name lookup failure, for the system log.
+    LogUnknownName = 0x179,
+    /// Rejected name, for the system log.
+    LogBadName = 0x17e,
+    /// Initial caller name prompt, with an alias suffix.
+    FirstName = 0x20d,
+    /// Last name prompt, with an alias suffix.
+    LastName = 0x20e,
+    /// Optional alias suffix for the name prompt.
+    AliasSuffix = 0x20f,
+    /// Invalid name punctuation message.
+    InvalidName = 0x210,
 }
 
 impl StringId {
     /// The corresponding `.mad` source symbol.
     pub const fn symbol(self) -> &'static str {
         match self {
+            Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
+            Self::Password => "usr_pwd",
+            Self::LogInvalidPassword => "l_invalid_pwd",
+            Self::InvalidPassword => "invalid_pwd",
             Self::ListOption => "list_option",
             Self::PressEnterContinue => "press_enter_c",
+            Self::LogCalling => "so_and_so_calling",
             Self::RipStatus => "stat_11",
+            Self::LogUnknownName => "log_not_in_ulist",
+            Self::LogBadName => "bad_uword",
+            Self::FirstName => "what_first_name",
+            Self::LastName => "what_last_name",
+            Self::AliasSuffix => "s_alias",
+            Self::InvalidName => "invalid_punct",
         }
     }
 
