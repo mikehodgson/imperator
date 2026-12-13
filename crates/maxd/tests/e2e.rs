@@ -999,6 +999,78 @@ End Menu
 }
 
 #[tokio::test]
+async fn message_bored_wraps_lists_edits_and_saves_the_draft() {
+    use max_store::messages;
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nMsgArea LOCAL\n Style Public\nEnd MsgArea\n\
+             Menu MAIN\n Msg_Enter \"\" \"E Enter\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    send_line(&mut client, "e").await;
+    read_until(&mut client, "To (Enter cancels)").await;
+    send_line(&mut client, "All").await;
+    read_until(&mut client, "Subject (Enter cancels)").await;
+    send_line(&mut client, "Test editing").await;
+    read_until(&mut client, "1: ").await;
+    let first = "x".repeat(72);
+    send_line(&mut client, &format!("{first} original word")).await;
+    read_until(&mut client, "3: ").await;
+    send_line(&mut client, "delete me").await;
+    send_line(&mut client, "delete me too").await;
+    send_line(&mut client, "").await;
+    read_until(&mut client, "Edit command: ").await;
+    send_line(&mut client, "l").await;
+    let listed = read_until(&mut client, "Edit command: ").await;
+    assert!(listed.contains("Subject: Test editing"));
+    assert!(listed.contains("2: original word"));
+
+    for (prompt, answer) in [
+        ("Line number", "2"),
+        ("Find text", "ORIGINAL"),
+        ("Line text", "updated"),
+    ] {
+        if prompt == "Line number" {
+            send_line(&mut client, "e").await;
+        }
+        read_until(&mut client, prompt).await;
+        send_line(&mut client, answer).await;
+    }
+    read_until(&mut client, "Edit command: ").await;
+    send_line(&mut client, "d").await;
+    read_until(&mut client, "Line number").await;
+    send_line(&mut client, "3").await;
+    read_until(&mut client, "Last line").await;
+    send_line(&mut client, "4").await;
+    read_until(&mut client, "Edit command: ").await;
+    send_line(&mut client, "?").await;
+    assert!(
+        read_until(&mut client, "Edit command: ")
+            .await
+            .contains("Delete takes a range")
+    );
+    assert!(menu_command(&mut client, "s").await.contains("Saved."));
+    let body = daemon
+        .database()
+        .read_async(|db| {
+            let area = messages::area_by_tag(db, "LOCAL")?.unwrap();
+            Ok(messages::by_number(db, area.id, 1)?.unwrap().data.body)
+        })
+        .await
+        .unwrap();
+    assert_eq!(body, format!("{first}\rupdated word"));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 #[expect(
     clippy::too_many_lines,
     reason = "tests the browse scopes and options on a shared multi-area fixture"

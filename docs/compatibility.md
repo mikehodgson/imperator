@@ -130,6 +130,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | `msg_restrict` | M6-E01-S05 | IMPLEMENTED | Session-wide inclusive browse date filter |
 | `msg_track` | M6-E01-S05 | UNSUPPORTED | Recognized in menus; no tracker database or owner/status workflow |
 | `msg_enter` | M6-E02-S01 | IMPLEMENTED | Local, echomail, and netmail drafts |
+| BORED line editor | M6-E02-S02 | IMPLEMENTED | Numbered input, wrapping, `EDIT` commands, and `Uses BoredHelp` |
 | `msg_reply`, `msg_kill`, `msg_hurl`, `msg_forward`, `msg_change`, `msg_unreceive`, `msg_reply_area` | M6-E02-S04 | TODO |
 | `msg_upload`, `msg_xport`, `msg_download_attach` | M6-E02-S05 | TODO |
 | `msg_edit_user` | M5-E02-S03 | IMPLEMENTED | Targets the selected message's author or asks for a number when no message is selected |

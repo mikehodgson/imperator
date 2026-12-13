@@ -1,14 +1,17 @@
 use std::{io::Read, path::Path};
 
 use anyhow::Result;
-use max_config::{AreaTypes, MailFlag, MenuCommand, MessageArea, MessageStyleFlag as Style};
+use max_config::{
+    AreaTypes, DisplayFileKeyword, MailFlag, MenuCommand, MessageArea, MessageStyleFlag as Style,
+};
 use max_core::charset::ControlMode;
 use max_display::language::{Param, StringId};
 use max_paths::SysPath;
 use max_store::users::{self, User};
 use max_term::{
-    Echo, Key, Terminal,
+    Echo, Key, LineOptions, LineOutcome, Terminal,
     pager::{Flow, PagedOutput},
+    read_line,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -56,7 +59,7 @@ impl Session<'_> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        append_lines(login, io, &mut draft).await?;
+        append_lines(login, io, user, &mut draft).await?;
         loop {
             let id = user.id;
             let actor = login
@@ -72,7 +75,7 @@ impl Session<'_> {
                 }
                 C::EditSave => {}
                 C::EditAbort => return Ok(()),
-                C::EditContinue => append_lines(login, io, &mut draft).await?,
+                C::EditContinue => append_lines(login, io, &actor, &mut draft).await?,
                 C::EditList => list(login, io, user, &draft).await?,
                 C::EditEdit | C::EditInsert | C::EditDelete => {
                     edit_line(login, io, &mut draft, command).await?;
@@ -124,7 +127,7 @@ impl Session<'_> {
             .await?;
         } else {
             io.prompt(&login.displays, StringId::WriteMenu, &[],
-                b"\r\n[S]ave [A]bort [L]ist [E]dit [I]nsert [D]elete [C]ontinue\r\n[T]o [J]Subject [F]rom [H]andling [Q]uote [R]ead text file\r\n").await?;
+                b"\r\n[S]ave [A]bort [L]ist [E]dit [I]nsert [D]elete [C]ontinue\r\n[T]o [J]Subject [F]rom [H]andling [Q]uote [R]ead text file [?] Help\r\n").await?;
         }
         io.prompt(
             &login.displays,
@@ -159,7 +162,27 @@ impl Session<'_> {
                     return Ok(None);
                 }
             }
-        } else if let Key::Char(ch) = key
+        }
+        if key == Key::Char('?') {
+            if !login
+                .displays
+                .show(
+                    DisplayFileKeyword::BoredHelp,
+                    &mut io.keys,
+                    &mut io.writer,
+                    &io.caps,
+                    io.charset,
+                    Some(user),
+                )
+                .await?
+            {
+                io.prompt(&login.displays, StringId::BoredHelp, &[],
+                    b"\r\nUse Enter on an empty line to stop typing. Edit searches one line; Delete takes a range.\r\n").await?;
+            }
+            return Ok(None);
+        }
+        if menu.is_none()
+            && let Key::Char(ch) = key
             && let Some((_, cmd)) = DEFAULT_KEYS
                 .iter()
                 .find(|(key, _)| ch.eq_ignore_ascii_case(key))
@@ -325,7 +348,12 @@ pub(super) fn quote(original: &max_store::messages::Message) -> Vec<String> {
         .collect()
 }
 
-async fn append_lines<R, W>(login: &Login, io: &mut LoginIo<R, W>, draft: &mut Draft) -> Result<()>
+async fn append_lines<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    user: &User,
+    draft: &mut Draft,
+) -> Result<()>
 where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
@@ -334,14 +362,36 @@ where
         &login.displays,
         StringId::WriteBody,
         &[],
-        b"\r\nEnter message text. A single dot opens the edit menu.\r\n",
+        b"\r\nEnter message text. An empty line or single dot opens the edit menu; dot-space inserts a blank line.\r\n",
     )
     .await?;
+    let width = usize::from(screen_settings(user, io.caps.screen_size).width);
+    let mut carry = String::new();
     loop {
-        let line = io.long_line(Echo::Normal, 1024).await?;
-        if line == "." {
-            return Ok(());
-        }
+        let number = (draft.lines.len() + 1).to_string();
+        io.prompt(
+            &login.displays,
+            StringId::BoredNumber,
+            &[Param::Text(&number)],
+            b"%s: ",
+        )
+        .await?;
+        let mut options = LineOptions::new(width.min(80).saturating_sub(number.len() + 3).max(8));
+        options.initial = std::mem::take(&mut carry);
+        options.word_wrap = true;
+        let mut terminal = Terminal::new(&mut io.writer, io.caps.video_mode(), io.charset);
+        let line = match read_line(&mut io.keys, &mut terminal, options).await? {
+            LineOutcome::Done(line) if line.is_empty() || line == "." => return Ok(()),
+            LineOutcome::Done(line) if line == ". " => String::new(),
+            LineOutcome::Done(line) => line,
+            LineOutcome::Wrapped { line, carry: next } => {
+                terminal.write_text("\r\n").await?;
+                terminal.flush().await?;
+                carry = next;
+                line
+            }
+            LineOutcome::Pending | LineOutcome::Hotkey(_) => unreachable!("word-wrap input"),
+        };
         if !draft.append(vec![safe_line(&line)]) {
             return Notice::TooLong.show(login, io).await;
         }
@@ -360,6 +410,19 @@ where
         &mut io.keys,
         screen_settings(user, caps.screen_size),
     );
+    let header = login.displays.plain_text(
+        StringId::BoredHeader,
+        &[
+            Param::Text(&safe_line(&draft.data.from_name)),
+            Param::Text(&safe_line(&draft.data.to_name)),
+            Param::Text(&safe_line(&draft.data.subject)),
+        ],
+        b"\r\nFrom: %s\r\nTo: %s\r\nSubject: %s\r\n",
+        io.language,
+    )?;
+    if output.write(&header.replace("\r\n", "\n")).await? == Flow::Stop {
+        return Ok(());
+    }
     for (index, line) in draft.lines.iter().enumerate() {
         let row = login.displays.plain_text(
             StringId::WriteListedLine,
@@ -404,15 +467,65 @@ where
     }
     let at = index - 1;
     if command == C::EditDelete {
-        draft.lines.remove(at);
+        let last = prompt(
+            login,
+            io,
+            StringId::BoredDeleteEnd,
+            &[],
+            b"Last line (Enter uses first): ",
+        )
+        .await?;
+        let end = if last.trim().is_empty() {
+            index
+        } else if let Ok(end) = last.trim().parse::<usize>()
+            && (index..=max).contains(&end)
+        {
+            end
+        } else {
+            return Notice::Invalid.show(login, io).await;
+        };
+        draft.lines.drain(at..end);
+        return Ok(());
+    }
+    let (end, line) = if command == C::EditInsert {
+        (at, replacement_line(login, io).await?)
     } else {
-        io.prompt(&login.displays, StringId::WriteLine, &[], b"Line text: ")
-            .await?;
-        let line = io.long_line(Echo::Normal, 1024).await?;
-        let end = if command == C::EditInsert { at } else { at + 1 };
-        if !draft.replace(at..end, vec![safe_line(&line)]) {
-            return Notice::TooLong.show(login, io).await;
-        }
+        let old = &draft.lines[at];
+        io.prompt(
+            &login.displays,
+            StringId::WriteListedLine,
+            &[Param::Text(&index.to_string()), Param::Text(old)],
+            b"%s: %s\r\n",
+        )
+        .await?;
+        let search = prompt(
+            login,
+            io,
+            StringId::BoredSearch,
+            &[],
+            b"Find text (Enter prepends): ",
+        )
+        .await?;
+        let Some(start) = old.to_ascii_lowercase().find(&search.to_ascii_lowercase()) else {
+            return Notice::Invalid.show(login, io).await;
+        };
+        let line = replacement_line(login, io).await?;
+        let mut result = old.clone();
+        result.replace_range(start..start + search.len(), &line);
+        (at + 1, result)
+    };
+    if !draft.replace(at..end, vec![line]) {
+        return Notice::TooLong.show(login, io).await;
     }
     Ok(())
+}
+
+async fn replacement_line<R, W>(login: &Login, io: &mut LoginIo<R, W>) -> Result<String>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    io.prompt(&login.displays, StringId::WriteLine, &[], b"Line text: ")
+        .await?;
+    Ok(safe_line(&io.long_line(Echo::Normal, 1024).await?))
 }

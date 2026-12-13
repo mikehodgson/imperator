@@ -1,0 +1,10 @@
+BORED - message line editor
+
+Text wraps at the edge of your screen. To open the edit menu, press Enter
+on an empty line or type a single dot. Dot-space inserts a blank line.
+
+List shows the numbered draft. Edit replaces the first match on a line;
+an empty search inserts your replacement at the beginning. Insert adds a
+line, and Delete removes a numbered range. Continue resumes typing.
+
+Save posts the draft. Abort discards it.

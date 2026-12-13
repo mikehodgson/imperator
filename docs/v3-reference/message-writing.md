@@ -10,6 +10,13 @@ References: v3 `max/m_enter.c`, `max/m_header.c`, `max/mh_tty.c`,
 - BORED uses the configured `Edit Menu` (default: `EDIT`). Its commands
   edit the draft, not the stored message. Quoting copies text from an
   accessible original. Disk import inserts text, never display codes.
+  Entry prompts are numbered and carry partial words to the next line.
+  Enter on an empty line returns to EDIT. v4 also accepts `.` as an exit
+  shortcut and `. ` (dot followed by a space) for a blank line. List
+  includes the draft header. Edit replaces the first case-insensitive match;
+  leaving the search blank prepends the new text, as in `max/max_bor.c`.
+  Insert adds a line before its target. Delete takes an inclusive range.
+  The built-in menu's `?` shows `Uses BoredHelp` or built-in instructions.
 - Netmail accepts an explicit destination relative to the local FTN address.
   `Message Edit Ask` and `Message Edit Assume` set the privilege gates for
   optional and automatic FTN flags. A forced public/private area takes

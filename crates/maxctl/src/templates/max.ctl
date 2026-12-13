@@ -34,6 +34,7 @@ Session Section
     Uses BadLogon Misc\BadLogon
     Uses NotFound Misc\NotFound
     Uses ContentsHelp Hlp\Contents
+    Uses BoredHelp Hlp\Bored
 End Session Section
 
 Language Section

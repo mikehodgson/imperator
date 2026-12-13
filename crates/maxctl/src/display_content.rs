@@ -78,6 +78,11 @@ const SOURCES: &[(&str, &str, SourceKind)] = &[
         SourceKind::Mec,
     ),
     (
+        "Hlp/Bored.mec",
+        include_str!("content/Hlp/Bored.mec"),
+        SourceKind::Mec,
+    ),
+    (
         "Rip/Lobby.mer",
         include_str!("content/Rip/Lobby.mer"),
         SourceKind::Mer,

@@ -204,10 +204,21 @@ pub enum StringId {
     WriteEmpty = 0xf04a,
     /// Include or skip an optional draft action.
     WriteConfirm = 0xf04b,
+    /// BORED numbered input prompt.
+    BoredNumber = 0xf04c,
+    /// Header fields for BORED's draft list.
+    BoredHeader = 0xf04d,
+    /// Search prompt for the line replacement command.
+    BoredSearch = 0xf04e,
+    /// Last line of the range to remove.
+    BoredDeleteEnd = 0xf04f,
+    /// Fallback BORED instructions.
+    BoredHelp = 0xf050,
 }
 
 impl StringId {
     /// The corresponding `.mad` source symbol.
+    #[expect(clippy::too_many_lines, reason = "one mapping per language identifier")]
     pub const fn symbol(self) -> &'static str {
         match self {
             Self::WrongPassword => "wrong_pwd",
@@ -308,6 +319,11 @@ impl StringId {
             Self::WriteListedLine => "v4_write_listed_line",
             Self::WriteEmpty => "v4_write_empty",
             Self::WriteConfirm => "v4_write_confirm",
+            Self::BoredNumber => "v4_bored_number",
+            Self::BoredHeader => "v4_bored_header",
+            Self::BoredSearch => "v4_bored_search",
+            Self::BoredDeleteEnd => "v4_bored_delete_end",
+            Self::BoredHelp => "v4_bored_help",
         }
     }
 
