@@ -2,14 +2,24 @@
 #![allow(clippy::unwrap_used, clippy::unused_async_trait_impl)]
 
 use std::fs;
+use std::future::{Future, ready};
+use std::io;
 use std::io::Write as _;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use max_config::Transport;
+use max_config::{MadFile, Transport, V3Platform, expand_rle};
+use max_core::access::{AccessContext, AccessEvaluator};
+use max_display::files::{self, ArtOptions, Document, Format, Source, Variant};
+use max_display::interpreter::{self, Action, Host, Profile, Response};
+use max_legacy::mecca::Family;
+use max_paths::SysPath;
 use max_store::password::{PasswordHash, Verification};
 use max_store::users;
+use max_term::harness::VirtualScreen;
+use max_term::{ColourDepth, OutputCharset, TerminalEncoder, VideoMode};
 use maxd::Daemon;
 use russh::{ChannelMsg, client};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -57,6 +67,9 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         .output()
         .unwrap();
     assert!(check.status.success(), "{check:?}");
+    check_installed_language(&system);
+    check_installed_displays(&system);
+    check_logo_snapshots(&system).await;
     for file in [
         "max.ctl",
         "access.ctl",
@@ -90,11 +103,377 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     tokio::time::timeout(Duration::from_secs(15), check_transports(&daemon))
         .await
         .unwrap();
+    check_signup_and_login(&daemon).await;
     check_key_editor(&system);
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
-fn check_key_editor(system: &std::path::Path) {
+fn check_installed_language(system: &Path) {
+    let paths = SysPath::new(system).unwrap();
+    let installed = MadFile::load("Lang/english.mad", &paths, V3Platform::Nt).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/v3/system");
+    let legacy = MadFile::load(
+        "Lang/english.mad",
+        &SysPath::new(fixture).unwrap(),
+        V3Platform::Nt,
+    )
+    .unwrap();
+    let legacy_symbols: Vec<_> = installed
+        .symbols
+        .iter()
+        .filter(|symbol| !symbol.name.starts_with("v4_"))
+        .collect();
+    assert_eq!(legacy_symbols.len(), legacy.symbols.len());
+    for expected in &legacy.symbols {
+        let actual = installed
+            .symbols
+            .iter()
+            .find(|symbol| symbol.name == expected.name)
+            .unwrap();
+        assert_eq!(
+            (
+                actual.number,
+                actual.heap,
+                actual.numeric,
+                actual.no_rle,
+                actual.mex,
+                actual.user_heap,
+            ),
+            (
+                expected.number,
+                expected.heap,
+                expected.numeric,
+                expected.no_rle,
+                expected.mex,
+                expected.user_heap,
+            ),
+            "{} ABI metadata differs",
+            expected.name
+        );
+        let installed_text = expand_rle(installed.table.string(actual.number).unwrap());
+        let legacy_text = expand_rle(legacy.table.string(expected.number).unwrap());
+        assert_eq!(
+            format_directives(&installed_text),
+            format_directives(&legacy_text),
+            "{} parameter format differs",
+            expected.name
+        );
+        if matches!(expected.name.as_str(), "press_enter_c" | "stat_11") {
+            assert!(installed.table.alternate(actual.number).is_some());
+        }
+    }
+
+    let v4_symbols = [
+        "wrong_pwd",
+        "press_enter_s",
+        "usr_pwd",
+        "l_invalid_pwd",
+        "invalid_pwd",
+        "enter_city",
+        "enter_phone",
+        "enter_name",
+        "list_option",
+        "press_enter_c",
+        "so_and_so_calling",
+        "stat_11",
+        "log_not_in_ulist",
+        "log_applic",
+        "bad_uword",
+        "what_first_name",
+        "what_last_name",
+        "s_alias",
+        "invalid_punct",
+        "pvt_system",
+        "get_pwd1",
+        "check_pwd2",
+        "v4_confirm_application",
+        "v4_real_name",
+        "v4_data_phone",
+        "v4_choose_video",
+        "v4_choose_charset",
+        "v4_choose_colour",
+        "v4_invalid_choice",
+        "v4_weak_password",
+        "v4_password_mismatch",
+        "v4_name_taken",
+        "v4_no_account",
+        "v4_signed_in",
+        "v4_confirm_logoff",
+    ];
+    for symbol in v4_symbols {
+        assert!(installed.symbol(symbol).is_some(), "missing {symbol}");
+        if symbol.starts_with("v4_") {
+            let symbol = installed.symbol(symbol).unwrap();
+            assert!(installed.table.alternate(symbol.number).is_some());
+        }
+    }
+}
+
+fn check_installed_displays(system: &Path) {
+    let paths = SysPath::new(system).unwrap();
+    for (name, folder) in [
+        ("Logo", "Misc"),
+        ("Welcome", "Misc"),
+        ("Application", "Misc"),
+        ("NewUser1", "Misc"),
+        ("NewUser2", "Misc"),
+        ("ByeBye", "Misc"),
+        ("Busy", "Misc"),
+        ("TimeWarn", "Misc"),
+        ("DayLimit", "Misc"),
+        ("NotFound", "Misc"),
+        ("BadLogon", "Misc"),
+        ("Contents", "Hlp"),
+        ("Main", "Hlp"),
+    ] {
+        let base = format!("{folder}\\{name}");
+        for extension in ["mec", "mer", "bbs", "gbs", "rbs"] {
+            assert!(
+                system
+                    .join(folder)
+                    .join(format!("{name}.{extension}"))
+                    .is_file()
+            );
+        }
+        for (variant, expected_file) in [
+            (
+                Variant {
+                    mode: VideoMode::Tty,
+                    rip: false,
+                    language: Some("english"),
+                },
+                format!("{name}.bbs"),
+            ),
+            (
+                Variant {
+                    mode: VideoMode::Ansi,
+                    rip: false,
+                    language: Some("english"),
+                },
+                format!("{name}.gbs"),
+            ),
+            (
+                Variant {
+                    mode: VideoMode::Ansi,
+                    rip: true,
+                    language: Some("english"),
+                },
+                format!("{name}.rbs"),
+            ),
+        ] {
+            let Source::File(path, Format::Compiled) =
+                files::resolve(&paths, &base, variant).unwrap()
+            else {
+                panic!("{base} did not resolve to a compiled display");
+            };
+            assert_eq!(path.file_name().unwrap().to_string_lossy(), expected_file);
+        }
+    }
+}
+
+async fn check_logo_snapshots(system: &Path) {
+    let logo = files::read(system.join("Misc").join("Logo.gbs"), Format::Compiled)
+        .await
+        .unwrap();
+    let caller = AccessContext {
+        privilege: 0,
+        real_privilege: 0,
+        keys: 0,
+        name: String::new(),
+        alias: String::new(),
+    };
+    let access = AccessEvaluator::default();
+    for (name, mode, depth) in [
+        ("tty", VideoMode::Tty, ColourDepth::Classic16),
+        ("ansi-16", VideoMode::Ansi, ColourDepth::Classic16),
+        ("ansi-256", VideoMode::Ansi, ColourDepth::Indexed256),
+        ("ansi-truecolor", VideoMode::Ansi, ColourDepth::TrueColor),
+    ] {
+        let mut host = DisplayTestHost::new();
+        let profile = Profile {
+            access: &access,
+            caller: &caller,
+            class_keys: &[],
+            rip: false,
+            columns: 80,
+            art: ArtOptions::default(),
+        };
+        interpreter::render(
+            logo.bytes.clone(),
+            TerminalEncoder::new(mode, OutputCharset::Utf8).with_colour(depth, false),
+            &profile,
+            &mut host,
+        )
+        .await
+        .unwrap();
+        insta::assert_snapshot!(format!("fresh-logo-{name}"), host.screen.snapshot());
+    }
+
+    let rip = files::read(system.join("Misc").join("Logo.rbs"), Format::Compiled)
+        .await
+        .unwrap();
+    let mut host = DisplayTestHost::new();
+    let profile = Profile {
+        access: &access,
+        caller: &caller,
+        class_keys: &[],
+        rip: true,
+        columns: 80,
+        art: ArtOptions::default(),
+    };
+    interpreter::render(
+        rip.bytes,
+        TerminalEncoder::new(VideoMode::Ansi, OutputCharset::Utf8),
+        &profile,
+        &mut host,
+    )
+    .await
+    .unwrap();
+    insta::assert_snapshot!(
+        "fresh-logo-rip",
+        String::from_utf8_lossy(host.screen.raw()).into_owned()
+    );
+}
+
+struct DisplayTestHost {
+    screen: VirtualScreen,
+}
+
+impl DisplayTestHost {
+    fn new() -> Self {
+        Self {
+            screen: VirtualScreen::new(24, 80, OutputCharset::Utf8),
+        }
+    }
+}
+
+impl Host for DisplayTestHost {
+    fn write(&mut self, bytes: &[u8]) -> impl Future<Output = io::Result<()>> + Send {
+        self.screen.feed(bytes);
+        ready(Ok(()))
+    }
+
+    fn load(&mut self, name: &str) -> impl Future<Output = io::Result<Document>> + Send {
+        ready(Err(io::Error::other(name.to_owned())))
+    }
+
+    fn action(&mut self, _action: Action<'_>) -> impl Future<Output = io::Result<Response>> + Send {
+        ready(Ok(Response::Continue))
+    }
+
+    fn value(&self, family: Family, code: u8, _fixed: &[u8]) -> Option<String> {
+        (family == Family::Maximus && code == 3).then(|| "Snapshot BBS".to_owned())
+    }
+}
+
+fn format_directives(bytes: &[u8]) -> Vec<String> {
+    let mut formats = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] != b'%' {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        index += 1;
+        if bytes.get(index) == Some(&b'%') {
+            index += 1;
+            continue;
+        }
+        while bytes
+            .get(index)
+            .is_some_and(|byte| b"-+ #0'0123456789.*hlLjzt".contains(byte))
+        {
+            index += 1;
+        }
+        if bytes
+            .get(index)
+            .is_some_and(|byte| b"diuoxXfFeEgGaAcsp".contains(byte))
+        {
+            index += 1;
+            formats.push(String::from_utf8_lossy(&bytes[start..index]).into_owned());
+        }
+    }
+    formats
+}
+
+async fn check_signup_and_login(daemon: &Daemon) {
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let secret = "fresh signup password";
+    let mut caller = TcpStream::connect(address).await.unwrap();
+    let logo = read_until(&mut caller, "Name: ").await;
+    assert!(logo.contains("Name: Caf"), "{logo}");
+    caller.write_all(b"Fresh Caller\r").await.unwrap();
+    let application = read_until(&mut caller, "Apply for an account").await;
+    assert!(application.contains("Account not found"));
+    caller.write_all(b"y\r").await.unwrap();
+    let city = read_until(&mut caller, "City or location: ").await;
+    assert!(city.contains("Create your Maximus account"));
+    caller.write_all(b"Seattle\r").await.unwrap();
+    let password = read_until(&mut caller, "Choose a password: ").await;
+    assert!(password.contains("A little about you"));
+    caller
+        .write_all(format!("{secret}\r").as_bytes())
+        .await
+        .unwrap();
+    read_until(&mut caller, "Repeat the password: ").await;
+    caller
+        .write_all(format!("{secret}\r").as_bytes())
+        .await
+        .unwrap();
+    read_until(&mut caller, "Video [").await;
+    caller.write_all(b"ANSI\r").await.unwrap();
+    read_until(&mut caller, "Charset [").await;
+    caller.write_all(b"UTF-8\r").await.unwrap();
+    read_until(&mut caller, "Colours [").await;
+    caller.write_all(b"256\r").await.unwrap();
+    let created = read_until(&mut caller, "Signed in.").await;
+    assert!(created.contains("Your display preferences"));
+    assert!(created.contains("Welcome to "));
+    drop(caller);
+
+    let mut caller = TcpStream::connect(address).await.unwrap();
+    read_until(&mut caller, "Name: ").await;
+    caller.write_all(b"Fresh Caller\r").await.unwrap();
+    read_until(&mut caller, "Password: ").await;
+    caller
+        .write_all(format!("{secret}\r").as_bytes())
+        .await
+        .unwrap();
+    let signed_in = read_until(&mut caller, "Signed in.").await;
+    assert!(signed_in.contains("Welcome to "));
+    assert!(!signed_in.contains(secret));
+}
+
+async fn read_until(stream: &mut TcpStream, needle: &str) -> String {
+    tokio::time::timeout(Duration::from_secs(15), async {
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 512];
+        loop {
+            let count = stream.read(&mut chunk).await.unwrap();
+            assert_ne!(count, 0, "connection ended before {needle:?}: {bytes:?}");
+            bytes.extend_from_slice(&chunk[..count]);
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            if text.contains("Enable RIP graphics? [Y/n] ") {
+                stream.write_all(b"n").await.unwrap();
+                bytes.clear();
+                continue;
+            }
+            if text.contains("Enable RIP graphics? [Y/n] ") {
+                stream.write_all(b"n").await.unwrap();
+                bytes.clear();
+                continue;
+            }
+            if text.contains(needle) {
+                return text;
+            }
+        }
+    })
+    .await
+    .unwrap()
+}
+
+fn check_key_editor(system: &Path) {
     let path = system.join("Keys").join("ssh_host_ed25519_key");
     let key = russh::keys::PrivateKey::read_openssh_file(path).unwrap();
     let fingerprint = key
@@ -135,13 +514,7 @@ async fn check_transports(daemon: &Daemon) {
                 .await
                 .unwrap();
         }
-        let mut text = Vec::new();
-        let mut chunk = [0; 512];
-        while !logo_seen(&text) {
-            let count = caller.read(&mut chunk).await.unwrap();
-            assert_ne!(count, 0, "{text:?}");
-            text.extend_from_slice(&chunk[..count]);
-        }
+        read_until_logo(&mut caller).await;
     }
     let mut ssh = client::connect(
         Arc::new(client::Config::default()),
@@ -160,9 +533,29 @@ async fn check_transports(daemon: &Daemon) {
     let mut text = Vec::new();
     while !logo_seen(&text) {
         match channel.wait().await {
-            Some(ChannelMsg::Data { data }) => text.extend_from_slice(&data),
+            Some(ChannelMsg::Data { data }) => {
+                text.extend_from_slice(&data);
+                if String::from_utf8_lossy(&text).contains("Enable RIP graphics? [Y/n] ") {
+                    channel.data(&b"n"[..]).await.unwrap();
+                    text.clear();
+                }
+            }
             Some(_) => {}
             None => panic!("SSH closed before the logo: {text:?}"),
+        }
+    }
+}
+
+async fn read_until_logo(stream: &mut TcpStream) {
+    let mut text = Vec::new();
+    let mut chunk = [0; 512];
+    while !logo_seen(&text) {
+        let count = stream.read(&mut chunk).await.unwrap();
+        assert_ne!(count, 0, "connection ended before the logo: {text:?}");
+        text.extend_from_slice(&chunk[..count]);
+        if String::from_utf8_lossy(&text).contains("Enable RIP graphics? [Y/n] ") {
+            stream.write_all(b"n").await.unwrap();
+            text.clear();
         }
     }
 }

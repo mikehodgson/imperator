@@ -1,0 +1,30 @@
+---
+source: crates/maxctl/tests/install.rs
+expression: host.screen.snapshot()
+---
+
++--------------------------------------------------------------+
+|                         MAXIMUS                              |
++--------------------------------------------------------------+
+
+
+Name: Snapshot BBS
+Community BBS
+Telnet | RLogin | SSH
+
+Sign in with your account, or create a new one.
+--- attributes ---
+ 2, 1: fg=Rgb(2, 140, 255) bg=Indexed(236)
+ 2,65: fg=Default bg=Default
+ 3, 1: fg=Rgb(2, 140, 255) bg=Indexed(236)
+ 3,65: fg=Default bg=Default
+ 4, 1: fg=Rgb(2, 140, 255) bg=Indexed(236)
+ 4,65: fg=Default bg=Default
+ 7, 1: fg=Rgb(2, 140, 255) bg=Indexed(236)
+ 7,19: fg=Default bg=Default
+ 8, 1: fg=Rgb(2, 140, 255) bg=Indexed(236)
+ 8,14: fg=Default bg=Default
+ 9, 1: fg=Rgb(2, 140, 255) bg=Indexed(236)
+ 9,22: fg=Default bg=Default
+11, 1: fg=Rgb(2, 140, 255) bg=Indexed(236)
+11,48: fg=Default bg=Default

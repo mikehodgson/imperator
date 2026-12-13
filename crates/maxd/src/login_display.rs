@@ -11,6 +11,7 @@ use max_core::access::{AccessContext, AccessEvaluator};
 use max_display::files::{self, ArtOptions, Document, Source, Variant};
 use max_display::interpreter::{self, Action, Host, Profile, Response};
 use max_display::language::{self, Language, Languages, Param, StringId};
+use max_legacy::mecca::Family;
 use max_paths::SysPath;
 use max_store::users::User;
 use max_term::avatar::AvatarTranslator;
@@ -23,6 +24,7 @@ pub(crate) struct LoginDisplays {
     language: Option<DefaultLanguage>,
     access: AccessEvaluator,
     pub(crate) check_rip: bool,
+    system_name: String,
 }
 
 enum DefaultLanguage {
@@ -110,6 +112,11 @@ impl LoginDisplays {
             language,
             access: access.evaluator(),
             check_rip,
+            system_name: settings
+                .system
+                .name
+                .clone()
+                .unwrap_or_else(|| "Maximus".to_owned()),
         })
     }
 
@@ -141,6 +148,7 @@ impl LoginDisplays {
                 rip,
                 language: self.language.as_ref().map(DefaultLanguage::tag),
             },
+            system_name: &self.system_name,
         };
         let document = match host.source(name).await? {
             Source::File(path, format) => files::read(path, format).await?,
@@ -241,6 +249,7 @@ struct LoginHost<'a, R, W> {
     keys: &'a mut KeyReader<R>,
     writer: &'a mut W,
     variant: Variant<'a>,
+    system_name: &'a str,
 }
 
 impl<R, W> LoginHost<'_, R, W> {
@@ -318,6 +327,13 @@ where
             }
             Action::AutoMore(_) | Action::AbortCheck(_) => Ok(Response::Continue),
             _ => Ok(Response::Unsupported),
+        }
+    }
+
+    fn value(&self, family: Family, code: u8, _fixed: &[u8]) -> Option<String> {
+        match (family, code) {
+            (Family::Maximus, 3) => Some(self.system_name.to_owned()),
+            _ => None,
         }
     }
 }
