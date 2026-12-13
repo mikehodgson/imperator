@@ -8,6 +8,8 @@ mod application;
 mod call;
 mod login;
 mod login_display;
+#[cfg(test)]
+mod menu;
 mod ssh_auth;
 
 use std::net::SocketAddr;
