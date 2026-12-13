@@ -5,13 +5,22 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
-use max_config::{ConfigCheck, Severity};
+use max_admin::{
+    Command as AdminCommand, Endpoint, Message, PROTOCOL_VERSION, Reply, Request, Response,
+    read_frame, write_frame,
+};
+#[cfg(unix)]
+use max_config::system_resolver;
+use max_config::{ConfigCheck, MaxCtlSettings, Severity, SystemConfig};
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
+    /// System directory or its max.ctl entry file.
+    #[arg(long, global = true, default_value = ".")]
+    system: PathBuf,
     #[command(subcommand)]
     command: Command,
 }
@@ -21,6 +30,33 @@ enum Command {
     /// Configuration tools.
     #[command(subcommand)]
     Config(ConfigCommand),
+    /// Show server and node status.
+    Status,
+    /// List active nodes.
+    Nodes,
+    /// Broadcast a message to connected callers.
+    Broadcast {
+        /// Message to display.
+        message: String,
+    },
+    /// Disconnect one node.
+    Kick {
+        /// One-based node number.
+        node: u16,
+    },
+    /// Request a configuration reload.
+    Reload,
+    /// Gracefully stop the server.
+    Shutdown {
+        /// Message shown to connected callers.
+        #[arg(long, default_value = "The system is shutting down.")]
+        message: String,
+        /// Maximum seconds to let sessions finish.
+        #[arg(long, default_value_t = 30)]
+        grace: u64,
+    },
+    /// Stream server control events until Ctrl-C.
+    Events,
 }
 
 #[derive(Debug, Subcommand)]
@@ -53,6 +89,164 @@ fn main() -> Result<ExitCode> {
                 ExitCode::SUCCESS
             })
         }
+        command => {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?;
+            runtime.block_on(run_admin(&cli.system, command))?;
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+async fn run_admin(system: &Path, command: Command) -> Result<()> {
+    if matches!(&command, Command::Events) {
+        let endpoint = resolve_endpoint(system)?;
+        let mut stream = max_admin::connect(&endpoint)
+            .await
+            .with_context(|| format!("cannot connect to admin endpoint {}", endpoint.address()))?;
+        send_request(&mut stream, 1, AdminCommand::Subscribe).await?;
+        match read_frame(&mut stream).await? {
+            Some(Message::Response(Response {
+                id: 1,
+                result: Ok(Reply::Subscribed),
+                ..
+            })) => println!("Subscribed; press Ctrl-C to stop."),
+            Some(Message::Response(response)) => {
+                bail!("admin subscription failed: {:?}", response.result)
+            }
+            other => bail!("unexpected admin subscription response: {other:?}"),
+        }
+        loop {
+            tokio::select! {
+                result = read_frame(&mut stream) => match result? {
+                    Some(Message::Event(event)) => println!("{event:?}"),
+                    Some(message) => println!("{message:?}"),
+                    None => bail!("admin connection closed"),
+                },
+                result = tokio::signal::ctrl_c() => {
+                    result?;
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    let admin_command = match command {
+        Command::Status => AdminCommand::Status,
+        Command::Nodes => AdminCommand::Nodes,
+        Command::Broadcast { message } => AdminCommand::Broadcast { message },
+        Command::Kick { node } => AdminCommand::Kick { node },
+        Command::Reload => AdminCommand::Reload,
+        Command::Shutdown { message, grace } => AdminCommand::Shutdown {
+            message,
+            grace_seconds: grace,
+        },
+        Command::Config(_) | Command::Events => bail!("invalid admin command"),
+    };
+    let endpoint = resolve_endpoint(system)?;
+    let mut stream = max_admin::connect(&endpoint)
+        .await
+        .with_context(|| format!("cannot connect to admin endpoint {}", endpoint.address()))?;
+    send_request(&mut stream, 1, admin_command).await?;
+    match read_frame(&mut stream).await? {
+        Some(Message::Response(response))
+            if response.version == PROTOCOL_VERSION && response.id == 1 =>
+        {
+            match response.result {
+                Ok(Reply::Status(status)) => {
+                    println!(
+                        "Maximus v{} — up {}s — {} of {} nodes in use",
+                        status.version,
+                        status.uptime_seconds,
+                        status.nodes_in_use,
+                        status.node_capacity
+                    );
+                    for listener in status.listeners {
+                        println!("  {listener}");
+                    }
+                }
+                Ok(Reply::Nodes(nodes)) if nodes.is_empty() => println!("No nodes are in use."),
+                Ok(Reply::Nodes(nodes)) => {
+                    println!("Node  Transport  Peer  Connected");
+                    for node in nodes {
+                        println!(
+                            "{:<5} {:<10} {:<24} {}s",
+                            node.number, node.transport, node.peer, node.connected_seconds
+                        );
+                    }
+                }
+                Ok(Reply::Accepted { message }) => println!("{message}"),
+                Ok(Reply::Subscribed) => bail!("unexpected subscription response"),
+                Err(message) => bail!("admin command failed: {message}"),
+            }
+        }
+        Some(message) => bail!("unexpected admin response: {message:?}"),
+        None => bail!("admin connection closed before replying"),
+    }
+    Ok(())
+}
+
+async fn send_request<W>(stream: &mut W, id: u64, command: AdminCommand) -> Result<()>
+where
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    write_frame(
+        stream,
+        &Message::Request(Request {
+            version: PROTOCOL_VERSION,
+            id,
+            command,
+        }),
+    )
+    .await?;
+    Ok(())
+}
+
+fn resolve_endpoint(system: &Path) -> Result<Endpoint> {
+    let entry = if system.is_dir() {
+        system.join("max.ctl")
+    } else {
+        system.to_path_buf()
+    };
+    let (config, diagnostics) = SystemConfig::load(&entry)
+        .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;
+    let settings = MaxCtlSettings::parse(&config)
+        .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;
+    for diagnostic in diagnostics.iter().chain(&settings.diagnostics) {
+        match diagnostic.severity {
+            Severity::Error => {
+                tracing::error!(location = %diagnostic.location, "{}", diagnostic.message);
+            }
+            Severity::Warning => {
+                tracing::warn!(location = %diagnostic.location, "{}", diagnostic.message);
+            }
+            Severity::Info => {
+                tracing::info!(location = %diagnostic.location, "{}", diagnostic.message);
+            }
+        }
+    }
+    let system_root = config.entry.parent().unwrap_or(&config.entry);
+    #[cfg(unix)]
+    {
+        match settings.v4.admin_socket.as_deref() {
+            Some(path) => {
+                let resolver = system_resolver(&config, Some(&settings))
+                    .context("cannot resolve Admin Socket from max.ctl")?;
+                let path = resolver
+                    .resolve(path)
+                    .with_context(|| format!("invalid Admin Socket {path:?}"))?;
+                Ok(Endpoint::Unix(path))
+            }
+            None => Ok(Endpoint::for_system(system_root, None)?),
+        }
+    }
+    #[cfg(windows)]
+    {
+        Ok(Endpoint::for_system(
+            system_root,
+            settings.v4.admin_socket.as_deref(),
+        )?)
     }
 }
 

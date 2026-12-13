@@ -1,0 +1,73 @@
+# Local administration protocol
+
+`maxd` exposes its administrative API only over a local operating-system
+endpoint. It is not a TCP listener and is not reachable through Telnet,
+RLogin, or SSH.
+
+## Endpoint and permissions
+
+On Linux, the default endpoint is `<system>/max-admin.sock`. `maxd` creates
+the socket with mode `0600`; only the account running `maxd` can connect.
+An `Admin Socket` setting may select another path. A relative path is
+resolved beneath the system directory and is confined by the same `Path
+Remap` policy as other configured paths.
+
+On Windows, the default endpoint is a per-system named pipe beneath
+`\\.\pipe\`. `Admin Socket` may provide a full `\\.\pipe\<name>` override;
+other values are used to derive a per-system pipe name. The pipe has a
+protected DACL granting full access only to its owner and LocalSystem, and
+rejects remote clients.
+
+If the endpoint already exists or its permissions cannot be secured,
+`maxd` fails to start rather than exposing an unsecured control channel.
+
+## Framing and versions
+
+Each message is UTF-8 JSON preceded by a four-byte unsigned big-endian
+payload length. A frame must contain at least one byte and may not exceed
+1 MiB. The JSON envelope has a `type` (`request`, `response`, or `event`)
+and a `body`. The protocol version is `1`; clients include it on every
+request and the server rejects unsupported versions.
+
+A request contains a monotonically chosen client request `id` and one
+command. The response echoes the `id` and contains either the result or a
+human-readable error. Clients should not assume that future protocol
+versions preserve the JSON representation.
+
+## Commands
+
+| Command | Result |
+|---|---|
+| `status` | Server version, uptime, listener addresses, and node use/capacity. |
+| `nodes` | Active node number, transport, peer address, and connected duration. |
+| `broadcast` | Displays a message to every active session and reports the recipient count. Messages are limited to 1024 UTF-8 bytes. |
+| `kick` | Disconnects one active node; an inactive node is an error. |
+| `reload` | Records a reload request and emits an event. Runtime listener/configuration changes still require restarting `maxd`; the response says so explicitly. |
+| `shutdown` | Sends a caller-facing warning, then requests a graceful shutdown with the supplied grace period. |
+| `subscribe` | Keeps the connection open and streams subsequent administrative events. |
+
+Events include accepted broadcasts, node kicks, reload requests, and
+shutdown requests. Each event carries a server-local increasing sequence
+number and the request ID that established its subscription. Subscribers
+that cannot keep up are logged and may miss events; reconnect and query
+`status`/`nodes` to resynchronize.
+
+## CLI
+
+Use `maxctl` to issue commands to the local `maxd` endpoint. By default it
+reads `max.ctl` from the current directory; `--system` accepts either a
+system directory or its `max.ctl` file:
+
+```text
+maxctl --system /srv/maximus status
+maxctl --system /srv/maximus nodes
+maxctl --system /srv/maximus broadcast "Scheduled maintenance"
+maxctl --system /srv/maximus kick 3
+maxctl --system /srv/maximus reload
+maxctl --system /srv/maximus shutdown --message "Maintenance" --grace 30
+maxctl --system /srv/maximus events
+```
+
+`events` streams administrative events until Ctrl-C. `reload` currently
+records a request but does not apply runtime configuration changes; restart
+`maxd` to apply them.

@@ -44,6 +44,7 @@ This is the target architecture. Changes to it go through an ADR in
 | `max-term` | lib | Terminal layer: output encoder (TTY/ANSI/AVATAR/RIP × CP437/UTF-8 × 16/256/24-bit colour), AVATAR→ANSI translator, colour model with nearest-colour downsampling, RIP-safe output, capability detection, input key decoder, line input with limits, the More pager, and hotkey handling. |
 | `max-display` | lib | Display-file engine: the compiled MECCA token interpreter, plain/ANSI/AVATAR/RIP files (with SAUCE and extended colour), language-string formatting, and the MECCA compiler library. |
 | `max-net` | lib | Listeners and transports: Telnet protocol, RLogin, SSH (via `russh`) including the SFTP/SCP subsystems, node allocation, rate limits, and bans. |
+| `max-admin` | lib | Versioned local admin message protocol, framing, and OS-local socket/named-pipe transports shared by `maxd` and `maxctl`. |
 | `max-xfer` | lib | Xmodem/Ymodem/Zmodem senders and receivers over a byte stream, plus the transfer-accounting hooks. |
 | `max-mex` | lib | MEX compiler (lexer, parser, code generation to `.VM`) and the VM (loader, interpreter, intrinsic trait). |
 | `max-ftn` | lib | FTN packets, bundles, BSO outbound, tosser, scanner, router, and dupe database. |
@@ -56,8 +57,9 @@ This is the target architecture. Changes to it go through an ADR in
 
 Dependency direction:
 `core ← paths ← config ← legacy ← store ← term ← display ← (net, xfer, mex, ftn) ← session ← maxd`.
-`import` depends on config, legacy, and store only. Lower crates never
-depend on higher ones.
+`max-admin` is a leaf shared by `maxd` and `maxctl`; `maxctl` also reads
+`max.ctl` to resolve the local endpoint. `import` depends on config,
+legacy, and store only. Lower crates never depend on higher ones.
 
 ## 3. Storage
 

@@ -17,6 +17,6 @@ pub use connection::{Connection, ConnectionInfo, Control, RemoteUser, SshMethod,
 pub use gate::{Gate, GateSettings, IpNet, Verdict};
 pub use nodes::{NodeInfo, NodeLease, NodeManager};
 pub use rlogin::RloginOptions;
-pub use server::{Server, ServerSettings, Session, SessionHandler, ShutdownSignal};
+pub use server::{Server, ServerSettings, Session, SessionEvent, SessionHandler, ShutdownSignal};
 pub use ssh::{Authenticator, SshServer};
 pub use telnet::TelnetOptions;

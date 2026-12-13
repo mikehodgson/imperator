@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::Instant;
 
@@ -101,6 +101,8 @@ pub struct Session {
     pub shutdown: ShutdownSignal,
     /// Admission state, for recording failed and successful logins.
     pub gate: Arc<Gate>,
+    /// Messages sent by local administrators and a request to disconnect.
+    pub events: mpsc::UnboundedReceiver<SessionEvent>,
 }
 
 impl Session {
@@ -108,6 +110,15 @@ impl Session {
     pub async fn idle(&self) {
         self.connection.control.idle(self.idle_timeout).await;
     }
+}
+
+/// An event directed to an active session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionEvent {
+    /// Display a message to the caller.
+    Broadcast(String),
+    /// Disconnect this caller.
+    Kick,
 }
 
 /// A boxed session future.
@@ -196,6 +207,7 @@ struct Inner {
     handler: Arc<dyn SessionHandler>,
     shutdown: watch::Sender<Option<String>>,
     tasks: Arc<Tasks>,
+    sessions: Mutex<HashMap<u16, mpsc::UnboundedSender<SessionEvent>>>,
 }
 
 /// Accepts callers on any number of listeners.
@@ -225,6 +237,7 @@ impl Server {
                 handler,
                 shutdown,
                 tasks: Arc::default(),
+                sessions: Mutex::default(),
             }),
         }
     }
@@ -245,6 +258,40 @@ impl Server {
     #[must_use]
     pub fn active(&self) -> usize {
         self.inner.tasks.lock().len()
+    }
+
+    /// Sends `message` to every active session and returns the number of
+    /// sessions that accepted it.
+    pub fn broadcast(&self, message: &str) -> usize {
+        let mut sessions = self
+            .inner
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut recipients = 0;
+        sessions.retain(|_, sender| {
+            if sender
+                .send(SessionEvent::Broadcast(message.to_owned()))
+                .is_ok()
+            {
+                recipients += 1;
+                true
+            } else {
+                false
+            }
+        });
+        recipients
+    }
+
+    /// Requests that `node` be disconnected. Returns `false` if the node
+    /// is not currently running a session.
+    pub fn kick(&self, node: u16) -> bool {
+        self.inner
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&node)
+            .is_some_and(|sender| sender.send(SessionEvent::Kick).is_ok())
     }
 
     /// A signal that fires when a shutdown starts.
@@ -328,12 +375,24 @@ impl Server {
             return;
         };
         tracing::info!(?transport, %peer, node = node.node(), "session start");
+        let node_number = node.node();
+        let (events_tx, events_rx) = mpsc::unbounded_channel();
+        self.inner
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(node_number, events_tx);
+        let _registration = SessionRegistration {
+            sessions: &self.inner.sessions,
+            node: node_number,
+        };
         let session = Session {
             connection,
             node,
             idle_timeout: settings.idle_timeout,
             shutdown: self.shutdown_signal(),
             gate: Arc::clone(&self.inner.gate),
+            events: events_rx,
         };
         self.inner.handler.run(session).await;
         tracing::info!(?transport, %peer, "session end");
@@ -357,5 +416,19 @@ impl Server {
         }
         let _ = tokio::time::timeout(ABORT_TIMEOUT, self.inner.tasks.wait_empty()).await;
         aborted.len()
+    }
+}
+
+struct SessionRegistration<'a> {
+    sessions: &'a Mutex<HashMap<u16, mpsc::UnboundedSender<SessionEvent>>>,
+    node: u16,
+}
+
+impl Drop for SessionRegistration<'_> {
+    fn drop(&mut self) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.node);
     }
 }

@@ -32,6 +32,7 @@ them.
 | [docs/compatibility.md](docs/compatibility.md) | Every v3 artefact and how v4 treats it |
 | [docs/terminal.md](docs/terminal.md) | The terminal layer: video modes, colour, paging, capabilities, RIP, and extensions |
 | [docs/network.md](docs/network.md) | Network transports: Telnet, RLogin, SSH, nodes, bans, and `maxd` |
+| [docs/admin-protocol.md](docs/admin-protocol.md) | Local admin endpoint, protocol framing, permissions, and `maxctl` commands |
 | [docs/migration-guide.md](docs/migration-guide.md) | Optional: upgrading a v3 system to v4 with `max-import` (draft) |
 | [docs/decisions/](docs/decisions/) | Architecture decision records (ADRs) |
 | [docs/v3-reference/](docs/v3-reference/) | Notes on v3 formats and behaviour, verified against fixtures |

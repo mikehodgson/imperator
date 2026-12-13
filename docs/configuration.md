@@ -28,7 +28,7 @@ in effect.
 | `Ban Duration <duration>` | `1h` | Default temporary-ban length. |
 | `Ban Deny <address-or-CIDR>` | none | Adds an IP address or network to the deny list; repeatable. |
 | `Ban Allow <address-or-CIDR>` | none | Adds an IP address or network to the allow list; repeatable. When the list is not empty, only addresses on it may connect. |
-| `Admin Socket <path>` | platform default | Overrides the local admin endpoint. |
+| `Admin Socket <path>` | platform default | Overrides the local admin endpoint. Unix relative paths are confined to the system directory and use mode `0600`; Windows accepts a full `\\.\pipe\<name>` or derives a per-system pipe name. See [admin-protocol.md](admin-protocol.md). |
 | `Charset Default <CP437\|CP850\|Latin-1\|UTF-8>` | `CP437` | Default charset for legacy/display text. |
 
 Listener addresses use standard socket syntax: IPv4 `127.0.0.1:2323` or IPv6
