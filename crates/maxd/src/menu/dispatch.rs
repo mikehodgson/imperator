@@ -31,6 +31,8 @@ pub(super) enum Handler {
     Cls,
     Change(MenuCommand),
     Main(MenuCommand),
+    UserEditor,
+    MessageUserEditor,
     Unavailable,
 }
 
@@ -61,7 +63,6 @@ impl From<MenuCommand> for Handler {
             | C::XternRun
             | C::XternChain
             | C::XternConcur
-            | C::UserEditor
             | C::Climax
             | C::SameDirection
             | C::ReadNext
@@ -85,7 +86,6 @@ impl From<MenuCommand> for Handler {
             | C::MsgTag
             | C::MsgBrowse
             | C::MsgCurrent
-            | C::MsgEditUser
             | C::MsgUploadQwk
             | C::MsgKludges
             | C::MsgUnreceive
@@ -152,6 +152,8 @@ impl From<MenuCommand> for Handler {
             C::Goodbye | C::Statistics | C::Yell | C::Userlist | C::Version | C::LeaveComment => {
                 Self::Main(command)
             }
+            C::UserEditor => Self::UserEditor,
+            C::MsgEditUser => Self::MessageUserEditor,
         }
     }
 }
@@ -236,6 +238,10 @@ impl Session<'_> {
                     .await?;
             }
             Handler::Main(command) => return self.main_command(login, io, user, command).await,
+            Handler::UserEditor | Handler::MessageUserEditor => {
+                self.edit_user(login, io, user, handler == Handler::MessageUserEditor)
+                    .await?;
+            }
             Handler::Unavailable => {
                 tracing::info!(
                     command = option.command.keyword(),

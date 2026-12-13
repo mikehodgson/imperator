@@ -513,6 +513,185 @@ End Menu
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one Telnet scenario verifies the full audit sequence"
+)]
+async fn sysop_editor_enforces_access_and_audits_account_changes() {
+    use max_store::{messages, password::Verification, security};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nAccess Normal\n Level 0\nEnd Access\nAccess Sysop\n Level 100\nEnd Access\n\
+             MsgArea LOCAL\nEnd MsgArea\n\
+             Menu MAIN\nUser_Editor \"\" \"E Edit user\"\n\
+             Msg_Edit_User \"\" \"M Edit author\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let target = add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(|db| {
+            let mut operator = User::new(
+                "Test Operator",
+                PasswordHash::hash("operator password")?,
+                "2026-01-01T00:00:00".parse().unwrap(),
+            );
+            operator.priv_level = 100;
+            operator.msg_area = "LOCAL".into();
+            users::insert(db, &operator)?;
+            let area = messages::ensure_area(db, "LOCAL")?;
+            messages::append(
+                db,
+                area,
+                &messages::MessageData {
+                    from_name: "Enigma".into(),
+                    ..messages::MessageData::default()
+                },
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let (mut caller, _) = telnet_logo(address).await;
+    menu_login(&mut caller, "Ada Lovelace", "analytical-engine").await;
+    for command in ["e", "m"] {
+        send_line(&mut caller, command).await;
+        assert!(
+            read_until(&mut caller, "Select an option: ")
+                .await
+                .contains("sysop access is required")
+        );
+    }
+    drop(caller);
+
+    let (mut operator, _) = telnet_logo(address).await;
+    menu_login(&mut operator, "Test Operator", "operator password").await;
+    send_line(&mut operator, "e").await;
+    read_until(&mut operator, "User name, alias").await;
+    send_line(&mut operator, "Enigma").await;
+    read_until(&mut operator, "Field [profile").await;
+    send_line(&mut operator, "city").await;
+    read_until(&mut operator, "New value").await;
+    send_line(&mut operator, "London").await;
+    assert!(
+        read_until(&mut operator, "Select an option: ")
+            .await
+            .contains("Saved.")
+    );
+
+    for field in ["delete", "undelete", "password"] {
+        send_line(&mut operator, "e").await;
+        read_until(&mut operator, "User name, alias").await;
+        send_line(&mut operator, &format!("#{target}")).await;
+        let account = read_until(&mut operator, "Field [profile").await;
+        assert!(account.contains("Ada Lovelace"));
+        assert_eq!(account.contains("deleted: yes"), field == "undelete");
+        send_line(&mut operator, field).await;
+        if field == "password" {
+            read_until(&mut operator, "Choose a password: ").await;
+            send_line(&mut operator, "new caller password").await;
+            let repeat = read_until(&mut operator, "Repeat the password: ").await;
+            assert!(!repeat.contains("new caller password"));
+            send_line(&mut operator, "new caller password").await;
+        } else {
+            read_until(&mut operator, "Confirm account change").await;
+            send_line(&mut operator, "y").await;
+        }
+        let result = read_until(&mut operator, "Select an option: ").await;
+        assert!(result.contains("Saved."));
+        assert!(!result.contains("new caller password"));
+    }
+
+    send_line(&mut operator, "m").await;
+    read_until(&mut operator, "Message number").await;
+    send_line(&mut operator, "2").await;
+    assert!(
+        read_until(&mut operator, "Select an option: ")
+            .await
+            .contains("no local account for that message author")
+    );
+    send_line(&mut operator, "m").await;
+    read_until(&mut operator, "Message number").await;
+    send_line(&mut operator, "1").await;
+    assert!(
+        read_until(&mut operator, "Field [profile")
+            .await
+            .contains("Ada Lovelace")
+    );
+    send_line(&mut operator, "hidden").await;
+    read_until(&mut operator, "New value").await;
+    send_line(&mut operator, "1").await;
+    assert!(
+        read_until(&mut operator, "Select an option: ")
+            .await
+            .contains("Saved.")
+    );
+
+    let (account, audit) = daemon
+        .database()
+        .read_async(move |db| {
+            Ok((
+                users::get(db, target)?.unwrap(),
+                security::audit_entries(db, None, 20)?,
+            ))
+        })
+        .await
+        .unwrap();
+    assert_eq!(account.city, "London");
+    assert!(account.flags.hidden);
+    assert!(!account.is_deleted());
+    assert!(matches!(
+        account.password.verify("new caller password").unwrap(),
+        Verification::Match
+    ));
+    let edits: Vec<_> = audit
+        .iter()
+        .filter(|(_, entry)| entry.action.starts_with("user."))
+        .collect();
+    let target = format!("#{target}");
+    assert!(
+        edits
+            .iter()
+            .all(|(_, entry)| entry.actor == "Test Operator" && entry.target == target)
+    );
+    assert_eq!(
+        edits
+            .iter()
+            .map(|(_, entry)| (entry.action.as_str(), entry.detail.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("user.edit", "hidden"),
+            ("user.password_reset", ""),
+            ("user.undelete", ""),
+            ("user.delete", ""),
+            ("user.edit", "city")
+        ]
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn send_line(stream: &mut TcpStream, value: &str) {
+    stream
+        .write_all(format!("{value}\r").as_bytes())
+        .await
+        .unwrap();
+}
+
+async fn menu_login(stream: &mut TcpStream, name: &str, password: &str) {
+    send_line(stream, name).await;
+    read_until(stream, "Password: ").await;
+    send_line(stream, password).await;
+    read_until(stream, "Select an option: ").await;
+}
+
+#[tokio::test]
 async fn change_menu_persists_caller_preferences() {
     use std::fmt::Write as _;
     let system = system();

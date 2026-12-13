@@ -108,6 +108,8 @@ pub enum StringId {
     SysopPage = 0xf01a,
     /// Instructions for entering a private comment.
     CommentInstructions = 0xf01b,
+    /// Heading for the selected account in the sysop editor.
+    UserEditorAccount = 0xf01c,
 }
 
 impl StringId {
@@ -164,6 +166,7 @@ impl StringId {
             Self::SystemStats => "v4_system_stats",
             Self::SysopPage => "v4_sysop_page",
             Self::CommentInstructions => "v4_comment_instructions",
+            Self::UserEditorAccount => "v4_user_editor_account",
         }
     }
 

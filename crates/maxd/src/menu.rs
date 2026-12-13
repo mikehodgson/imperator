@@ -1,5 +1,6 @@
 //! Caller-facing menu presentation and input.
 
+use max_config::AccessDefinitions;
 use max_config::{
     AreaTypes, DisplayLevels, MenuDefinition, MenuHotkey, MenuOption, OptionModifier,
 };
@@ -28,6 +29,7 @@ use crate::{
 mod change;
 mod dispatch;
 mod main_commands;
+mod user_editor;
 
 #[derive(Clone, Copy)]
 enum Help {
@@ -85,6 +87,7 @@ pub(crate) struct Menus {
     areas: Vec<AreaEntry<MessageArea>>,
     preferences: change::Choices,
     main: main_commands::Settings,
+    sysop_level: Option<u16>,
 }
 
 impl Menus {
@@ -92,7 +95,7 @@ impl Menus {
         config: &SystemConfig,
         settings: &MaxCtlSettings,
         paths: SysPath,
-        access: AccessEvaluator,
+        access: &AccessDefinitions,
     ) -> Result<Self> {
         let definitions = parse(config)?;
         let first = settings
@@ -119,6 +122,17 @@ impl Menus {
                 .map_err(|error| crate::diagnostic_error(&error))?
                 .message
         };
+        let sysop_level = access
+            .classes
+            .iter()
+            .find(|class| {
+                class.name.eq_ignore_ascii_case("sysop")
+                    || class
+                        .alias
+                        .as_ref()
+                        .is_some_and(|alias| alias.eq_ignore_ascii_case("sysop"))
+            })
+            .map(|class| class.level);
         Ok(Self {
             preferences: if definitions.menus.is_empty() {
                 change::Choices::default()
@@ -127,8 +141,9 @@ impl Menus {
             },
             definitions: Arc::new(definitions),
             first,
-            access,
+            access: access.evaluator(),
             main: main_commands::Settings::new(settings),
+            sysop_level,
             paths,
             areas,
         })

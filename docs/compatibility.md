@@ -112,7 +112,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | `yell` | M8-E02-S05 | IMPLEMENTED | Logs a page request; console delivery follows in M8 |
 | `userlist` | M5-E02-S02 | IMPLEMENTED | Excludes hidden and deleted callers |
 | `version` | M5-E02-S02 | IMPLEMENTED | |
-| `user_editor` | M5-E02-S03 | TODO | |
+| `user_editor` | M5-E02-S03 | IMPLEMENTED | Sysop-class account edits are audited |
 | `leave_comment` | M5-E02-S02 | IMPLEMENTED | Private message to the configured local comment area |
 | `climax` | M5-E01-S03 | UNSUPPORTED | Legacy command has no v3 behaviour |
 
@@ -127,7 +127,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | `msg_enter` | M6-E02-S01 | TODO |
 | `msg_reply`, `msg_kill`, `msg_hurl`, `msg_forward`, `msg_change`, `msg_unreceive`, `msg_reply_area` | M6-E02-S04 | TODO |
 | `msg_upload`, `msg_xport`, `msg_download_attach` | M6-E02-S05 | TODO |
-| `msg_edit_user` | M5-E02-S03 | TODO |
+| `msg_edit_user` | M5-E02-S03 | IMPLEMENTED | Selects the author by message number in the current area until M6 adds a message reader |
 | `msg_kludges` | M6-E01-S02 | TODO |
 | `msg_upload_qwk` | M6-E03-S03 | TODO |
 

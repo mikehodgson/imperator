@@ -94,7 +94,7 @@ fn seven_links_can_return_and_display_does_not_push() -> Result<()> {
         &config,
         &MaxCtlSettings::parse(&config)?,
         SysPath::new(root.path())?,
-        AccessEvaluator::default(),
+        &AccessDefinitions::default(),
     )?;
     let user = User::new(
         "Test",

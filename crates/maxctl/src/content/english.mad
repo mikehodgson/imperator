@@ -1436,3 +1436,4 @@ v4_system_version = "\r\nMaximus v%s\r\n";
 v4_system_stats = "\r\nCalls: %u (today: %u); messages: %u; downloads: %u; uploads: %u\r\n";
 v4_sysop_page = "\r\nYour page request was logged.\r\n";
 v4_comment_instructions = "Enter your private comment. Use a single dot to finish, or Enter on the first line to cancel.\r\n";
+v4_user_editor_account = "\r\nAccount #%s: %s (privilege %s, deleted: %s)\r\n";
