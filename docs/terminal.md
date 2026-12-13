@@ -1,0 +1,108 @@
+# The terminal layer
+
+The `max-term` crate turns everything a session shows into bytes for the
+caller's terminal, and turns the caller's keystrokes back into keys and
+lines. Commands never write escape codes themselves: they describe what to
+show, and the session's settings decide how it is encoded.
+
+## Session settings
+
+| Setting | Values | Set by |
+|---|---|---|
+| Video mode | TTY, ANSI, AVATAR, RIP | The user's `video` setting, offered from capability detection |
+| Output charset | CP437, UTF-8 | The user's setting, offered from capability detection |
+| Colour depth | 16, 256, 24-bit | Capability detection; the user can change it |
+| iCE colour | on or off | Capability detection or SAUCE hints |
+| Screen length and width | rows and columns | The user's settings, NAWS, or the cursor-position probe |
+| More prompt, tabs, clear screen, hotkeys | on or off | The user's settings |
+
+RIP sessions use ANSI encoding for text, plus the RIP output rules below.
+
+## Text and charsets
+
+All text inside v4 is Unicode. Display files and v3 data are CP437 and
+are decoded as CP437. Output in CP437 mode is the original bytes;
+output in UTF-8 mode is the matching Unicode characters, so box-drawing
+characters and block art look the same in a modern terminal. Text that
+cannot be shown in CP437 is an error rather than silently replaced.
+
+## Colour model
+
+A colour is one of:
+
+- a **classic** colour, 0–15 in DOS attribute order (0 black, 1 blue,
+  2 green, 3 cyan, 4 red, 5 magenta, 6 brown, 7 light grey, then the
+  bright versions);
+- an **indexed** colour, 0–255 in the xterm palette (16 ANSI colours, a
+  6×6×6 colour cube, and a 24-step grey ramp);
+- an **RGB** colour, 24 bits.
+
+A style is a foreground, a background, and a blink flag. The classic DOS
+attribute byte (used by `colors.ctl`, AVATAR, and v3 data) converts to a
+style without loss.
+
+### Downsampling
+
+The encoder maps every colour to the nearest colour the session can show:
+
+| Session depth | Classic | Indexed | RGB |
+|---|---|---|---|
+| 24-bit | SGR 30–37, 90–97 / 40–47, 100–107 | `38;5;n` / `48;5;n` | `38;2;r;g;b` / `48;2;r;g;b` |
+| 256 | as above | as above | nearest index 16–255 |
+| 16 | the DOS attribute | nearest classic colour | nearest classic colour |
+
+AVATAR and TTY always use the 16-colour attribute (TTY sends no colour
+at all).
+
+"Nearest" means the smallest squared distance in RGB, with ties going to
+the lowest index, so the mapping is the same on every platform. Classic
+colours use the standard VGA palette for this. RGB colours are matched
+against indexes 16–255 only, because users can redefine 0–15 in their
+terminals. Indexed colours 0–15 map straight to the matching classic
+colour.
+
+### Backgrounds and iCE colour
+
+A 16-colour session has only eight background colours. A bright
+background is reduced to its dim version, as on DOS. In **iCE colour**
+mode the terminal shows the blink attribute as a bright background
+instead, so v4 sends bright backgrounds that way and drops real
+blinking. 256-colour and 24-bit sessions send bright backgrounds directly
+(SGR 100–107).
+
+### Compatibility
+
+At 16 colours, output is byte-for-byte what earlier v4 builds sent for
+the same DOS attribute, and only the SGR parameters that changed are
+sent. A classic attribute produces the same bytes at every depth.
+
+## Paging
+
+The More prompt (`More [Y,n,=]?`) follows the v3 rules:
+
+- the line counter starts at 1, and the prompt appears when it reaches
+  the screen length;
+- **Y** or Enter shows the next page, **N** stops the listing, and **=**
+  switches to non-stop output for the rest of it;
+- long lines count as several screen lines at the user's width, and tabs
+  are expanded to 8-column stops when the user's terminal does not
+  handle them;
+- the prompt is erased after the answer. TTY callers get a carriage
+  return and spaces instead of an escape code;
+- with hotkeys on, one key answers the prompt; otherwise the user types
+  an answer and presses Enter.
+
+## Input
+
+The key decoder understands the arrow, navigation, and function-key
+sequences sent by xterm-style terminals, PuTTY, and ANSI-BBS terminals,
+plus Backspace and Delete in both conventions. A lone Escape is reported
+after a short timeout (300 ms). The line editor supports insert,
+Backspace, Delete, cursor movement, line kill (Ctrl-U, Ctrl-X, Ctrl-Y),
+masked input for passwords, and word wrap for the message editors.
+
+## Testing
+
+`max_term::harness` (enabled in tests, or with the `test-harness`
+feature) provides a virtual screen and a scripted session, so any
+command can be tested through what the caller would actually see.

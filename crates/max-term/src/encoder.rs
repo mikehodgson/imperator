@@ -5,6 +5,8 @@ use std::io;
 use max_core::charset::{Charset, CharsetError, ControlMode};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
+use crate::colour::{Colour, ColourDepth, Style};
+
 /// Output protocol selected for a terminal session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VideoMode {
@@ -129,7 +131,18 @@ pub enum TerminalError {
 pub struct TerminalEncoder {
     mode: VideoMode,
     charset: OutputCharset,
+    depth: ColourDepth,
+    ice_colour: bool,
     current_attribute: Option<Attribute>,
+    ansi_state: Option<AnsiState>,
+}
+
+/// The SGR parameters last sent for each part of a style.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AnsiState {
+    foreground: Vec<u32>,
+    background: Vec<u32>,
+    blink: bool,
 }
 
 impl TerminalEncoder {
@@ -139,8 +152,38 @@ impl TerminalEncoder {
         Self {
             mode,
             charset,
+            depth: ColourDepth::Classic16,
+            ice_colour: false,
             current_attribute: None,
+            ansi_state: None,
         }
+    }
+
+    /// Sets the colour depth and iCE colour mode (bright backgrounds shown
+    /// instead of blinking text).
+    #[must_use]
+    pub const fn with_colour(mut self, depth: ColourDepth, ice_colour: bool) -> Self {
+        self.depth = depth;
+        self.ice_colour = ice_colour;
+        self
+    }
+
+    /// Changes the colour depth and iCE colour mode.
+    pub const fn set_colour(&mut self, depth: ColourDepth, ice_colour: bool) {
+        self.depth = depth;
+        self.ice_colour = ice_colour;
+    }
+
+    /// Returns the session colour depth.
+    #[must_use]
+    pub const fn colour_depth(&self) -> ColourDepth {
+        self.depth
+    }
+
+    /// Returns whether iCE colour mode is on.
+    #[must_use]
+    pub const fn ice_colour(&self) -> bool {
+        self.ice_colour
     }
 
     /// Encodes UTF-8 display text in the configured output charset.
@@ -152,12 +195,26 @@ impl TerminalEncoder {
         Ok(self.charset.charset().encode(text, ControlMode::Text)?)
     }
 
-    /// Encodes an attribute change.
+    /// Encodes a change to a classic DOS attribute.
     #[must_use]
     pub fn set_attribute(&mut self, attribute: Attribute) -> Vec<u8> {
+        self.set_style(Style::from(attribute))
+    }
+
+    /// Encodes a style change, mapping each colour to the nearest one the
+    /// session's colour depth can show. AVATAR and classic-depth ANSI use
+    /// the DOS attribute; only the changed SGR parameters are sent.
+    #[must_use]
+    pub fn set_style(&mut self, style: Style) -> Vec<u8> {
+        let attribute = style.to_attribute(self.ice_colour);
         let output = match self.mode {
             VideoMode::Tty => Vec::new(),
-            VideoMode::Ansi => self.encode_ansi_attribute(attribute),
+            VideoMode::Ansi => {
+                let state = self.ansi_state_for(style, attribute);
+                let output = encode_ansi_state(self.ansi_state.as_ref(), &state);
+                self.ansi_state = Some(state);
+                output
+            }
             VideoMode::Avatar if attribute.dos_byte() == 0x10 => vec![0x16, 0x01, 0x10, 0x10],
             VideoMode::Avatar => vec![0x16, 0x01, attribute.dos_byte()],
         };
@@ -218,6 +275,7 @@ impl TerminalEncoder {
     /// Forgets the last attribute so the next change is sent in full.
     pub fn reset_attribute(&mut self) {
         self.current_attribute = None;
+        self.ansi_state = None;
     }
 
     /// Encodes CP437 display bytes (for example from a display file) in the
@@ -306,41 +364,79 @@ impl TerminalEncoder {
         }
     }
 
-    fn encode_ansi_attribute(&self, attribute: Attribute) -> Vec<u8> {
-        let mut parameters = Vec::with_capacity(3);
-        let Some(previous) = self.current_attribute else {
-            parameters.push(ansi_foreground(attribute));
-            parameters.push(ansi_background(attribute));
-            parameters.push(if attribute.blink() { 5 } else { 25 });
-            return sgr(&parameters);
-        };
+    fn ansi_state_for(&self, style: Style, attribute: Attribute) -> AnsiState {
+        if self.depth == ColourDepth::Classic16 {
+            return AnsiState {
+                foreground: vec![ansi_foreground(attribute)],
+                background: vec![ansi_background(attribute)],
+                blink: attribute.blink(),
+            };
+        }
+        AnsiState {
+            foreground: self.extended_parameters(style.foreground, 30, 38),
+            background: self.extended_parameters(style.background, 40, 48),
+            blink: style.blink,
+        }
+    }
 
-        if previous.foreground() != attribute.foreground()
-            || previous.bright() != attribute.bright()
-        {
-            parameters.push(ansi_foreground(attribute));
+    fn extended_parameters(&self, colour: Colour, base: u32, extended: u32) -> Vec<u32> {
+        match colour {
+            Colour::Classic(_) => {
+                let ansi = u32::from(colour.to_indexed());
+                if ansi < 8 {
+                    vec![base + ansi]
+                } else {
+                    vec![base + 60 + ansi - 8]
+                }
+            }
+            Colour::Indexed(index) => vec![extended, 5, u32::from(index)],
+            Colour::Rgb(rgb) if self.depth == ColourDepth::TrueColor => vec![
+                extended,
+                2,
+                u32::from(rgb.r),
+                u32::from(rgb.g),
+                u32::from(rgb.b),
+            ],
+            Colour::Rgb(_) => vec![extended, 5, u32::from(colour.to_indexed())],
         }
-        if previous.background() != attribute.background() {
-            parameters.push(ansi_background(attribute));
-        }
-        if previous.blink() != attribute.blink() {
-            parameters.push(if attribute.blink() { 5 } else { 25 });
-        }
-        sgr(&parameters)
     }
 }
 
-fn ansi_foreground(attribute: Attribute) -> i32 {
-    const ANSI_BASE: [i32; 8] = [30, 34, 32, 36, 31, 35, 33, 37];
+fn encode_ansi_state(previous: Option<&AnsiState>, state: &AnsiState) -> Vec<u8> {
+    let blink = if state.blink { 5 } else { 25 };
+    let mut parameters = Vec::with_capacity(8);
+    match previous {
+        None => {
+            parameters.extend_from_slice(&state.foreground);
+            parameters.extend_from_slice(&state.background);
+            parameters.push(blink);
+        }
+        Some(previous) => {
+            if previous.foreground != state.foreground {
+                parameters.extend_from_slice(&state.foreground);
+            }
+            if previous.background != state.background {
+                parameters.extend_from_slice(&state.background);
+            }
+            if previous.blink != state.blink {
+                parameters.push(blink);
+            }
+        }
+    }
+    sgr(&parameters)
+}
+
+fn ansi_foreground(attribute: Attribute) -> u32 {
+    const ANSI_BASE: [u32; 8] = [30, 34, 32, 36, 31, 35, 33, 37];
     ANSI_BASE[usize::from(attribute.foreground())] + if attribute.bright() { 60 } else { 0 }
 }
 
-fn ansi_background(attribute: Attribute) -> i32 {
-    const ANSI_BASE: [i32; 8] = [40, 44, 42, 46, 41, 45, 43, 47];
+fn ansi_background(attribute: Attribute) -> u32 {
+    const ANSI_BASE: [u32; 8] = [40, 44, 42, 46, 41, 45, 43, 47];
     ANSI_BASE[usize::from(attribute.background())]
 }
 
-fn sgr(parameters: &[i32]) -> Vec<u8> {
+fn sgr(parameters: &[u32]) -> Vec<u8> {
     if parameters.is_empty() {
         return Vec::new();
     }
@@ -406,11 +502,21 @@ where
         &mut self.encoder
     }
 
-    /// Changes the current DOS-style attribute.
+    /// Writes a style change.
     ///
     /// # Errors
     ///
     /// Returns an error if the output sink fails.
+    pub async fn set_style(&mut self, style: Style) -> Result<(), TerminalError> {
+        let output = self.encoder.set_style(style);
+        self.write_bytes(&output).await
+    }
+
+    /// Writes a classic attribute change.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if writing to the sink fails.
     pub async fn set_attribute(&mut self, attribute: Attribute) -> Result<(), TerminalError> {
         let bytes = self.encoder.set_attribute(attribute);
         self.sink.write_all(&bytes).await?;
@@ -530,6 +636,76 @@ mod tests {
             encoder.set_attribute(Attribute::from_dos(0x1c)),
             Vec::<u8>::new()
         );
+    }
+
+    #[test]
+    fn golden_extended_colour_covers_every_depth_mode_and_charset() {
+        use std::fmt::Write as _;
+
+        use crate::colour::Rgb;
+
+        let styles = [
+            Style::from(Attribute::from_dos(0x1e)),
+            Style::new(Colour::Indexed(208), Colour::Classic(0)),
+            Style::new(
+                Colour::Rgb(Rgb::new(255, 128, 0)),
+                Colour::Rgb(Rgb::new(0, 0, 95)),
+            ),
+            Style::new(Colour::Classic(15), Colour::Classic(12)),
+            Style {
+                foreground: Colour::Indexed(250),
+                background: Colour::Indexed(17),
+                blink: true,
+            },
+        ];
+        let mut report = String::new();
+        for mode in [VideoMode::Tty, VideoMode::Ansi, VideoMode::Avatar] {
+            for depth in [
+                ColourDepth::Classic16,
+                ColourDepth::Indexed256,
+                ColourDepth::TrueColor,
+            ] {
+                for ice in [false, true] {
+                    for charset in [OutputCharset::Cp437, OutputCharset::Utf8] {
+                        let mut encoder =
+                            TerminalEncoder::new(mode, charset).with_colour(depth, ice);
+                        let mut bytes = Vec::new();
+                        for style in styles {
+                            bytes.extend(encoder.set_style(style));
+                            bytes.extend(encoder.encode_text("\u{2588}").unwrap());
+                        }
+                        let _ = writeln!(
+                            report,
+                            "{mode:?} {depth:?} ice={ice} {charset:?}: {}",
+                            bytes.escape_ascii()
+                        );
+                    }
+                }
+            }
+        }
+        insta::assert_snapshot!(report);
+    }
+
+    #[test]
+    fn classic_attributes_are_identical_at_every_depth() {
+        for depth in [ColourDepth::Indexed256, ColourDepth::TrueColor] {
+            for first in 0..=255 {
+                let mut classic = TerminalEncoder::new(VideoMode::Ansi, OutputCharset::Cp437);
+                let mut extended = classic.clone().with_colour(depth, false);
+                let first = Attribute::from_dos(first);
+                assert_eq!(classic.set_attribute(first), extended.set_attribute(first));
+                for second in 0..=255 {
+                    let second = Attribute::from_dos(second);
+                    let mut classic = classic.clone();
+                    let mut extended = extended.clone();
+                    assert_eq!(
+                        classic.set_attribute(second),
+                        extended.set_attribute(second),
+                        "{depth:?} {first:?} -> {second:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
