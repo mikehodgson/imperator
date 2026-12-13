@@ -15,7 +15,9 @@ use max_admin::{
 use max_config::system_resolver;
 use max_config::{ConfigCheck, MaxCtlSettings, Severity, SystemConfig};
 
-#[derive(Debug, Parser)]
+mod install;
+
+#[derive(Parser)]
 #[command(version, about)]
 struct Cli {
     /// System directory or its max.ctl entry file.
@@ -25,8 +27,10 @@ struct Cli {
     command: Command,
 }
 
-#[derive(Debug, Subcommand)]
+#[derive(Subcommand)]
 enum Command {
+    /// Create a fresh Maximus system or explicitly upgrade from v3.
+    Init(Box<install::Init>),
     /// Configuration tools.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -75,13 +79,12 @@ fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     max_core::telemetry::init("warn")?;
     match cli.command {
+        Command::Init(options) => {
+            install::run(*options)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Config(ConfigCommand::Check { path }) => {
-            let entry = if path.is_dir() {
-                path.join("max.ctl")
-            } else {
-                path
-            };
-            let check = ConfigCheck::run(&entry);
+            let check = ConfigCheck::run(&path);
             print!("{}", render(&check));
             Ok(if check.has_errors() {
                 ExitCode::FAILURE
@@ -142,7 +145,7 @@ async fn run_admin(system: &Path, command: Command) -> Result<()> {
             message,
             grace_seconds: grace,
         },
-        Command::Config(_) | Command::Events => bail!("invalid admin command"),
+        Command::Config(_) | Command::Events | Command::Init(_) => bail!("invalid admin command"),
     };
     let endpoint = resolve_endpoint(system)?;
     let mut stream = max_admin::connect(&endpoint)
@@ -204,12 +207,7 @@ where
 }
 
 fn resolve_endpoint(system: &Path) -> Result<Endpoint> {
-    let entry = if system.is_dir() {
-        system.join("max.ctl")
-    } else {
-        system.to_path_buf()
-    };
-    let (config, diagnostics) = SystemConfig::load(&entry)
+    let (config, diagnostics) = SystemConfig::load(system)
         .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;
     let settings = MaxCtlSettings::parse(&config)
         .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;

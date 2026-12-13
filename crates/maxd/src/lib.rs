@@ -48,19 +48,14 @@ impl Daemon {
     /// Returns an error if the configuration is invalid, the database or
     /// SSH host key cannot be opened, or a listener cannot be bound.
     pub async fn start(system: &Path) -> Result<Self> {
-        let entry = if system.is_dir() {
-            system.join("max.ctl")
-        } else {
-            system.to_path_buf()
-        };
         let (config, diagnostics) =
-            SystemConfig::load(&entry).map_err(|error| diagnostic_error(&error))?;
+            SystemConfig::load(system).map_err(|error| diagnostic_error(&error))?;
         let settings = MaxCtlSettings::parse(&config).map_err(|error| diagnostic_error(&error))?;
         for diagnostic in diagnostics.iter().chain(&settings.diagnostics) {
             log_diagnostic(diagnostic);
         }
         let resolver = system_resolver(&config, Some(&settings))
-            .with_context(|| format!("cannot use {} as the system directory", entry.display()))?;
+            .with_context(|| format!("cannot use {} as the system directory", system.display()))?;
         let v4 = &settings.v4;
 
         let database_path = resolver

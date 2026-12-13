@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use jiff::civil::DateTime;
+use max_config::{Diagnostic, SystemConfig};
 use max_store::Database;
 use max_store::users::UserId;
 
@@ -99,6 +100,34 @@ pub fn run(options: &Options, progress: &mut dyn FnMut(Progress<'_>)) -> Result<
         ..Report::default()
     };
     let system = V3System::load(&options.system, &mut report)?;
+    import(options, progress, &system, report)
+}
+
+/// Imports using a configuration already loaded by the caller instead of [`Options::system`].
+///
+/// # Errors
+///
+/// As [`run`]. Configuration diagnostics are included in the report.
+pub fn run_with_config(
+    options: &Options,
+    config: &SystemConfig,
+    diagnostics: &[Diagnostic],
+    progress: &mut dyn FnMut(Progress<'_>),
+) -> Result<Report> {
+    let mut report = Report {
+        dry_run: options.dry_run,
+        ..Report::default()
+    };
+    let system = V3System::from_config(config, diagnostics, &mut report)?;
+    import(options, progress, &system, report)
+}
+
+fn import(
+    options: &Options,
+    progress: &mut dyn FnMut(Progress<'_>),
+    system: &V3System,
+    mut report: Report,
+) -> Result<Report> {
     report.source = system.entry.display().to_string();
 
     let target = match &options.database {
@@ -134,7 +163,7 @@ pub fn run(options: &Options, progress: &mut dyn FnMut(Progress<'_>)) -> Result<
     })?;
     {
         let mut importer = Importer {
-            system: &system,
+            system,
             db: &db,
             report: &mut report,
             progress,

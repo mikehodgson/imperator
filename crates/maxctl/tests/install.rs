@@ -1,0 +1,190 @@
+//! Fresh systems created by the CLI are runnable without any v3 files.
+#![allow(clippy::unwrap_used, clippy::unused_async_trait_impl)]
+
+use std::fs;
+use std::io::Write as _;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+use max_config::Transport;
+use max_store::password::{PasswordHash, Verification};
+use max_store::users;
+use maxd::Daemon;
+use russh::{ChannelMsg, client};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+fn maxctl() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_maxctl"))
+}
+
+#[tokio::test]
+async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
+    let temp = tempfile::tempdir().unwrap();
+    let system = temp.path().join("fresh");
+    let secret = "fresh test password";
+    let mut setup = maxctl()
+        .arg("init")
+        .arg(&system)
+        .args([
+            "--non-interactive",
+            "--name",
+            "Caf\u{e9} BBS",
+            "--sysop",
+            "Test Operator",
+            "--nodes",
+            "4",
+            "--telnet",
+            "127.0.0.1:0",
+            "--rlogin",
+            "127.0.0.1:0",
+            "--ssh",
+            "127.0.0.1:0",
+            "--password-stdin",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(setup.stdin.take().unwrap(), "{secret}").unwrap();
+    let output = setup.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let check = maxctl()
+        .args(["config", "check"])
+        .arg(&system)
+        .output()
+        .unwrap();
+    assert!(check.status.success(), "{check:?}");
+    for file in [
+        "max.ctl",
+        "access.ctl",
+        "filearea.ctl",
+        "msgarea.ctl",
+        "menus.ctl",
+    ] {
+        let text = fs::read_to_string(system.join(file)).unwrap();
+        assert!(text.contains("SPDX-License-Identifier: MIT"));
+        assert!(!text.contains(secret));
+    }
+
+    let daemon = Daemon::start(&system).await.unwrap();
+    assert_eq!(daemon.server().nodes().capacity(), 4);
+    let user = daemon
+        .database()
+        .read(|conn| users::find_by_name(conn, "Test Operator"))
+        .unwrap()
+        .unwrap();
+    assert!(user.permanent);
+    assert_eq!(user.priv_level, 100);
+    assert!(matches!(user.password, PasswordHash::Argon2id(_)));
+    assert_eq!(user.password.verify(secret).unwrap(), Verification::Match);
+    assert!(
+        !fs::read(system.join("Maximus.db"))
+            .unwrap()
+            .windows(secret.len())
+            .any(|bytes| bytes == secret.as_bytes())
+    );
+
+    tokio::time::timeout(Duration::from_secs(15), check_transports(&daemon))
+        .await
+        .unwrap();
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn check_transports(daemon: &Daemon) {
+    for transport in [Transport::Telnet, Transport::RLogin] {
+        let mut caller = TcpStream::connect(daemon.address(transport).unwrap())
+            .await
+            .unwrap();
+        if transport == Transport::RLogin {
+            caller
+                .write_all(b"\0local\0remote\0ansi/38400\0")
+                .await
+                .unwrap();
+        }
+        let mut text = Vec::new();
+        let mut chunk = [0; 512];
+        while !logo_seen(&text) {
+            let count = caller.read(&mut chunk).await.unwrap();
+            assert_ne!(count, 0, "{text:?}");
+            text.extend_from_slice(&chunk[..count]);
+        }
+    }
+    let mut ssh = client::connect(
+        Arc::new(client::Config::default()),
+        daemon.address(Transport::Ssh).unwrap(),
+        TestClient,
+    )
+    .await
+    .unwrap();
+    assert!(ssh.authenticate_none("guest").await.unwrap().success());
+    let mut channel = ssh.channel_open_session().await.unwrap();
+    channel
+        .request_pty(true, "ansi", 80, 24, 0, 0, &[])
+        .await
+        .unwrap();
+    channel.request_shell(true).await.unwrap();
+    let mut text = Vec::new();
+    while !logo_seen(&text) {
+        match channel.wait().await {
+            Some(ChannelMsg::Data { data }) => text.extend_from_slice(&data),
+            Some(_) => {}
+            None => panic!("SSH closed before the logo: {text:?}"),
+        }
+    }
+}
+
+fn logo_seen(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    text.contains("Press any key")
+        && (text.contains("Caf\u{e9} BBS") || bytes.windows(8).any(|s| s == b"Caf\x82 BBS"))
+}
+
+struct TestClient;
+
+impl client::Handler for TestClient {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        _key: &russh::keys::PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        Ok(true)
+    }
+}
+
+#[test]
+fn init_refuses_nonempty_directories_and_invalid_settings() {
+    let temp = tempfile::tempdir().unwrap();
+    let existing = temp.path().join("existing");
+    fs::create_dir(&existing).unwrap();
+    fs::write(existing.join("keep.txt"), b"keep me").unwrap();
+    let output = maxctl()
+        .args(["init", "--non-interactive"])
+        .arg(&existing)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not empty"));
+    assert_eq!(fs::read(existing.join("keep.txt")).unwrap(), b"keep me");
+    assert_eq!(fs::read_dir(existing).unwrap().count(), 1);
+
+    let missing = temp.path().join("missing");
+    let output = maxctl()
+        .args([
+            "init",
+            "--non-interactive",
+            "--name",
+            "Unsafe\nName",
+            "--sysop-password",
+            "test",
+        ])
+        .arg(&missing)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("control characters"));
+    assert!(!missing.exists());
+}

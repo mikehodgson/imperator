@@ -1,5 +1,23 @@
 # Configuration
 
+## Create a system
+
+Run `maxctl init <directory>` to set up a new or empty directory. Setup asks
+for the BBS name, sysop account and password, node count, and listener
+addresses. For scripted installs, use `--non-interactive` and pass the password
+on standard input with `--password-stdin`. See `maxctl init --help` for all
+settings. `--sysop-password` is also available, but exposes the password in
+process arguments.
+
+The listeners default to loopback addresses on ports 2323 (Telnet), 5130
+(RLogin), and 2222 (SSH). Pass an explicit IP and port or `off` for each one.
+Start the installed system with `maxd --system <directory>`. At this stage
+callers see the placeholder session; menus, screens, and language content
+are added in later milestones.
+
+To keep an existing v3 system instead, follow the
+[guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init).
+
 Maximus v4 reads `max.ctl` directly; SILT-generated `.prm` files are not
 required. See the [complete v3 keyword inventory](v3-reference/config-keywords.md)
 and [control-file syntax](v3-reference/config-syntax.md).

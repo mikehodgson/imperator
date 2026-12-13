@@ -1,12 +1,11 @@
 //! The v3 system being imported: its control files, resolved paths, and area definitions.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use max_config::{
-    AreaDefinitions, AreaEntry, FileArea, MaxCtlSettings, MessageArea, Severity, SystemConfig,
-    SystemFile, SystemPath,
+    AreaDefinitions, AreaEntry, Diagnostic, FileArea, MaxCtlSettings, MessageArea, Severity,
+    SystemConfig, SystemFile, SystemPath,
 };
 use max_paths::{PathError, PathRemap, SysPath};
 
@@ -31,17 +30,17 @@ impl V3System {
     ///
     /// Returns an error when the control files cannot be read or contain errors.
     pub fn load(path: &Path, report: &mut Report) -> Result<Self> {
-        let entry = if path.is_dir() {
-            find_entry(path)?
-        } else {
-            path.to_path_buf()
-        };
-        let (config, diagnostics) = SystemConfig::load(&entry)
-            .map_err(|d| anyhow::anyhow!("{}: {}", d.location, d.message))?;
-        let areas = AreaDefinitions::parse(&config)
-            .map_err(|d| anyhow::anyhow!("{}: {}", d.location, d.message))?;
-        let settings = MaxCtlSettings::parse(&config)
-            .map_err(|d| anyhow::anyhow!("{}: {}", d.location, d.message))?;
+        let (config, diagnostics) = SystemConfig::load(path)?;
+        Self::from_config(&config, &diagnostics, report)
+    }
+
+    pub fn from_config(
+        config: &SystemConfig,
+        diagnostics: &[Diagnostic],
+        report: &mut Report,
+    ) -> Result<Self> {
+        let areas = AreaDefinitions::parse(config)?;
+        let settings = MaxCtlSettings::parse(config)?;
         let mut errors = Vec::new();
         for d in diagnostics
             .iter()
@@ -67,7 +66,7 @@ impl V3System {
             .to_path_buf();
         let resolver = resolver(&root, &settings)?;
         Ok(Self {
-            entry: simplify(config.entry),
+            entry: simplify(config.entry.clone()),
             settings,
             areas,
             resolver,
@@ -138,20 +137,6 @@ impl V3System {
     pub fn task(&self) -> u8 {
         self.settings.system.task
     }
-}
-
-fn find_entry(dir: &Path) -> Result<PathBuf> {
-    let listing = fs::read_dir(dir).with_context(|| format!("cannot list {}", dir.display()))?;
-    for item in listing.flatten() {
-        if item
-            .file_name()
-            .to_string_lossy()
-            .eq_ignore_ascii_case("max.ctl")
-        {
-            return Ok(item.path());
-        }
-    }
-    bail!("{} has no max.ctl", dir.display())
 }
 
 /// Builds the resolver: the system root, `Path Remap` entries, and `Path System` mapped onto

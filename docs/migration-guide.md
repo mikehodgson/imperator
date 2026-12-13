@@ -1,7 +1,7 @@
 # Migrating from Maximus v3 to v4
 
-> **Status: draft.** This covers the data import (`max-import`), which is complete. The
-> server (`maxd`) and the full cut-over checklist are finished in M12-E03-S01.
+> **Status: draft.** The guided upgrade and importer are available. The full cut-over
+> checklist for the finished server is planned for M12-E03-S01.
 
 Upgrading is optional. A new BBS starts with a fresh installation (`maxctl init`, or the
 installer). This guide is for sysops who already run v3 and want to keep their system.
@@ -37,6 +37,36 @@ maxctl config check C:\Max
 This loads `max.ctl` and everything it includes without changing anything. Fix any errors
 before importing. The importer uses the same control files to find areas, so an area that
 `config check` cannot resolve cannot be imported either.
+
+## Guided upgrade with `maxctl init`
+
+```text
+maxctl init --upgrade C:\Max --dry-run
+maxctl init --upgrade C:\Max
+maxd --system C:\Max
+```
+
+Without explicit `--upgrade`, setup refuses to modify a directory containing `max.ctl`
+or `max.prm`. A compiled `max.prm` alone is not enough: restore the original `max.ctl`
+and its includes first. Keep v3 and other editors stopped throughout the upgrade.
+
+The preview validates the proposed control file and runs the import into a temporary
+database outside the system directory. It prints the proposed settings and the import
+report without modifying the v3 tree. A real upgrade saves a byte-for-byte
+`max.ctl.v3.bak`, adds the v4 settings at the end of `max.ctl`, and publishes the
+verified `Maximus.db`. All other v3 files remain unchanged. Setup refuses to overwrite
+an existing backup or database; use the manual workflow below if you already have
+a custom `Path Database`.
+
+The default listener addresses are loopback-only. Pass `--telnet`, `--rlogin`, and
+`--ssh` with an `IP:port` or `off` to change them; use the same flags in the preview
+and in the real upgrade. Setup maps an unmapped DOS `Path System` to the current
+system directory. Repeat `--path-remap <DOS-prefix> <native-path>` for other legacy
+directories. After upgrading, review the report below before starting `maxd`.
+To return to v3, stop `maxd` and restore the original control file from its backup.
+
+The following steps describe the alternative manual import and the report shared
+by both workflows.
 
 ## 3. Dry run
 

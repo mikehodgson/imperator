@@ -201,7 +201,9 @@ impl SysPath {
         for remap in &self.remaps {
             if normalized.eq_ignore_ascii_case(&remap.source)
                 || (normalized.len() > remap.source.len()
-                    && normalized[..remap.source.len()].eq_ignore_ascii_case(&remap.source)
+                    && normalized
+                        .get(..remap.source.len())
+                        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(&remap.source))
                     && normalized.as_bytes().get(remap.source.len()) == Some(&b'/'))
             {
                 let remainder = normalized[remap.source.len()..].trim_start_matches('/');
@@ -357,6 +359,17 @@ mod tests {
         fs::write(directory.path().join("Misc/Logo.BBS"), b"logo").unwrap();
         let resolver = SysPath::new(directory.path()).unwrap();
         (directory, resolver)
+    }
+
+    #[test]
+    fn skips_a_remap_prefix_ending_inside_a_utf8_character() {
+        let (directory, mut resolver) = setup();
+        resolver.add_remap(PathRemap::new("x", "."));
+        let leaf = "\u{e9}.bbs";
+        assert_eq!(
+            resolver.resolve(leaf).unwrap(),
+            directory.path().canonicalize().unwrap().join(leaf)
+        );
     }
 
     #[test]
