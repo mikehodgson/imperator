@@ -456,62 +456,57 @@ pub fn mark_failed_login(conn: &Connection, id: UserId) -> Result<()> {
     Ok(())
 }
 
-/// Stores the result of a password check: when a legacy hash matched, the replacement
-/// argon2id hash is saved. This is the legacy-hash upgrade hook. Returns whether the password
-/// matched.
-///
-/// Hash the password with [`PasswordHash::verify`] *before* opening the write transaction
-/// that calls this, so the write lock is not held while argon2 runs.
-///
-/// # Errors
-///
-/// As [`set_password`].
-pub fn apply_verification(
+fn finish_verification(
     conn: &Connection,
-    id: UserId,
+    login: &str,
+    observed: &User,
     verification: &Verification,
-) -> Result<bool> {
+) -> Result<Option<User>> {
+    let Some(mut user) = find_by_login(conn, login)?.filter(|current| {
+        !current.is_deleted()
+            && current.id == observed.id
+            && current.created_at == observed.created_at
+            && current.password == observed.password
+    }) else {
+        return Ok(None);
+    };
     if let Verification::Upgraded(hash) = verification {
         // An upgrade is not a user-initiated change, so keep password_changed_at.
-        let changed = conn.execute(
+        conn.execute(
             "UPDATE users SET password = ?2 WHERE id = ?1",
-            params![id, hash.to_stored()],
+            params![user.id, hash.to_stored()],
         )?;
-        if changed == 0 {
-            return Err(Error::NotFound("user"));
-        }
-        tracing::info!(user = id, "upgraded legacy password hash to argon2id");
+        user.password = hash.clone();
+        tracing::info!(user = user.id, "upgraded legacy password hash to argon2id");
     }
-    Ok(verification.is_match())
+    Ok(Some(user))
 }
 
 /// Looks up an active user by name or alias and checks the password, upgrading a legacy hash
 /// on success. Returns the user when the login is valid. The returned user carries the
 /// upgraded hash.
 ///
-/// The lookup and any upgrade use separate short transactions, and argon2 runs between
-/// them, outside any lock.
+/// Argon2 runs outside database transactions. A successful verification is accepted only
+/// if the account is still active and its credential still matches the checked snapshot.
 ///
 /// # Errors
 ///
 /// Returns [`Error::Sqlite`] or [`Error::Password`].
 pub fn authenticate(db: &Database, login: &str, password: &str) -> Result<Option<User>> {
-    let login = login.to_owned();
-    let Some(mut user) = db.read(|conn| find_by_login(conn, &login))? else {
+    let Some(user) = db.read(|conn| find_by_login(conn, login))? else {
         return Ok(None);
     };
     if user.is_deleted() {
         return Ok(None);
     }
     let verification = user.password.verify(password)?;
-    if !verification.is_match() {
-        return Ok(None);
+    match verification {
+        Verification::Mismatch => Ok(None),
+        Verification::Match => db.read(|tx| finish_verification(tx, login, &user, &verification)),
+        Verification::Upgraded(_) => {
+            db.write(|tx| finish_verification(tx, login, &user, &verification))
+        }
     }
-    if let Verification::Upgraded(hash) = &verification {
-        db.write(|tx| apply_verification(tx, user.id, &verification))?;
-        user.password = hash.clone();
-    }
-    Ok(Some(user))
 }
 
 fn normalized(user: &User) -> Result<User> {
@@ -728,4 +723,36 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<User> {
         deleted_at: sql::get_dt(row, "deleted_at")?,
         created_at: sql::get_dt_req(row, "created_at")?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn stale_verification_cannot_restore_an_old_credential_or_log_in_a_deleted_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(dir.path().join("max.db")).unwrap();
+        let now = "2026-01-02T00:00:00".parse().unwrap();
+        let old = PasswordHash::legacy_md5([1; 16]);
+        let new = PasswordHash::legacy_md5([2; 16]);
+        let id = db
+            .write(|tx| insert(tx, &User::new("Caller", old, now)))
+            .unwrap();
+        let observed = db.read(|tx| get(tx, id)).unwrap().unwrap();
+        let upgrade = Verification::Upgraded(PasswordHash::hash("previous credential").unwrap());
+        db.write(|tx| {
+            set_password(tx, id, &new, now)?;
+            assert!(finish_verification(tx, "Caller", &observed, &upgrade)?.is_none());
+            let current = get(tx, id)?.unwrap();
+            assert_eq!(current.password, new);
+
+            soft_delete(tx, id, now)?;
+            assert!(finish_verification(tx, "Caller", &current, &Verification::Match)?.is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
 }

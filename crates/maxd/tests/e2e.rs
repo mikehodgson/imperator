@@ -15,6 +15,7 @@ use max_store::callers::{self, CallerFlags};
 use max_store::password::PasswordHash;
 use max_store::users::{self, User};
 use maxd::Daemon;
+use russh::keys::{HashAlg, PrivateKeyWithHashAlg};
 use russh::{ChannelMsg, client};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -25,6 +26,7 @@ const MAX_CTL: &str = r"System Section
     Listen RLogin 127.0.0.1:0
     Listen SSH 127.0.0.1:0
     SSH HostKey keys\ssh_host_ed25519_key
+    SSH Guest guest
     Path Database data\max.db
 End System Section
 ";
@@ -75,23 +77,38 @@ impl client::Handler for Client {
 }
 
 async fn ssh_logo(address: SocketAddr) -> String {
-    let mut client = client::connect(Arc::new(client::Config::default()), address, Client)
-        .await
-        .unwrap();
+    let mut client = ssh_connect(address).await;
     assert!(client.authenticate_none("guest").await.unwrap().success());
-    let mut channel = client.channel_open_session().await.unwrap();
+    ssh_read_until(&mut ssh_shell(&client).await, "Name: ").await
+}
+
+async fn ssh_connect(address: SocketAddr) -> client::Handle<Client> {
+    client::connect(Arc::new(client::Config::default()), address, Client)
+        .await
+        .unwrap()
+}
+
+async fn ssh_shell(client: &client::Handle<Client>) -> russh::Channel<client::Msg> {
+    let channel = client.channel_open_session().await.unwrap();
     channel
         .request_pty(true, "xterm-256color", 80, 24, 0, 0, &[])
         .await
         .unwrap();
     channel.request_shell(true).await.unwrap();
+    channel
+}
+
+async fn ssh_read_until(channel: &mut russh::Channel<client::Msg>, needle: &str) -> String {
     let mut text = Vec::new();
     let read = async {
-        while !String::from_utf8_lossy(&text).contains("Name: ") {
+        while !String::from_utf8_lossy(&text).contains(needle) {
             match channel.wait().await {
                 Some(ChannelMsg::Data { data }) => text.extend_from_slice(&data),
                 Some(_) => {}
-                None => break,
+                None => panic!(
+                    "SSH closed before {needle:?}: {}",
+                    String::from_utf8_lossy(&text)
+                ),
             }
         }
     };
@@ -99,6 +116,165 @@ async fn ssh_logo(address: SocketAddr) -> String {
         .await
         .unwrap();
     String::from_utf8_lossy(&text).into_owned()
+}
+
+#[tokio::test]
+async fn ssh_guest_name_is_not_a_bbs_credential() {
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        MAX_CTL.replace("SSH Guest guest", "SSH Guest Enigma"),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    add_account(&daemon).await;
+    let address = daemon.address(Transport::Ssh).unwrap();
+    let mut guest = ssh_connect(address).await;
+    assert!(
+        guest
+            .authenticate_password("Enigma", "not the BBS password")
+            .await
+            .unwrap()
+            .success()
+    );
+    let mut shell = ssh_shell(&guest).await;
+    assert!(
+        !ssh_read_until(&mut shell, "Name: ")
+            .await
+            .contains("Signed in.")
+    );
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn ssh_account_logs_in_with_a_legacy_password_or_registered_key() {
+    let system = system();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    let address = daemon.address(Transport::Ssh).unwrap();
+    let (private, _) =
+        max_net::ssh::load_or_generate_host_key(&system.path().join("caller_key")).unwrap();
+    let fingerprint = private
+        .public_key()
+        .fingerprint(HashAlg::Sha256)
+        .to_string();
+    let key = PrivateKeyWithHashAlg::new(Arc::new(private), None);
+    daemon
+        .database()
+        .write(|tx| {
+            // The v3 MD5 digest of "secret".
+            let legacy = PasswordHash::from_stored("md5:5ebe2294ecd0e0f08eab7690d2a6ee69")?;
+            users::set_password(tx, id, &legacy, "2026-01-02T00:00:00".parse().unwrap())
+        })
+        .unwrap();
+
+    let mut caller = ssh_connect(address).await;
+    assert!(
+        !caller
+            .authenticate_none("Ada Lovelace")
+            .await
+            .unwrap()
+            .success()
+    );
+    assert!(
+        !caller
+            .authenticate_publickey("Ada Lovelace", key.clone())
+            .await
+            .unwrap()
+            .success()
+    );
+    assert!(
+        !caller
+            .authenticate_password("Ada Lovelace", "wrong")
+            .await
+            .unwrap()
+            .success()
+    );
+    assert!(
+        caller
+            .authenticate_password("Ada Lovelace", "SeCrEt")
+            .await
+            .unwrap()
+            .success()
+    );
+    let mut shell = ssh_shell(&caller).await;
+    assert!(
+        !ssh_read_until(&mut shell, "Signed in.")
+            .await
+            .contains("Name: ")
+    );
+    shell.data(&b"\ry"[..]).await.unwrap();
+    ssh_read_until(&mut shell, "Goodbye!").await;
+    let stored = daemon
+        .database()
+        .read(|tx| users::get(tx, id))
+        .unwrap()
+        .unwrap();
+    assert!(!stored.password.is_legacy());
+    assert_eq!(
+        stored.password_changed_at.unwrap().to_string(),
+        "2026-01-02T00:00:00"
+    );
+    daemon
+        .database()
+        .write(|tx| max_store::ssh_keys::add(tx, id, &fingerprint))
+        .unwrap();
+
+    let mut caller = ssh_connect(address).await;
+    assert!(
+        caller
+            .authenticate_publickey("Enigma", key)
+            .await
+            .unwrap()
+            .success()
+    );
+    assert!(
+        !ssh_read_until(&mut ssh_shell(&caller).await, "Signed in.")
+            .await
+            .contains("Name: ")
+    );
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn rlogin_prefills_an_editable_name_unless_auto_login_is_enabled() {
+    for auto in [false, true] {
+        let system = system();
+        if auto {
+            std::fs::write(
+                system.path().join("max.ctl"),
+                MAX_CTL.replace(
+                    "End System Section",
+                    "RLogin AutoLogin on\nEnd System Section",
+                ),
+            )
+            .unwrap();
+        }
+        let daemon = Daemon::start(system.path()).await.unwrap();
+        add_account(&daemon).await;
+        let mut client = TcpStream::connect(daemon.address(Transport::RLogin).unwrap())
+            .await
+            .unwrap();
+        client
+            .write_all(b"\0client\0Enigma\0ansi/38400\0")
+            .await
+            .unwrap();
+        if auto {
+            let output = read_until(&mut client, "Signed in.").await;
+            assert!(!output.contains("Name: ") && !output.contains("Password: "));
+        } else {
+            read_until(&mut client, "Name: Enigma").await;
+            // Replace the supplied alias instead of treating it as proof of identity.
+            client
+                .write_all(b"\x08\x08\x08\x08\x08\x08Ada Lovelace\r")
+                .await
+                .unwrap();
+            read_until(&mut client, "Password: ").await;
+            client.write_all(b"analytical-engine\r").await.unwrap();
+            read_until(&mut client, "Signed in.").await;
+        }
+        daemon.shutdown("Done", Duration::from_secs(2)).await;
+    }
 }
 
 async fn telnet_logo(address: SocketAddr) -> (TcpStream, String) {

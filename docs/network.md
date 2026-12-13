@@ -85,13 +85,19 @@ exist, an Ed25519 key is generated and written in OpenSSH format:
 Existing Ed25519, ECDSA, and RSA keys (for example ones generated with
 `ssh-keygen`) are used as they are. Encrypted keys are not supported.
 
-**Authentication.** Clients may authenticate with a password or a public
-key, or as a guest without credentials (`none`). The transport asks an
-`Authenticator` to decide. The BBS login policy (user passwords, registered
-keys, `SSH Guest`, `SSH AutoLogin`) is supplied by the login milestone;
-until then `maxd` accepts every caller as a guest and shows the
-placeholder session. Rejections take a constant one second, and a client gets at
-most six attempts per connection.
+**Authentication.** Account passwords and registered public keys authenticate
+an active BBS user by name or alias. By default that caller goes straight to
+the BBS session; `SSH AutoLogin off` keeps the terminal login prompt. Set
+`SSH Guest new` (or another reserved SSH username) to allow sign-in with
+no SSH password or any SSH password. That opens the regular BBS login and
+application flow, not an account, even if the guest name matches an account.
+When upgrading an older configuration, add `SSH Guest new` explicitly if
+guest access is wanted. A client gets at most six SSH attempts per connection.
+
+Administrators can use `maxctl --system <dir> user-keys add "<name>" <file.pub>`,
+`user-keys list "<name>"`, and `user-keys remove "<name>" <SHA256:fingerprint>`.
+Only the fingerprint of a parsed public key is stored; the caller must still
+prove possession of its private key at SSH authentication.
 
 **Session.** The first session channel that requests a shell becomes the
 caller's connection. Its PTY terminal type (or a `TERM` environment

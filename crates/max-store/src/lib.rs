@@ -25,6 +25,7 @@ mod migrate;
 pub mod password;
 pub mod security;
 mod sql;
+pub mod ssh_keys;
 pub mod users;
 
 pub use db::{BUSY_TIMEOUT, Database};

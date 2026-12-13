@@ -63,3 +63,15 @@ signed-in prompt. RIP is reset on a writable connection after the goodbye
 display. Completed logons appear in the caller log even if the connection
 drops before confirmation. The caller record, per-node totals and last caller,
 user counters, and removal from the online list are saved together.
+
+## Transport identities and imported passwords
+
+Telnet and SSH guests enter credentials at the BBS prompt. RLogin's
+server-user field pre-fills the editable name; only an explicitly trusted
+RLogin listener auto-logs in that account. An SSH password or a registered
+key can authenticate a BBS account without prompting twice.
+
+Imported v3 plaintext is converted to Argon2id during import; it is never
+stored as plaintext in v4. An imported v3 MD5 digest is upgraded to Argon2id
+after a successful password check in either the BBS or SSH login. This
+upgrade does not change the recorded password-change date.
