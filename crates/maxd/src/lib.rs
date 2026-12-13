@@ -8,6 +8,7 @@ mod application;
 mod call;
 mod login;
 mod login_display;
+mod ssh_auth;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -20,10 +21,10 @@ use call::{Boundary, Call};
 use login::{Login, LoginIo};
 use max_admin::{AdminListener, Endpoint};
 use max_config::{
-    Diagnostic, DisplayFileKeyword, MaxCtlSettings, Severity, SystemConfig, Transport,
+    Diagnostic, DisplayFileKeyword, MaxCtlSettings, Severity, SystemConfig, Transport, V4Settings,
     system_resolver,
 };
-use max_net::ssh::{self, AllowGuests, SshServer};
+use max_net::ssh::{self, SshServer};
 use max_net::{
     ConnectionInfo, Control, GateSettings, Server, ServerSettings, Session, SessionEvent,
     ShutdownSignal,
@@ -88,19 +89,7 @@ impl Daemon {
             .write_async(|tx| callers::clear_sessions(tx))
             .await?;
 
-        let ssh = match v4.listener(Transport::Ssh) {
-            Some(_) => {
-                let key = v4
-                    .ssh_host_key
-                    .as_deref()
-                    .ok_or_else(|| anyhow!("Listen SSH requires SSH HostKey"))?;
-                let path = resolver
-                    .resolve(key)
-                    .with_context(|| format!("invalid SSH HostKey {key:?}"))?;
-                Some(ssh_server(&path)?)
-            }
-            None => None,
-        };
+        let ssh = ssh_server(v4, &resolver, &database)?;
 
         let name: Arc<str> = settings.system.name.as_deref().unwrap_or("Maximus").into();
         let login = Arc::new(Login::new(&config, &settings, resolver, database.clone()).await?);
@@ -291,17 +280,31 @@ async fn open_database(path: PathBuf) -> Result<Database> {
     .with_context(|| format!("cannot open the database {shown}"))
 }
 
-fn ssh_server(path: &Path) -> Result<SshServer> {
+fn ssh_server(
+    settings: &V4Settings,
+    resolver: &max_paths::SysPath,
+    database: &Database,
+) -> Result<Option<SshServer>> {
+    if settings.listener(Transport::Ssh).is_none() {
+        return Ok(None);
+    }
+    let key = settings
+        .ssh_host_key
+        .as_deref()
+        .context("Listen SSH requires SSH HostKey")?;
+    let path = resolver
+        .resolve(key)
+        .with_context(|| format!("invalid SSH HostKey {key:?}"))?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let (key, generated) = ssh::load_or_generate_host_key(path)
+    let (key, generated) = ssh::load_or_generate_host_key(&path)
         .with_context(|| format!("cannot load the SSH host key {}", path.display()))?;
     if generated {
         tracing::info!(path = %path.display(), "generated an SSH host key");
     }
-    // Until accounts exist (M4), every SSH caller is a guest.
-    Ok(SshServer::new(key, Arc::new(AllowGuests)))
+    let accounts = ssh_auth::SshAccounts::new(database.clone(), settings.ssh_guest.clone());
+    Ok(Some(SshServer::new(key, Arc::new(accounts))))
 }
 
 /// The display name of a transport.
@@ -405,7 +408,9 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
                 .await?;
         }
         io.write(b"\r\n").await?;
-        login.authenticate(&mut io, peer, &gate).await
+        login
+            .authenticate(&mut io, peer, &gate, connection.info.remote_user.as_ref())
+            .await
     };
     let authenticated = tokio::select! {
         result = start => match result {

@@ -34,9 +34,9 @@ in effect.
 | `Listen RLogin <address:port>` | off | RLogin listener; use `off` to disable. |
 | `Listen SSH <address:port>` | off | SSH listener; use `off` to disable. An enabled SSH listener requires `SSH HostKey`. |
 | `SSH HostKey <path>` | unset | Host-key path, relative to the system directory. If the file is missing, `maxd` generates an Ed25519 key there on first run (owner-only permissions on Unix). An existing OpenSSH-format key of any supported type (Ed25519, ECDSA, RSA) is used as is. |
-| `SSH Guest <new\|account>` | unset | Passwordless SSH guest identity. `new` starts the normal new-user flow. |
+| `SSH Guest <name>` | unset | Reserves one SSH username, such as `new`, for guest access with no password or any password. It always opens the normal BBS sign-in; it never grants access to a BBS account with that name. `maxctl init` sets `SSH Guest new` when SSH is enabled. |
 | `SSH AutoLogin [on\|off]` | on | Allows a successfully authenticated SSH account to bypass the BBS login prompt. A bare directive means on. |
-| `RLogin AutoLogin [on\|off]` | off | Allows the RLogin user field to bypass the BBS login prompt. |
+| `RLogin AutoLogin [on\|off]` | off | Trusts the unauthenticated RLogin server-user field to sign in as an existing account. Enable only on a listener reachable through a trusted gateway. Otherwise the field is editable at the name prompt. |
 | `Path Database <path>` | `Maximus.db` | SQLite database path. |
 | `Path Remap <DOS-prefix> <native-prefix>` | none | Maps a v3 path prefix to a Windows or Linux path. Longest source prefixes take precedence. |
 | `Nodes <positive integer>` | `32` | Maximum simultaneous nodes. |

@@ -10,7 +10,7 @@ use max_config::{AccessDefinitions, DisplayFileKeyword, LogMode, MaxCtlSettings,
 use max_core::charset::{Charset, ControlMode};
 use max_core::syslog::{LogMode as Severity, Priority, SysLog, SysLogOptions};
 use max_display::language::{Param, StringId};
-use max_net::Gate;
+use max_net::{Gate, RemoteUser, SshMethod};
 use max_paths::{PathError, SysPath};
 use max_store::Database;
 use max_store::users::{self, User};
@@ -36,7 +36,13 @@ pub(crate) struct Login {
     names: NamePolicy,
     single: bool,
     pub(crate) aliases: bool,
+    auto: AutoLogin,
     application: Application,
+}
+
+struct AutoLogin {
+    ssh: bool,
+    rlogin: bool,
 }
 
 impl Login {
@@ -85,6 +91,10 @@ impl Login {
             names,
             single: has_setting(settings, &SessionKeyword::Single, None),
             aliases: has_setting(settings, &SessionKeyword::Alias, Some("system")),
+            auto: AutoLogin {
+                ssh: settings.v4.ssh_auto_login,
+                rlogin: settings.v4.rlogin_auto_login,
+            },
             application,
         })
     }
@@ -94,6 +104,51 @@ impl Login {
         io: &mut LoginIo<R, W>,
         peer: IpAddr,
         gate: &Gate,
+        remote_user: Option<&RemoteUser>,
+    ) -> Result<Option<User>>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        if let Some(user) = self.transport_account(remote_user).await? {
+            gate.record_success(peer);
+            return Ok(Some(user));
+        }
+        let initial = match remote_user {
+            Some(RemoteUser::RLogin { server_user, .. }) if valid_login_input(server_user) => {
+                normalize_name(server_user)
+            }
+            _ => String::new(),
+        };
+        self.interactive(io, peer, gate, initial).await
+    }
+
+    async fn transport_account(&self, remote_user: Option<&RemoteUser>) -> Result<Option<User>> {
+        match remote_user {
+            Some(RemoteUser::RLogin { server_user, .. })
+                if self.auto.rlogin && valid_login_input(server_user) =>
+            {
+                self.lookup(&normalize_name(server_user)).await
+            }
+            Some(RemoteUser::Ssh {
+                user,
+                method: SshMethod::Password { account } | SshMethod::PublicKey { account, .. },
+            }) if self.auto.ssh => {
+                let active = self.lookup(user).await?.filter(|user| user.id == *account);
+                active
+                    .map(Some)
+                    .context("authenticated SSH account is no longer available")
+            }
+            _ => Ok(None),
+        }
+    }
+
+    async fn interactive<R, W>(
+        &self,
+        io: &mut LoginIo<R, W>,
+        peer: IpAddr,
+        gate: &Gate,
+        initial: String,
     ) -> Result<Option<User>>
     where
         R: AsyncRead + Unpin + Send,
@@ -119,7 +174,7 @@ impl Login {
             b"Name%s: ",
         )
         .await?;
-        let mut name = normalize_name(&io.line(Echo::Normal).await?);
+        let mut name = normalize_name(&io.line_with_initial(Echo::Normal, initial).await?);
         if name.is_empty() {
             return Ok(None);
         }
@@ -185,7 +240,7 @@ impl Login {
     }
 
     pub(crate) async fn lookup(&self, name: &str) -> Result<Option<User>> {
-        if name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
+        if !valid_login_input(name) {
             return Ok(None);
         }
         let name = name.to_owned();
@@ -216,7 +271,9 @@ impl Login {
             let result =
                 tokio::task::spawn_blocking(move || users::authenticate(&db, &name, &secret))
                     .await??;
-            if let Some(user) = result {
+            if let Some(user) = result
+                .filter(|verified| verified.id == user.id && verified.created_at == user.created_at)
+            {
                 gate.record_success(peer);
                 return Ok(Some(user));
             }
@@ -328,8 +385,13 @@ where
     }
 
     pub(crate) async fn line(&mut self, echo: Echo) -> Result<String> {
+        self.line_with_initial(echo, String::new()).await
+    }
+
+    async fn line_with_initial(&mut self, echo: Echo, initial: String) -> Result<String> {
         let mut options = LineOptions::new(INPUT_LIMIT);
         options.echo = echo;
+        options.initial = initial;
         let mut terminal = Terminal::new(&mut self.writer, self.caps.video_mode(), self.charset);
         match max_term::read_line(&mut self.keys, &mut terminal, options).await? {
             LineOutcome::Done(line) if line.chars().count() < INPUT_LIMIT => Ok(line),
@@ -394,6 +456,10 @@ where
 
 pub(crate) fn normalize_name(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(crate) fn valid_login_input(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= MAX_NAME && !name.chars().any(char::is_control)
 }
 
 fn valid_name(name: &str) -> bool {

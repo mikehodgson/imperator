@@ -153,7 +153,7 @@ pub enum Transport {
 pub enum SshGuest {
     /// Start the normal new-user flow.
     NewUser,
-    /// Use a configured BBS account.
+    /// Use this SSH username for the guest login path, never as BBS authentication.
     Account(String),
 }
 

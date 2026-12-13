@@ -46,9 +46,17 @@ pub enum RemoteUser {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SshMethod {
     /// A password that the authenticator accepted.
-    Password,
-    /// A public key; the value is its SHA-256 fingerprint.
-    PublicKey(String),
+    Password {
+        /// Account identifier returned by the authenticator.
+        account: i64,
+    },
+    /// A registered key accepted by the authenticator.
+    PublicKey {
+        /// Account identifier returned by the authenticator.
+        account: i64,
+        /// SHA-256 fingerprint of the verified key.
+        fingerprint: String,
+    },
     /// Guest access, without credentials that identify an account.
     Guest,
 }

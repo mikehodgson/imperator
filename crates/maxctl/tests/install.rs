@@ -90,7 +90,38 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     tokio::time::timeout(Duration::from_secs(15), check_transports(&daemon))
         .await
         .unwrap();
+    check_key_editor(&system);
     daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+fn check_key_editor(system: &std::path::Path) {
+    let path = system.join("keys").join("ssh_host_ed25519_key");
+    let key = russh::keys::PrivateKey::read_openssh_file(path).unwrap();
+    let fingerprint = key
+        .public_key()
+        .fingerprint(russh::keys::HashAlg::Sha256)
+        .to_string();
+    let public = system.join("operator.pub");
+    fs::write(&public, key.public_key().to_openssh().unwrap()).unwrap();
+
+    let run = |op| {
+        let mut command = maxctl();
+        command
+            .arg("--system")
+            .arg(system)
+            .args(["user-keys", op, "Test Operator"]);
+        command
+    };
+    let result = run("add").arg(public).output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let result = run("list").output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), fingerprint);
+    let result = run("remove").arg(&fingerprint).output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let result = run("list").output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout, [] as [u8; 0]);
 }
 
 async fn check_transports(daemon: &Daemon) {
@@ -119,7 +150,7 @@ async fn check_transports(daemon: &Daemon) {
     )
     .await
     .unwrap();
-    assert!(ssh.authenticate_none("guest").await.unwrap().success());
+    assert!(ssh.authenticate_none("new").await.unwrap().success());
     let mut channel = ssh.channel_open_session().await.unwrap();
     channel
         .request_pty(true, "ansi", 80, 24, 0, 0, &[])
