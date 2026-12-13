@@ -60,6 +60,18 @@ the area's attachment directory. `MenuName <old> <new>` substitutes an area
 menu. `Override <menu> <command> <ACS> [hotkey]` changes one command's access
 rule. `Barricade <menu> <file>` supplies an area-specific entry check.
 
+The message-area selector accepts literal area names (including numeric
+names) and names qualified by their divisions. Hidden areas are not listed
+or visited by next/previous, but a caller who knows the name can enter if
+the normal access checks succeed. Division access and area ACS are checked
+before a barricade. A barricade data file accepts `!name` or `!ALL` entries,
+or a password in the first column. The optional second column specifies a
+temporary class and keys, or `NoAccess`. Spaces in real names are represented
+by underscores in named entries. Password entries must not be tried during
+an unattended traversal. Temporary grants are for the designated menu only;
+they never change the caller's stored account. References: v3
+`max/m_area.c`, `max/m_isval.c`, `max/max_bar.c`, and `max/max_sq.c`.
+
 ## File areas
 
 Each `FileArea <name>` block may contain `ACS`, `Desc`/`Description`,

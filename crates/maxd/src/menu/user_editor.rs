@@ -163,7 +163,11 @@ impl Session<'_> {
                 rejected(displays, io, "invalid message number").await?;
                 return Ok(None);
             };
-            let tag = actor.msg_area.clone();
+            let Some(area) = self.accessible_area(actor) else {
+                rejected(displays, io, "message area is unavailable").await?;
+                return Ok(None);
+            };
+            let tag = area.name.clone();
             login
                 .database
                 .read_async(move |db| {

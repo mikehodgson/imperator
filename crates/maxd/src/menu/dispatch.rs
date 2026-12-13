@@ -33,6 +33,7 @@ pub(super) enum Handler {
     Main(MenuCommand),
     UserEditor,
     MessageUserEditor,
+    MessageArea,
     Unavailable,
 }
 
@@ -90,7 +91,6 @@ impl From<MenuCommand> for Handler {
             | C::MsgKludges
             | C::MsgUnreceive
             | C::MsgRestrict
-            | C::MsgArea
             | C::MsgTrack
             | C::MsgDownloadAttach
             | C::MsgReplyArea
@@ -154,6 +154,7 @@ impl From<MenuCommand> for Handler {
             }
             C::UserEditor => Self::UserEditor,
             C::MsgEditUser => Self::MessageUserEditor,
+            C::MsgArea => Self::MessageArea,
         }
     }
 }
@@ -241,6 +242,14 @@ impl Session<'_> {
             Handler::UserEditor | Handler::MessageUserEditor => {
                 self.edit_user(login, io, user, handler == Handler::MessageUserEditor)
                     .await?;
+            }
+            Handler::MessageArea => {
+                let input = match option.hotkey() {
+                    Some(max_config::MenuHotkey::Char(']')) => "+",
+                    Some(max_config::MenuHotkey::Char('[')) => "-",
+                    _ => "",
+                };
+                self.select_message_area(login, io, user, input).await?;
             }
             Handler::Unavailable => {
                 tracing::info!(

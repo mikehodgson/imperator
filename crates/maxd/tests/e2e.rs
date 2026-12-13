@@ -684,6 +684,87 @@ async fn send_line(stream: &mut TcpStream, value: &str) {
         .unwrap();
 }
 
+#[tokio::test]
+async fn message_areas_filter_hidden_divisions_and_barricades() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(
+        root.join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nAccess Sysop\n Level 100\nEnd Access\nAccess Caller\n Level 0\nEnd Access\n\
+         Include msgarea.ctl\nMenu MAIN\nMsg_Area \"\" \"A Areas\"\n\
+         Msg_Area \"\" \"] Next area\"\nMsg_Area \"\" \"[ Previous area\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let fixture = include_str!("../../../tests/fixtures/v3/system/msgarea.ctl");
+    std::fs::write(root.join("msgarea.ctl"), format!(
+        "{fixture}\nMsgDivisionBegin TECH Caller unused Tech\n\
+         MsgArea HIDDEN\n Desc Unlisted board\n Style Hidden\nEnd MsgArea\n\
+         MsgArea GATE\n Desc Members area\n Barricade MAIN gate.dat\nEnd MsgArea\n\
+         MsgArea OPEN\n Desc Open discussion\nEnd MsgArea\nMsgDivisionEnd\n\
+         MsgDivisionBegin STAFF Sysop unused Staff only\nMsgArea INNER\nEnd MsgArea\nMsgDivisionEnd\n"
+    )).unwrap();
+    std::fs::write(root.join("gate.dat"), "entrycode Caller/A\n").unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    let account = add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    send_line(&mut client, "a").await;
+    let listing = read_until(&mut client, "Enter to exit").await;
+    assert!(listing.contains("Tech"));
+    assert!(!listing.contains("Staff only"));
+    send_line(&mut client, "TECH").await;
+    let children = read_until(&mut client, "Enter to exit").await;
+    assert!(children.contains("Open discussion"));
+    assert!(!children.contains("Unlisted board"));
+    send_line(&mut client, "HIDDEN").await;
+    assert!(
+        read_until(&mut client, "Select an option: ")
+            .await
+            .contains("Saved.")
+    );
+    send_line(&mut client, "]").await;
+    assert!(
+        read_until(&mut client, "Select an option: ")
+            .await
+            .contains("Saved.")
+    );
+    let selected = daemon
+        .database()
+        .read_async(move |db| users::get(db, account))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(selected.msg_area, "TECH.OPEN");
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Enter to exit").await;
+    send_line(&mut client, "TECH.GATE").await;
+    read_until(&mut client, "Area password").await;
+    send_line(&mut client, "wrong").await;
+    assert!(
+        read_until(&mut client, "Select an option: ")
+            .await
+            .contains("access denied")
+    );
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Enter to exit").await;
+    send_line(&mut client, "TECH.GATE").await;
+    read_until(&mut client, "Area password").await;
+    send_line(&mut client, "entrycode").await;
+    let response = read_until(&mut client, "Select an option: ").await;
+    assert!(response.contains("Saved.") && !response.contains("entrycode"));
+    let selected = daemon
+        .database()
+        .read_async(move |db| users::get(db, account))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(selected.msg_area, "TECH.GATE");
+    assert_eq!(selected.keys, 0);
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
 async fn menu_login(stream: &mut TcpStream, name: &str, password: &str) {
     send_line(stream, name).await;
     read_until(stream, "Password: ").await;

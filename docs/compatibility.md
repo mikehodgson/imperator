@@ -124,7 +124,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status |
 |---|---|---|
-| `msg_area` | M6-E01-S01 | TODO |
+| `msg_area` | M6-E01-S01 | IMPLEMENTED | Division navigation, direct names, next/previous, and barricades |
 | `same_direction`, `read_next`, `read_previous`, `read_nonstop`, `read_original`, `read_reply`, `read_individual`, `msg_current` | M6-E01-S02 | TODO |
 | `msg_list`, `msg_scan`, `msg_inquire`, `msg_checkmail`, `msg_tag`, `msg_browse` | M6-E01-S03 | TODO |
 | `msg_track`, `msg_restrict` | M6-E01-S05 | TODO |

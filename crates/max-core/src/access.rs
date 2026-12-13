@@ -139,7 +139,12 @@ impl AccessEvaluator {
         Ok(allowed)
     }
 
-    fn resolve_level(&self, value: &str) -> Result<u16, AccessError> {
+    /// Resolves a numeric privilege or configured class name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid number or unknown class.
+    pub fn resolve_level(&self, value: &str) -> Result<u16, AccessError> {
         if value.starts_with('-') || value.bytes().all(|byte| byte.is_ascii_digit()) {
             return value
                 .parse::<i32>()
