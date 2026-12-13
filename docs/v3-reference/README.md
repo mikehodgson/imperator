@@ -26,6 +26,7 @@ Conventions: all integers are **little-endian**. v3 compiles every on-disk struc
 | [logging.md](logging.md) | System log (MAX.LOG) line format and `Log Mode` |
 | [mecca.md](mecca.md) | Compiled display (.BBS) token format |
 | [terminal-output.md](terminal-output.md) | TTY, ANSI, and AVATAR output operations |
+| [avatar.md](avatar.md) | AVATAR/0 and AVATAR/0+ command table and translation |
 | [mex-vm.md](mex-vm.md) | MEX .VM image format and runtime model |
 | [access.md](access.md) | Privilege levels, classes, keys |
 | [menu-commands.md](menu-commands.md) | `menus.ctl` settings, option modifiers, and every menu command |
