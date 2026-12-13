@@ -12,6 +12,8 @@ use max_store::Database;
 use max_store::password::PasswordHash;
 use max_store::users::{self, User};
 
+#[path = "display_content.rs"]
+mod display_content;
 #[path = "language_content.rs"]
 mod language_content;
 mod upgrade;
@@ -188,6 +190,7 @@ pub(crate) fn run(options: Init) -> Result<()> {
         fs::create_dir(&path).with_context(|| format!("cannot create {}", path.display()))?;
     }
     language_content::install(directory)?;
+    display_content::install(directory)?;
     for &(file, text) in CONTROL_FILES {
         write_new(&directory.join(file), text.as_bytes())?;
     }

@@ -17,6 +17,22 @@ Include msgarea.ctl
 Include filearea.ctl
 Include menus.ctl
 
+Session Section
+    Check RIP
+    Logon Level Normal
+    Uses Logo Misc\Logo
+    Uses Welcome Misc\Welcome
+    Uses Application Misc\Application
+    Uses NewUser1 Misc\NewUser1
+    Uses NewUser2 Misc\NewUser2
+    Uses ByeBye Misc\ByeBye
+    Uses DayLimit Misc\DayLimit
+    Uses TimeWarn Misc\TimeWarn
+    Uses BadLogon Misc\BadLogon
+    Uses NotFound Misc\NotFound
+    Uses ContentsHelp Hlp\Contents
+End Session Section
+
 Language Section
     Language english
 End Language Section

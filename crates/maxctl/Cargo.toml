@@ -15,6 +15,7 @@ clap.workspace = true
 jiff.workspace = true
 max-admin.workspace = true
 max-config.workspace = true
+max-display.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
 max-import = { path = "../max-import" }
 max-paths.workspace = true
@@ -27,6 +28,9 @@ tracing.workspace = true
 
 [dev-dependencies]
 maxd = { path = "../maxd" }
+insta.workspace = true
+max-legacy.workspace = true
+max-term = { workspace = true, features = ["test-harness"] }
 sha2.workspace = true
 
 [lints]
