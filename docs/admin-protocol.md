@@ -71,4 +71,3 @@ maxctl --system /srv/maximus events
 `events` streams administrative events until Ctrl-C. `reload` currently
 records a request but does not apply runtime configuration changes; restart
 `maxd` to apply them.
-
