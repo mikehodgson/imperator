@@ -22,10 +22,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0005_callers",
         include_str!("../migrations/0005_callers.sql"),
     ),
+    (
+        "0006_terminal_preferences",
+        include_str!("../migrations/0006_terminal_preferences.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

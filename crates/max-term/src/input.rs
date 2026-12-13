@@ -346,6 +346,11 @@ where
         }
     }
 
+    /// Changes decoding for subsequent input after a completed line.
+    pub const fn set_charset(&mut self, charset: OutputCharset) {
+        self.decoder.charset = charset;
+    }
+
     /// Returns the next key.
     ///
     /// # Errors

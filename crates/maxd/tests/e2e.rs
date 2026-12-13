@@ -126,7 +126,7 @@ async fn login_checks_names_and_passwords_and_shows_configured_displays() {
     let root = system.path();
     std::fs::write(root.join("max.ctl"), MAX_CTL.replace(
         "End System Section",
-        "    Log File max.log\nEnd System Section\nSession Section\n Uses Welcome hello\n Uses BadLogon badlogon\nEnd Session Section\nLanguage Section\n Language english\nEnd Language Section",
+        "    Log File max.log\nEnd System Section\nSession Section\n Logon Preregistered\n Uses Welcome hello\n Uses BadLogon badlogon\nEnd Session Section\nLanguage Section\n Language english\nEnd Language Section",
     )).unwrap();
     std::fs::create_dir(root.join("Lang")).unwrap();
     std::fs::write(
@@ -200,6 +200,79 @@ async fn login_checks_names_and_passwords_and_shows_configured_displays() {
     assert!(log.contains("MAX  Calling: enigma"), "{log}");
     assert!(log.contains("Password retry limit reached"), "{log}");
     assert!(!log.contains("incorrect-secret") && !log.contains("analytical-engine"));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn applicants_get_the_default_class_and_can_log_in_again() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(root.join("max.ctl"), format!(
+            "{MAX_CTL}\nAccess Members\n Level 30\nEnd Access\nSession Section\n Logon Level Members\n Ask Alias\n Ask Phone\n Uses Application application\n Uses NewUser1 before\n Uses NewUser2 after\nEnd Session Section\n"
+        )).unwrap();
+    for (name, text) in [
+        ("application", "Application art"),
+        ("before", "Before password"),
+        ("after", "Account ready"),
+    ] {
+        std::fs::write(root.join(format!("{name}.bbs")), format!("{text}\r\n")).unwrap();
+    }
+    let daemon = Daemon::start(root).await.unwrap();
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let (mut client, _) = telnet_logo(address).await;
+    for (input, following) in [
+        ("Grace Hopper\r", "Apply for an account as Grace Hopper"),
+        ("y\r", "Alias (optional): "),
+        ("Compiler\r", "City or location: "),
+        ("Arlington\r", "Voice phone"),
+        ("555-0101\r", "Data phone"),
+        ("\r", "Choose a password: "),
+        ("a test pass phrase\r", "Repeat the password: "),
+        ("not the same phrase\r", "Choose a password: "),
+        ("a test pass phrase\r", "Repeat the password: "),
+        ("a test pass phrase\r", "Video ["),
+        ("ANSI\r", "Charset ["),
+        ("UTF-8\r", "Colours ["),
+        ("256\r", "Signed in."),
+    ] {
+        client.write_all(input.as_bytes()).await.unwrap();
+        let output = read_until(&mut client, following).await;
+        if following.starts_with("Alias") {
+            assert!(output.contains("Application art"));
+        } else if input == "\r" {
+            assert!(output.contains("Before password"));
+        } else if input == "256\r" {
+            assert!(output.contains("Account ready"));
+        }
+        assert!(
+            !output.contains("a test pass phrase") && !output.contains("not the same phrase"),
+            "{output}"
+        );
+    }
+    drop(client);
+
+    let user = daemon
+        .database()
+        .read_async(|db| users::find_by_login(db, "Compiler"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (user.name.as_str(), user.city.as_str(), user.priv_level),
+        ("Grace Hopper", "Arlington", 30)
+    );
+    assert_eq!(user.voice_phone, "555-0101");
+    assert_eq!(user.settings.video, 1);
+    assert_eq!(user.settings.utf8, Some(true));
+    assert_eq!(user.settings.colour_bits, Some(8));
+    assert!(user.password.to_stored().starts_with("$argon2id$"));
+
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Compiler\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"a test pass phrase\r").await.unwrap();
+    read_until(&mut client, "Signed in.").await;
+    drop(client);
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 

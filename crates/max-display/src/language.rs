@@ -18,6 +18,12 @@ pub enum StringId {
     LogInvalidPassword = 0x4a,
     /// Password retry limit message.
     InvalidPassword = 0x4b,
+    /// City/location question.
+    City = 0x52,
+    /// Voice telephone question.
+    Phone = 0x53,
+    /// Alias question.
+    Handle = 0x54,
     /// An entry in a numbered selection list.
     ListOption = 0x88,
     /// Enter prompt with the RIP control strip.
@@ -28,6 +34,8 @@ pub enum StringId {
     RipStatus = 0x16f,
     /// Name lookup failure, for the system log.
     LogUnknownName = 0x179,
+    /// New-user application log entry.
+    LogApplication = 0x17a,
     /// Rejected name, for the system log.
     LogBadName = 0x17e,
     /// Initial caller name prompt, with an alias suffix.
@@ -38,6 +46,36 @@ pub enum StringId {
     AliasSuffix = 0x20f,
     /// Invalid name punctuation message.
     InvalidName = 0x210,
+    /// Notice for a preregistered-only BBS.
+    PrivateSystem = 0x212,
+    /// New password question.
+    CreatePassword = 0x21b,
+    /// Password confirmation question.
+    RepeatPassword = 0x21e,
+    /// v4 account creation confirmation.
+    ConfirmApplication = 0xf000,
+    /// v4 real-name question for an alias-first system.
+    RealName = 0xf001,
+    /// v4 optional data telephone question.
+    DataPhone = 0xf002,
+    /// v4 display preference question.
+    ChooseVideo = 0xf003,
+    /// v4 charset preference question.
+    ChooseCharset = 0xf004,
+    /// v4 colour-depth preference question.
+    ChooseColour = 0xf005,
+    /// v4 invalid menu choice message.
+    InvalidChoice = 0xf006,
+    /// v4 password length message.
+    WeakPassword = 0xf007,
+    /// v4 password mismatch message (does not echo either secret).
+    PasswordMismatch = 0xf008,
+    /// v4 account insertion conflict.
+    NameTaken = 0xf009,
+    /// v4 account lookup miss.
+    NoAccount = 0xf00a,
+    /// v4 authenticated placeholder prompt.
+    SignedIn = 0xf00b,
 }
 
 impl StringId {
@@ -49,16 +87,35 @@ impl StringId {
             Self::Password => "usr_pwd",
             Self::LogInvalidPassword => "l_invalid_pwd",
             Self::InvalidPassword => "invalid_pwd",
+            Self::City => "enter_city",
+            Self::Phone => "enter_phone",
+            Self::Handle => "enter_name",
             Self::ListOption => "list_option",
             Self::PressEnterContinue => "press_enter_c",
             Self::LogCalling => "so_and_so_calling",
             Self::RipStatus => "stat_11",
             Self::LogUnknownName => "log_not_in_ulist",
+            Self::LogApplication => "log_applic",
             Self::LogBadName => "bad_uword",
             Self::FirstName => "what_first_name",
             Self::LastName => "what_last_name",
             Self::AliasSuffix => "s_alias",
             Self::InvalidName => "invalid_punct",
+            Self::PrivateSystem => "pvt_system",
+            Self::CreatePassword => "get_pwd1",
+            Self::RepeatPassword => "check_pwd2",
+            Self::ConfirmApplication => "v4_confirm_application",
+            Self::RealName => "v4_real_name",
+            Self::DataPhone => "v4_data_phone",
+            Self::ChooseVideo => "v4_choose_video",
+            Self::ChooseCharset => "v4_choose_charset",
+            Self::ChooseColour => "v4_choose_colour",
+            Self::InvalidChoice => "v4_invalid_choice",
+            Self::WeakPassword => "v4_weak_password",
+            Self::PasswordMismatch => "v4_password_mismatch",
+            Self::NameTaken => "v4_name_taken",
+            Self::NoAccount => "v4_no_account",
+            Self::SignedIn => "v4_signed_in",
         }
     }
 

@@ -51,6 +51,7 @@ impl LoginDisplays {
         config: &SystemConfig,
         settings: &MaxCtlSettings,
         paths: SysPath,
+        access: &AccessDefinitions,
     ) -> Result<Self> {
         let check_rip = settings.session.iter().any(|entry| {
             entry.keyword == SessionKeyword::Check
@@ -103,19 +104,11 @@ impl LoginDisplays {
         } else {
             None
         };
-        let access = match AccessDefinitions::parse(config) {
-            Ok(definitions) => definitions.evaluator(),
-            Err(error) => {
-                let error = crate::diagnostic_error(&error);
-                tracing::warn!(%error, "configured access classes are unavailable at login");
-                AccessEvaluator::default()
-            }
-        };
         Ok(Self {
             paths,
             files,
             language,
-            access,
+            access: access.evaluator(),
             check_rip,
         })
     }

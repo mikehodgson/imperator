@@ -20,3 +20,19 @@ Login prompts reuse the named MAID entries and corresponding legacy LTF slots
 when configured. v4 supplies original built-in wording for a missing prompt.
 The system log uses the existing v3 formatter and honours `Log Mode`; a
 configured language's calling and login failure messages are used when present.
+
+## New accounts
+
+v3 takes a new user's privilege from `Logon Level`. `Logon Preregistered`
+instead shows the application information without creating an account.
+The application collects a location, optionally asks for an alias or real
+name and phone based on the `Ask` directives, then stores a confirmed password.
+`Uses Application`, `Uses NewUser1`, and `Uses NewUser2` control the artwork
+at those stages. `:script` references use the display-engine MEX hook; the
+MEX runtime is a separate milestone.
+
+v4 accepts longer passwords, masks both entries, and stores Argon2id for
+new accounts. Video, charset, and colour choices offer the negotiated
+defaults; explicit charset and colour settings are persisted separately from
+v3 user flags. A saved RIP preference does not enable graphics unless the
+current terminal answers the RIP probe and accepts the offer.

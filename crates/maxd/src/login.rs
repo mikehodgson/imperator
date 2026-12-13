@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use max_config::{DisplayFileKeyword, LogMode, MaxCtlSettings, SessionKeyword};
+use max_config::{AccessDefinitions, DisplayFileKeyword, LogMode, MaxCtlSettings, SessionKeyword};
 use max_core::charset::{Charset, ControlMode};
 use max_core::syslog::{LogMode as Severity, Priority, SysLog, SysLogOptions};
 use max_display::language::{Param, StringId};
@@ -14,11 +14,13 @@ use max_net::Gate;
 use max_paths::{PathError, SysPath};
 use max_store::Database;
 use max_store::users::{self, User};
-use max_term::{Capabilities, Echo, KeyReader, LineOptions, LineOutcome, OutputCharset, Terminal};
+use max_term::{
+    Capabilities, ColourDepth, Echo, KeyReader, LineOptions, LineOutcome, OutputCharset, Terminal,
+};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::time::Instant;
 
-use crate::login_display::LoginDisplays;
+use crate::{application::Application, login_display::LoginDisplays};
 
 const RETRIES: i64 = 5;
 const MAX_NAME: usize = 35;
@@ -32,7 +34,8 @@ pub(crate) struct Login {
     log: Option<Arc<SysLog>>,
     names: NamePolicy,
     single: bool,
-    aliases: bool,
+    pub(crate) aliases: bool,
+    application: Application,
 }
 
 impl Login {
@@ -42,7 +45,10 @@ impl Login {
         paths: SysPath,
         database: Database,
     ) -> Result<Self> {
-        let displays = LoginDisplays::new(config, settings, paths.clone()).await?;
+        let access =
+            AccessDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?;
+        let application = Application::new(settings, &access)?;
+        let displays = LoginDisplays::new(config, settings, paths.clone(), &access).await?;
         let mode = match settings.system.log_mode {
             LogMode::Terse => Severity::TERSE,
             LogMode::Verbose => Severity::VERBOSE,
@@ -75,6 +81,7 @@ impl Login {
             names,
             single: has_setting(settings, &SessionKeyword::Single, None),
             aliases: has_setting(settings, &SessionKeyword::Alias, Some("system")),
+            application,
         })
     }
 
@@ -138,7 +145,7 @@ impl Login {
             .await?;
             return self.password(io, user, peer, gate).await;
         }
-        if !valid_name(&name) || !self.names.allowed(&name) {
+        if !self.allows_name(&name) {
             self.log(StringId::LogBadName, &[], b"!Rejected caller name")
                 .await?;
             io.prompt(
@@ -148,18 +155,29 @@ impl Login {
                 b"That name is not allowed.\r\n",
             )
             .await?;
-        } else {
-            self.log(
-                StringId::LogUnknownName,
-                &[Param::Text(&name)],
-                b"!No account for %s",
-            )
-            .await?;
-            io.show(&self.displays, DisplayFileKeyword::NotFound, None)
-                .await;
-            io.write(b"No account with that name.\r\n").await?;
+            return Ok(None);
         }
-        Ok(None)
+
+        self.log(
+            StringId::LogUnknownName,
+            &[Param::Text(&name)],
+            b"!No account for %s",
+        )
+        .await?;
+        io.show(&self.displays, DisplayFileKeyword::NotFound, None)
+            .await;
+        io.prompt(
+            &self.displays,
+            StringId::NoAccount,
+            &[],
+            b"No account with that name.\r\n",
+        )
+        .await?;
+        self.application.apply(self, io, name).await
+    }
+
+    pub(crate) fn allows_name(&self, name: &str) -> bool {
+        valid_name(name) && self.names.allowed(name)
     }
 
     pub(crate) async fn lookup(&self, name: &str) -> Result<Option<User>> {
@@ -316,6 +334,34 @@ where
         }
     }
 
+    pub(crate) async fn apply_terminal(&mut self, user: &User) -> io::Result<()> {
+        if !user.flags.configured {
+            return Ok(());
+        }
+        if user.settings.video != 3 && self.caps.rip.take().is_some() {
+            self.write(max_term::rip::RIP_RESET.as_bytes()).await?;
+        }
+        self.caps.avatar = user.settings.video == 2;
+        if user.settings.video < 3 {
+            self.caps.ansi = user.settings.video == 1;
+        }
+        if let Some(utf8) = user.settings.utf8 {
+            self.charset = if utf8 {
+                OutputCharset::Utf8
+            } else {
+                OutputCharset::Cp437
+            };
+            self.keys.set_charset(self.charset);
+        }
+        self.caps.colour_depth = match user.settings.colour_bits {
+            Some(4) => ColourDepth::Classic16,
+            Some(8) => ColourDepth::Indexed256,
+            Some(24) => ColourDepth::TrueColor,
+            _ => self.caps.colour_depth,
+        };
+        Ok(())
+    }
+
     pub(crate) async fn show(
         &mut self,
         displays: &LoginDisplays,
@@ -342,7 +388,7 @@ where
     }
 }
 
-fn normalize_name(name: &str) -> String {
+pub(crate) fn normalize_name(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

@@ -325,6 +325,8 @@ impl ProbeOptions {
 pub struct Capabilities {
     /// The terminal understands ANSI escape sequences.
     pub ansi: bool,
+    /// The caller explicitly selected AVATAR output.
+    pub avatar: bool,
     /// The RIPscrip version digits (for example `015400` for 1.54).
     pub rip: Option<String>,
     /// Whether the terminal decodes UTF-8, when the probe could tell.
@@ -464,7 +466,9 @@ impl Capabilities {
     /// The video mode to offer the user.
     #[must_use]
     pub const fn video_mode(&self) -> VideoMode {
-        if self.ansi {
+        if self.avatar {
+            VideoMode::Avatar
+        } else if self.ansi {
             VideoMode::Ansi
         } else {
             VideoMode::Tty

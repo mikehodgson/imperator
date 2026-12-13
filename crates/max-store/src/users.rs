@@ -95,6 +95,10 @@ pub struct Settings {
     pub default_protocol: i8,
     /// Default archiver index.
     pub archiver: u8,
+    /// Explicit charset choice, or `None` to use the detected default.
+    pub utf8: Option<bool>,
+    /// Explicit ANSI depth (4, 8, or 24 bits), or `None` for detection.
+    pub colour_bits: Option<u8>,
 }
 
 impl Default for Settings {
@@ -108,6 +112,8 @@ impl Default for Settings {
             language: 0,
             default_protocol: -1,
             archiver: 0,
+            utf8: None,
+            colour_bits: None,
         }
     }
 }
@@ -582,6 +588,8 @@ fn bind(user: &User) -> Vec<(&'static str, Value)> {
         (":language", settings.language.into()),
         (":default_protocol", settings.default_protocol.into()),
         (":archiver", settings.archiver.into()),
+        (":utf8", settings.utf8.into()),
+        (":colour_bits", settings.colour_bits.into()),
         (":hotkeys", flags.hotkeys.into()),
         (":chat_unavailable", flags.chat_unavailable.into()),
         (":fs_reader", flags.fs_reader.into()),
@@ -664,6 +672,8 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<User> {
             language: row.get("language")?,
             default_protocol: row.get("default_protocol")?,
             archiver: row.get("archiver")?,
+            utf8: row.get("utf8")?,
+            colour_bits: row.get("colour_bits")?,
         },
         flags: Flags {
             hotkeys: row.get("hotkeys")?,

@@ -5,6 +5,7 @@
 //! that shows the logo and waits for a key.
 
 pub mod admin;
+mod application;
 mod login;
 mod login_display;
 
@@ -345,14 +346,13 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         caps: capabilities,
         charset,
     };
-    let mut rip_active = false;
     let start = async {
-        if io.caps.rip.is_some() {
+        if let Some(version) = io.caps.rip.take() {
             io.write(b"\r\nEnable RIP graphics? [Y/n] ").await?;
             loop {
                 match io.keys.read_key().await? {
                     Key::Enter | Key::Char('y' | 'Y') => {
-                        rip_active = true;
+                        io.caps.rip = Some(version);
                         break;
                     }
                     Key::Char('n' | 'N') | Key::Escape => {
@@ -374,11 +374,17 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         let Some(user) = login.authenticate(&mut io, peer, &gate).await? else {
             return Ok(false);
         };
+        io.apply_terminal(&user).await?;
         io.show(&login.displays, DisplayFileKeyword::Welcome, Some(&user))
             .await;
         tracing::info!(user = user.id, "caller authenticated");
-        io.write(b"\r\nSigned in. Press any key to disconnect.\r\n")
-            .await?;
+        io.prompt(
+            &login.displays,
+            max_display::language::StringId::SignedIn,
+            &[],
+            b"\r\nSigned in. Press any key to disconnect.\r\n",
+        )
+        .await?;
         Ok::<_, anyhow::Error>(true)
     };
     let initial_ending = tokio::select! {
@@ -425,7 +431,9 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         Ending::Kick => "You have been disconnected by the SysOp.".to_owned(),
         Ending::Shutdown(message) => message,
     };
-    if rip_active && let Err(error) = io.write(max_term::rip::RIP_RESET.as_bytes()).await {
+    if io.caps.rip.is_some()
+        && let Err(error) = io.write(max_term::rip::RIP_RESET.as_bytes()).await
+    {
         tracing::debug!(%error, "could not reset RIP at logoff");
         return;
     }
