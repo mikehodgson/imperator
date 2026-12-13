@@ -10,9 +10,11 @@ pub mod encoder;
 pub mod harness;
 pub mod input;
 pub mod line;
+pub mod pager;
 
 pub use encoder::{
     Attribute, CursorDirection, OutputCharset, Terminal, TerminalEncoder, TerminalError, VideoMode,
 };
 pub use input::{DelKey, Key, KeyDecoder, KeyReader};
 pub use line::{Echo, LineEditor, LineOptions, LineOutcome, read_line};
+pub use pager::{Flow, MoreAnswer, PagedOutput, Pager, ScreenSettings};
