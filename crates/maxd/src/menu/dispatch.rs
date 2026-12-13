@@ -33,6 +33,11 @@ pub(super) enum Handler {
     Main(MenuCommand),
     UserEditor,
     MessageUserEditor,
+    MessageArea,
+    ReadMessage(MenuCommand),
+    BrowseMessages(MenuCommand),
+    TagAreas,
+    RestrictBrowse,
     Unavailable,
 }
 
@@ -64,33 +69,16 @@ impl From<MenuCommand> for Handler {
             | C::XternChain
             | C::XternConcur
             | C::Climax
-            | C::SameDirection
-            | C::ReadNext
-            | C::ReadPrevious
             | C::MsgEnter
             | C::MsgReply
-            | C::ReadNonstop
-            | C::ReadOriginal
-            | C::ReadReply
-            | C::MsgList
-            | C::MsgScan
-            | C::MsgInquire
             | C::MsgKill
             | C::MsgHurl
             | C::MsgForward
             | C::MsgUpload
             | C::MsgXport
-            | C::ReadIndividual
-            | C::MsgCheckmail
             | C::MsgChange
-            | C::MsgTag
-            | C::MsgBrowse
-            | C::MsgCurrent
             | C::MsgUploadQwk
-            | C::MsgKludges
             | C::MsgUnreceive
-            | C::MsgRestrict
-            | C::MsgArea
             | C::MsgTrack
             | C::MsgDownloadAttach
             | C::MsgReplyArea
@@ -154,8 +142,47 @@ impl From<MenuCommand> for Handler {
             }
             C::UserEditor => Self::UserEditor,
             C::MsgEditUser => Self::MessageUserEditor,
+            C::MsgArea => Self::MessageArea,
+            C::SameDirection
+            | C::ReadNext
+            | C::ReadPrevious
+            | C::ReadNonstop
+            | C::ReadOriginal
+            | C::ReadReply
+            | C::ReadIndividual
+            | C::MsgCurrent
+            | C::MsgKludges => Self::ReadMessage(command),
+            C::MsgList | C::MsgScan | C::MsgInquire | C::MsgCheckmail | C::MsgBrowse => {
+                Self::BrowseMessages(command)
+            }
+            C::MsgTag => Self::TagAreas,
+            C::MsgRestrict => Self::RestrictBrowse,
         }
     }
+}
+
+async fn unavailable<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    command: MenuCommand,
+) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    let (id, fallback) = if command == MenuCommand::MsgTrack {
+        (
+            StringId::MessageTrackUnsupported,
+            b"\r\nLegacy message tracking is not supported.\r\n".as_slice(),
+        )
+    } else {
+        (
+            StringId::MenuUnavailable,
+            b"\r\nThis command is not available yet.\r\n".as_slice(),
+        )
+    };
+    tracing::info!(command = command.keyword(), "menu command unavailable");
+    io.prompt(&login.displays, id, &[], fallback).await
 }
 
 impl Session<'_> {
@@ -242,20 +269,19 @@ impl Session<'_> {
                 self.edit_user(login, io, user, handler == Handler::MessageUserEditor)
                     .await?;
             }
-            Handler::Unavailable => {
-                tracing::info!(
-                    command = option.command.keyword(),
-                    "menu command not yet implemented"
-                );
-                io.prompt(
-                    displays,
-                    StringId::MenuUnavailable,
-                    &[],
-                    b"\r\nThis command is not available yet.\r\n",
-                )
-                .await?;
+            Handler::MessageArea => {
+                self.select_message_area(login, io, user, option.hotkey())
+                    .await?;
             }
+            Handler::ReadMessage(command) => self.read_message(login, io, user, command).await?,
+            Handler::BrowseMessages(command) => {
+                self.browse_messages(login, io, user, command).await?;
+            }
+            Handler::TagAreas => self.tag_message_areas(login, io, user).await?,
+            Handler::RestrictBrowse => self.restrict_browse(login, io, user).await?,
+            Handler::Unavailable => unavailable(login, io, option.command).await?,
         }
+
         Ok(false)
     }
 

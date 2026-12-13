@@ -233,6 +233,23 @@ impl LoginDisplays {
         self.text_selected(id, parameters, fallback, caps, charset, 0)
     }
 
+    pub(crate) fn plain_text(
+        &self,
+        id: StringId,
+        parameters: &[Param<'_>],
+        fallback: &[u8],
+        index: u8,
+    ) -> Result<String> {
+        Ok(String::from_utf8(self.text_selected(
+            id,
+            parameters,
+            fallback,
+            &Capabilities::default(),
+            OutputCharset::Utf8,
+            index,
+        )?)?)
+    }
+
     pub(crate) fn text_selected(
         &self,
         id: StringId,

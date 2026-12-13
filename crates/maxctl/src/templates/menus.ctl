@@ -15,10 +15,23 @@ Menu MAIN
     Goodbye "" "G Sign off"
 End Menu
 
-; Add message reading and posting after their handlers land (M6).
+; Add message posting after its handlers land (M6).
 Menu MESSAGE
     Title Message desk
     OptionWidth 36
+    Msg_Area "" "A Choose a message area"
+    Msg_Area "" "] Next message area"
+    Msg_Area "" "[ Previous message area"
+    Read_Next "" "N Read next message"
+    Read_Previous "" "P Read previous message"
+    Read_Individual "" "R Read by message number"
+    Msg_Browse "" "V Browse messages"
+    Msg_List "" "L List messages"
+    Msg_Scan "" "S Scan for personal mail"
+    Msg_Inquire "" "I Search this area"
+    Msg_Checkmail "" "K Read personal mail"
+    Msg_Tag "" "T Tag message areas"
+    Msg_Restrict "" "D Set browse date filter"
     Leave_Comment "" "C Leave a private comment"
     Return "" "B Back to lobby"
 End Menu

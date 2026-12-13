@@ -110,6 +110,58 @@ pub enum StringId {
     CommentInstructions = 0xf01b,
     /// Heading for the selected account in the sysop editor.
     UserEditorAccount = 0xf01c,
+    /// Prompt to select a message by number.
+    MessageNumber = 0xf01d,
+    /// A message command needs an accessible area.
+    MessageAreaRequired = 0xf01e,
+    /// No visible message matched the request.
+    MessageNotFound = 0xf01f,
+    /// Invalid message number.
+    MessageInvalidNumber = 0xf020,
+    /// A message header (area, number, sender, recipient, subject).
+    MessageHeader = 0xf021,
+    /// Message date line.
+    MessageDate = 0xf022,
+    /// Message attributes line.
+    MessageAttributes = 0xf023,
+    /// Message origin address.
+    MessageOrigin = 0xf024,
+    /// Message destination address.
+    MessageDestination = 0xf025,
+    /// Message control line.
+    MessageKludge = 0xf026,
+    /// A message action requires sysop access.
+    MessageSysopRequired = 0xf027,
+    /// Browse area scope.
+    BrowseAreas = 0xf028,
+    /// Browse match mode.
+    BrowseCriteria = 0xf029,
+    /// Browse output mode.
+    BrowseOutput = 0xf02a,
+    /// Browse starting number or last-read shortcut.
+    BrowseFrom = 0xf02b,
+    /// Browse search field.
+    BrowseField = 0xf02c,
+    /// Browse search text.
+    BrowseText = 0xf02d,
+    /// Brief listing row (area, number, from, to, subject).
+    BrowseRow = 0xf02e,
+    /// QWK selection result before a packet builder is available.
+    BrowseQwkPending = 0xf02f,
+    /// Message area tag prompt.
+    TagPrompt = 0xf030,
+    /// Message area was tagged.
+    TagAdded = 0xf031,
+    /// Message area tag was removed.
+    TagRemoved = 0xf032,
+    /// Prompt to set or clear the browse date restriction.
+    BrowseDatePrompt = 0xf033,
+    /// A date did not parse.
+    BrowseDateInvalid = 0xf034,
+    /// No previous call date is available.
+    BrowseNoCallDate = 0xf035,
+    /// Legacy tracking is explicitly unsupported.
+    MessageTrackUnsupported = 0xf036,
 }
 
 impl StringId {
@@ -167,6 +219,32 @@ impl StringId {
             Self::SysopPage => "v4_sysop_page",
             Self::CommentInstructions => "v4_comment_instructions",
             Self::UserEditorAccount => "v4_user_editor_account",
+            Self::MessageNumber => "v4_message_number",
+            Self::MessageAreaRequired => "v4_message_area_required",
+            Self::MessageNotFound => "v4_message_not_found",
+            Self::MessageInvalidNumber => "v4_message_invalid_number",
+            Self::MessageHeader => "v4_message_header",
+            Self::MessageDate => "v4_message_date",
+            Self::MessageAttributes => "v4_message_attributes",
+            Self::MessageOrigin => "v4_message_origin",
+            Self::MessageDestination => "v4_message_destination",
+            Self::MessageKludge => "v4_message_kludge",
+            Self::MessageSysopRequired => "v4_message_sysop_required",
+            Self::BrowseAreas => "v4_browse_areas",
+            Self::BrowseCriteria => "v4_browse_criteria",
+            Self::BrowseOutput => "v4_browse_output",
+            Self::BrowseFrom => "v4_browse_from",
+            Self::BrowseField => "v4_browse_field",
+            Self::BrowseText => "v4_browse_text",
+            Self::BrowseRow => "v4_browse_row",
+            Self::BrowseQwkPending => "v4_browse_qwk_pending",
+            Self::TagPrompt => "v4_tag_prompt",
+            Self::TagAdded => "v4_tag_added",
+            Self::TagRemoved => "v4_tag_removed",
+            Self::BrowseDatePrompt => "v4_browse_date_prompt",
+            Self::BrowseDateInvalid => "v4_browse_date_invalid",
+            Self::BrowseNoCallDate => "v4_browse_no_call_date",
+            Self::MessageTrackUnsupported => "v4_message_track_unsupported",
         }
     }
 

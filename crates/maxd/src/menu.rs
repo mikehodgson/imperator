@@ -29,6 +29,9 @@ use crate::{
 mod change;
 mod dispatch;
 mod main_commands;
+mod message_areas;
+mod message_browse;
+mod message_reader;
 mod user_editor;
 
 #[derive(Clone, Copy)]
@@ -85,6 +88,7 @@ pub(crate) struct Menus {
     access: AccessEvaluator,
     paths: SysPath,
     areas: Vec<AreaEntry<MessageArea>>,
+    barricades: message_areas::Barricades,
     preferences: change::Choices,
     main: main_commands::Settings,
     sysop_level: Option<u16>,
@@ -133,6 +137,7 @@ impl Menus {
                         .is_some_and(|alias| alias.eq_ignore_ascii_case("sysop"))
             })
             .map(|class| class.level);
+        let barricades = message_areas::Barricades::load(&paths, &areas);
         Ok(Self {
             preferences: if definitions.menus.is_empty() {
                 change::Choices::default()
@@ -146,6 +151,7 @@ impl Menus {
             sysop_level,
             paths,
             areas,
+            barricades,
         })
     }
 
@@ -167,6 +173,9 @@ impl Menus {
             condition: None,
             node: 0,
             section: Section::Other,
+            admitted_area: None,
+            reader: message_reader::Reader::default(),
+            browse_since: None,
         })
     }
 }
@@ -228,6 +237,9 @@ pub(crate) struct Session<'a> {
     condition: Option<bool>,
     node: u16,
     section: Section,
+    admitted_area: Option<(String, String)>,
+    reader: message_reader::Reader,
+    browse_since: Option<jiff::civil::Date>,
 }
 
 fn access_context(user: &User) -> AccessContext {
@@ -321,7 +333,7 @@ impl Session<'_> {
         }
         let caller = Caller {
             access: &self.system.access,
-            context: &access_context(user),
+            context: &self.menu_access(user),
             area: self.section.area(self.system, user),
             local: false,
             rip,
@@ -357,7 +369,7 @@ impl Session<'_> {
             self.redraw = true;
             return Ok(false);
         }
-        let context = access_context(user);
+        let context = self.menu_access(user);
         let caller = Caller {
             access: &self.system.access,
             context: &context,
