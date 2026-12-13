@@ -10,6 +10,8 @@ use max_legacy::text::cp437 as decode;
 use max_term::avatar::{AvatarOp, AvatarTranslator};
 use max_term::{TerminalEncoder, VideoMode};
 
+use crate::files::{Document, Format, render_raw};
+
 const STEPS: usize = 200_000;
 const MAX_DEPTH: usize = 16;
 
@@ -81,7 +83,7 @@ pub trait Host: Send {
     fn write(&mut self, bytes: &[u8]) -> impl Future<Output = io::Result<()>> + Send;
 
     /// Load a display by reference. Implementations must confine legacy paths.
-    fn load(&mut self, name: &str) -> impl Future<Output = io::Result<Vec<u8>>> + Send;
+    fn load(&mut self, name: &str) -> impl Future<Output = io::Result<Document>> + Send;
 
     /// Run a display interaction or an application operation.
     fn action(&mut self, action: Action<'_>) -> impl Future<Output = io::Result<Response>> + Send;
@@ -116,32 +118,32 @@ pub enum DisplayError {
 }
 
 struct Frame {
-    bytes: Vec<u8>,
+    document: Document,
     pc: usize,
     on_exit: Option<String>,
 }
 
 impl Frame {
-    fn new(bytes: Vec<u8>) -> Self {
+    fn new(document: Document) -> Self {
         Self {
-            bytes,
+            document,
             pc: 0,
             on_exit: None,
         }
     }
 
     fn skip_line(&mut self) {
-        self.pc += self.bytes[self.pc..]
+        self.pc += self.document.bytes[self.pc..]
             .iter()
             .position(|&b| b == b'\n')
-            .map_or(self.bytes.len() - self.pc, |offset| offset + 1);
+            .map_or(self.document.bytes.len() - self.pc, |offset| offset + 1);
     }
 
     fn skip_section(&mut self, end: u8) {
-        self.pc += self.bytes[self.pc..]
+        self.pc += self.document.bytes[self.pc..]
             .windows(2)
             .position(|pair| pair == [0x0f, end])
-            .map_or(self.bytes.len() - self.pc, |offset| offset + 2);
+            .map_or(self.document.bytes.len() - self.pc, |offset| offset + 2);
     }
 }
 
@@ -152,7 +154,7 @@ impl Frame {
 ///
 /// Returns a decode, access, I/O, terminal, or bounded-execution error.
 pub async fn render(
-    bytes: Vec<u8>,
+    document: impl Into<Document>,
     encoder: TerminalEncoder,
     profile: &Profile<'_>,
     host: &mut impl Host,
@@ -160,7 +162,7 @@ pub async fn render(
     let mut vm = Interpreter {
         terminal: AvatarTranslator::new(encoder),
         profile,
-        frames: vec![Frame::new(bytes)],
+        frames: vec![Frame::new(document.into())],
         reported: HashSet::new(),
         choice: None,
     };
@@ -186,8 +188,21 @@ impl Interpreter<'_> {
         let Some(frame) = self.frames.last_mut() else {
             return Ok(false);
         };
+        if frame.document.format != Format::Compiled {
+            host.write(&render_raw(
+                &mut self.terminal,
+                &frame.document,
+                self.profile.rip,
+            ))
+            .await?;
+            self.frames.pop();
+            return Ok(true);
+        }
         let offset = frame.pc;
-        let Some(item) = Decoder::new(&frame.bytes[offset..]).next().transpose()? else {
+        let Some(item) = Decoder::new(&frame.document.bytes[offset..])
+            .next()
+            .transpose()?
+        else {
             let on_exit = frame.on_exit.take();
             self.frames.pop();
             return if let Some(name) = on_exit {
@@ -217,7 +232,7 @@ impl Interpreter<'_> {
                 None
             }
             Token::End => {
-                frame.pc = frame.bytes.len();
+                frame.pc = frame.document.bytes.len();
                 None
             }
             Token::Pause => Some(Action::Pause),
@@ -237,7 +252,9 @@ impl Interpreter<'_> {
                 let tty = self.terminal.encoder().mode() == VideoMode::Tty;
                 match (family, code) {
                     (Family::Avatar, _) => {
-                        output = self.terminal.translate(&frame.bytes[offset..frame.pc]);
+                        output = self
+                            .terminal
+                            .translate(&frame.document.bytes[offset..frame.pc]);
                         None
                     }
                     (Family::Access, _) => {
@@ -245,7 +262,7 @@ impl Interpreter<'_> {
                             if matches!(code, b'a' | b'L' | b'B' | b'Q' | b'X') {
                                 frame.skip_line();
                             } else {
-                                frame.pc = frame.bytes.len();
+                                frame.pc = frame.document.bytes.len();
                             }
                         }
                         None
@@ -261,8 +278,8 @@ impl Interpreter<'_> {
                         None
                     }
                     (Family::Flow, b'V') => {
-                        frame.pc =
-                            jump(argument, &frame.bytes).ok_or(DisplayError::Jump(offset))?;
+                        frame.pc = jump(argument, &frame.document.bytes)
+                            .ok_or(DisplayError::Jump(offset))?;
                         None
                     }
                     (Family::Flow, b'T') => {
@@ -270,7 +287,7 @@ impl Interpreter<'_> {
                         None
                     }
                     (Family::Flow, b'Q') => {
-                        frame.pc = frame.bytes.len();
+                        frame.pc = frame.document.bytes.len();
                         None
                     }
                     (Family::Flow, b'U') => {

@@ -12,12 +12,15 @@ publish.workspace = true
 [dependencies]
 max-core.workspace = true
 max-legacy.workspace = true
+max-paths.workspace = true
 max-term.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
 max-term = { workspace = true, features = ["test-harness"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]

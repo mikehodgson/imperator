@@ -972,7 +972,9 @@ version = "0.1.0"
 dependencies = [
  "max-core",
  "max-legacy",
+ "max-paths",
  "max-term",
+ "tempfile",
  "thiserror",
  "tokio",
  "tracing",

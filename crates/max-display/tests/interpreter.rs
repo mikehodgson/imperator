@@ -4,7 +4,9 @@ use std::future::{Future, ready};
 use std::io;
 
 use max_core::access::{AccessClass, AccessContext, AccessEvaluator};
+use max_display::files::{self, Document, Format, Source, Variant};
 use max_display::interpreter::{Action, DisplayError, Host, Profile, Response, render};
+use max_paths::SysPath;
 use max_term::harness::VirtualScreen;
 use max_term::{OutputCharset, TerminalEncoder, VideoMode};
 
@@ -28,10 +30,10 @@ impl Host for TestHost {
         ready(Ok(()))
     }
 
-    fn load(&mut self, name: &str) -> impl Future<Output = io::Result<Vec<u8>>> {
+    fn load(&mut self, name: &str) -> impl Future<Output = io::Result<Document>> {
         ready(match name {
-            "help" => Ok(b"Linked\r\n".to_vec()),
-            "bye" => Ok(b"Exit\r\n".to_vec()),
+            "help" => Ok(b"Linked\r\n".to_vec().into()),
+            "bye" => Ok(b"Exit\r\n".to_vec().into()),
             _ => Err(io::Error::new(io::ErrorKind::NotFound, name)),
         })
     }
@@ -146,4 +148,73 @@ async fn malformed_and_cyclic_gotos_fail_explicitly() {
         render(b"\x0fV00000 ".to_vec(), encoder, &profile, &mut host).await,
         Err(DisplayError::Limit)
     ));
+}
+
+#[tokio::test]
+async fn resolves_localized_and_mode_specific_displays_without_leaking_rip() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("Misc")).unwrap();
+    for (name, bytes) in [
+        ("Logo.BBS", b"Default".as_slice()),
+        ("Logo.FR.BBS", b"Bonjour"),
+        ("Logo.GBS", b"Graphics"),
+        ("Logo.RIP", b"!|*|e\r\n"),
+        ("Plain.ANS", b"\x1b[31mRed\x1b[0m\x1aEOF"),
+        ("Logo.AVT", b"\x16\x01\x0fAvatar"),
+    ] {
+        std::fs::write(root.join("Misc").join(name), bytes).unwrap();
+    }
+    let paths = SysPath::new(root).unwrap();
+    let tty = Variant {
+        mode: VideoMode::Tty,
+        rip: false,
+        language: Some("fr"),
+    };
+    let ansi = Variant {
+        mode: VideoMode::Ansi,
+        ..tty
+    };
+    for (name, variant, expected_format, expected) in [
+        ("misc\\logo", tty, Format::Compiled, b"Bonjour".as_slice()),
+        ("misc\\logo", ansi, Format::Compiled, b"Graphics"),
+        (
+            "misc\\logo",
+            Variant { rip: true, ..ansi },
+            Format::Rip,
+            b"!|*|e\r\n",
+        ),
+        ("misc\\plain.ans", tty, Format::Ansi, b"Red"),
+        ("misc\\logo.avt", tty, Format::Avatar, b"Avatar"),
+    ] {
+        let Source::File(path, format) = files::resolve(&paths, name, variant).unwrap() else {
+            panic!("expected display file");
+        };
+        assert_eq!(format, expected_format);
+        let access = AccessEvaluator::default();
+        let user = caller(10);
+        let profile = Profile {
+            access: &access,
+            caller: &user,
+            class_keys: &[],
+            rip: variant.rip,
+            columns: 80,
+        };
+        let mut host = TestHost::new();
+        render(
+            files::read(path, format).await.unwrap(),
+            TerminalEncoder::new(variant.mode, OutputCharset::Utf8),
+            &profile,
+            &mut host,
+        )
+        .await
+        .unwrap();
+        assert_eq!(host.screen.raw(), expected);
+    }
+    assert!(files::resolve(&paths, "misc\\logo.rip", tty).is_err());
+    assert!(files::resolve(&paths, "..\\logo", tty).is_err());
+    assert_eq!(
+        files::resolve(&paths, ":cover", tty).unwrap(),
+        Source::Mex("cover".into())
+    );
 }
