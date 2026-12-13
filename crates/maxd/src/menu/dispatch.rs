@@ -35,6 +35,8 @@ pub(super) enum Handler {
     MessageUserEditor,
     MessageArea,
     ReadMessage(MenuCommand),
+    BrowseMessages(MenuCommand),
+    TagAreas,
     Unavailable,
 }
 
@@ -68,18 +70,12 @@ impl From<MenuCommand> for Handler {
             | C::Climax
             | C::MsgEnter
             | C::MsgReply
-            | C::MsgList
-            | C::MsgScan
-            | C::MsgInquire
             | C::MsgKill
             | C::MsgHurl
             | C::MsgForward
             | C::MsgUpload
             | C::MsgXport
-            | C::MsgCheckmail
             | C::MsgChange
-            | C::MsgTag
-            | C::MsgBrowse
             | C::MsgUploadQwk
             | C::MsgUnreceive
             | C::MsgRestrict
@@ -156,6 +152,10 @@ impl From<MenuCommand> for Handler {
             | C::ReadIndividual
             | C::MsgCurrent
             | C::MsgKludges => Self::ReadMessage(command),
+            C::MsgList | C::MsgScan | C::MsgInquire | C::MsgCheckmail | C::MsgBrowse => {
+                Self::BrowseMessages(command)
+            }
+            C::MsgTag => Self::TagAreas,
         }
     }
 }
@@ -245,14 +245,14 @@ impl Session<'_> {
                     .await?;
             }
             Handler::MessageArea => {
-                let input = match option.hotkey() {
-                    Some(max_config::MenuHotkey::Char(']')) => "+",
-                    Some(max_config::MenuHotkey::Char('[')) => "-",
-                    _ => "",
-                };
-                self.select_message_area(login, io, user, input).await?;
+                self.select_message_area(login, io, user, option.hotkey())
+                    .await?;
             }
             Handler::ReadMessage(command) => self.read_message(login, io, user, command).await?,
+            Handler::BrowseMessages(command) => {
+                self.browse_messages(login, io, user, command).await?;
+            }
+            Handler::TagAreas => self.tag_message_areas(login, io, user).await?,
             Handler::Unavailable => {
                 tracing::info!(
                     command = option.command.keyword(),

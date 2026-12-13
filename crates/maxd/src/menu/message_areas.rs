@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use max_config::{AreaDivision, AreaEntry, MessageArea, MessageStyleFlag};
+use max_config::{AreaDivision, AreaEntry, MenuHotkey, MessageArea, MessageStyleFlag};
 use max_core::access::AccessContext;
 use max_paths::SysPath;
 use max_store::{
@@ -200,17 +200,21 @@ impl Session<'_> {
     }
 
     pub(super) fn accessible_area(&self, user: &User) -> Option<&MessageArea> {
-        let mut areas = self
-            .system
-            .available(user)
-            .into_iter()
-            .filter_map(as_area)
-            .filter(|area| self.can_visit(area, user));
+        let mut areas = self.admissible_areas(user).into_iter();
         if user.msg_area.is_empty() {
             areas.find(|area| !hidden(area) && area.barricades.is_empty())
         } else {
             areas.find(|area| area.name.eq_ignore_ascii_case(&user.msg_area))
         }
+    }
+
+    pub(super) fn admissible_areas(&self, user: &User) -> Vec<&MessageArea> {
+        self.system
+            .available(user)
+            .into_iter()
+            .filter_map(as_area)
+            .filter(|area| self.can_visit(area, user))
+            .collect()
     }
 
     pub(super) fn can_visit(&self, area: &MessageArea, user: &User) -> bool {
@@ -229,7 +233,7 @@ impl Session<'_> {
         login: &Login,
         io: &mut LoginIo<R, W>,
         user: &mut User,
-        arg: &str,
+        key: Option<MenuHotkey>,
     ) -> Result<()>
     where
         R: AsyncRead + Unpin + Send,
@@ -237,7 +241,12 @@ impl Session<'_> {
     {
         let available = self.system.available(user);
         let mut division = "";
-        let mut input = arg.trim().to_owned();
+        let mut input = match key {
+            Some(MenuHotkey::Char(']')) => "+",
+            Some(MenuHotkey::Char('[')) => "-",
+            _ => "",
+        }
+        .to_owned();
         loop {
             if input.is_empty() {
                 list(io, &available, division).await?;
@@ -394,7 +403,7 @@ fn name(entry: &AreaEntry<MessageArea>) -> &str {
     }
 }
 
-fn hidden(area: &MessageArea) -> bool {
+pub(super) fn hidden(area: &MessageArea) -> bool {
     area.style.flags.contains(&MessageStyleFlag::Hidden)
 }
 

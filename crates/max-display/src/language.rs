@@ -132,6 +132,28 @@ pub enum StringId {
     MessageKludge = 0xf026,
     /// A message action requires sysop access.
     MessageSysopRequired = 0xf027,
+    /// Browse area scope.
+    BrowseAreas = 0xf028,
+    /// Browse match mode.
+    BrowseCriteria = 0xf029,
+    /// Browse output mode.
+    BrowseOutput = 0xf02a,
+    /// Browse starting number or last-read shortcut.
+    BrowseFrom = 0xf02b,
+    /// Browse search field.
+    BrowseField = 0xf02c,
+    /// Browse search text.
+    BrowseText = 0xf02d,
+    /// Brief listing row (area, number, from, to, subject).
+    BrowseRow = 0xf02e,
+    /// QWK selection result before a packet builder is available.
+    BrowseQwkPending = 0xf02f,
+    /// Message area tag prompt.
+    TagPrompt = 0xf030,
+    /// Message area was tagged.
+    TagAdded = 0xf031,
+    /// Message area tag was removed.
+    TagRemoved = 0xf032,
 }
 
 impl StringId {
@@ -200,6 +222,17 @@ impl StringId {
             Self::MessageDestination => "v4_message_destination",
             Self::MessageKludge => "v4_message_kludge",
             Self::MessageSysopRequired => "v4_message_sysop_required",
+            Self::BrowseAreas => "v4_browse_areas",
+            Self::BrowseCriteria => "v4_browse_criteria",
+            Self::BrowseOutput => "v4_browse_output",
+            Self::BrowseFrom => "v4_browse_from",
+            Self::BrowseField => "v4_browse_field",
+            Self::BrowseText => "v4_browse_text",
+            Self::BrowseRow => "v4_browse_row",
+            Self::BrowseQwkPending => "v4_browse_qwk_pending",
+            Self::TagPrompt => "v4_tag_prompt",
+            Self::TagAdded => "v4_tag_added",
+            Self::TagRemoved => "v4_tag_removed",
         }
     }
 

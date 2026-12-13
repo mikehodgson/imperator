@@ -534,6 +534,34 @@ fn step(
     fetch(conn, &query, params_from_iter(args))
 }
 
+/// Reads a page in number order, after both the number and UID bounds.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`].
+pub fn browse_page(
+    conn: &Connection,
+    area_id: AreaId,
+    after_number: u32,
+    after_uid: u32,
+    limit: u32,
+) -> Result<Vec<Message>> {
+    let mut page = conn
+        .prepare_cached(
+            "SELECT * FROM messages WHERE area_id = ?1 AND number > ?2 AND uid > ?3
+             ORDER BY number LIMIT ?4",
+        )?
+        .query_map(
+            params![area_id, after_number, after_uid, limit],
+            message_from_row,
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for message in &mut page {
+        load_replies(conn, message)?;
+    }
+    Ok(page)
+}
+
 /// Replaces a message's attribute bits.
 ///
 /// # Errors
@@ -737,6 +765,16 @@ pub fn untag_area(conn: &Connection, user_id: UserId, area_id: AreaId) -> Result
     )? > 0)
 }
 
+/// Clears the caller's area tags.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`].
+pub fn clear_tags(conn: &Connection, user_id: UserId) -> Result<()> {
+    conn.execute("DELETE FROM tagged_areas WHERE user_id = ?1", [user_id])?;
+    Ok(())
+}
+
 /// The user's tagged areas, in tag order.
 ///
 /// # Errors
@@ -783,13 +821,18 @@ fn fetch(conn: &Connection, query: &str, args: impl rusqlite::Params) -> Result<
     else {
         return Ok(None);
     };
+    load_replies(conn, &mut message)?;
+    Ok(Some(message))
+}
+
+fn load_replies(conn: &Connection, message: &mut Message) -> Result<()> {
     message.data.replies = conn
         .prepare_cached(
             "SELECT reply_uid FROM message_replies WHERE message_id = ?1 ORDER BY position",
         )?
         .query_map([message.id], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    Ok(Some(message))
+    Ok(())
 }
 
 fn bind(data: &MessageData) -> Vec<(&'static str, Value)> {

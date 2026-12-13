@@ -30,6 +30,7 @@ mod change;
 mod dispatch;
 mod main_commands;
 mod message_areas;
+mod message_browse;
 mod message_reader;
 mod user_editor;
 

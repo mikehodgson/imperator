@@ -151,6 +151,7 @@ impl Session<'_> {
                     },
                 )
                 .await?;
+            self.reader.selection = Some((tag.clone(), message.uid));
             displayed = true;
             if command != C::ReadNonstop || flow == Flow::Stop {
                 return Ok(());
@@ -255,7 +256,7 @@ impl Session<'_> {
     }
 
     pub(super) async fn present_message<R, W>(
-        &mut self,
+        &self,
         login: &Login,
         io: &mut LoginIo<R, W>,
         user: &mut User,
@@ -275,28 +276,11 @@ impl Session<'_> {
             view.netmail,
             self.reader.kludges && view.sysop,
         )?;
-        let (height, width) = if user.flags.configured {
-            (
-                u16::from(user.settings.screen_height),
-                u16::from(user.settings.screen_width),
-            )
-        } else {
-            io.caps.screen_size.unwrap_or((24, 80))
-        };
+        let mut settings = screen_settings(user, io.caps.screen_size);
+        settings.more &= !view.nonstop;
         let mut terminal = Terminal::new(&mut io.writer, io.caps.video_mode(), io.charset);
         terminal.set_attribute(Attribute::from_dos(11)).await?;
-        let mut output = PagedOutput::new(
-            &mut terminal,
-            &mut io.keys,
-            ScreenSettings {
-                length: height.max(1),
-                width: width.max(1),
-                more: user.flags.more_prompt && !view.nonstop,
-                tabs: user.flags.raw_tabs,
-                hotkeys: user.flags.hotkeys,
-                ..ScreenSettings::default()
-            },
-        );
+        let mut output = PagedOutput::new(&mut terminal, &mut io.keys, settings);
         let flow = if output.write(&text).await? == Flow::Stop {
             Flow::Stop
         } else {
@@ -327,8 +311,26 @@ impl Session<'_> {
                 Ok(caller.stats.msgs_read)
             })
             .await?;
-        self.reader.selection = Some((tag.to_owned(), uid));
         Ok(flow)
+    }
+}
+
+pub(super) fn screen_settings(user: &User, detected: Option<(u16, u16)>) -> ScreenSettings {
+    let (height, width) = if user.flags.configured {
+        (
+            u16::from(user.settings.screen_height),
+            u16::from(user.settings.screen_width),
+        )
+    } else {
+        detected.unwrap_or((24, 80))
+    };
+    ScreenSettings {
+        length: height.max(1),
+        width: width.max(1),
+        more: user.flags.more_prompt,
+        tabs: user.flags.raw_tabs,
+        hotkeys: user.flags.hotkeys,
+        ..ScreenSettings::default()
     }
 }
 

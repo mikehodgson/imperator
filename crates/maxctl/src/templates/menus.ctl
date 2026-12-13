@@ -25,6 +25,12 @@ Menu MESSAGE
     Read_Next "" "N Read next message"
     Read_Previous "" "P Read previous message"
     Read_Individual "" "R Read by message number"
+    Msg_Browse "" "V Browse messages"
+    Msg_List "" "L List messages"
+    Msg_Scan "" "S Scan for personal mail"
+    Msg_Inquire "" "I Search this area"
+    Msg_Checkmail "" "K Read personal mail"
+    Msg_Tag "" "T Tag message areas"
     Leave_Comment "" "C Leave a private comment"
     Return "" "B Back to lobby"
 End Menu

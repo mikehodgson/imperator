@@ -700,6 +700,279 @@ async fn jump_to_message(client: &mut TcpStream, number: &str) -> String {
     menu_command(client, number).await
 }
 
+async fn menu_dialog(client: &mut TcpStream, command: &str, answers: &[(&str, &str)]) -> String {
+    send_line(client, command).await;
+    for (prompt, answer) in answers {
+        read_until(client, prompt).await;
+        send_line(client, answer).await;
+    }
+    read_until(client, "Select an option: ").await
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "tests the browse scopes and options on a shared multi-area fixture"
+)]
+async fn message_browse_filters_lists_reads_and_tags_50_areas() {
+    use max_store::messages::{self, Attributes, MessageData};
+    use std::fmt::Write as _;
+
+    let system = system();
+    let mut config = format!(
+        "{MAX_CTL}\nAccess Normal\n Level 0\nEnd Access\nAccess Sysop\n Level 100\nEnd Access\n"
+    );
+    for index in 0..50 {
+        writeln!(config, "MsgArea B{index:02}\nEnd MsgArea").unwrap();
+    }
+    config.push_str(
+        r#"
+MsgArea Hidden
+    Style Hidden
+End MsgArea
+MsgArea Secret
+    ACS Sysop
+End MsgArea
+MsgArea Skip
+    Style NoMailCheck
+End MsgArea
+Menu MAIN
+    Msg_Browse "" "V Browse"
+    Msg_List "" "L List"
+    Msg_Scan "" "S Scan"
+    Msg_Inquire "" "I Inquire"
+    Msg_Checkmail "" "K Check mail"
+    Msg_Tag "" "T Tags"
+End Menu
+"#,
+    );
+    std::fs::write(system.path().join("max.ctl"), config).unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.flags.more_prompt = false;
+            user.msg_area = "B00".into();
+            users::update(db, &user)?;
+            for index in 0..50 {
+                let area = messages::ensure_area(db, &format!("B{index:02}"))?;
+                let entry = messages::append(
+                    db,
+                    area,
+                    &MessageData {
+                        from_name: "Public Author".into(),
+                        subject: format!("Area title {index:02}"),
+                        body: "Mixed-Case needle".into(),
+                        ..MessageData::default()
+                    },
+                )?;
+                if index == 0 {
+                    messages::mark_read(db, id, area, entry.uid)?;
+                } else if index <= 20 {
+                    messages::append(
+                        db,
+                        area,
+                        &MessageData {
+                            subject: format!("Second title {index:02}"),
+                            ..MessageData::default()
+                        },
+                    )?;
+                }
+            }
+            let area = messages::ensure_area(db, "B00")?;
+            for (to, subject, attributes) in [
+                ("Test Other", "Private secret", Attributes::PRIVATE),
+                ("ENIGMA", "Unread personal", Attributes::PRIVATE),
+                (
+                    "Enigma",
+                    "Already received",
+                    Attributes::PRIVATE | Attributes::RECEIVED,
+                ),
+            ] {
+                messages::append(
+                    db,
+                    area,
+                    &MessageData {
+                        from_name: "Test Author".into(),
+                        to_name: to.into(),
+                        subject: subject.into(),
+                        body: format!("Full body: {subject}"),
+                        attributes,
+                        ..MessageData::default()
+                    },
+                )?;
+            }
+            for tag in ["Hidden", "Secret", "Skip"] {
+                let area = messages::ensure_area(db, tag)?;
+                messages::append(
+                    db,
+                    area,
+                    &MessageData {
+                        to_name: "Enigma".into(),
+                        subject: format!("{tag} area message"),
+                        attributes: Attributes::PRIVATE,
+                        ..MessageData::default()
+                    },
+                )?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let (mut client, _) = telnet_logo(address).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    send_line(&mut client, "v").await;
+    read_until(&mut client, "Browse areas").await;
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Messages [N]").await;
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Output [L]").await;
+    let start = std::time::Instant::now();
+    let listing = tokio::time::timeout(Duration::from_secs(1), menu_command(&mut client, "l"))
+        .await
+        .expect("browse over 50 areas must complete in under one second");
+    eprintln!("50-area live browse: {:?}", start.elapsed());
+    for index in 0..50 {
+        assert!(listing.contains(&format!("B{index:02} #1")));
+        if (1..=20).contains(&index) {
+            assert_eq!(listing.matches(&format!("B{index:02} #2")).count(), 1);
+        }
+    }
+    for secret in [
+        "Private secret",
+        "Hidden area message",
+        "Secret area message",
+        "Full body",
+    ] {
+        assert!(!listing.contains(secret));
+    }
+
+    let current_new = menu_dialog(
+        &mut client,
+        "v",
+        &[
+            ("Browse areas", "c"),
+            ("Messages [N]", "n"),
+            ("Output [L]", "l"),
+        ],
+    )
+    .await;
+    assert!(current_new.contains("Unread personal"));
+    assert!(!current_new.contains("Area title 00"));
+    assert!(!current_new.contains("Area title 01"));
+    let from = menu_dialog(&mut client, "l", &[("Start at message number", "4")]).await;
+    assert!(from.contains("Already received") && !from.contains("Unread personal"));
+    let inquire = menu_dialog(
+        &mut client,
+        "i",
+        &[("Search in", "b"), ("Search text", "CASE NEEDLE")],
+    )
+    .await;
+    assert!(inquire.contains("Area title 00") && !inquire.contains("Area title 01"));
+    let private = menu_dialog(
+        &mut client,
+        "v",
+        &[
+            ("Browse areas", "a"),
+            ("Messages [N]", "s"),
+            ("Search in", "s"),
+            ("Search text", "Private secret"),
+            ("Output [L]", "l"),
+        ],
+    )
+    .await;
+    assert!(private.contains("No matching message."));
+    let qwk = menu_dialog(
+        &mut client,
+        "v",
+        &[
+            ("Browse areas", "c"),
+            ("Messages [N]", "y"),
+            ("Output [L]", "q"),
+        ],
+    )
+    .await;
+    assert!(qwk.contains("QWK selected 1 message(s). Packet creation is not available yet."));
+    let scan = menu_command(&mut client, "s").await;
+    assert!(scan.contains("Unread personal") && !scan.contains("Already received"));
+    assert!(!scan.contains("Skip area message") && !scan.contains("Full body"));
+
+    send_line(&mut client, "t").await;
+    read_until(&mut client, "Toggle area tag").await;
+    send_line(&mut client, "B01").await;
+    assert!(
+        read_until(&mut client, "Toggle area tag")
+            .await
+            .contains("Tagged B01.")
+    );
+    send_line(&mut client, "?").await;
+    assert!(
+        read_until(&mut client, "Toggle area tag")
+            .await
+            .contains("* B01")
+    );
+    send_line(&mut client, "B01").await;
+    assert!(
+        read_until(&mut client, "Toggle area tag")
+            .await
+            .contains("Untagged B01.")
+    );
+    send_line(&mut client, "B01").await;
+    read_until(&mut client, "Toggle area tag").await;
+    menu_command(&mut client, "").await;
+    drop(client);
+    let (mut client, _) = telnet_logo(address).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    let tagged = menu_dialog(
+        &mut client,
+        "v",
+        &[
+            ("Browse areas", "t"),
+            ("Messages [N]", "f"),
+            ("Start at message number", "1"),
+            ("Output [L]", "r"),
+        ],
+    )
+    .await;
+    assert!(tagged.contains("Area title 01") && tagged.contains("Mixed-Case needle"));
+    assert!(!tagged.contains("Area title 00") && !tagged.contains("Area title 02"));
+    let mail = menu_command(&mut client, "k").await;
+    assert!(mail.contains("Full body: Unread personal"));
+    assert!(!mail.contains("Skip area message"));
+    assert!(
+        menu_command(&mut client, "s")
+            .await
+            .contains("No matching message.")
+    );
+    send_line(&mut client, "t").await;
+    read_until(&mut client, "Toggle area tag").await;
+    send_line(&mut client, "-").await;
+    read_until(&mut client, "Toggle area tag").await;
+    menu_command(&mut client, "").await;
+    assert_eq!(
+        daemon
+            .database()
+            .read_async(move |db| messages::tagged_areas(db, id))
+            .await
+            .unwrap(),
+        []
+    );
+    assert_eq!(
+        daemon
+            .database()
+            .read_async(move |db| users::get_active(db, id))
+            .await
+            .unwrap()
+            .msg_area,
+        "B00"
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
 #[tokio::test]
 #[expect(
     clippy::too_many_lines,
@@ -1136,7 +1409,7 @@ Menu Lobby
     NoDsp Key_Poke c "" "K chain"
     NoDsp MenuPath Alt "" "P use alternate definitions"
     NoDsp Display_Menu REMOTE "" "P open alternate menu"
-    Msg_List "" "Unavailable"
+    Msg_Enter "" "Unavailable"
     Return "" "Quit"
 End Menu
 Menu SUB
