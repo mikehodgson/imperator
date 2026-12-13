@@ -110,3 +110,17 @@ String number *N* is in the heap where `start_num ≤ N < start_num + ndefs`, at
 ### Equivalence
 
 `english.ltf` from the v3 distribution was compiled by the Win32 (NT) MAID. Its string table is identical to v4's compile of `english.mad` with `V3Platform::Nt`: the same heaps, numbers, primary bytes, and alternate bytes. v4 prefers the `.mad` source when it exists and falls back to the `.ltf`.
+## Session string lookup and formatting
+
+The generated v3 `.lth` header binds symbolic names to 16-bit string
+numbers. A `.mad` source retains its symbols; a `.ltf` table has only
+the numeric slots. A session uses the selected language and then the
+default if the symbol is missing. In each table, a RIP alternate takes
+precedence over that table's primary string only for RIP callers.
+
+Language strings carry AVATAR commands and a C-style positional argument
+list (`%s`, `%c`, `%d`, `%u`, `%x`, etc.). Width and precision are byte
+counts in the v3 CP437 representation; `*` takes a preceding integer.
+Format parsing operates on display text, not on AVATAR operand bytes.
+Date format patterns are separate inputs to date formatting, not printf
+templates.

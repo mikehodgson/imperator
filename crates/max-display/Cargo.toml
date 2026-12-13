@@ -10,6 +10,7 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+max-config.workspace = true
 max-core.workspace = true
 max-legacy.workspace = true
 max-paths.workspace = true
