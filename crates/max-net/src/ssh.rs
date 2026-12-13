@@ -1,0 +1,508 @@
+//! The SSH transport, built on `russh`.
+//!
+//! A caller authenticates with a password or public key (or as a guest when
+//! the [`Authenticator`] allows it), opens a session channel, optionally
+//! requests a PTY, and starts a shell. The shell channel becomes the
+//! session's [`Connection`]. The PTY's terminal type, the `COLORTERM`
+//! environment variable, and window changes are reported the same way as
+//! for the other transports. Exec and subsystem requests are refused here;
+//! SFTP and SCP are added separately.
+
+use std::future::Future;
+use std::net::SocketAddr;
+use std::path::Path;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use russh::keys::{Algorithm, HashAlg, PrivateKey};
+use russh::server::{Auth, ChannelOpenHandle, Handle, Msg, Session, VerifiedPublicKey};
+use russh::{Channel, ChannelId, ChannelMsg, Disconnect, MethodKind, MethodSet};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::sync::{oneshot, watch};
+use tokio::time::Instant;
+
+use crate::connection::{
+    Connection, ConnectionInfo, Link, RemoteUser, SshMethod, Transport, control,
+};
+
+/// Longest terminal type kept.
+const MAX_TERM_TYPE: usize = 40;
+
+/// Largest window dimension accepted from a client.
+const MAX_DIMENSION: u32 = 1000;
+
+/// Size of one channel write.
+const WRITE_BUFFER: usize = 16 * 1024;
+
+/// Size of the in-memory buffer between the pump and the session.
+const STREAM_BUFFER: usize = 16 * 1024;
+
+/// A boxed authentication future.
+pub type AuthFuture<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+
+/// Decides who may log in over SSH.
+///
+/// Every method defaults to refusing. The login policy (BBS passwords,
+/// registered keys, the guest account) is supplied by the session layer.
+pub trait Authenticator: Send + Sync + 'static {
+    /// Whether `user` may log in with `password`.
+    fn password<'a>(
+        &'a self,
+        peer: SocketAddr,
+        user: &'a str,
+        password: &'a str,
+    ) -> AuthFuture<'a> {
+        let _ = (peer, user, password);
+        Box::pin(async { false })
+    }
+
+    /// Whether `user` may log in with the key whose SHA-256 fingerprint is
+    /// `fingerprint`. The client has proven that it holds the key.
+    fn public_key<'a>(
+        &'a self,
+        peer: SocketAddr,
+        user: &'a str,
+        fingerprint: &'a str,
+    ) -> AuthFuture<'a> {
+        let _ = (peer, user, fingerprint);
+        Box::pin(async { false })
+    }
+
+    /// Whether `user` may log in as a guest without credentials.
+    fn guest<'a>(&'a self, peer: SocketAddr, user: &'a str) -> AuthFuture<'a> {
+        let _ = (peer, user);
+        Box::pin(async { false })
+    }
+}
+
+/// Lets everyone in as a guest. For tests and the placeholder server only.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AllowGuests;
+
+impl Authenticator for AllowGuests {
+    fn guest<'a>(&'a self, _peer: SocketAddr, _user: &'a str) -> AuthFuture<'a> {
+        Box::pin(async { true })
+    }
+}
+
+/// SSH settings shared by every connection.
+#[derive(Clone)]
+pub struct SshServer {
+    config: Arc<russh::server::Config>,
+    authenticator: Arc<dyn Authenticator>,
+    setup_timeout: Duration,
+}
+
+impl std::fmt::Debug for SshServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SshServer")
+            .field("setup_timeout", &self.setup_timeout)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SshServer {
+    /// A server using `host_key` and `authenticator`.
+    #[must_use]
+    pub fn new(host_key: PrivateKey, authenticator: Arc<dyn Authenticator>) -> Self {
+        let methods = MethodSet::from(
+            &[
+                MethodKind::PublicKey,
+                MethodKind::Password,
+                MethodKind::None,
+            ][..],
+        );
+        let config = russh::server::Config {
+            server_id: russh::SshId::Standard(
+                concat!("SSH-2.0-Maximus_", env!("CARGO_PKG_VERSION")).into(),
+            ),
+            methods,
+            keys: vec![host_key],
+            auth_rejection_time: Duration::from_secs(1),
+            auth_rejection_time_initial: Some(Duration::ZERO),
+            max_auth_attempts: 6,
+            inactivity_timeout: None,
+            keepalive_interval: Some(Duration::from_secs(60)),
+            nodelay: true,
+            ..russh::server::Config::default()
+        };
+        Self {
+            config: Arc::new(config),
+            authenticator,
+            setup_timeout: Duration::from_secs(60),
+        }
+    }
+
+    /// Sets how long a caller has to authenticate and start a shell.
+    #[must_use]
+    pub const fn with_setup_timeout(mut self, timeout: Duration) -> Self {
+        self.setup_timeout = timeout;
+        self
+    }
+
+    /// Runs the SSH protocol on an accepted socket until the caller starts
+    /// a shell, and returns the shell as a connection.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the protocol fails, the caller disconnects, or
+    /// no shell is started within the setup timeout.
+    pub async fn accept(&self, stream: TcpStream, peer: SocketAddr) -> std::io::Result<Connection> {
+        let (ready_tx, ready_rx) = oneshot::channel();
+        let handler = SshHandler {
+            peer,
+            authenticator: Arc::clone(&self.authenticator),
+            user: None,
+            channel: None,
+            term_type: None,
+            colorterm: None,
+            window: None,
+            window_tx: None,
+            ready: Some(ready_tx),
+        };
+        let setup = async {
+            let session = russh::server::run_stream(Arc::clone(&self.config), stream, handler)
+                .await
+                .map_err(to_io)?;
+            let handle = session.handle();
+            tokio::select! {
+                ready = ready_rx => ready.map_err(|_| std::io::Error::from(std::io::ErrorKind::ConnectionAborted)),
+                result = session => {
+                    result.map_err(to_io)?;
+                    Err(std::io::ErrorKind::ConnectionAborted.into())
+                }
+            }
+            .inspect_err(|_| {
+                let handle = handle.clone();
+                tokio::spawn(async move { disconnect(&handle).await });
+            })
+        };
+        tokio::time::timeout(self.setup_timeout, setup)
+            .await
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))?
+    }
+}
+
+fn to_io(error: russh::Error) -> std::io::Error {
+    match error {
+        russh::Error::IO(error) => error,
+        other => std::io::Error::other(other),
+    }
+}
+
+async fn disconnect(handle: &Handle) {
+    let _ = handle
+        .disconnect(Disconnect::ByApplication, String::new(), String::new())
+        .await;
+}
+
+struct SshHandler {
+    peer: SocketAddr,
+    authenticator: Arc<dyn Authenticator>,
+    user: Option<RemoteUser>,
+    channel: Option<Channel<Msg>>,
+    term_type: Option<String>,
+    colorterm: Option<String>,
+    window: Option<(u16, u16)>,
+    window_tx: Option<watch::Sender<Option<(u16, u16)>>>,
+    ready: Option<oneshot::Sender<Connection>>,
+}
+
+impl SshHandler {
+    fn accept(&mut self, user: &str, method: SshMethod) -> Auth {
+        tracing::debug!(peer = %self.peer, user, ?method, "ssh authentication accepted");
+        self.user = Some(RemoteUser::Ssh {
+            user: user.to_owned(),
+            method,
+        });
+        Auth::Accept
+    }
+}
+
+fn window_size(columns: u32, rows: u32) -> Option<(u16, u16)> {
+    let valid = |value: u32| (1..=MAX_DIMENSION).contains(&value);
+    (valid(columns) && valid(rows)).then(|| {
+        (
+            u16::try_from(rows).unwrap_or(u16::MAX),
+            u16::try_from(columns).unwrap_or(u16::MAX),
+        )
+    })
+}
+
+fn clean_term(term: &str) -> Option<String> {
+    let term: String = term
+        .chars()
+        .filter(char::is_ascii_graphic)
+        .take(MAX_TERM_TYPE)
+        .collect();
+    (!term.is_empty()).then_some(term)
+}
+
+// The trait's methods are async even where these handlers need not wait.
+#[allow(clippy::unused_async_trait_impl)]
+impl russh::server::Handler for SshHandler {
+    type Error = russh::Error;
+
+    async fn auth_none(&mut self, user: &str) -> Result<Auth, Self::Error> {
+        if self.authenticator.guest(self.peer, user).await {
+            return Ok(self.accept(user, SshMethod::Guest));
+        }
+        Ok(Auth::reject())
+    }
+
+    async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+        if self.authenticator.password(self.peer, user, password).await {
+            return Ok(self.accept(user, SshMethod::Password));
+        }
+        tracing::info!(peer = %self.peer, user, "ssh password rejected");
+        Ok(Auth::reject())
+    }
+
+    async fn auth_publickey(
+        &mut self,
+        user: &str,
+        key: VerifiedPublicKey<'_>,
+    ) -> Result<Auth, Self::Error> {
+        let fingerprint = key.public_key.fingerprint(HashAlg::Sha256).to_string();
+        if self
+            .authenticator
+            .public_key(self.peer, user, &fingerprint)
+            .await
+        {
+            return Ok(self.accept(user, SshMethod::PublicKey(fingerprint)));
+        }
+        Ok(Auth::reject())
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if self.channel.is_none() && self.ready.is_some() {
+            self.channel = Some(channel);
+            reply.accept().await;
+        }
+        Ok(())
+    }
+
+    async fn pty_request(
+        &mut self,
+        channel: ChannelId,
+        term: &str,
+        col_width: u32,
+        row_height: u32,
+        _pix_width: u32,
+        _pix_height: u32,
+        _modes: &[(russh::Pty, u32)],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.term_type = clean_term(term);
+        self.window = window_size(col_width, row_height);
+        session.channel_success(channel)
+    }
+
+    async fn env_request(
+        &mut self,
+        channel: ChannelId,
+        variable_name: &str,
+        variable_value: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        match variable_name {
+            "COLORTERM" => self.colorterm = clean_term(variable_value),
+            "TERM" if self.term_type.is_none() => self.term_type = clean_term(variable_value),
+            _ => return session.channel_failure(channel),
+        }
+        session.channel_success(channel)
+    }
+
+    async fn window_change_request(
+        &mut self,
+        _channel: ChannelId,
+        col_width: u32,
+        row_height: u32,
+        _pix_width: u32,
+        _pix_height: u32,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if let Some(size) = window_size(col_width, row_height) {
+            self.window = Some(size);
+            if let Some(window_tx) = &self.window_tx {
+                window_tx.send_replace(Some(size));
+            }
+        }
+        Ok(())
+    }
+
+    async fn shell_request(
+        &mut self,
+        channel: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let (Some(ready), Some(shell)) = (self.ready.take(), self.channel.take()) else {
+            return session.channel_failure(channel);
+        };
+        if shell.id() != channel {
+            return session.channel_failure(channel);
+        }
+        session.channel_success(channel)?;
+
+        let mut info = ConnectionInfo::new(Transport::Ssh, self.peer);
+        info.term_type.clone_from(&self.term_type);
+        info.colorterm.clone_from(&self.colorterm);
+        info.remote_user.clone_from(&self.user);
+        let (control, link) = control(self.window);
+        let Link {
+            window, activity, ..
+        } = link;
+        self.window_tx = Some(window);
+        let stream = spawn_channel_pump(shell, session.handle(), activity);
+        let _ = ready.send(Connection {
+            info,
+            stream,
+            control,
+        });
+        Ok(())
+    }
+
+    async fn exec_request(
+        &mut self,
+        channel: ChannelId,
+        _data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_failure(channel)
+    }
+
+    async fn subsystem_request(
+        &mut self,
+        channel: ChannelId,
+        _name: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_failure(channel)
+    }
+}
+
+/// Joins a shell channel to a new session stream.
+fn spawn_channel_pump(
+    channel: Channel<Msg>,
+    handle: Handle,
+    activity: watch::Sender<Instant>,
+) -> tokio::io::DuplexStream {
+    let (session, pump) = tokio::io::duplex(STREAM_BUFFER);
+    let (mut pump_read, mut pump_write) = tokio::io::split(pump);
+    let (mut read_half, write_half) = channel.split();
+
+    let inbound = tokio::spawn(async move {
+        while let Some(message) = read_half.wait().await {
+            match message {
+                ChannelMsg::Data { data } => {
+                    activity.send_replace(Instant::now());
+                    if pump_write.write_all(&data).await.is_err() {
+                        break;
+                    }
+                }
+                ChannelMsg::Eof | ChannelMsg::Close => break,
+                _ => {}
+            }
+        }
+        let _ = pump_write.shutdown().await;
+    });
+
+    tokio::spawn(async move {
+        let mut buffer = vec![0; WRITE_BUFFER];
+        loop {
+            match pump_read.read(&mut buffer).await {
+                Ok(0) | Err(_) => break,
+                Ok(count) => {
+                    if write_half.data(&buffer[..count]).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+        let _ = write_half.eof().await;
+        let _ = write_half.exit_status(0).await;
+        let _ = write_half.close().await;
+        disconnect(&handle).await;
+        inbound.abort();
+    });
+
+    session
+}
+
+/// Loads the host key at `path`, or generates an Ed25519 key there if the
+/// file does not exist. A new key file is readable only by its owner on
+/// Unix. Returns the key and whether it was generated.
+///
+/// # Errors
+///
+/// Returns an error if the key cannot be read, parsed, generated, or
+/// written.
+pub fn load_or_generate_host_key(path: &Path) -> std::io::Result<(PrivateKey, bool)> {
+    match std::fs::metadata(path) {
+        Ok(metadata) => {
+            warn_if_exposed(path, &metadata);
+            let key = russh::keys::load_secret_key(path, None)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+            Ok((key, false))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519)
+                .map_err(std::io::Error::other)?;
+            let text = key
+                .to_openssh(russh::keys::ssh_key::LineEnding::LF)
+                .map_err(std::io::Error::other)?;
+            if let Some(parent) = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+            {
+                std::fs::create_dir_all(parent)?;
+            }
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let mut file = options.open(path)?;
+            std::io::Write::write_all(&mut file, text.as_bytes())?;
+            file.sync_all()?;
+            tracing::info!(path = %path.display(), "generated ssh host key");
+            Ok((key, true))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(unix)]
+fn warn_if_exposed(path: &Path, metadata: &std::fs::Metadata) {
+    use std::os::unix::fs::PermissionsExt;
+    if metadata.permissions().mode() & 0o077 != 0 {
+        tracing::warn!(path = %path.display(), "ssh host key is readable by other users; chmod 600 it");
+    }
+}
+
+#[cfg(not(unix))]
+const fn warn_if_exposed(_path: &Path, _metadata: &std::fs::Metadata) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_and_term_cleaning() {
+        assert_eq!(window_size(80, 25), Some((25, 80)));
+        assert_eq!(window_size(0, 25), None);
+        assert_eq!(window_size(80, 100_000), None);
+        assert_eq!(
+            clean_term("xterm-256color"),
+            Some("xterm-256color".to_owned())
+        );
+        assert_eq!(clean_term("\u{1b}[x"), Some("[x".to_owned()));
+        assert_eq!(clean_term(""), None);
+    }
+}

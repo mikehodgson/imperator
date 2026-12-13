@@ -1,0 +1,160 @@
+# Network transports
+
+Maximus v4 accepts callers over Telnet, RLogin, and SSH instead of modems
+and FOSSIL drivers. The `max-net` crate implements the transports. Each one
+turns an accepted socket into a `Connection`, which gives the session:
+
+- a plain duplex byte stream with all protocol framing removed;
+- a `ConnectionInfo` describing what the transport learned while
+  connecting: the transport, the peer address, the terminal type, the SSH
+  `COLORTERM` value, and any remote user name;
+- a `Control` handle for the window size and its changes, binary mode for
+  file transfers, and idle tracking.
+
+A small pump (two tasks) moves bytes between the network and the session
+stream. When the session drops its stream, the socket is closed. When the
+caller disconnects, the session reads end-of-file.
+
+## Telnet (REQ-NET-01)
+
+On connect the server sends:
+
+| Request | Meaning |
+| --- | --- |
+| `WILL ECHO` | the server echoes input (the caller's terminal must not) |
+| `WILL SGA`, `DO SGA` | character-at-a-time, no go-ahead |
+| `WILL BINARY`, `DO BINARY` | 8-bit clean in both directions (CP437, UTF-8, transfers) |
+| `DO NAWS` | ask for the window size (RFC 1073) |
+| `DO TTYPE` | ask for the terminal type (RFC 1091) |
+
+The server then waits up to one second (`TelnetOptions::negotiation_timeout`)
+for the answers, the window size, and the terminal type. It starts the
+session as soon as everything has arrived, or when the time is up.
+
+- A raw TCP client that never sends a Telnet command is served anyway (the
+  raw fallback). Anything it typed during the wait is passed to the session.
+- Options the server does not support are refused (`WONT`/`DONT`).
+  Acknowledgements of the server's own requests are not answered again, so
+  negotiation cannot loop.
+- The server keeps tracking NAWS updates for the whole call, so a session
+  sees window resizes.
+- `IAC IAC` in input is a literal 0xFF. Every 0xFF in output is doubled.
+- Outside binary mode, the Telnet end-of-line forms `CR NUL` and `CR LF`
+  reach the session as a single `CR`. In binary mode (set by the session
+  around file transfers) input passes through untouched.
+- Are-you-there (`IAC AYT`) is answered with `[Yes]`.
+- Subnegotiations are capped at 256 bytes and terminal names at 40
+  characters, so a hostile client cannot grow server memory.
+
+## RLogin (REQ-NET-02)
+
+The client opens with `\0client-user\0server-user\0terminal/speed\0` and
+has 10 seconds to do so. Each field is limited to 256 bytes, and a
+malformed or slow handshake closes the connection. The server replies with
+`\0`, then sends the urgent (out-of-band) byte `0x80` to ask for
+window-size messages. It waits up to 250 ms for the first one, so the
+session normally starts with a known window size.
+
+- The terminal type is the part before `/`, for example `ansi` from
+  `ansi/38400`.
+- The user names reach the session as `RemoteUser::RLogin`. They are only
+  used to log the caller in automatically when `RLogin AutoLogin Yes` is set
+  (default `No`). Otherwise the name only pre-fills the login prompt. RLogin
+  carries no password, so enable auto-login only behind a trusted gateway.
+- Window-size messages (`FF FF 's' 's'` followed by rows, columns, and
+  pixel sizes as big-endian 16-bit numbers) are removed from the input and
+  reported as window changes. In binary mode (file transfers) input passes
+  through untouched, so transferred data is never mistaken for a window
+  message.
+
+## SSH (REQ-NET-03)
+
+SSH is provided by the [`russh`](https://crates.io/crates/russh) library,
+built with its pure-Rust `ring` backend, so no C toolchain or CMake is
+needed on Windows. The server identifies itself as `SSH-2.0-Maximus_<version>`.
+
+**Host key.** `SSH HostKey` names the key file. When the file does not
+exist, an Ed25519 key is generated and written in OpenSSH format:
+
+- on Unix the file is created with mode `0600`, and an existing key that
+  other users can read triggers a warning in the log;
+- on Windows the file inherits the permissions of its directory, so keep
+  the key in a directory that only the BBS account and administrators can
+  read.
+
+Existing Ed25519, ECDSA, and RSA keys (for example ones generated with
+`ssh-keygen`) are used as they are. Encrypted keys are not supported.
+
+**Authentication.** Clients may authenticate with a password or a public
+key, or as a guest without credentials (`none`). The transport asks an
+`Authenticator` to decide. The BBS login policy (user passwords, registered
+keys, `SSH Guest`, `SSH AutoLogin`) is supplied by the login milestone;
+until then `maxd` accepts every caller as a guest and shows the
+placeholder session. Rejections take a constant one second, and a client gets at
+most six attempts per connection.
+
+**Session.** The first session channel that requests a shell becomes the
+caller's connection. Its PTY terminal type (or a `TERM` environment
+variable), its `COLORTERM` variable, and its window size are reported like
+the other transports, and `window-change` requests update the size. Exec
+and subsystem requests are refused; SFTP and SCP are added separately. A
+caller has 60 seconds to authenticate and start a shell. When the session
+ends, the channel is closed and the client is disconnected.
+
+## Nodes, limits, and bans (REQ-NET-04, REQ-NET-07)
+
+Each caller who completes the transport handshake gets the lowest free
+node number from 1 to `Nodes`. The node is freed when the session ends,
+however it ends. When every node is in use the caller sees
+"All lines are busy. Please try again later." and is disconnected.
+
+Every accepted connection is checked against the admission gate before
+any bytes are exchanged, in this order:
+
+1. An address on the `Ban Deny` list is dropped.
+2. If a `Ban Allow` list is configured, an address not on it is dropped.
+3. An address under a temporary ban is dropped. A ban starts once an
+   address fails `Ban Attempts` logins within `Ban Window` and lasts for
+   `Ban Duration`; a successful login clears the count. Administrators can
+   also ban and unban addresses directly.
+4. An address that has connected 10 times in the last minute is dropped.
+
+Refused connections are logged at the info level and closed without a
+banner. Failed logins are recorded by the login flow (M4); until then,
+SSH authentication failures are limited only by the per-connection
+attempt limit.
+
+Callers idle for `Idle Timeout` are disconnected by the session.
+
+## Shutdown (REQ-NET-10)
+
+On shutdown the server stops accepting callers and sends every session a
+warning. Sessions show the warning and log the caller off. Any session
+still running after the grace period is closed.
+
+## Running maxd
+
+```text
+maxd --system <dir> [--grace <seconds>]
+```
+
+`--system` is the system directory holding `max.ctl` (or the control file
+itself) and defaults to the current directory. On start `maxd`:
+
+1. loads `max.ctl` and logs its warnings; an error stops it;
+2. opens (and migrates) the database at `Path Database`, relative to the
+   system directory, creating its folder if needed;
+3. loads the SSH host key at `SSH HostKey`, generating one if it is
+   missing, when SSH is enabled;
+4. binds every enabled `Listen` address and logs
+   `listening transport=<name> address=<address>` for each, then `ready`.
+
+`maxd` refuses to start when no listener is enabled. Ctrl-C (and SIGTERM
+on Unix, Ctrl-Break on Windows) starts a shutdown: sessions are warned and
+get `--grace` seconds (default 30) to finish. Logging goes to standard
+error; set `MAX_LOG` (for example `MAX_LOG=debug`) to change the level.
+
+Until the login flow arrives (M4), every caller gets a placeholder
+session: `maxd` detects the terminal, shows the system name, node,
+transport, and terminal type, and disconnects on the next key, after
+`Idle Timeout`, or at shutdown. Every SSH caller is admitted as a guest.

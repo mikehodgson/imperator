@@ -33,6 +33,7 @@ pub fn init(default_directive: &str) -> Result<(), TelemetryError> {
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
+        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
         .try_init()
         .map_err(|e| TelemetryError::Install(e.to_string()))
 }
