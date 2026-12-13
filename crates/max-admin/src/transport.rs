@@ -335,9 +335,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let endpoint = Endpoint::for_system(directory.path(), None).unwrap();
         let mut listener = AdminListener::bind(&endpoint).unwrap();
-        let path = match &endpoint {
-            Endpoint::Unix(path) => path,
-        };
+        let Endpoint::Unix(path) = &endpoint;
         assert_eq!(
             std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
             0o600
