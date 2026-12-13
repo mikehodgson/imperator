@@ -52,7 +52,7 @@ impl Session<'_> {
             tracing::warn!(actor = actor_id, "user editor denied");
             return rejected(displays, io, "sysop access is required").await;
         };
-        let Some(target) = self.select_user(login, io, actor, from_message).await? else {
+        let Some(target) = self.select_user(login, io, &operator, from_message).await? else {
             return Ok(());
         };
         if target.priv_level > operator.priv_level {
@@ -150,31 +150,34 @@ impl Session<'_> {
     {
         let displays = &login.displays;
         let found = if from_message {
-            let number = ask(
-                displays,
-                io,
-                "Message number in your current area (Enter exits)",
-            )
-            .await?;
-            if number.is_empty() {
-                return Ok(None);
-            }
-            let Ok(number @ 1..) = number.parse::<u32>() else {
-                rejected(displays, io, "invalid message number").await?;
-                return Ok(None);
-            };
             let Some(area) = self.accessible_area(actor) else {
                 rejected(displays, io, "message area is unavailable").await?;
                 return Ok(None);
             };
             let tag = area.name.clone();
+            let uid = self.reader.current(&tag);
+            let number = if uid.is_none() {
+                let Some(number) = Self::input_number(displays, io).await? else {
+                    return Ok(None);
+                };
+                Some(number)
+            } else {
+                None
+            };
             login
                 .database
                 .read_async(move |db| {
                     let Some(area) = messages::area_by_tag(db, &tag)? else {
                         return Ok(None);
                     };
-                    let Some(message) = messages::by_number(db, area.id, number)? else {
+                    let message = if let Some(uid) = uid {
+                        messages::by_uid(db, area.id, uid)?
+                    } else if let Some(number) = number {
+                        messages::by_number(db, area.id, number)?
+                    } else {
+                        None
+                    };
+                    let Some(message) = message else {
                         return Ok(None);
                     };
                     users::find_by_login(db, &message.data.from_name)

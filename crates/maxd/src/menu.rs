@@ -30,6 +30,7 @@ mod change;
 mod dispatch;
 mod main_commands;
 mod message_areas;
+mod message_reader;
 mod user_editor;
 
 #[derive(Clone, Copy)]
@@ -172,6 +173,7 @@ impl Menus {
             node: 0,
             section: Section::Other,
             admitted_area: None,
+            reader: message_reader::Reader::default(),
         })
     }
 }
@@ -234,6 +236,7 @@ pub(crate) struct Session<'a> {
     node: u16,
     section: Section,
     admitted_area: Option<(String, String)>,
+    reader: message_reader::Reader,
 }
 
 fn access_context(user: &User) -> AccessContext {

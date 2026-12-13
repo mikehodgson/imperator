@@ -527,6 +527,7 @@ async fn sysop_editor_enforces_access_and_audits_account_changes() {
             "{MAX_CTL}\nAccess Normal\n Level 0\nEnd Access\nAccess Sysop\n Level 100\nEnd Access\n\
              MsgArea LOCAL\nEnd MsgArea\n\
              Menu MAIN\nUser_Editor \"\" \"E Edit user\"\n\
+             Read_Next \"\" \"N Read next\"\n\
              Msg_Edit_User \"\" \"M Edit author\"\nEnd Menu\n"
         ),
     )
@@ -617,9 +618,13 @@ async fn sysop_editor_enforces_access_and_audits_account_changes() {
             .await
             .contains("no local account for that message author")
     );
+    send_line(&mut operator, "n").await;
+    assert!(
+        read_until(&mut operator, "Select an option: ")
+            .await
+            .contains("From: Enigma")
+    );
     send_line(&mut operator, "m").await;
-    read_until(&mut operator, "Message number").await;
-    send_line(&mut operator, "1").await;
     assert!(
         read_until(&mut operator, "Field [profile")
             .await
@@ -682,6 +687,178 @@ async fn send_line(stream: &mut TcpStream, value: &str) {
         .write_all(format!("{value}\r").as_bytes())
         .await
         .unwrap();
+}
+
+async fn menu_command(client: &mut TcpStream, command: &str) -> String {
+    send_line(client, command).await;
+    read_until(client, "Select an option: ").await
+}
+
+async fn jump_to_message(client: &mut TcpStream, number: &str) -> String {
+    send_line(client, "j").await;
+    read_until(client, "Message number").await;
+    menu_command(client, number).await
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "tests privacy and read state against one shared message fixture"
+)]
+async fn message_reader_displays_and_protects_private_messages() {
+    use max_store::messages::{self, Attributes, MessageData};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nAccess Normal\n Level 0\nEnd Access\nAccess Sysop\n Level 100\nEnd Access\n\
+         MsgArea LOCAL\n Style Net\nEnd MsgArea\n\
+         Menu MAIN\nRead_Next \"\" \"N Next\"\nRead_Previous \"\" \"P Previous\"\n\
+         Read_Individual \"\" \"J Jump\"\nMsg_Current \"\" \"C Current\"\n\
+         Read_Reply \"\" \"R Reply\"\nRead_Original \"\" \"O Original\"\n\
+         Same_Direction \"\" \"S Same direction\"\nRead_Nonstop \"\" \"T Nonstop\"\n\
+         Msg_Kludges \"\" \"K Kludges\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let sender = add_account(&daemon).await;
+    let (area, private) = daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, sender)?;
+            user.flags.configured = true;
+            user.settings.video = 0;
+            users::update(db, &user)?;
+            let hash = PasswordHash::hash("reader test secret")?;
+            for (name, alias, privilege, video) in [
+                ("Test Recipient", Some("Receiver"), 0, 1),
+                ("Test Stranger", None, 0, 0),
+                ("Test Operator", None, 100, 0),
+            ] {
+                let mut user =
+                    User::new(name, hash.clone(), "2026-01-01T00:00:00".parse().unwrap());
+                user.alias = alias.map(str::to_owned);
+                user.priv_level = privilege;
+                user.flags.configured = true;
+                user.settings.video = video;
+                users::insert(db, &user)?;
+            }
+            let area = messages::ensure_area(db, "LOCAL")?;
+            let private = messages::append(
+                db,
+                area,
+                &MessageData {
+                    from_name: "ENIGMA".into(),
+                    to_name: "receiver".into(),
+                    subject: "Unlisted plans".into(),
+                    written_at: Some("2026-01-02T03:04:05".parse().unwrap()),
+                    orig: Some("1:234/5".parse().unwrap()),
+                    dest: Some("1:234/6.7".parse().unwrap()),
+                    attributes: Attributes::PRIVATE,
+                    body: "Private body\r!|*\r\x1b[31mPlain\r\x01HIDDEN\r".into(),
+                    kludges: vec!["MSGID: example".into()],
+                    ..MessageData::default()
+                },
+            )?;
+            let reply = messages::append(
+                db,
+                area,
+                &MessageData {
+                    subject: "Public response".into(),
+                    reply_to_uid: Some(private.uid),
+                    ..MessageData::default()
+                },
+            )?;
+            messages::add_reply(db, area, private.uid, reply.uid)?;
+            Ok((area, private.uid))
+        })
+        .await
+        .unwrap();
+
+    let address = daemon.address(Transport::Telnet).unwrap();
+    for (name, secret, mode) in [
+        ("Ada Lovelace", "analytical-engine", "tty"),
+        ("Test Operator", "reader test secret", "sysop"),
+        ("Test Recipient", "reader test secret", "ansi"),
+    ] {
+        let (mut client, _) = telnet_logo(address).await;
+        menu_login(&mut client, name, secret).await;
+        let output = menu_command(&mut client, "n").await;
+        assert!(output.contains("Private body") && !output.contains("MSGID:"));
+        assert!(!output.contains("HIDDEN") && !output.contains("!|"));
+        if mode == "sysop" {
+            assert!(menu_command(&mut client, "k").await.contains("Saved."));
+            assert!(
+                menu_command(&mut client, "c")
+                    .await
+                    .contains("Kludge: MSGID: example")
+            );
+            assert!(
+                menu_command(&mut client, "r")
+                    .await
+                    .contains("Public response")
+            );
+            assert!(
+                menu_command(&mut client, "o")
+                    .await
+                    .contains("Private body")
+            );
+            daemon
+                .database()
+                .write_async(|db| {
+                    let mut operator = users::find_by_name(db, "Test Operator")?.unwrap();
+                    operator.priv_level = 0;
+                    users::update(db, &operator)
+                })
+                .await
+                .unwrap();
+            assert!(
+                menu_command(&mut client, "c")
+                    .await
+                    .contains("No matching message.")
+            );
+        } else {
+            let end = output.find("Plain").unwrap() + "Plain".len();
+            let display = output[..end].trim_start_matches(['n', '\r', '\n']);
+            assert_eq!(display.contains('\x1b'), mode == "ansi");
+            insta::assert_snapshot!(format!("reader-{mode}"), display.replace('\x1b', "<ESC>"));
+        }
+        let received = daemon
+            .database()
+            .read_async(move |db| {
+                Ok(messages::by_uid(db, area, private)?
+                    .unwrap()
+                    .data
+                    .attributes
+                    .contains(Attributes::RECEIVED))
+            })
+            .await
+            .unwrap();
+        assert_eq!(received, mode == "ansi");
+    }
+
+    let (mut client, _) = telnet_logo(address).await;
+    menu_login(&mut client, "Test Stranger", "reader test secret").await;
+    assert!(
+        menu_command(&mut client, "n")
+            .await
+            .contains("Public response")
+    );
+    for output in [
+        jump_to_message(&mut client, "1").await,
+        menu_command(&mut client, "o").await,
+    ] {
+        assert!(output.contains("No matching message."));
+        assert!(!output.contains("Unlisted plans"));
+    }
+    assert!(
+        menu_command(&mut client, "k")
+            .await
+            .contains("Sysop access is required.")
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
 #[tokio::test]

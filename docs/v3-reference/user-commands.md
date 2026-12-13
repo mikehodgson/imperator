@@ -20,9 +20,9 @@ References: v3 `max/max_chng.c`, `max/max_main.c`, `max/uedit.c`, and
 
 `User_Editor` finds accounts by name, alias, or database ID (`#number`).
 The v3 message command targets the sender of the last message read.
-`Msg_Edit_User` in v4 currently prompts for a message number in the caller's current
-message area and looks up the recorded sender by name or alias. It does not
-assume that a message has been selected before the M6 reader exists.
+`Msg_Edit_User` in v4 uses the selected message in the accessible current
+area and looks up the recorded sender by name or alias. When no message
+is selected, it prompts for a message number in that area.
 
 Both commands require the configured `Sysop` access level, independently of
 the menu ACS. The editor cannot modify an account with a higher privilege,

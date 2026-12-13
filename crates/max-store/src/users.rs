@@ -308,6 +308,17 @@ pub fn get(conn: &Connection, id: UserId) -> Result<Option<User>> {
     query_one(conn, "SELECT * FROM users WHERE id = ?1", &[&id])
 }
 
+/// Fetches an existing, non-deleted account by ID.
+///
+/// # Errors
+///
+/// Returns [`Error::NotFound`] for a missing or deleted account, otherwise as [`get`].
+pub fn get_active(conn: &Connection, id: UserId) -> Result<User> {
+    get(conn, id)?
+        .filter(|user| !user.is_deleted())
+        .ok_or(Error::NotFound("active BBS account"))
+}
+
 /// Finds a user by real name (case-insensitive), including soft-deleted users.
 ///
 /// # Errors

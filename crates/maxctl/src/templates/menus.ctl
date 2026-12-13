@@ -22,6 +22,9 @@ Menu MESSAGE
     Msg_Area "" "A Choose a message area"
     Msg_Area "" "] Next message area"
     Msg_Area "" "[ Previous message area"
+    Read_Next "" "N Read next message"
+    Read_Previous "" "P Read previous message"
+    Read_Individual "" "R Read by message number"
     Leave_Comment "" "C Leave a private comment"
     Return "" "B Back to lobby"
 End Menu

@@ -34,6 +34,7 @@ pub(super) enum Handler {
     UserEditor,
     MessageUserEditor,
     MessageArea,
+    ReadMessage(MenuCommand),
     Unavailable,
 }
 
@@ -65,14 +66,8 @@ impl From<MenuCommand> for Handler {
             | C::XternChain
             | C::XternConcur
             | C::Climax
-            | C::SameDirection
-            | C::ReadNext
-            | C::ReadPrevious
             | C::MsgEnter
             | C::MsgReply
-            | C::ReadNonstop
-            | C::ReadOriginal
-            | C::ReadReply
             | C::MsgList
             | C::MsgScan
             | C::MsgInquire
@@ -81,14 +76,11 @@ impl From<MenuCommand> for Handler {
             | C::MsgForward
             | C::MsgUpload
             | C::MsgXport
-            | C::ReadIndividual
             | C::MsgCheckmail
             | C::MsgChange
             | C::MsgTag
             | C::MsgBrowse
-            | C::MsgCurrent
             | C::MsgUploadQwk
-            | C::MsgKludges
             | C::MsgUnreceive
             | C::MsgRestrict
             | C::MsgTrack
@@ -155,6 +147,15 @@ impl From<MenuCommand> for Handler {
             C::UserEditor => Self::UserEditor,
             C::MsgEditUser => Self::MessageUserEditor,
             C::MsgArea => Self::MessageArea,
+            C::SameDirection
+            | C::ReadNext
+            | C::ReadPrevious
+            | C::ReadNonstop
+            | C::ReadOriginal
+            | C::ReadReply
+            | C::ReadIndividual
+            | C::MsgCurrent
+            | C::MsgKludges => Self::ReadMessage(command),
         }
     }
 }
@@ -251,6 +252,7 @@ impl Session<'_> {
                 };
                 self.select_message_area(login, io, user, input).await?;
             }
+            Handler::ReadMessage(command) => self.read_message(login, io, user, command).await?,
             Handler::Unavailable => {
                 tracing::info!(
                     command = option.command.keyword(),

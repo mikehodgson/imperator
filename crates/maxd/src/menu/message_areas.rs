@@ -363,6 +363,7 @@ impl Session<'_> {
         user.msg_area = tag;
         self.admitted_area = grant;
         if previous != user.msg_area {
+            self.reader.clear_selection();
             self.message_area_changed(&previous, &user.msg_area);
         }
         saved(&login.displays, io).await
