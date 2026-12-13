@@ -15,7 +15,6 @@ Menu MAIN
     Goodbye "" "G Sign off"
 End Menu
 
-; Add message posting after its handlers land (M6).
 Menu MESSAGE
     Title Message desk
     OptionWidth 36
@@ -32,6 +31,7 @@ Menu MESSAGE
     Msg_Checkmail "" "K Read personal mail"
     Msg_Tag "" "T Tag message areas"
     Msg_Restrict "" "D Set browse date filter"
+    Msg_Enter "" "E Enter a message"
     Leave_Comment "" "C Leave a private comment"
     Return "" "B Back to lobby"
 End Menu

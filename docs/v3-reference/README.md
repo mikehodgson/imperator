@@ -19,6 +19,7 @@ Conventions: all integers are **little-endian**. v3 compiles every on-disk struc
 | [fixture-generation.md](fixture-generation.md) | How v3 fixtures are obtained (authentic and synthetic) |
 | [user-file.md](user-file.md) | USER.BBS, USER.IDX, last-read |
 | [message-reading.md](message-reading.md) | Reading, browse, tags, pointers, and date restriction |
+| [message-writing.md](message-writing.md) | Message entry, editing, and netmail policy |
 | [squish.md](squish.md) | Squish message bases |
 | [sdm.md](sdm.md) | *.MSG (Fido/Opus) message bases |
 | [msg-attributes.md](msg-attributes.md) | Message attribute bits |

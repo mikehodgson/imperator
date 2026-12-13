@@ -1,0 +1,704 @@
+use std::fmt::Write as _;
+
+use anyhow::Result;
+use jiff::ZonedDateTime;
+use max_config::{
+    AccessDefinitions, MailFlag, MailFlags, MatrixKeyword, MaxCtlSettings, MessageArea,
+    MessageStyleFlag as Style, OriginAddress, SessionKeyword,
+};
+use max_core::{access::AccessEvaluator, charset::Charset, ftn_address::FtnAddress};
+use max_display::language::{Param, StringId};
+use max_store::{
+    callers,
+    messages::{self, Attributes, Message, MessageData},
+    users::{self, User},
+};
+use max_term::Echo;
+use tokio::io::{AsyncRead, AsyncWrite};
+
+use crate::login::{Login, LoginIo};
+
+use super::{
+    Session,
+    change::saved,
+    message_reader::{safe_line, visible},
+};
+
+const NETWORK_FLAGS: &[(&str, Attributes)] = &[
+    ("Private", Attributes::PRIVATE),
+    ("Crash", Attributes::CRASH),
+    ("FileAttach", Attributes::FILE_ATTACH),
+    ("KillSent", Attributes::KILL_SENT),
+    ("Hold", Attributes::HOLD),
+    ("FileRequest", Attributes::FILE_REQUEST),
+    ("UpdateRequest", Attributes::FILE_UPDATE_REQUEST),
+];
+
+#[derive(Default)]
+struct Gate {
+    ask: Option<u16>,
+    assume: Option<u16>,
+}
+
+pub(super) struct Settings {
+    address: Option<FtnAddress>,
+    system_name: String,
+    pub(super) editor_menu: String,
+    pub(super) charset: Charset,
+    mail_classes: Vec<(u16, MailFlags)>,
+    attr_gates: Vec<Gate>,
+    unlisted: Option<(Option<u16>, u32)>,
+}
+
+impl Settings {
+    pub(super) fn load(
+        ctl: &MaxCtlSettings,
+        access: &AccessDefinitions,
+        evaluator: &AccessEvaluator,
+    ) -> Self {
+        let mut settings = Self {
+            address: None,
+            system_name: ctl.system.name.clone().unwrap_or_else(|| "Maximus".into()),
+            editor_menu: "EDIT".into(),
+            charset: ctl.v4.charset_default,
+            mail_classes: access
+                .classes
+                .iter()
+                .map(|class| (class.level, class.mail_flags))
+                .collect(),
+            attr_gates: NETWORK_FLAGS.iter().map(|_| Gate::default()).collect(),
+            unlisted: None,
+        };
+        let level = |class: &str| {
+            if class.eq_ignore_ascii_case("hidden") {
+                Ok(None)
+            } else {
+                evaluator.resolve_level(class).map(Some)
+            }
+        };
+        for entry in &ctl.matrix {
+            let args = &entry.arguments;
+            match (&entry.keyword, args.as_slice()) {
+                (MatrixKeyword::Address, [address, ..]) if settings.address.is_none() => {
+                    match FtnAddress::parse(&address.text) {
+                        Ok(address) => settings.address = Some(address),
+                        Err(error) => {
+                            tracing::warn!(%error, "ignoring non-concrete Matrix Address");
+                        }
+                    }
+                }
+                (MatrixKeyword::Message, [verb, name, class, cost, ..])
+                    if verb.is_keyword("send") && name.is_keyword("unlisted") =>
+                {
+                    match (level(&class.text), cost.text.parse()) {
+                        (Ok(level), Ok(cost)) => settings.unlisted = Some((level, cost)),
+                        (class, cost) => {
+                            tracing::warn!(?class, ?cost, "invalid Message Send Unlisted policy");
+                            settings.unlisted = Some((None, 0));
+                        }
+                    }
+                }
+                (MatrixKeyword::Message, [verb, mode, flag, class, ..])
+                    if verb.is_keyword("edit") =>
+                {
+                    if let Some(index) = NETWORK_FLAGS
+                        .iter()
+                        .position(|(name, _)| flag.is_keyword(name))
+                    {
+                        let gate = &mut settings.attr_gates[index];
+                        if mode.is_keyword("ask") {
+                            gate.ask = level(&class.text).unwrap_or_else(|error| {
+                                tracing::warn!(%error, "invalid Message Edit Ask class");
+                                None
+                            });
+                        } else if mode.is_keyword("assume") {
+                            gate.assume = level(&class.text).unwrap_or_else(|error| {
+                                tracing::warn!(%error, "invalid Message Edit Assume class");
+                                None
+                            });
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for entry in &ctl.session {
+            if let (SessionKeyword::Edit, [kind, name, ..]) =
+                (&entry.keyword, entry.arguments.as_slice())
+                && kind.is_keyword("menu")
+            {
+                settings.editor_menu.clone_from(&name.text);
+            }
+        }
+        settings
+    }
+
+    pub(super) fn mail_flags(&self, user: &User) -> MailFlags {
+        self.mail_classes
+            .iter()
+            .filter(|(level, _)| *level <= user.priv_level)
+            .max_by_key(|(level, _)| *level)
+            .map_or_else(MailFlags::default, |(_, mail)| *mail)
+    }
+
+    pub(super) fn may_write(&self, user: &User, area: &MessageArea) -> bool {
+        !style(area, Style::ReadOnly) || self.mail_flags(user).contains(MailFlag::WriteReadOnly)
+    }
+
+    fn address(&self, origin: Option<&OriginAddress>) -> Result<Option<FtnAddress>> {
+        match origin {
+            Some(OriginAddress::Address(address)) => {
+                Ok(Some(if let Some(primary) = &self.address {
+                    FtnAddress::parse_relative(address, primary)?
+                } else {
+                    FtnAddress::parse(address)?
+                }))
+            }
+            _ => Ok(self.address.clone()),
+        }
+    }
+
+    fn charge(&self, caller: &User, dest: &FtnAddress) -> Option<u32> {
+        if self.address.as_ref() == Some(dest) {
+            return Some(0);
+        }
+        let cost = match self.unlisted {
+            Some((level, cost)) if permitted(caller, level) => cost,
+            Some(_) => return None,
+            None => 0,
+        };
+        Some(if self.mail_flags(caller).contains(MailFlag::NetFree) {
+            0
+        } else {
+            cost
+        })
+    }
+
+    fn finish_header(
+        &self,
+        caller: &User,
+        area: &MessageArea,
+        data: &mut MessageData,
+    ) -> Option<u32> {
+        privacy(area, &mut data.attributes);
+        data.attributes |= Attributes::LOCAL;
+        if !style(area, Style::Netmail) {
+            return Some(0);
+        }
+        for ((_, bit), gate) in NETWORK_FLAGS.iter().zip(&self.attr_gates) {
+            if permitted(caller, gate.assume) {
+                data.attributes |= *bit;
+            } else if !permitted(caller, gate.ask) {
+                data.attributes = data.attributes.without(*bit);
+            }
+        }
+        privacy(area, &mut data.attributes);
+        self.charge(caller, data.dest.as_ref()?)
+    }
+}
+
+fn permitted(user: &User, level: Option<u16>) -> bool {
+    level.is_some_and(|level| user.priv_level >= level)
+}
+
+pub(super) fn style(area: &MessageArea, flag: Style) -> bool {
+    area.style.flags.contains(&flag)
+}
+
+fn privacy(area: &MessageArea, attributes: &mut Attributes) {
+    match (style(area, Style::Public), style(area, Style::Private)) {
+        (false, true) => *attributes |= Attributes::PRIVATE,
+        (true, false) => *attributes = attributes.without(Attributes::PRIVATE),
+        _ => {}
+    }
+}
+
+fn default_sender(user: &User, area: &MessageArea, aliases: bool) -> String {
+    if !style(area, Style::RealName)
+        && (style(area, Style::Alias) || aliases)
+        && let Some(alias) = &user.alias
+    {
+        return alias.clone();
+    }
+    user.name.clone()
+}
+
+#[derive(Default)]
+pub(super) struct Draft {
+    pub(super) data: MessageData,
+    pub(super) lines: Vec<String>,
+    pub(super) original: Option<Message>,
+}
+
+impl Draft {
+    pub(super) fn replace(&mut self, range: std::ops::Range<usize>, lines: Vec<String>) -> bool {
+        const MAX_LINES: usize = 1024;
+        const MAX_BYTES: usize = 65_536;
+        let count = self.lines.len() - range.len() + lines.len();
+        let bytes = self.lines[..range.start]
+            .iter()
+            .chain(&lines)
+            .chain(&self.lines[range.end..])
+            .map(|line| line.len() + 1)
+            .sum::<usize>();
+        if count > MAX_LINES || bytes > MAX_BYTES {
+            return false;
+        }
+        self.lines.splice(range, lines);
+        true
+    }
+
+    pub(super) fn append(&mut self, lines: Vec<String>) -> bool {
+        self.replace(self.lines.len()..self.lines.len(), lines)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Notice {
+    Invalid,
+    Denied,
+    TooLong,
+    NoCredit,
+    NoOrigin,
+    FileError,
+    Empty,
+}
+
+impl Notice {
+    pub(super) async fn show<R, W>(self, login: &Login, io: &mut LoginIo<R, W>) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let (id, fallback) = match self {
+            Self::Invalid => (
+                StringId::WriteInvalid,
+                b"\r\nThat value is not valid for this message.\r\n".as_slice(),
+            ),
+            Self::Denied => (
+                StringId::WriteDenied,
+                b"\r\nYou do not have access to that message operation.\r\n".as_slice(),
+            ),
+            Self::TooLong => (
+                StringId::WriteTooLong,
+                b"\r\nThat would exceed the message size limit.\r\n".as_slice(),
+            ),
+            Self::NoCredit => (
+                StringId::WriteNoCredit,
+                b"\r\nInsufficient netmail credit.\r\n".as_slice(),
+            ),
+            Self::NoOrigin => (
+                StringId::WriteNoOrigin,
+                b"\r\nThis network area needs an FTN origin address.\r\n".as_slice(),
+            ),
+            Self::FileError => (
+                StringId::WriteFileError,
+                b"\r\nThe text file could not be read.\r\n".as_slice(),
+            ),
+            Self::Empty => (
+                StringId::WriteEmpty,
+                b"\r\nEnter message text before saving.\r\n".as_slice(),
+            ),
+        };
+        io.prompt(&login.displays, id, &[], fallback).await
+    }
+}
+
+pub(super) async fn prompt<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    id: StringId,
+    params: &[Param<'_>],
+    fallback: &[u8],
+) -> Result<String>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    io.prompt(&login.displays, id, params, fallback).await?;
+    io.line(Echo::Normal).await
+}
+
+pub(super) async fn field<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    id: StringId,
+    params: &[Param<'_>],
+    fallback: &[u8],
+    max: usize,
+) -> Result<Option<String>>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    let value = safe_line(prompt(login, io, id, params, fallback).await?.trim());
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if value.chars().count() > max {
+        Notice::Invalid.show(login, io).await?;
+        return Ok(None);
+    }
+    Ok(Some(value))
+}
+
+impl Session<'_> {
+    pub(super) async fn enter_message<R, W>(
+        &mut self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &mut User,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let id = user.id;
+        let actor = login
+            .database
+            .read_async(move |db| users::get_active(db, id))
+            .await?;
+        let Some(area) = self.accessible_area(&actor) else {
+            return Notice::Denied.show(login, io).await;
+        };
+        if !self.system.writer.may_write(&actor, area) {
+            return Notice::Denied.show(login, io).await;
+        }
+        let Some(mut draft) = self.new_draft(login, io, &actor, area).await? else {
+            return Ok(());
+        };
+        draft.original = self.selected_original(login, &actor, area).await?;
+        self.edit_draft(login, io, user, area, draft).await
+    }
+
+    async fn selected_original(
+        &self,
+        login: &Login,
+        actor: &User,
+        area: &MessageArea,
+    ) -> Result<Option<Message>> {
+        let Some(uid) = self.reader.current(&area.name) else {
+            return Ok(None);
+        };
+        let tag = area.name.clone();
+        let actor = actor.clone();
+        let sysop = self.sysop(&actor);
+        Ok(login
+            .database
+            .read_async(move |db| {
+                let Some(area) = messages::area_by_tag(db, &tag)? else {
+                    return Ok(None);
+                };
+                Ok(messages::by_uid(db, area.id, uid)?
+                    .filter(|message| visible(&actor, sysop, message)))
+            })
+            .await?)
+    }
+
+    pub(super) async fn new_draft<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        area: &MessageArea,
+    ) -> Result<Option<Draft>>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let mut draft = Draft::default();
+        draft.data.from_name = default_sender(user, area, login.aliases);
+        draft.data.author_id = Some(user.id);
+        if style(area, Style::Anonymous)
+            && !style(area, Style::RealName)
+            && !style(area, Style::Alias)
+            && let Some(name) = field(
+                login,
+                io,
+                StringId::WritePseudonym,
+                &[Param::Text(&safe_line(&draft.data.from_name))],
+                b"Pseudonym (Enter uses %s): ",
+                35,
+            )
+            .await?
+        {
+            draft.data.from_name = name;
+        }
+        if !self.recipient(login, io, area, &mut draft.data).await? {
+            return Ok(None);
+        }
+        let Some(subject) = field(
+            login,
+            io,
+            StringId::WriteSubject,
+            &[],
+            b"Subject (Enter cancels): ",
+            72,
+        )
+        .await?
+        else {
+            return Ok(None);
+        };
+        draft.data.subject = subject;
+        self.handling(login, io, user, area, &mut draft.data)
+            .await?;
+        Ok(Some(draft))
+    }
+
+    pub(super) async fn recipient<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        area: &MessageArea,
+        data: &mut MessageData,
+    ) -> Result<bool>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let Some(name) = field(
+            login,
+            io,
+            StringId::WriteName,
+            &[Param::Text("To")],
+            b"%s (Enter cancels): ",
+            35,
+        )
+        .await?
+        else {
+            return Ok(false);
+        };
+        if style(area, Style::Netmail) {
+            let Some(orig) = self
+                .system
+                .writer
+                .address(area.origin.as_ref().map(|origin| &origin.primary))?
+            else {
+                Notice::NoOrigin.show(login, io).await?;
+                return Ok(false);
+            };
+            let Some(address) = field(
+                login,
+                io,
+                StringId::WriteAddress,
+                &[],
+                b"FTN destination (Enter cancels): ",
+                80,
+            )
+            .await?
+            else {
+                return Ok(false);
+            };
+            let mut baseline = orig.clone();
+            if !address.starts_with('.') {
+                baseline.point = 0;
+            }
+            let Ok(dest) = FtnAddress::parse_relative(&address, &baseline) else {
+                Notice::Invalid.show(login, io).await?;
+                return Ok(false);
+            };
+            if dest.domain.as_ref().is_some_and(|domain| {
+                !domain
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+            }) {
+                Notice::Invalid.show(login, io).await?;
+                return Ok(false);
+            }
+            data.dest = Some(dest);
+        }
+        data.to_name = name;
+        Ok(true)
+    }
+
+    pub(super) async fn handling<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        area: &MessageArea,
+        data: &mut MessageData,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let choose_private = style(area, Style::Public) == style(area, Style::Private);
+        let netmail = style(area, Style::Netmail);
+        if choose_private && !netmail {
+            let yes = prompt(
+                login,
+                io,
+                StringId::WritePrivacy,
+                &[],
+                b"Private message [y/N]: ",
+            )
+            .await?
+            .trim()
+            .eq_ignore_ascii_case("y");
+            update_bit(&mut data.attributes, Attributes::PRIVATE, yes);
+        }
+        if netmail {
+            for ((name, bit), gate) in NETWORK_FLAGS.iter().zip(&self.system.writer.attr_gates) {
+                if permitted(user, gate.assume) {
+                    data.attributes |= *bit;
+                } else if permitted(user, gate.ask)
+                    && (*bit != Attributes::PRIVATE || choose_private)
+                {
+                    let yes = prompt(
+                        login,
+                        io,
+                        StringId::WriteAttribute,
+                        &[Param::Text(name)],
+                        b"Set %s [y/N]: ",
+                    )
+                    .await?
+                    .trim()
+                    .eq_ignore_ascii_case("y");
+                    update_bit(&mut data.attributes, *bit, yes);
+                }
+            }
+        }
+        privacy(area, &mut data.attributes);
+        Ok(())
+    }
+
+    pub(super) async fn save_draft<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &mut User,
+        area: &MessageArea,
+        draft: &Draft,
+    ) -> Result<bool>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        if draft.lines.iter().all(|line| line.trim().is_empty()) {
+            Notice::Empty.show(login, io).await?;
+            return Ok(false);
+        }
+        let id = user.id;
+        let caller = login
+            .database
+            .read_async(move |db| users::get_active(db, id))
+            .await?;
+        if !self
+            .admissible_areas(&caller)
+            .iter()
+            .any(|entry| entry.name == area.name)
+            || !self.system.writer.may_write(&caller, area)
+        {
+            Notice::Denied.show(login, io).await?;
+            return Ok(false);
+        }
+        let mut data = draft.data.clone();
+        let Some(cost) = self.system.writer.finish_header(&caller, area, &mut data) else {
+            Notice::Denied.show(login, io).await?;
+            return Ok(false);
+        };
+        data.body = draft.lines.join("\r");
+        if !self.decorate(area, &mut data)? {
+            Notice::NoOrigin.show(login, io).await?;
+            return Ok(false);
+        }
+        let tag = area.name.clone();
+        let node = self.node;
+        let result = login
+            .database
+            .write_async(move |db| {
+                let mut current = users::get_active(db, id)?;
+                if (caller.priv_level, caller.keys, &caller.name, &caller.alias)
+                    != (
+                        current.priv_level,
+                        current.keys,
+                        &current.name,
+                        &current.alias,
+                    )
+                {
+                    return Ok(Err(Notice::Denied));
+                }
+                if cost > 0 {
+                    let Some(debit) = current.stats.netmail_debit.checked_add(cost) else {
+                        return Ok(Err(Notice::NoCredit));
+                    };
+                    if debit > current.stats.netmail_credit {
+                        return Ok(Err(Notice::NoCredit));
+                    }
+                    current.stats.netmail_debit = debit;
+                }
+                if let Some(orig) = &data.orig {
+                    let serial = messages::next_msgid_serial(db)?;
+                    data.kludges.push(format!("MSGID: {orig} {serial:08x}"));
+                }
+                let area = messages::ensure_area(db, &tag)?;
+                messages::append(db, area, &data)?;
+                current.stats.msgs_posted = current.stats.msgs_posted.saturating_add(1);
+                users::update(db, &current)?;
+                callers::add_activity(db, node, 1, 0, 0)?;
+                Ok(Ok(current.stats))
+            })
+            .await?;
+        match result {
+            Err(notice) => {
+                notice.show(login, io).await?;
+                Ok(false)
+            }
+            Ok(stats) => {
+                user.stats = stats;
+                saved(&login.displays, io).await?;
+                Ok(true)
+            }
+        }
+    }
+
+    fn decorate(&self, area: &MessageArea, data: &mut MessageData) -> Result<bool> {
+        let now = ZonedDateTime::now().datetime();
+        data.written_at = Some(now);
+        data.arrived_at = Some(now);
+        data.charset = Some("UTF-8".into());
+        if !style(area, Style::Netmail) && !style(area, Style::EchoMail) {
+            return Ok(true);
+        }
+        let Some(address) = self
+            .system
+            .writer
+            .address(area.origin.as_ref().map(|origin| &origin.primary))?
+        else {
+            return Ok(false);
+        };
+        let text = area
+            .origin
+            .as_ref()
+            .map(|origin| origin.text.as_str())
+            .filter(|text| !text.is_empty())
+            .unwrap_or(&self.system.writer.system_name);
+        write!(
+            data.body,
+            "\r--- Maximus v4\r * Origin: {} ({})",
+            safe_line(text),
+            address.display_v3()
+        )?;
+        if style(area, Style::EchoMail) {
+            let seen_by = self
+                .system
+                .writer
+                .address(area.origin.as_ref().map(|origin| &origin.seen_by))?;
+            if let Some(seen_by) = seen_by {
+                data.seen_by
+                    .push(format!("{}/{}", seen_by.net, seen_by.node));
+            }
+        }
+        data.orig = Some(address);
+        Ok(true)
+    }
+}
+
+fn update_bit(attributes: &mut Attributes, bit: Attributes, set: bool) {
+    if set {
+        *attributes |= bit;
+    } else {
+        *attributes = attributes.without(bit);
+    }
+}

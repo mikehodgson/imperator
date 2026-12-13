@@ -845,6 +845,162 @@ async fn menu_dialog(client: &mut TcpStream, command: &str, answers: &[(&str, &s
 #[tokio::test]
 #[expect(
     clippy::too_many_lines,
+    reason = "posts to three area types and verifies atomic netmail charging"
+)]
+async fn message_entry_saves_local_echo_and_netmail() {
+    use max_store::messages::{self, Attributes};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Access Normal
+  Level 0
+End Access
+Access Sysop
+  Level 100
+End Access
+Matrix Section
+  Address 1:234/5
+  Message Edit Ask Crash Sysop
+  Message Edit Ask Hold Normal
+  Message Send Unlisted Normal 25
+End Matrix Section
+MsgArea LOCAL
+  Style Alias Private
+End MsgArea
+MsgArea ECHO
+  Style Echo Public Real
+  Origin 1:234/9 . "Test echo origin"
+End MsgArea
+MsgArea NET
+  Style Net Private
+End MsgArea
+MsgArea LOCKED
+  Style ReadOnly
+End MsgArea
+Menu MAIN
+  Msg_Enter "" "E Enter"
+  Msg_Area "" "] Next area"
+End Menu
+Menu EDIT
+  Edit_Save "" "W Write"
+  Edit_Abort "" "A Abort"
+  Edit_Subj "" "J Subject"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.msg_area = "LOCAL".into();
+            user.stats.netmail_credit = 25;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    for (area, subject, netmail) in [
+        ("LOCAL", "Local note", false),
+        ("ECHO", "Echo note", false),
+        ("NET", "Net note", true),
+        ("NET", "Over balance", true),
+    ] {
+        send_line(&mut client, "e").await;
+        read_until(&mut client, "To (Enter cancels)").await;
+        send_line(&mut client, "Test Recipient").await;
+        if netmail {
+            read_until(&mut client, "FTN destination").await;
+            send_line(&mut client, "234/11").await;
+        }
+        read_until(&mut client, "Subject (Enter cancels)").await;
+        send_line(&mut client, subject).await;
+        if netmail {
+            let options = read_until(&mut client, "Set Hold").await;
+            assert!(!options.contains("Set Crash"));
+            send_line(&mut client, "y").await;
+        }
+        read_until(&mut client, "Enter message text").await;
+        send_line(&mut client, "Draft text").await;
+        send_line(&mut client, ".").await;
+        assert!(
+            read_until(&mut client, "Edit command: ")
+                .await
+                .contains("Write")
+        );
+        if subject == "Over balance" {
+            send_line(&mut client, "w").await;
+            assert!(
+                read_until(&mut client, "Edit command: ")
+                    .await
+                    .contains("Insufficient netmail credit.")
+            );
+            menu_command(&mut client, "a").await;
+        } else {
+            assert!(menu_command(&mut client, "w").await.contains("Saved."));
+        }
+        if area != "NET" {
+            assert!(menu_command(&mut client, "]").await.contains("Saved."));
+        }
+    }
+    assert!(menu_command(&mut client, "]").await.contains("Saved."));
+    assert!(
+        menu_command(&mut client, "e")
+            .await
+            .contains("You do not have access")
+    );
+
+    let (local, echo, net) = daemon
+        .database()
+        .read_async(move |db| {
+            let mut entries = Vec::new();
+            for name in ["LOCAL", "ECHO", "NET"] {
+                let area = messages::area_by_tag(db, name)?.unwrap().id;
+                assert_eq!(messages::count(db, area)?, 1);
+                entries.push(messages::by_number(db, area, 1)?.unwrap().data);
+            }
+            let user = users::get_active(db, id)?;
+            assert_eq!((user.stats.msgs_posted, user.stats.netmail_debit), (3, 25));
+            Ok((entries.remove(0), entries.remove(0), entries.remove(0)))
+        })
+        .await
+        .unwrap();
+    assert_eq!(local.from_name, "Enigma");
+    assert_eq!(local.author_id, Some(id));
+    assert_eq!(local.body, "Draft text");
+    assert!(local.attributes.contains(Attributes::PRIVATE));
+    assert_eq!(local.kludges, [] as [String; 0]);
+    assert_eq!(echo.from_name, "Ada Lovelace");
+    assert_eq!(echo.orig.unwrap().to_string(), "1:234/9");
+    assert_eq!(net.dest.unwrap().to_string(), "1:234/11");
+    assert!(
+        net.attributes
+            .contains(Attributes::PRIVATE | Attributes::HOLD)
+    );
+    assert!(!net.attributes.contains(Attributes::CRASH));
+    for (area, address) in [(&echo.body, "1:234/9"), (&net.body, "1:234/5")] {
+        assert!(area.contains("\r--- Maximus v4\r * Origin: "));
+        assert!(area.ends_with(&format!("({address})")));
+    }
+    assert!(echo.kludges[0].starts_with("MSGID: 1:234/9 "));
+    assert!(net.kludges[0].starts_with("MSGID: 1:234/5 "));
+    assert_ne!(
+        echo.kludges[0].split_whitespace().last(),
+        net.kludges[0].split_whitespace().last()
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
     reason = "tests the browse scopes and options on a shared multi-area fixture"
 )]
 async fn message_browse_filters_lists_reads_and_tags_50_areas() {
@@ -1740,7 +1896,7 @@ Menu Lobby
     NoDsp Key_Poke c "" "K chain"
     NoDsp MenuPath Alt "" "P use alternate definitions"
     NoDsp Display_Menu REMOTE "" "P open alternate menu"
-    Msg_Enter "" "Unavailable"
+    Msg_Reply "" "Unavailable"
     Return "" "Quit"
 End Menu
 Menu SUB

@@ -81,6 +81,7 @@ fn append_and_read_round_trip() -> TestResult {
 
     let data = MessageData {
         from_name: "Kim Sysop".into(),
+        author_id: None,
         to_name: "All".into(),
         subject: "Hello".into(),
         orig: Some(FtnAddress::parse("1:234/56.7")?),

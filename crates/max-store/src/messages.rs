@@ -130,6 +130,8 @@ pub struct Area {
 pub struct MessageData {
     /// Sender name.
     pub from_name: String,
+    /// Authenticated local author, when known; not part of the exported header.
+    pub author_id: Option<UserId>,
     /// Addressee name.
     pub to_name: String,
     /// Subject.
@@ -362,6 +364,20 @@ pub fn append_with_uid(
     data: &MessageData,
 ) -> Result<MessageKey> {
     append_inner(conn, area_id, Some(uid), data)
+}
+
+/// Allocates an FTN message serial in the transaction saving the message.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if the serial could not be advanced.
+pub fn next_msgid_serial(conn: &Connection) -> Result<u32> {
+    Ok(conn.query_row(
+        "UPDATE msgid_serial SET serial = max(serial + 1, unixepoch()) WHERE id = 1
+         RETURNING serial",
+        [],
+        |row| row.get(0),
+    )?)
 }
 
 fn append_inner(
@@ -851,6 +867,7 @@ fn load_replies(conn: &Connection, message: &mut Message) -> Result<()> {
 fn bind(data: &MessageData) -> Vec<(&'static str, Value)> {
     vec![
         (":from_name", data.from_name.clone().into()),
+        (":author_id", data.author_id.into()),
         (":to_name", data.to_name.clone().into()),
         (":subject", data.subject.clone().into()),
         (
@@ -892,6 +909,7 @@ fn message_from_row(row: &Row<'_>) -> rusqlite::Result<Message> {
         uid: row.get("uid")?,
         data: MessageData {
             from_name: row.get("from_name")?,
+            author_id: row.get("author_id")?,
             to_name: row.get("to_name")?,
             subject: row.get("subject")?,
             orig: get_addr(row, "orig_addr")?,

@@ -31,7 +31,9 @@ mod dispatch;
 mod main_commands;
 mod message_areas;
 mod message_browse;
+mod message_editor;
 mod message_reader;
+mod message_write;
 mod user_editor;
 
 #[derive(Clone, Copy)]
@@ -91,6 +93,7 @@ pub(crate) struct Menus {
     barricades: message_areas::Barricades,
     preferences: change::Choices,
     main: main_commands::Settings,
+    writer: message_write::Settings,
     sysop_level: Option<u16>,
 }
 
@@ -138,6 +141,7 @@ impl Menus {
             })
             .map(|class| class.level);
         let barricades = message_areas::Barricades::load(&paths, &areas);
+        let evaluator = access.evaluator();
         Ok(Self {
             preferences: if definitions.menus.is_empty() {
                 change::Choices::default()
@@ -146,7 +150,8 @@ impl Menus {
             },
             definitions: Arc::new(definitions),
             first,
-            access: access.evaluator(),
+            writer: message_write::Settings::load(settings, access, &evaluator),
+            access: evaluator,
             main: main_commands::Settings::new(settings),
             sysop_level,
             paths,
