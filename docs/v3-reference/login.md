@@ -36,3 +36,21 @@ new accounts. Video, charset, and colour choices offer the negotiated
 defaults; explicit charset and colour settings are persisted separately from
 v3 user flags. A saved RIP preference does not enable graphics unless the
 current terminal answers the RIP probe and accepts the offer.
+
+## Call limits
+
+The class at or immediately below the user's privilege sets `Time`, `Cume`,
+and `Calls`. With no classes configured, the defaults are 45 minutes per
+call, 60 minutes per day, and no daily call-count limit. Completed minutes
+and calls are charged to the local date the caller signed in, as in v3.
+One account may be online on only one node at a time.
+
+The next `exit=` event in the configured task's `events%02x.bbs` caps the call;
+yell windows do not, and this does not execute the event. `Uses DayLimit` is
+shown when the daily allowance is exhausted. `Uses TimeWarn` is shown within
+five minutes of the live deadline, including for short calls.
+
+A subscription deadline can be an expiry date/time or a remaining minute
+balance, whichever is earlier. At expiry, the demotion flag changes the
+account's level and recalculates its allowance. The hang-up flag ends the
+call and soft-deletes the account, matching the legacy expiry flag.

@@ -121,6 +121,55 @@ async fn add_account(daemon: &Daemon) -> i64 {
 }
 
 #[tokio::test]
+async fn authenticated_call_warns_and_ends_at_subscription_expiry() {
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!("{MAX_CTL}\nSession Section\n Uses TimeWarn timewarn\nEnd Session Section\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        system.path().join("timewarn.bbs"),
+        b"Configured time warning\r\n",
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    let now = jiff::ZonedDateTime::now();
+    let expires = now
+        .checked_add(jiff::SignedDuration::from_secs(5))
+        .unwrap()
+        .datetime();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get(db, id)?.unwrap();
+            user.expiry.date = Some(expires);
+            user.expiry.flags = 0x01 | 0x08;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    let output = read_until(&mut client, "Configured time warning").await;
+    assert!(output.contains("Signed in."));
+    let output = read_until(&mut client, "subscription has expired").await;
+    assert!(output.contains("Goodbye!"));
+    let user = daemon
+        .database()
+        .read_async(move |db| users::get(db, id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(user.is_deleted());
+    assert_eq!(user.stats.times_called, 1);
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn login_checks_names_and_passwords_and_shows_configured_displays() {
     let system = system();
     let root = system.path();

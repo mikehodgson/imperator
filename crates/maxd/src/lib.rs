@@ -1,11 +1,11 @@
 //! The Maximus v4 server: loads a system's configuration, opens its
 //! database, and serves callers over Telnet, RLogin, and SSH.
 //!
-//! Until the login flow exists (M4), each caller gets a placeholder session
-//! that shows the logo and waits for a key.
+//! Authenticated callers currently reach a placeholder until the menu engine is ready.
 
 pub mod admin;
 mod application;
+mod call;
 mod login;
 mod login_display;
 
@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use admin::{AdminService, AdminState, ShutdownRequest};
 use anyhow::{Context, Result, anyhow, bail};
+use call::{Boundary, Call};
 use login::{Login, LoginIo};
 use max_admin::{AdminListener, Endpoint};
 use max_config::{
@@ -23,12 +24,17 @@ use max_config::{
     system_resolver,
 };
 use max_net::ssh::{self, AllowGuests, SshServer};
-use max_net::{GateSettings, Server, ServerSettings, Session};
+use max_net::{
+    Control, GateSettings, Server, ServerSettings, Session, SessionEvent, ShutdownSignal,
+};
 use max_store::Database;
+use max_store::users::User;
 use max_term::{ColourDepth, Key, KeyDecoder, KeyReader, OutputCharset, ProbeOptions};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpListener;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
+use tokio::time;
 
 /// What sessions are told when the server shuts down.
 pub const SHUTDOWN_MESSAGE: &str = "The system is shutting down. Please call back later.";
@@ -302,6 +308,8 @@ enum Ending {
     Kick,
     Shutdown(String),
     Hangup,
+    Limit(Boundary),
+    Expired,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -312,7 +320,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         idle_timeout,
         mut shutdown,
         gate,
-        mut events,
+        events,
     } = session;
     let info = connection.connect_info();
     let transport = connection.info.transport;
@@ -371,57 +379,59 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
                 .await?;
         }
         io.write(b"\r\n").await?;
-        let Some(user) = login.authenticate(&mut io, peer, &gate).await? else {
-            return Ok(false);
-        };
-        io.apply_terminal(&user).await?;
-        io.show(&login.displays, DisplayFileKeyword::Welcome, Some(&user))
-            .await;
-        tracing::info!(user = user.id, "caller authenticated");
-        io.prompt(
-            &login.displays,
-            max_display::language::StringId::SignedIn,
-            &[],
-            b"\r\nSigned in. Press any key to disconnect.\r\n",
-        )
-        .await?;
-        Ok::<_, anyhow::Error>(true)
+        login.authenticate(&mut io, peer, &gate).await
     };
-    let initial_ending = tokio::select! {
+    let authenticated = tokio::select! {
         result = start => match result {
-            Ok(true) => None,
-            Ok(false) => Some(Ending::Key),
+            Ok(Some(user)) => Ok(user),
+            Ok(None) => Err(Ending::Key),
             Err(error) => {
                 tracing::debug!(%error, "initial display ended");
-                Some(Ending::Hangup)
+                Err(Ending::Hangup)
             }
         },
-        () = tokio::time::sleep(login.time_limit) => Some(Ending::LogonTimeout),
-        () = connection.control.idle(idle_timeout) => Some(Ending::Idle),
-        message = shutdown.wait() => Some(Ending::Shutdown(message)),
+        () = time::sleep(login.time_limit) => Err(Ending::LogonTimeout),
+        () = connection.control.idle(idle_timeout) => Err(Ending::Idle),
+        message = shutdown.wait() => Err(Ending::Shutdown(message)),
     };
-    let ending = if let Some(ending) = initial_ending {
-        ending
-    } else {
-        loop {
-            tokio::select! {
-                read = io.keys.read_key() => break match read {
-                    Err(_) => Ending::Hangup,
-                    Ok(_) => Ending::Key,
-                },
-                () = connection.control.idle(idle_timeout) => break Ending::Idle,
-                message = shutdown.wait() => break Ending::Shutdown(message),
-                event = events.recv() => match event {
-                    Some(max_net::SessionEvent::Broadcast(message)) => {
-                        if io.write(format!("\r\n{message}\r\n").as_bytes()).await.is_err() {
-                            break Ending::Hangup;
-                        }
+    let ending = match authenticated {
+        Err(ending) => ending,
+        Ok(user) => match login.limits.begin(&login.database, user.id).await {
+            Ok(Some(mut call)) => {
+                let mut online = Online {
+                    control: &connection.control,
+                    idle_timeout,
+                    shutdown,
+                    events,
+                };
+                let ending = match run_call(&login, &mut io, &mut call, &mut online).await {
+                    Ok(ending) => ending,
+                    Err(error) => {
+                        tracing::warn!(user = user.id, %error, "authenticated session ended with an error");
+                        Ending::Hangup
                     }
-                    Some(max_net::SessionEvent::Kick) => break Ending::Kick,
-                    None => break Ending::Hangup,
+                };
+                if call.admitted
+                    && let Err(error) = call.finish(&login.database).await
+                {
+                    tracing::error!(user = user.id, %error, "could not save call usage");
                 }
+                ending
             }
-        }
+            Ok(None) => {
+                tracing::info!(user = user.id, "account unavailable or already online");
+                let _ = time::timeout(
+                    Duration::from_secs(2),
+                    io.write(b"\r\nThis account is unavailable or already online.\r\n"),
+                )
+                .await;
+                Ending::Key
+            }
+            Err(error) => {
+                tracing::error!(user = user.id, %error, "could not evaluate call limits");
+                Ending::Hangup
+            }
+        },
     };
     let farewell = match ending {
         Ending::Hangup => return,
@@ -429,6 +439,9 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         Ending::Idle => "You have been idle too long. Goodbye!".to_owned(),
         Ending::LogonTimeout => "Login time has expired. Goodbye!".to_owned(),
         Ending::Kick => "You have been disconnected by the SysOp.".to_owned(),
+        Ending::Limit(Boundary::Event) => "A scheduled event is due. Goodbye!".to_owned(),
+        Ending::Limit(_) => "Your call time limit has been reached. Goodbye!".to_owned(),
+        Ending::Expired => "Your account subscription has expired. Goodbye!".to_owned(),
         Ending::Shutdown(message) => message,
     };
     if io.caps.rip.is_some()
@@ -440,6 +453,127 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     if let Err(error) = io.write(format!("\r\n\r\n{farewell}\r\n").as_bytes()).await {
         tracing::debug!(%error, "could not write farewell");
     }
+}
+
+struct Online<'a> {
+    control: &'a Control,
+    idle_timeout: Duration,
+    shutdown: ShutdownSignal,
+    events: mpsc::UnboundedReceiver<SessionEvent>,
+}
+
+async fn run_call<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    call: &mut Call<'_>,
+    online: &mut Online<'_>,
+) -> Result<Ending>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    if call.already_expired() && !call.expire(&login.database).await? {
+        return Ok(Ending::Expired);
+    }
+    let (deadline, boundary) = call.boundary()?;
+    if boundary != Boundary::Subscription && deadline <= call.started {
+        let _ = time::timeout(Duration::from_secs(2), async {
+            io.show(
+                &login.displays,
+                DisplayFileKeyword::DayLimit,
+                Some(&call.user),
+            )
+            .await;
+            io.write(b"\r\nYour daily call allowance has been reached.\r\n")
+                .await
+        })
+        .await;
+        return Ok(Ending::Limit(boundary));
+    }
+    call.admitted = true;
+    tracing::info!(user = call.user.id, "caller authenticated");
+    if let Ok(result) = time::timeout_at(deadline, welcome(login, io, &call.user)).await {
+        result?;
+    }
+    let mut warned = false;
+    loop {
+        let (deadline, boundary) = call.boundary()?;
+        let warning = deadline
+            .checked_sub(Duration::from_mins(5))
+            .unwrap_or(call.started);
+        tokio::select! {
+            biased;
+            () = time::sleep_until(deadline) => {
+                if boundary != Boundary::Subscription {
+                    return Ok(Ending::Limit(boundary));
+                }
+                if !call.expire(&login.database).await? {
+                    return Ok(Ending::Expired);
+                }
+                let (next_deadline, _) = call.boundary()?;
+                if let Ok(result) = time::timeout_at(next_deadline, io.write(
+                    b"\r\nYour subscription has expired. Your call allowance may have changed.\r\n"
+                )).await {
+                    result?;
+                }
+                warned = false;
+            }
+            message = online.shutdown.wait() => return Ok(Ending::Shutdown(message)),
+            () = online.control.idle(online.idle_timeout) => return Ok(Ending::Idle),
+            () = time::sleep_until(warning), if !warned => {
+                warned = true;
+                if let Ok(result) = time::timeout_at(deadline, show_time_warning(login, io, &call.user)).await {
+                    result?;
+                }
+            }
+            read = io.keys.read_key() => {
+                return Ok(if read.is_ok() { Ending::Key } else { Ending::Hangup });
+            }
+            event = online.events.recv() => match event {
+                Some(SessionEvent::Broadcast(message)) => {
+                    if let Ok(result) = time::timeout_at(deadline, io.write(
+                        format!("\r\n{message}\r\n").as_bytes(),
+                    )).await {
+                        result?;
+                    }
+                }
+                Some(SessionEvent::Kick) => return Ok(Ending::Kick),
+                None => return Ok(Ending::Hangup),
+            }
+        }
+    }
+}
+
+async fn welcome<R, W>(login: &Login, io: &mut LoginIo<R, W>, user: &User) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    io.apply_terminal(user).await?;
+    io.show(&login.displays, DisplayFileKeyword::Welcome, Some(user))
+        .await;
+    io.prompt(
+        &login.displays,
+        max_display::language::StringId::SignedIn,
+        &[],
+        b"\r\nSigned in. Press any key to disconnect.\r\n",
+    )
+    .await
+}
+
+async fn show_time_warning<R, W>(login: &Login, io: &mut LoginIo<R, W>, user: &User) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    if !io
+        .show(&login.displays, DisplayFileKeyword::TimeWarn, Some(user))
+        .await
+    {
+        io.write(b"\r\nYour remaining call time is under five minutes.\r\n")
+            .await?;
+    }
+    Ok(())
 }
 
 fn logo(

@@ -20,7 +20,7 @@ use max_term::{
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::time::Instant;
 
-use crate::{application::Application, login_display::LoginDisplays};
+use crate::{application::Application, call::CallLimits, login_display::LoginDisplays};
 
 const RETRIES: i64 = 5;
 const MAX_NAME: usize = 35;
@@ -31,6 +31,7 @@ pub(crate) struct Login {
     pub(crate) displays: LoginDisplays,
     pub(crate) database: Database,
     pub(crate) time_limit: Duration,
+    pub(crate) limits: CallLimits,
     log: Option<Arc<SysLog>>,
     names: NamePolicy,
     single: bool,
@@ -56,7 +57,8 @@ impl Login {
             LogMode::Numeric(level) => Severity(level),
         };
         let log_name = settings.system.log_file.clone();
-        let (names, log) = tokio::task::spawn_blocking(move || {
+        let task = settings.system.task;
+        let (names, log, limits) = tokio::task::spawn_blocking(move || {
             let names = NamePolicy::load(&paths)?;
             let log = log_name
                 .map(|name| -> Result<_> {
@@ -70,13 +72,15 @@ impl Login {
                     )?))
                 })
                 .transpose()?;
-            Ok::<_, anyhow::Error>((names, log))
+            let limits = CallLimits::load(access, &paths, task)?;
+            Ok::<_, anyhow::Error>((names, log, limits))
         })
         .await??;
         Ok(Self {
             displays,
             database,
             time_limit: Duration::from_secs(u64::from(settings.logon_time_limit_minutes) * 60),
+            limits,
             log,
             names,
             single: has_setting(settings, &SessionKeyword::Single, None),
