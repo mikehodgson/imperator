@@ -8,6 +8,7 @@ mod application;
 mod call;
 mod login;
 mod login_display;
+mod menu;
 mod ssh_auth;
 
 use std::net::SocketAddr;
@@ -580,6 +581,7 @@ where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
+    let mut menu = login.menus.session(&call.user);
     if let Ok(result) = time::timeout_at(deadline, welcome(login, io, &call.user)).await {
         result?;
     }
@@ -590,6 +592,15 @@ where
         let warning = deadline
             .checked_sub(Duration::from_mins(5))
             .unwrap_or(call.started);
+        if let Some(menu) = &mut menu
+            && let Ok(result) = time::timeout_at(
+                deadline,
+                menu.show(&login.displays, io, &call.user, deadline),
+            )
+            .await
+        {
+            result?;
+        }
         tokio::select! {
             biased;
             () = time::sleep_until(deadline) => {
@@ -613,7 +624,13 @@ where
                     result?;
                 }
             }
-            read = io.keys.read_key() => {
+            read = async {
+                if let Some(key) = menu.as_ref().and_then(menu::Session::queued) {
+                    Ok(key)
+                } else {
+                    io.keys.read_key().await
+                }
+            } => {
                 let key = match read {
                     Ok(key) => key,
                     Err(error) => {
@@ -621,20 +638,18 @@ where
                         return Ok(Ending::Hangup);
                     }
                 };
-                let output = async {
-                    if confirming {
-                        signed_in(login, io).await
-                    } else {
-                        io.prompt(
-                            &login.displays, max_display::language::StringId::ConfirmLogoff, &[],
-                            b"\r\nLog off now? [y/N] ",
-                        ).await
+                if let Some(menu) = &mut menu {
+                    if let Ok(result) = time::timeout_at(
+                        deadline, menu.accept(&login.displays, io, &call.user, key)
+                    ).await && result? {
+                        return Ok(Ending::Logoff);
                     }
-                };
+                    continue;
+                }
                 match (confirming, key) {
                     (true, Key::Char('y' | 'Y')) => return Ok(Ending::Logoff),
                     (true, Key::Enter | Key::Escape | Key::Char('n' | 'N')) | (false, _) => {
-                        if let Ok(result) = time::timeout_at(deadline, output).await {
+                        if let Ok(result) = time::timeout_at(deadline, logoff_prompt(login, io, confirming)).await {
                             result?;
                         }
                         confirming = !confirming;
@@ -657,6 +672,24 @@ where
     }
 }
 
+async fn logoff_prompt<R, W>(login: &Login, io: &mut LoginIo<R, W>, confirming: bool) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    if confirming {
+        signed_in(login, io).await
+    } else {
+        io.prompt(
+            &login.displays,
+            max_display::language::StringId::ConfirmLogoff,
+            &[],
+            b"\r\nLog off now? [y/N] ",
+        )
+        .await
+    }
+}
+
 async fn welcome<R, W>(login: &Login, io: &mut LoginIo<R, W>, user: &User) -> Result<()>
 where
     R: AsyncRead + Unpin + Send,
@@ -665,7 +698,11 @@ where
     io.apply_terminal(user).await?;
     io.show(&login.displays, DisplayFileKeyword::Welcome, Some(user))
         .await;
-    signed_in(login, io).await
+    if login.menus.is_enabled() {
+        Ok(())
+    } else {
+        signed_in(login, io).await
+    }
 }
 
 async fn signed_in<R, W>(login: &Login, io: &mut LoginIo<R, W>) -> Result<()>

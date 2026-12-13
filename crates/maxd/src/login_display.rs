@@ -136,6 +136,23 @@ impl LoginDisplays {
         let Some((_, name)) = self.files.iter().rev().find(|(file, _)| *file == kind) else {
             return Ok(false);
         };
+        self.show_named(name, keys, writer, caps, charset, user)
+            .await
+    }
+
+    pub(crate) async fn show_named<R, W>(
+        &self,
+        name: &str,
+        keys: &mut KeyReader<R>,
+        writer: &mut W,
+        caps: &Capabilities,
+        charset: OutputCharset,
+        user: Option<&User>,
+    ) -> Result<bool>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
         let rip = caps.rip.is_some();
         let mode = caps.video_mode();
         let encoder = TerminalEncoder::new(mode, charset).with_colour(caps.colour_depth, false);
@@ -153,7 +170,7 @@ impl LoginDisplays {
         let document = match host.source(name).await? {
             Source::File(path, format) => files::read(path, format).await?,
             Source::Mex(script) => {
-                tracing::warn!(%script, "MEX is not available before login");
+                tracing::warn!(%script, "MEX display execution is not implemented");
                 return Ok(false);
             }
         };
@@ -287,7 +304,7 @@ where
     async fn load(&mut self, name: &str) -> io::Result<Document> {
         match self.source(name).await? {
             Source::File(path, format) => files::read(path, format).await,
-            Source::Mex(_) => Err(io::Error::other("MEX is not available before login")),
+            Source::Mex(_) => Err(io::Error::other("MEX display execution is not implemented")),
         }
     }
 

@@ -416,6 +416,87 @@ async fn authenticated_call_warns_and_ends_at_subscription_expiry() {
 }
 
 #[tokio::test]
+async fn configured_menu_runs_ordered_commands_and_discards_stacked_keys() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(
+        root.join("max.ctl"),
+        format!("{MAX_CTL}\nInclude menus.ctl\nSession Section\n First Menu Lobby\nEnd Session Section\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("menus.ctl"),
+        r#"
+Menu Lobby
+    Title Entry desk
+    HeaderFile heading Novice
+    Link_Menu SUB "" "Link"
+    Display_File wrong "" "X wrong"
+    NoDsp If "name=Ada_Lovelace" "" "C condition"
+    Then Display_File right "" "C allowed"
+    Else Display_File wrong "" "C denied"
+    NoDsp Key_Poke c "" "K chain"
+    NoDsp MenuPath Alt "" "P use alternate definitions"
+    NoDsp Display_Menu REMOTE "" "P open alternate menu"
+    Userlist "" "Unavailable"
+    Return "" "Quit"
+End Menu
+Menu SUB
+    Title Side room
+    MenuFile custom Novice
+    MenuLength 3
+    Clear_Stacked "" "Clear"
+    Display_File wrong "" "X wrong"
+    Return "" "Return"
+End Menu
+"#,
+    )
+    .unwrap();
+    std::fs::write(root.join("heading.bbs"), "Configured header\r\n").unwrap();
+    std::fs::write(root.join("custom.bbs"), "Custom side room\r\n").unwrap();
+    std::fs::write(root.join("wrong.bbs"), "Should not appear\r\n").unwrap();
+    std::fs::write(root.join("right.bbs"), "Conditional display\r\n").unwrap();
+    std::fs::create_dir(root.join("Alt")).unwrap();
+    std::fs::write(
+        root.join("Alt").join("menus.ctl"),
+        "Menu REMOTE\nTitle Alternate desk\nReturn \"\" \"Quit\"\nEnd Menu\n",
+    )
+    .unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    add_account(&daemon).await;
+
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    let entry = read_until(&mut client, "Select an option: ").await;
+    assert!(entry.contains("Entry desk") && entry.contains("Configured header"));
+
+    client.write_all(b"l\r").await.unwrap();
+    let submenu = read_until(&mut client, "Custom side room").await;
+    assert!(!submenu.contains("Side room:"));
+    client.write_all(b"cx\r").await.unwrap();
+    let submenu = read_until(&mut client, "Custom side room").await;
+    assert!(!submenu.contains("Should not appear"));
+
+    client.write_all(b"r\r").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    client.write_all(b"k\r").await.unwrap();
+    let conditional = read_until(&mut client, "Select an option: ").await;
+    assert!(conditional.contains("Conditional display"), "{conditional}");
+    assert!(!conditional.contains("Should not appear"));
+    client.write_all(b"u\r").await.unwrap();
+    let unavailable = read_until(&mut client, "Select an option: ").await;
+    assert!(unavailable.contains("This command is not available yet."));
+    client.write_all(b"p\r").await.unwrap();
+    let alternate = read_until(&mut client, "Select an option: ").await;
+    assert!(alternate.contains("Alternate desk"));
+    client.write_all(b"q\r").await.unwrap();
+    read_until(&mut client, "Goodbye!").await;
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn login_checks_names_and_passwords_and_shows_configured_displays() {
     let system = system();
     let root = system.path();

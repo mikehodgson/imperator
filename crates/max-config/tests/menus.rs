@@ -102,7 +102,7 @@ fn parses_every_menu_in_the_shipped_file() -> TestResult {
 
 #[test]
 fn command_table_matches_v3_codes_and_aliases() {
-    assert_eq!(MenuCommand::keywords().len(), 112);
+    assert_eq!(MenuCommand::keywords().len(), 113);
     assert_eq!(
         MenuCommand::from_keyword("XTERN_OS2"),
         Some(MenuCommand::XternDos)
@@ -116,7 +116,10 @@ fn command_table_matches_v3_codes_and_aliases() {
     assert_eq!(MenuCommand::MsgReplyArea.code(), 431);
     assert_eq!(MenuCommand::FileArea.code(), 513);
     assert_eq!(MenuCommand::ChatPvt.code(), 805);
-    assert_eq!(MenuCommand::from_keyword("statistics"), None);
+    assert_eq!(
+        MenuCommand::from_keyword("statistics"),
+        Some(MenuCommand::Statistics)
+    );
 }
 
 #[test]

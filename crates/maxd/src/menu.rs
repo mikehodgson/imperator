@@ -1,0 +1,613 @@
+//! Caller-facing menu presentation and input.
+
+use max_config::{
+    AreaTypes, DisplayLevels, MenuDefinition, MenuHotkey, MenuOption, OptionModifier,
+};
+use max_core::access::{AccessContext, AccessEvaluator};
+use max_term::{Attribute, Key, TerminalEncoder, VideoMode};
+use std::{collections::VecDeque, sync::Arc};
+
+use anyhow::Result;
+use max_config::{
+    AreaDefinitions, AreaEntry, MaxCtlSettings, MenuDefinitions, MenuHeader, MessageArea,
+    MessageStyleFlag, SessionKeyword, SystemConfig,
+};
+use max_display::language::StringId;
+use max_paths::SysPath;
+use max_store::users::User;
+use tokio::{
+    io::{AsyncRead, AsyncWrite},
+    time::Instant,
+};
+
+use crate::{login::LoginIo, login_display::LoginDisplays};
+
+mod dispatch;
+
+#[derive(Clone, Copy)]
+enum Help {
+    Novice,
+    Regular,
+    Expert,
+}
+
+impl From<u8> for Help {
+    fn from(value: u8) -> Self {
+        match value {
+            2 => Self::Expert,
+            4 => Self::Regular,
+            _ => Self::Novice,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Stacked(VecDeque<Key>);
+
+impl Stacked {
+    fn append_line(&mut self, line: &str) {
+        if line.is_empty() {
+            self.0.push_back(Key::Enter);
+        } else {
+            self.0
+                .extend(line.chars().filter(|ch| !ch.is_whitespace()).map(Key::Char));
+        }
+    }
+
+    fn next(&mut self) -> Option<Key> {
+        self.0.pop_front()
+    }
+
+    fn poke(&mut self, text: &str) {
+        let keys: Vec<_> = text
+            .chars()
+            .filter(|ch| !ch.is_whitespace() && *ch != '_')
+            .take(256)
+            .collect();
+        for ch in keys.into_iter().rev() {
+            self.0
+                .push_front(if ch == '|' { Key::Enter } else { Key::Char(ch) });
+        }
+        self.0.truncate(256);
+    }
+}
+
+pub(crate) struct Menus {
+    definitions: Arc<MenuDefinitions>,
+    first: String,
+    access: AccessEvaluator,
+    paths: SysPath,
+    areas: Vec<AreaEntry<MessageArea>>,
+}
+
+impl Menus {
+    pub(crate) fn load(
+        config: &SystemConfig,
+        settings: &MaxCtlSettings,
+        paths: SysPath,
+        access: AccessEvaluator,
+    ) -> Result<Self> {
+        let definitions = parse(config)?;
+        let first = settings
+            .session
+            .iter()
+            .rev()
+            .find(|entry| {
+                entry.keyword == SessionKeyword::First
+                    && entry
+                        .arguments
+                        .first()
+                        .is_some_and(|token| token.is_keyword("menu"))
+            })
+            .and_then(|entry| entry.arguments.get(1))
+            .map_or("MAIN", |token| token.text.as_str())
+            .to_owned();
+        if !definitions.menus.is_empty() && definitions.find(&first).is_none() {
+            anyhow::bail!("first menu {first:?} is not defined");
+        }
+        let areas = if definitions.menus.is_empty() {
+            Vec::new()
+        } else {
+            AreaDefinitions::parse(config)
+                .map_err(|error| crate::diagnostic_error(&error))?
+                .message
+        };
+        Ok(Self {
+            definitions: Arc::new(definitions),
+            first,
+            access,
+            paths,
+            areas,
+        })
+    }
+
+    pub(crate) fn is_enabled(&self) -> bool {
+        !self.definitions.menus.is_empty()
+    }
+
+    pub(crate) fn session(&self, user: &User) -> Option<Session<'_>> {
+        Some(Session {
+            system: self,
+            definitions: Arc::clone(&self.definitions),
+            current: self.definitions.find(&self.first)?.clone(),
+            parents: Vec::new(),
+            stacked: Stacked::default(),
+            help: user.settings.help_level.into(),
+            line: String::new(),
+            redraw: true,
+            menu_lines: 0,
+            condition: None,
+            section: Section::Other,
+        })
+    }
+}
+
+fn parse(config: &SystemConfig) -> Result<MenuDefinitions> {
+    let definitions =
+        MenuDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?;
+    for diagnostic in &definitions.diagnostics {
+        tracing::warn!(error = %diagnostic, "menu configuration warning");
+    }
+    Ok(definitions)
+}
+
+#[derive(Clone, Copy)]
+enum Section {
+    Message,
+    File,
+    Other,
+}
+
+impl Section {
+    fn area(self, menus: &Menus, user: &User) -> AreaTypes {
+        if matches!(self, Self::Message)
+            && let Some(area) = find_area(&menus.areas, &user.msg_area)
+        {
+            let flags = &area.style.flags;
+            if flags.contains(&MessageStyleFlag::Netmail) {
+                return AreaTypes::MATRIX;
+            }
+            if flags.contains(&MessageStyleFlag::EchoMail) {
+                return AreaTypes::ECHO;
+            }
+            if flags.contains(&MessageStyleFlag::Conference) {
+                return AreaTypes::CONF;
+            }
+        }
+        AreaTypes::LOCAL
+    }
+}
+
+fn find_area<'a>(entries: &'a [AreaEntry<MessageArea>], name: &str) -> Option<&'a MessageArea> {
+    entries.iter().find_map(|entry| match entry {
+        AreaEntry::Area(area) if area.name.eq_ignore_ascii_case(name) => Some(area),
+        AreaEntry::Division(division) => find_area(&division.children, name),
+        AreaEntry::Area(_) => None,
+    })
+}
+
+pub(crate) struct Session<'a> {
+    system: &'a Menus,
+    definitions: Arc<MenuDefinitions>,
+    current: MenuDefinition,
+    parents: Vec<(MenuDefinition, Section)>,
+    stacked: Stacked,
+    help: Help,
+    line: String,
+    redraw: bool,
+    menu_lines: u16,
+    condition: Option<bool>,
+    section: Section,
+}
+
+fn access_context(user: &User) -> AccessContext {
+    AccessContext {
+        privilege: user.priv_level,
+        real_privilege: user.priv_level,
+        keys: user.keys,
+        name: user.name.clone(),
+        alias: user.alias.clone().unwrap_or_default(),
+    }
+}
+
+fn encoder<R, W>(io: &LoginIo<R, W>) -> TerminalEncoder {
+    TerminalEncoder::new(io.caps.video_mode(), io.charset).with_colour(io.caps.colour_depth, false)
+}
+
+impl Session<'_> {
+    pub(crate) fn queued(&self) -> Option<Key> {
+        self.stacked.0.front().copied()
+    }
+
+    pub(crate) async fn show<R, W>(
+        &mut self,
+        displays: &LoginDisplays,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        deadline: Instant,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        if !self.redraw || self.queued().is_some() {
+            return Ok(());
+        }
+        self.redraw = false;
+        let rip = io.caps.rip.is_some();
+        let menu = &self.current;
+        if let Some(header) = &menu.header_file
+            && applies(header.levels, self.help, rip)
+        {
+            show_file(displays, io, user, &header.path).await?;
+        }
+        if !menu.silent_header {
+            let heading = match menu.header {
+                MenuHeader::None => None,
+                MenuHeader::Message => {
+                    Some((StringId::MenuMessage, b"\r\nMessage areas\r\n".as_slice()))
+                }
+                MenuHeader::File => Some((StringId::MenuFile, b"\r\nFile areas\r\n".as_slice())),
+                MenuHeader::Change => {
+                    Some((StringId::MenuChange, b"\r\nAccount settings\r\n".as_slice()))
+                }
+                MenuHeader::Chat => Some((StringId::MenuChat, b"\r\nChat\r\n".as_slice())),
+            };
+            if let Some((id, fallback)) = heading {
+                io.prompt(displays, id, &[], fallback).await?;
+            }
+        }
+        let title = menu.title.as_deref().unwrap_or(&menu.names[0]).replace(
+            "%t",
+            &deadline
+                .saturating_duration_since(Instant::now())
+                .as_secs()
+                .div_ceil(60)
+                .to_string(),
+        );
+        let columns = io.caps.screen_size.map_or(
+            u16::from(user.settings.screen_width).max(1),
+            |(_, columns)| columns,
+        );
+        if let Some(custom) = &menu.menu_file
+            && applies(custom.levels, self.help, rip)
+            && show_file(displays, io, user, &custom.path).await?
+        {
+            self.menu_lines = menu.menu_length;
+            if let Some(colour) = menu.menu_colour {
+                io.write(&encoder(io).set_attribute(Attribute::from_dos(colour)))
+                    .await?;
+            }
+            return Ok(());
+        }
+        let caller = Caller {
+            access: &self.system.access,
+            context: &access_context(user),
+            area: self.section.area(self.system, user),
+            local: false,
+            rip,
+        };
+        let body = generated(menu, &title, &caller, self.help, columns, encoder(io))?;
+        self.menu_lines =
+            u16::try_from(body.split(|&byte| byte == b'\n').count()).unwrap_or(u16::MAX);
+        io.write(&body).await?;
+        if matches!(self.help, Help::Novice) {
+            io.prompt(displays, StringId::MenuSelect, &[], b"Select an option: ")
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn accept<R, W>(
+        &mut self,
+        displays: &LoginDisplays,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        key: Key,
+    ) -> Result<bool>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let Some(key) = self.input(io, user, key).await? else {
+            return Ok(false);
+        };
+        if key == Key::Char('.') {
+            self.help = Help::Novice;
+            self.redraw = true;
+            return Ok(false);
+        }
+        let context = access_context(user);
+        let caller = Caller {
+            access: &self.system.access,
+            context: &context,
+            area: self.section.area(self.system, user),
+            local: false,
+            rip: io.caps.rip.is_some(),
+        };
+        let options: Vec<_> = self
+            .current
+            .options
+            .iter()
+            .filter(|option| matches_key(option, key) && caller.allows(option))
+            .cloned()
+            .collect();
+        if !options.is_empty() && self.current.reset && io.caps.rip.is_some() {
+            io.write(max_term::rip::RIP_RESET.as_bytes()).await?;
+        }
+        if options.is_empty() {
+            if matches!(key, Key::Char(_)) {
+                self.stacked.0.clear();
+                self.help = match self.help {
+                    Help::Expert => Help::Regular,
+                    _ => Help::Novice,
+                };
+                io.prompt(
+                    displays,
+                    StringId::MenuInvalid,
+                    &[],
+                    b"\r\nThat option is not available.\r\n",
+                )
+                .await?;
+            }
+        } else {
+            self.help = user.settings.help_level.into();
+        }
+        self.redraw = true;
+        for option in options {
+            if option.modifiers.contains(OptionModifier::Then) && self.condition != Some(true)
+                || option.modifiers.contains(OptionModifier::Else) && self.condition != Some(false)
+            {
+                continue;
+            }
+            if let Some(text) = &option.key_poke {
+                self.stacked.poke(text);
+            }
+            if self.dispatch(displays, io, user, &option, &context).await? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    async fn input<R, W>(
+        &mut self,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        key: Key,
+    ) -> Result<Option<Key>>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        if let Some(key) = self.stacked.next() {
+            return Ok(Some(key));
+        }
+        if user.flags.hotkeys
+            || matches!(hotkey(key), Some(MenuHotkey::Scan(_))) && self.line.is_empty()
+        {
+            if let Some(MenuHotkey::Char(ch)) = hotkey(key) {
+                let echo = if ch == '|' {
+                    " ".to_owned()
+                } else {
+                    ch.to_string()
+                };
+                if io.caps.rip.is_none()
+                    || !self
+                        .current
+                        .menu_file
+                        .as_ref()
+                        .is_some_and(|file| applies(file.levels, self.help, true))
+                {
+                    io.write(&encoder(io).encode_text(&echo)?).await?;
+                }
+                io.write(b"\r\n").await?;
+            }
+            return Ok(hotkey(key).map(|_| key));
+        }
+        match key {
+            Key::Enter => {
+                io.write(b"\r\n").await?;
+                self.stacked.append_line(&std::mem::take(&mut self.line));
+                Ok(self.stacked.next())
+            }
+            Key::Backspace if self.line.pop().is_some() => {
+                io.write(b"\x08 \x08").await?;
+                Ok(None)
+            }
+            Key::Escape if !self.line.is_empty() => {
+                let erase = b"\x08 \x08".repeat(self.line.chars().count());
+                self.line.clear();
+                io.write(&erase).await?;
+                Ok(None)
+            }
+            Key::Char(ch) if self.line.len() < 256 => {
+                let encoded = encoder(io).encode_text(&ch.to_string())?;
+                self.line.push(ch);
+                io.write(&encoded).await?;
+                Ok(None)
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
+async fn show_file<R, W>(
+    displays: &LoginDisplays,
+    io: &mut LoginIo<R, W>,
+    user: &User,
+    path: &str,
+) -> Result<bool>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    match displays
+        .show_named(
+            path,
+            &mut io.keys,
+            &mut io.writer,
+            &io.caps,
+            io.charset,
+            Some(user),
+        )
+        .await
+    {
+        Ok(shown) => {
+            io.write(b"").await?;
+            Ok(shown)
+        }
+        Err(error) => {
+            tracing::warn!(%path, %error, "could not show menu display");
+            Ok(false)
+        }
+    }
+}
+
+struct Caller<'a> {
+    access: &'a AccessEvaluator,
+    context: &'a AccessContext,
+    area: AreaTypes,
+    local: bool,
+    rip: bool,
+}
+
+impl Caller<'_> {
+    fn allows(&self, option: &MenuOption) -> bool {
+        let flags = option.modifiers;
+        if !option.area_types.contains(self.area)
+            || flags.contains(if self.local {
+                OptionModifier::UserRemote
+            } else {
+                OptionModifier::UserLocal
+            })
+            || flags.contains(if self.rip {
+                OptionModifier::NoRip
+            } else {
+                OptionModifier::Rip
+            })
+        {
+            return false;
+        }
+        match self.access.evaluate(&option.access, self.context) {
+            Ok(allowed) => allowed,
+            Err(error) => {
+                tracing::warn!(%error, command = %option.keyword, "invalid menu option access");
+                false
+            }
+        }
+    }
+}
+
+fn applies(levels: DisplayLevels, help: Help, rip: bool) -> bool {
+    (rip && levels.rip)
+        || match help {
+            Help::Novice => levels.novice,
+            Help::Regular => levels.regular,
+            Help::Expert => levels.expert,
+        }
+}
+
+fn hotkey(key: Key) -> Option<MenuHotkey> {
+    let scan = match key {
+        Key::Char(ch) => return Some(MenuHotkey::Char(ch.to_ascii_uppercase())),
+        Key::Enter => return Some(MenuHotkey::Char('|')),
+        Key::Home => 71,
+        Key::Up => 72,
+        Key::PageUp => 73,
+        Key::Left => 75,
+        Key::Right => 77,
+        Key::End => 79,
+        Key::Down => 80,
+        Key::PageDown => 81,
+        Key::Insert => 82,
+        Key::Delete => 83,
+        Key::Function(n @ 1..=10) => 58 + n,
+        Key::Function(n @ 11..=12) => 122 + n,
+        _ => return None,
+    };
+    Some(MenuHotkey::Scan(scan))
+}
+
+fn matches_key(option: &MenuOption, key: Key) -> bool {
+    match (option.hotkey(), hotkey(key)) {
+        (Some(MenuHotkey::Char(a)), Some(MenuHotkey::Char(b))) => a.eq_ignore_ascii_case(&b),
+        (Some(MenuHotkey::Scan(a)), Some(MenuHotkey::Scan(b))) => a == b,
+        _ => false,
+    }
+}
+
+fn generated(
+    menu: &MenuDefinition,
+    title: &str,
+    caller: &Caller<'_>,
+    help: Help,
+    columns: u16,
+    mut encoder: TerminalEncoder,
+) -> Result<Vec<u8>, max_term::TerminalError> {
+    let mut output = encoder.set_attribute(Attribute::from_dos(11));
+    output.extend(encoder.encode_text(title)?);
+    output.push(b':');
+    if !matches!(help, Help::Novice) {
+        output.push(b' ');
+    }
+    output.extend(encoder.set_attribute(Attribute::default()));
+    if matches!(help, Help::Expert) {
+        return Ok(output);
+    }
+    let options = menu.options.iter().filter(|option| {
+        !option.modifiers.contains(OptionModifier::NoDisplay)
+            && matches!(option.hotkey(), Some(MenuHotkey::Char(_)))
+            && caller.allows(option)
+    });
+    if matches!(help, Help::Regular) {
+        let keys = options
+            .filter_map(|option| option.description.chars().next())
+            .collect::<Vec<_>>();
+        output.extend(
+            encoder.encode_text(
+                &keys
+                    .iter()
+                    .map(char::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )?,
+        );
+        output.extend(b" > ");
+        return Ok(output);
+    }
+    output.extend(b"\r\n");
+    let width = menu.option_width.min(columns.max(1));
+    let per_row = usize::from((columns.saturating_add(1) / width).max(1));
+    let tty = encoder.mode() == VideoMode::Tty;
+    let mut count = 0;
+    for (index, option) in options.enumerate() {
+        let mut chars = option.description.chars();
+        if let Some(key) = chars.next() {
+            output.extend(encoder.set_attribute(Attribute::from_dos(15)));
+            output.extend(encoder.encode_text(&key.to_string())?);
+        }
+        output.extend(encoder.set_attribute(Attribute::default()));
+        let suffix = if tty && width > 1 { ")" } else { "" };
+        output.extend(suffix.as_bytes());
+        let remaining = usize::from(width).saturating_sub(2 + suffix.len());
+        let label: String = chars.take(remaining).collect();
+        output.extend(encoder.encode_text(&label)?);
+        count = index + 1;
+        if count % per_row == 0 {
+            output.extend(b"\r\n");
+        } else {
+            output.extend(std::iter::repeat_n(
+                b' ',
+                remaining - label.chars().count() + 1,
+            ));
+        }
+    }
+    if count % per_row != 0 {
+        output.extend(b"\r\n");
+    }
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests;

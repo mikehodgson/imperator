@@ -32,6 +32,7 @@ pub(crate) struct Login {
     pub(crate) database: Database,
     pub(crate) time_limit: Duration,
     pub(crate) limits: CallLimits,
+    pub(crate) menus: crate::menu::Menus,
     log: Option<Arc<SysLog>>,
     names: NamePolicy,
     single: bool,
@@ -55,6 +56,7 @@ impl Login {
         let access =
             AccessDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?;
         let application = Application::new(settings, &access)?;
+        let menus = crate::menu::Menus::load(config, settings, paths.clone(), access.evaluator())?;
         let displays = LoginDisplays::new(config, settings, paths.clone(), &access).await?;
         let mode = match settings.system.log_mode {
             LogMode::Terse => Severity::TERSE,
@@ -87,6 +89,7 @@ impl Login {
             database,
             time_limit: Duration::from_secs(u64::from(settings.logon_time_limit_minutes) * 60),
             limits,
+            menus,
             log,
             names,
             single: has_setting(settings, &SessionKeyword::Single, None),

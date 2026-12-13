@@ -428,7 +428,7 @@ fn is_known(section: Option<SectionKind>, keyword: &str) -> bool {
             "acs app application barricade desc description division download filelist filesbbs menuname override path style tag type upload"
         }
         Some(Menu) => concat!(
-            "app application headerfile menucolor menucolour menufile menuheader menulength optionwidth reset silentmenuheader title ",
+            "app application headerfile menucolor menucolour menufile menuheader menulength optionwidth reset silentmenuheader statistics title ",
             "chat_cb chat_page chat_pvt chat_toggle chg_alias chg_archiver chg_city chg_clear chg_editor chg_fsr chg_help ",
             "chg_hotkeys chg_ibm chg_language chg_length chg_more chg_nulls chg_password chg_phone chg_protocol ",
             "chg_rip chg_tabs chg_userlist chg_video chg_width display_file display_menu edit_abort edit_continue ",
