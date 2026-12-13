@@ -31,6 +31,7 @@ Menu MESSAGE
     Msg_Inquire "" "I Search this area"
     Msg_Checkmail "" "K Read personal mail"
     Msg_Tag "" "T Tag message areas"
+    Msg_Restrict "" "D Set browse date filter"
     Leave_Comment "" "C Leave a private comment"
     Return "" "B Back to lobby"
 End Menu

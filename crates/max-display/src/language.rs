@@ -154,6 +154,14 @@ pub enum StringId {
     TagAdded = 0xf031,
     /// Message area tag was removed.
     TagRemoved = 0xf032,
+    /// Prompt to set or clear the browse date restriction.
+    BrowseDatePrompt = 0xf033,
+    /// A date did not parse.
+    BrowseDateInvalid = 0xf034,
+    /// No previous call date is available.
+    BrowseNoCallDate = 0xf035,
+    /// Legacy tracking is explicitly unsupported.
+    MessageTrackUnsupported = 0xf036,
 }
 
 impl StringId {
@@ -233,6 +241,10 @@ impl StringId {
             Self::TagPrompt => "v4_tag_prompt",
             Self::TagAdded => "v4_tag_added",
             Self::TagRemoved => "v4_tag_removed",
+            Self::BrowseDatePrompt => "v4_browse_date_prompt",
+            Self::BrowseDateInvalid => "v4_browse_date_invalid",
+            Self::BrowseNoCallDate => "v4_browse_no_call_date",
+            Self::MessageTrackUnsupported => "v4_message_track_unsupported",
         }
     }
 

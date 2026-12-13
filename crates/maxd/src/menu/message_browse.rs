@@ -4,6 +4,7 @@ use std::{
 };
 
 use anyhow::Result;
+use jiff::civil::Date;
 use max_config::{MenuCommand, MessageStyleFlag};
 use max_display::language::{Param, StringId};
 use max_store::{
@@ -109,6 +110,7 @@ struct Scan {
     criteria: Match,
     caller: UserId,
     sysop_level: Option<u16>,
+    since: Option<Date>,
 }
 
 impl Scan {
@@ -122,6 +124,7 @@ impl Scan {
         let criteria = self.criteria.clone();
         let id = self.caller;
         let sysop_level = self.sysop_level;
+        let since = self.since;
         let (position, hits, sysop) = login
             .database
             .read_async(move |db| {
@@ -143,7 +146,16 @@ impl Scan {
                         remaining -= 1;
                         full = remaining == 0;
                         position.number = message.number;
-                        if visible(&viewer, sysop, &message) && criteria.matches(&viewer, &message)
+                        let dated = since.is_none_or(|since| {
+                            message
+                                .data
+                                .arrived_at
+                                .or(message.data.written_at)
+                                .is_some_and(|stamp| stamp.date() >= since)
+                        });
+                        if dated
+                            && visible(&viewer, sysop, &message)
+                            && criteria.matches(&viewer, &message)
                         {
                             hits.push((position.area, message));
                         }
@@ -284,6 +296,7 @@ impl Session<'_> {
             criteria: request.criteria,
             caller: id,
             sysop_level: self.system.sysop_level,
+            since: self.browse_since,
         };
         let count = match request.output {
             Output::List => scan.list(login, io, user).await?,
@@ -321,7 +334,8 @@ impl Session<'_> {
         W: AsyncWrite + Unpin + Send,
     {
         let mut count = 0;
-        let advance = matches!(scan.criteria, Match::All | Match::New | Match::From(_));
+        let advance = scan.since.is_none()
+            && matches!(scan.criteria, Match::All | Match::New | Match::From(_));
         let mut pointers = HashMap::<AreaId, u32>::new();
         'reading: while let Some((batch, sysop)) = scan.batch(login).await? {
             for (index, message) in batch {
@@ -376,6 +390,56 @@ impl Session<'_> {
             }
         }
         Ok(count)
+    }
+
+    pub(super) async fn restrict_browse<R, W>(
+        &mut self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let value = input(
+            login,
+            io,
+            StringId::BrowseDatePrompt,
+            b"\r\nEarliest browse date (YYYY-MM-DD; L = last call, - = clear, Enter = cancel): ",
+        )
+        .await?;
+        self.browse_since = match value.to_ascii_lowercase().as_str() {
+            "" | "q" => return Ok(()),
+            "-" => None,
+            "l" => {
+                let Some(last_call) = user.last_call_at else {
+                    return io
+                        .prompt(
+                            &login.displays,
+                            StringId::BrowseNoCallDate,
+                            &[],
+                            b"\r\nThere is no previous call date.\r\n",
+                        )
+                        .await;
+                };
+                Some(last_call.date())
+            }
+            date => {
+                let Ok(parsed) = date.parse::<Date>() else {
+                    return io
+                        .prompt(
+                            &login.displays,
+                            StringId::BrowseDateInvalid,
+                            &[],
+                            b"\r\nEnter a valid date in YYYY-MM-DD format.\r\n",
+                        )
+                        .await;
+                };
+                Some(parsed)
+            }
+        };
+        saved(&login.displays, io).await
     }
 
     pub(super) async fn tag_message_areas<R, W>(

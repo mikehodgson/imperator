@@ -58,3 +58,21 @@ received bit.
 The area export high-water UID is separate from both caller pointers.
 It is imported from v3 where available and maintained through the
 message store's export API; caller reads never change it.
+
+## Date restriction and tracking
+
+v3 `Msg_Restrict` keeps a session date, defaulting to the previous call
+when entered without another date. The legacy QWK exporter uses it as
+an inclusive lower bound on the arrival timestamp. In v4 the date
+applies to every browse output, including list, search, and personal-mail
+checks, but not direct reader commands. Use a `YYYY-MM-DD` date or `L`
+for the last call; `-` clears the filter and Enter cancels the edit.
+Arrival date takes precedence over the written date. Messages without
+either timestamp are omitted while the filter is on. A date-filtered
+browse does not advance sequential pointers past skipped messages.
+
+v3's optional tracker (`max/t_menu.c`, `max/t_misc.c`) attaches ownership,
+status and tracking history to messages and uses a separate database.
+v4 recognizes `Msg_Track` in existing menus but reports it as unsupported.
+It does not create or import the tracker database or alter stored message
+control lines.

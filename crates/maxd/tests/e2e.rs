@@ -515,6 +515,139 @@ End Menu
 #[tokio::test]
 #[expect(
     clippy::too_many_lines,
+    reason = "checks filter changes and pointer effects in one session"
+)]
+async fn message_browse_applies_and_clears_the_date_restriction() {
+    use max_store::messages::{self, MessageData};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nMsgArea LOCAL\nEnd MsgArea\n\
+         Menu MAIN\nMsg_List \"\" \"L List\"\nMsg_Browse \"\" \"V Browse\"\n\
+         Read_Next \"\" \"N Next\"\nMsg_Restrict \"\" \"D Date\"\n\
+         Msg_Track \"\" \"T Track\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    let area = daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.last_call_at = Some("2024-02-29T23:00:00".parse().unwrap());
+            users::update(db, &user)?;
+            let area = messages::ensure_area(db, "LOCAL")?;
+            for (subject, written, arrived) in [
+                (
+                    "Early arrival",
+                    Some("2024-03-01T00:00:00"),
+                    Some("2024-02-28T23:59:59"),
+                ),
+                (
+                    "Boundary arrival",
+                    Some("2024-02-01T00:00:00"),
+                    Some("2024-02-29T00:00:00"),
+                ),
+                ("Written fallback", Some("2024-03-01T00:00:00"), None),
+                ("Undated note", None, None),
+            ] {
+                messages::append(
+                    db,
+                    area,
+                    &MessageData {
+                        subject: subject.into(),
+                        written_at: written.map(|text| text.parse().unwrap()),
+                        arrived_at: arrived.map(|text| text.parse().unwrap()),
+                        ..MessageData::default()
+                    },
+                )?;
+            }
+            Ok(area)
+        })
+        .await
+        .unwrap();
+
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    assert!(
+        menu_command(&mut client, "t")
+            .await
+            .contains("Legacy message tracking is not supported.")
+    );
+    let list = [("Start at message number", "1")];
+    let before = menu_dialog(&mut client, "l", &list).await;
+    assert!(before.contains("Early arrival") && before.contains("Undated note"));
+    assert!(
+        menu_dialog(&mut client, "d", &[("Earliest browse date", "L")])
+            .await
+            .contains("Saved.")
+    );
+    let restricted = menu_dialog(&mut client, "l", &list).await;
+    assert!(restricted.contains("Boundary arrival") && restricted.contains("Written fallback"));
+    assert!(!restricted.contains("Early arrival") && !restricted.contains("Undated note"));
+    assert!(
+        menu_dialog(&mut client, "d", &[("Earliest browse date", "2024-02-30")])
+            .await
+            .contains("Enter a valid date")
+    );
+    let qwk = menu_dialog(
+        &mut client,
+        "v",
+        &[
+            ("Browse areas", "c"),
+            ("Messages [N]", "a"),
+            ("Output [L]", "q"),
+        ],
+    )
+    .await;
+    assert!(qwk.contains("QWK selected 2 message(s)"));
+    assert!(
+        menu_dialog(&mut client, "d", &[("Earliest browse date", "2024-03-01")])
+            .await
+            .contains("Saved.")
+    );
+    let read = menu_dialog(
+        &mut client,
+        "v",
+        &[
+            ("Browse areas", "c"),
+            ("Messages [N]", "a"),
+            ("Output [L]", "r"),
+        ],
+    )
+    .await;
+    assert!(read.contains("Written fallback") && !read.contains("Boundary arrival"));
+    assert_eq!(
+        daemon
+            .database()
+            .read_async(move |db| messages::last_read(db, id, area))
+            .await
+            .unwrap()
+            .last_read_uid,
+        0
+    );
+    assert!(
+        menu_command(&mut client, "n")
+            .await
+            .contains("Early arrival"),
+        "direct reading ignores the browse date"
+    );
+    assert!(
+        menu_dialog(&mut client, "d", &[("Earliest browse date", "-")])
+            .await
+            .contains("Saved.")
+    );
+    let cleared = menu_dialog(&mut client, "l", &list).await;
+    assert!(cleared.contains("Early arrival") && cleared.contains("Undated note"));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
     reason = "one Telnet scenario verifies the full audit sequence"
 )]
 async fn sysop_editor_enforces_access_and_audits_account_changes() {

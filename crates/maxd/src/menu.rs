@@ -175,6 +175,7 @@ impl Menus {
             section: Section::Other,
             admitted_area: None,
             reader: message_reader::Reader::default(),
+            browse_since: None,
         })
     }
 }
@@ -238,6 +239,7 @@ pub(crate) struct Session<'a> {
     section: Section,
     admitted_area: Option<(String, String)>,
     reader: message_reader::Reader,
+    browse_since: Option<jiff::civil::Date>,
 }
 
 fn access_context(user: &User) -> AccessContext {

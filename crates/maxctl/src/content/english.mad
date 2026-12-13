@@ -1459,3 +1459,7 @@ v4_browse_qwk_pending = "\r\nQWK selected %s message(s). Packet creation is not 
 v4_tag_prompt = "\r\nToggle area tag by name (. current, ? list, - clear all, Enter exits): ";
 v4_tag_added = "\r\nTagged %s.\r\n";
 v4_tag_removed = "\r\nUntagged %s.\r\n";
+v4_browse_date_prompt = "\r\nEarliest browse date (YYYY-MM-DD; L = last call, - = clear, Enter = cancel): ";
+v4_browse_date_invalid = "\r\nEnter a valid date in YYYY-MM-DD format.\r\n";
+v4_browse_no_call_date = "\r\nThere is no previous call date.\r\n";
+v4_message_track_unsupported = "\r\nLegacy message tracking is not supported.\r\n";
