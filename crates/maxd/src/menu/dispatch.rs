@@ -8,7 +8,7 @@ use max_store::users::User;
 use max_term::Key;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::{login::LoginIo, login_display::LoginDisplays};
+use crate::login::{Login, LoginIo};
 
 use super::{Section, Session, encoder, parse, show_file};
 
@@ -29,6 +29,10 @@ pub(super) enum Handler {
     If,
     MenuPath,
     Cls,
+    Change(MenuCommand),
+    Main(MenuCommand),
+    UserEditor,
+    MessageUserEditor,
     Unavailable,
 }
 
@@ -59,13 +63,6 @@ impl From<MenuCommand> for Handler {
             | C::XternRun
             | C::XternChain
             | C::XternConcur
-            | C::Goodbye
-            | C::Statistics
-            | C::Yell
-            | C::Userlist
-            | C::Version
-            | C::UserEditor
-            | C::LeaveComment
             | C::Climax
             | C::SameDirection
             | C::ReadNext
@@ -89,7 +86,6 @@ impl From<MenuCommand> for Handler {
             | C::MsgTag
             | C::MsgBrowse
             | C::MsgCurrent
-            | C::MsgEditUser
             | C::MsgUploadQwk
             | C::MsgKludges
             | C::MsgUnreceive
@@ -111,7 +107,25 @@ impl From<MenuCommand> for Handler {
             | C::FileNewFiles
             | C::FileTag
             | C::FileArea
-            | C::ChgCity
+            | C::EditSave
+            | C::EditAbort
+            | C::EditList
+            | C::EditEdit
+            | C::EditInsert
+            | C::EditDelete
+            | C::EditContinue
+            | C::EditTo
+            | C::EditFrom
+            | C::EditSubj
+            | C::EditHandling
+            | C::ReadDiskFile
+            | C::EditQuote
+            | C::WhoIsOn
+            | C::ChatPage
+            | C::ChatCb
+            | C::ChatToggle
+            | C::ChatPvt => Self::Unavailable,
+            C::ChgCity
             | C::ChgPassword
             | C::ChgHelp
             | C::ChgNulls
@@ -132,24 +146,14 @@ impl From<MenuCommand> for Handler {
             | C::ChgFsr
             | C::ChgArchiver
             | C::ChgRip
-            | C::EditSave
-            | C::EditAbort
-            | C::EditList
-            | C::EditEdit
-            | C::EditInsert
-            | C::EditDelete
-            | C::EditContinue
-            | C::EditTo
-            | C::EditFrom
-            | C::EditSubj
-            | C::EditHandling
-            | C::ReadDiskFile
-            | C::EditQuote
-            | C::WhoIsOn
-            | C::ChatPage
-            | C::ChatCb
-            | C::ChatToggle
-            | C::ChatPvt => Self::Unavailable,
+            | C::ChgCharset
+            | C::ChgColour
+            | C::ChgSshKeys => Self::Change(command),
+            C::Goodbye | C::Statistics | C::Yell | C::Userlist | C::Version | C::LeaveComment => {
+                Self::Main(command)
+            }
+            C::UserEditor => Self::UserEditor,
+            C::MsgEditUser => Self::MessageUserEditor,
         }
     }
 }
@@ -157,9 +161,9 @@ impl From<MenuCommand> for Handler {
 impl Session<'_> {
     pub(super) async fn dispatch<R, W>(
         &mut self,
-        displays: &LoginDisplays,
+        login: &Login,
         io: &mut LoginIo<R, W>,
-        user: &User,
+        user: &mut User,
         option: &MenuOption,
         caller: &AccessContext,
     ) -> Result<bool>
@@ -167,6 +171,7 @@ impl Session<'_> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
+        let displays = &login.displays;
         let arg = option.argument.as_deref().unwrap_or_default();
         let handler = Handler::from(option.command);
         match handler {
@@ -226,6 +231,17 @@ impl Session<'_> {
                 }
             }
             Handler::Cls => io.write(&encoder(io).clear_screen()).await?,
+            Handler::Change(command) => {
+                self.system
+                    .preferences
+                    .run(login, io, user, command)
+                    .await?;
+            }
+            Handler::Main(command) => return self.main_command(login, io, user, command).await,
+            Handler::UserEditor | Handler::MessageUserEditor => {
+                self.edit_user(login, io, user, handler == Handler::MessageUserEditor)
+                    .await?;
+            }
             Handler::Unavailable => {
                 tracing::info!(
                     command = option.command.keyword(),

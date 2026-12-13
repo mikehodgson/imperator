@@ -1,5 +1,6 @@
 //! Caller-facing menu presentation and input.
 
+use max_config::AccessDefinitions;
 use max_config::{
     AreaTypes, DisplayLevels, MenuDefinition, MenuHotkey, MenuOption, OptionModifier,
 };
@@ -20,9 +21,15 @@ use tokio::{
     time::Instant,
 };
 
-use crate::{login::LoginIo, login_display::LoginDisplays};
+use crate::{
+    login::{Login, LoginIo},
+    login_display::LoginDisplays,
+};
 
+mod change;
 mod dispatch;
+mod main_commands;
+mod user_editor;
 
 #[derive(Clone, Copy)]
 enum Help {
@@ -78,6 +85,9 @@ pub(crate) struct Menus {
     access: AccessEvaluator,
     paths: SysPath,
     areas: Vec<AreaEntry<MessageArea>>,
+    preferences: change::Choices,
+    main: main_commands::Settings,
+    sysop_level: Option<u16>,
 }
 
 impl Menus {
@@ -85,7 +95,7 @@ impl Menus {
         config: &SystemConfig,
         settings: &MaxCtlSettings,
         paths: SysPath,
-        access: AccessEvaluator,
+        access: &AccessDefinitions,
     ) -> Result<Self> {
         let definitions = parse(config)?;
         let first = settings
@@ -112,10 +122,28 @@ impl Menus {
                 .map_err(|error| crate::diagnostic_error(&error))?
                 .message
         };
+        let sysop_level = access
+            .classes
+            .iter()
+            .find(|class| {
+                class.name.eq_ignore_ascii_case("sysop")
+                    || class
+                        .alias
+                        .as_ref()
+                        .is_some_and(|alias| alias.eq_ignore_ascii_case("sysop"))
+            })
+            .map(|class| class.level);
         Ok(Self {
+            preferences: if definitions.menus.is_empty() {
+                change::Choices::default()
+            } else {
+                change::Choices::load(config, &paths)?
+            },
             definitions: Arc::new(definitions),
             first,
-            access,
+            access: access.evaluator(),
+            main: main_commands::Settings::new(settings),
+            sysop_level,
             paths,
             areas,
         })
@@ -137,6 +165,7 @@ impl Menus {
             redraw: true,
             menu_lines: 0,
             condition: None,
+            node: 0,
             section: Section::Other,
         })
     }
@@ -197,6 +226,7 @@ pub(crate) struct Session<'a> {
     redraw: bool,
     menu_lines: u16,
     condition: Option<bool>,
+    node: u16,
     section: Section,
 }
 
@@ -215,6 +245,9 @@ fn encoder<R, W>(io: &LoginIo<R, W>) -> TerminalEncoder {
 }
 
 impl Session<'_> {
+    pub(crate) fn set_node(&mut self, node: u16) {
+        self.node = node;
+    }
     pub(crate) fn queued(&self) -> Option<Key> {
         self.stacked.0.front().copied()
     }
@@ -265,10 +298,16 @@ impl Session<'_> {
                 .div_ceil(60)
                 .to_string(),
         );
-        let columns = io.caps.screen_size.map_or(
-            u16::from(user.settings.screen_width).max(1),
-            |(_, columns)| columns,
-        );
+        let columns = if user.flags.configured {
+            u16::from(user.settings.screen_width)
+        } else {
+            io.caps
+                .screen_size
+                .map_or(u16::from(user.settings.screen_width), |(_, columns)| {
+                    columns
+                })
+        }
+        .max(1);
         if let Some(custom) = &menu.menu_file
             && applies(custom.levels, self.help, rip)
             && show_file(displays, io, user, &custom.path).await?
@@ -300,15 +339,16 @@ impl Session<'_> {
 
     pub(crate) async fn accept<R, W>(
         &mut self,
-        displays: &LoginDisplays,
+        login: &Login,
         io: &mut LoginIo<R, W>,
-        user: &User,
+        user: &mut User,
         key: Key,
     ) -> Result<bool>
     where
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
+        let displays = &login.displays;
         let Some(key) = self.input(io, user, key).await? else {
             return Ok(false);
         };
@@ -353,6 +393,7 @@ impl Session<'_> {
         } else {
             self.help = user.settings.help_level.into();
         }
+        let previous_help = user.settings.help_level;
         self.redraw = true;
         for option in options {
             if option.modifiers.contains(OptionModifier::Then) && self.condition != Some(true)
@@ -363,9 +404,12 @@ impl Session<'_> {
             if let Some(text) = &option.key_poke {
                 self.stacked.poke(text);
             }
-            if self.dispatch(displays, io, user, &option, &context).await? {
+            if self.dispatch(login, io, user, &option, &context).await? {
                 return Ok(true);
             }
+        }
+        if previous_help != user.settings.help_level {
+            self.help = user.settings.help_level.into();
         }
         Ok(false)
     }

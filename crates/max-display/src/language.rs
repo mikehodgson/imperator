@@ -92,6 +92,24 @@ pub enum StringId {
     MenuChange = 0xf012,
     /// Chat section heading.
     MenuChat = 0xf013,
+    /// Generic settings input prompt.
+    SettingPrompt = 0xf014,
+    /// A requested change was saved.
+    SettingSaved = 0xf015,
+    /// A requested change was rejected.
+    SettingRejected = 0xf016,
+    /// Prompts for the existing password before changing it.
+    CurrentPassword = 0xf017,
+    /// System version banner.
+    SystemVersion = 0xf018,
+    /// System activity counters.
+    SystemStats = 0xf019,
+    /// A sysop page was requested.
+    SysopPage = 0xf01a,
+    /// Instructions for entering a private comment.
+    CommentInstructions = 0xf01b,
+    /// Heading for the selected account in the sysop editor.
+    UserEditorAccount = 0xf01c,
 }
 
 impl StringId {
@@ -140,6 +158,15 @@ impl StringId {
             Self::MenuFile => "v4_menu_file",
             Self::MenuChange => "v4_menu_change",
             Self::MenuChat => "v4_menu_chat",
+            Self::SettingPrompt => "v4_setting_prompt",
+            Self::SettingSaved => "v4_setting_saved",
+            Self::SettingRejected => "v4_setting_rejected",
+            Self::CurrentPassword => "v4_current_password",
+            Self::SystemVersion => "v4_system_version",
+            Self::SystemStats => "v4_system_stats",
+            Self::SysopPage => "v4_sysop_page",
+            Self::CommentInstructions => "v4_comment_instructions",
+            Self::UserEditorAccount => "v4_user_editor_account",
         }
     }
 

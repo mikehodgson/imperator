@@ -138,7 +138,7 @@ impl Application {
         let city = io.line(Echo::Normal).await?.trim().to_owned();
         let (voice, data) = self.phones(login, io).await?;
         io.show(displays, DisplayFileKeyword::NewUser1, None).await;
-        let hashed = new_password(login, io).await?;
+        let hashed = new_password(&login.displays, io).await?;
         let mut user = User::new(name, hashed, ZonedDateTime::now().datetime());
         user.alias = alias;
         user.city = city;
@@ -193,12 +193,14 @@ impl Application {
     }
 }
 
-async fn new_password<R, W>(login: &Login, io: &mut LoginIo<R, W>) -> Result<PasswordHash>
+pub(crate) async fn new_password<R, W>(
+    displays: &crate::login_display::LoginDisplays,
+    io: &mut LoginIo<R, W>,
+) -> Result<PasswordHash>
 where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
-    let displays = &login.displays;
     loop {
         io.prompt(
             displays,

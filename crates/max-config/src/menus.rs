@@ -231,6 +231,12 @@ pub enum MenuCommand {
     ChatToggle = 804,
     /// `Chat_Pvt`: answer a page.
     ChatPvt = 805,
+    /// `Chg_Charset`: choose the v4 output character set.
+    ChgCharset = 1001,
+    /// `Chg_Colour`: choose the v4 ANSI colour depth.
+    ChgColour = 1002,
+    /// `Chg_Ssh_Keys`: manage registered SSH public keys.
+    ChgSshKeys = 1003,
 }
 
 /// Every v3 menu keyword, including aliases, mapped to its command.
@@ -330,6 +336,9 @@ const COMMANDS: &[(&str, MenuCommand)] = &[
     ("chg_fsr", MenuCommand::ChgFsr),
     ("chg_archiver", MenuCommand::ChgArchiver),
     ("chg_rip", MenuCommand::ChgRip),
+    ("chg_charset", MenuCommand::ChgCharset),
+    ("chg_colour", MenuCommand::ChgColour),
+    ("chg_ssh_keys", MenuCommand::ChgSshKeys),
     ("edit_save", MenuCommand::EditSave),
     ("edit_abort", MenuCommand::EditAbort),
     ("edit_list", MenuCommand::EditList),

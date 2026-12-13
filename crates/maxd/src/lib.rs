@@ -381,8 +381,10 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     let mut io = LoginIo {
         keys,
         writer,
+        detected: capabilities.clone(),
         caps: capabilities,
         charset,
+        language: 0,
     };
     let start = async {
         if let Some(version) = io.caps.rip.take() {
@@ -566,7 +568,7 @@ where
         biased;
         message = online.shutdown.wait() => Ok(Ending::Shutdown(message)),
         () = online.control.idle(online.idle_timeout) => Ok(Ending::Idle),
-        ending = wait_online(login, io, call, deadline, &mut online.events) => ending,
+        ending = wait_online(login, io, call, deadline, online.node, &mut online.events) => ending,
     }
 }
 
@@ -575,6 +577,7 @@ async fn wait_online<R, W>(
     io: &mut LoginIo<R, W>,
     call: &mut Call<'_>,
     deadline: time::Instant,
+    node: u16,
     events: &mut mpsc::UnboundedReceiver<SessionEvent>,
 ) -> Result<Ending>
 where
@@ -582,6 +585,9 @@ where
     W: AsyncWrite + Unpin + Send,
 {
     let mut menu = login.menus.session(&call.user);
+    if let Some(menu) = &mut menu {
+        menu.set_node(node);
+    }
     if let Ok(result) = time::timeout_at(deadline, welcome(login, io, &call.user)).await {
         result?;
     }
@@ -640,7 +646,7 @@ where
                 };
                 if let Some(menu) = &mut menu {
                     if let Ok(result) = time::timeout_at(
-                        deadline, menu.accept(&login.displays, io, &call.user, key)
+                        deadline, menu.accept(login, io, &mut call.user, key)
                     ).await && result? {
                         return Ok(Ending::Logoff);
                     }

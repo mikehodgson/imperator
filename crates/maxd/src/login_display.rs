@@ -21,7 +21,7 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 pub(crate) struct LoginDisplays {
     paths: SysPath,
     files: Vec<(DisplayFileKeyword, String)>,
-    language: Option<DefaultLanguage>,
+    languages: Vec<(String, Option<DefaultLanguage>)>,
     access: AccessEvaluator,
     pub(crate) check_rip: bool,
     system_name: String,
@@ -80,7 +80,8 @@ impl LoginDisplays {
             .collect();
         let languages =
             LanguageDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?;
-        let language = if let Some(default) = languages.default_language() {
+        let mut loaded = Vec::new();
+        for entry in languages.languages {
             let directory = settings
                 .system
                 .paths
@@ -88,28 +89,28 @@ impl LoginDisplays {
                 .rev()
                 .find_map(|(kind, path)| (*kind == SystemPath::Language).then_some(path.as_str()))
                 .unwrap_or("Lang");
-            let base = if directory.is_empty() || default.name.contains(['\\', '/', ':']) {
-                default.name.clone()
+            let base = if directory.is_empty() || entry.name.contains(['\\', '/', ':']) {
+                entry.name.clone()
             } else if directory.ends_with(['\\', '/', ':']) {
-                format!("{directory}{}", default.name)
+                format!("{directory}{}", entry.name)
             } else {
-                format!("{directory}\\{}", default.name)
+                format!("{directory}\\{}", entry.name)
             };
             let resolver = paths.clone();
-            match tokio::task::spawn_blocking(move || load_language(&resolver, &base)).await? {
-                Ok(language) => Some(language),
-                Err(error) => {
-                    tracing::warn!(language = %default.name, %error, "using built-in login prompt");
-                    None
-                }
-            }
-        } else {
-            None
-        };
+            let language =
+                match tokio::task::spawn_blocking(move || load_language(&resolver, &base)).await? {
+                    Ok(language) => Some(language),
+                    Err(error) => {
+                        tracing::warn!(language = %entry.name, %error, "could not load language");
+                        None
+                    }
+                };
+            loaded.push((entry.name, language));
+        }
         Ok(Self {
             paths,
             files,
-            language,
+            languages: loaded,
             access: access.evaluator(),
             check_rip,
             system_name: settings
@@ -118,6 +119,19 @@ impl LoginDisplays {
                 .clone()
                 .unwrap_or_else(|| "Maximus".to_owned()),
         })
+    }
+
+    fn selected(&self, index: u8) -> Option<&DefaultLanguage> {
+        self.languages
+            .get(usize::from(index))
+            .and_then(|(_, table)| table.as_ref())
+    }
+
+    pub(crate) fn available_languages(&self) -> impl Iterator<Item = (usize, &str)> {
+        self.languages
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (name, table))| table.as_ref().map(|_| (index, name.as_str())))
     }
 
     pub(crate) async fn show<R, W>(
@@ -163,7 +177,10 @@ impl LoginDisplays {
             variant: Variant {
                 mode,
                 rip,
-                language: self.language.as_ref().map(DefaultLanguage::tag),
+                language: self
+                    .selected(user.map_or(0, |user| user.settings.language))
+                    .or_else(|| self.selected(0))
+                    .map(DefaultLanguage::tag),
             },
             system_name: &self.system_name,
         };
@@ -213,12 +230,25 @@ impl LoginDisplays {
         caps: &Capabilities,
         charset: OutputCharset,
     ) -> Result<Vec<u8>> {
+        self.text_selected(id, parameters, fallback, caps, charset, 0)
+    }
+
+    pub(crate) fn text_selected(
+        &self,
+        id: StringId,
+        parameters: &[Param<'_>],
+        fallback: &[u8],
+        caps: &Capabilities,
+        charset: OutputCharset,
+        index: u8,
+    ) -> Result<Vec<u8>> {
         let encoder =
             TerminalEncoder::new(caps.video_mode(), charset).with_colour(caps.colour_depth, false);
-        let rendered = if let Some(language) = &self.language {
+        let selected = self.selected(index);
+        let rendered = if let Some(language) = self.selected(0).or(selected) {
             let localized = Languages {
                 default: language.borrow(),
-                selected: None,
+                selected: selected.map(DefaultLanguage::borrow),
             };
             match localized.get(id, caps.rip.is_some()).and_then(|template| {
                 language::render(

@@ -431,7 +431,7 @@ fn is_known(section: Option<SectionKind>, keyword: &str) -> bool {
             "app application headerfile menucolor menucolour menufile menuheader menulength optionwidth reset silentmenuheader statistics title ",
             "chat_cb chat_page chat_pvt chat_toggle chg_alias chg_archiver chg_city chg_clear chg_editor chg_fsr chg_help ",
             "chg_hotkeys chg_ibm chg_language chg_length chg_more chg_nulls chg_password chg_phone chg_protocol ",
-            "chg_rip chg_tabs chg_userlist chg_video chg_width display_file display_menu edit_abort edit_continue ",
+            "chg_rip chg_tabs chg_userlist chg_video chg_width chg_charset chg_colour chg_ssh_keys display_file display_menu edit_abort edit_continue ",
             "edit_delete edit_edit edit_from edit_handling edit_insert edit_list edit_quote edit_save edit_subj edit_to ",
             "file_contents file_download file_hurl file_kill file_locate file_newfiles file_override file_raw file_tag ",
             "file_titles file_upload file_view goodbye mex msg_browse msg_change msg_current msg_download_attach ",

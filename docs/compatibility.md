@@ -107,13 +107,13 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status | Notes |
 |---|---|---|---|
-| `goodbye` | M5-E02-S02 | TODO | |
-| `statistics` | M5-E02-S02 | TODO | Accepted in v4; commented out of the v3 keyword table |
-| `yell` | M8-E02-S05 | TODO | |
-| `userlist` | M5-E02-S02 | TODO | |
-| `version` | M5-E02-S02 | TODO | |
-| `user_editor` | M5-E02-S03 | TODO | |
-| `leave_comment` | M5-E02-S02 | TODO | |
+| `goodbye` | M5-E02-S02 | IMPLEMENTED | Confirms logoff |
+| `statistics` | M5-E02-S02 | IMPLEMENTED | Accepted in v4; commented out of the v3 keyword table |
+| `yell` | M8-E02-S05 | IMPLEMENTED | Logs a page request; console delivery follows in M8 |
+| `userlist` | M5-E02-S02 | IMPLEMENTED | Excludes hidden and deleted callers |
+| `version` | M5-E02-S02 | IMPLEMENTED | |
+| `user_editor` | M5-E02-S03 | IMPLEMENTED | Sysop-class account edits are audited |
+| `leave_comment` | M5-E02-S02 | IMPLEMENTED | Private message to the configured local comment area |
 | `climax` | M5-E01-S03 | UNSUPPORTED | Legacy command has no v3 behaviour |
 
 ### Message block
@@ -127,7 +127,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | `msg_enter` | M6-E02-S01 | TODO |
 | `msg_reply`, `msg_kill`, `msg_hurl`, `msg_forward`, `msg_change`, `msg_unreceive`, `msg_reply_area` | M6-E02-S04 | TODO |
 | `msg_upload`, `msg_xport`, `msg_download_attach` | M6-E02-S05 | TODO |
-| `msg_edit_user` | M5-E02-S03 | TODO |
+| `msg_edit_user` | M5-E02-S03 | IMPLEMENTED | Selects the author by message number in the current area until M6 adds a message reader |
 | `msg_kludges` | M6-E01-S02 | TODO |
 | `msg_upload_qwk` | M6-E03-S03 | TODO |
 
@@ -146,7 +146,8 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status | Notes |
 |---|---|---|---|
-| `chg_city`, `chg_password`, `chg_help`, `chg_nulls`, `chg_width`, `chg_length`, `chg_tabs`, `chg_more`, `chg_video`, `chg_editor`, `chg_clear`, `chg_ibm`, `chg_phone`, `chg_realname` (alias `chg_alias`), `chg_hotkeys`, `chg_language`, `chg_userlist`, `chg_protocol`, `chg_fsr`, `chg_archiver`, `chg_rip` | M5-E02-S01 | TODO | `chg_nulls` is accepted but has no effect; `chg_ibm` controls CP437 vs. UTF-8 output |
+| `chg_city`, `chg_password`, `chg_help`, `chg_nulls`, `chg_width`, `chg_length`, `chg_tabs`, `chg_more`, `chg_video`, `chg_editor`, `chg_clear`, `chg_ibm`, `chg_phone`, `chg_realname` (alias `chg_alias`), `chg_hotkeys`, `chg_language`, `chg_userlist`, `chg_protocol`, `chg_fsr`, `chg_archiver`, `chg_rip` | M5-E02-S01 | IMPLEMENTED | `chg_nulls` stores the preference without transmitting NUL padding; `chg_ibm` controls CP437 vs. UTF-8 output |
+| `chg_charset`, `chg_colour`, `chg_ssh_keys` | M5-E02-S01 | IMPLEMENTED | v4 extensions for charset, ANSI depth, and SSH public keys |
 
 ### Edit block
 
