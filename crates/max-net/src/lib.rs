@@ -1,2 +1,12 @@
 //! Listeners and transports: Telnet, RLogin, and SSH (including SFTP/SCP), node allocation, rate
 //! limits, and bans.
+//!
+//! Each transport turns an accepted socket into a [`Connection`]: a plain
+//! duplex byte stream for the session plus what the transport learned (the
+//! terminal type, window size, and any remote user name).
+
+pub mod connection;
+pub mod telnet;
+
+pub use connection::{Connection, ConnectionInfo, Control, RemoteUser, SshMethod, Transport};
+pub use telnet::TelnetOptions;

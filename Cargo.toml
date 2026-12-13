@@ -18,6 +18,7 @@ max-core = { path = "crates/max-core" }
 max-legacy = { path = "crates/max-legacy" }
 max-paths = { path = "crates/max-paths" }
 max-store = { path = "crates/max-store" }
+max-term = { path = "crates/max-term" }
 
 # Third-party crates. Keep versions here; member crates use `.workspace = true`.
 anyhow = "1.0.105"
