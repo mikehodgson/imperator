@@ -7,8 +7,8 @@ Windows and Linux. Callers connect over **Telnet, RLogin, and SSH**. Modems and
 FOSSIL drivers are not supported.
 
 A **fresh installation** is the default. `maxctl init` creates a runnable
-system skeleton with v4's own configuration in the familiar v3 layout.
-Default menus, screens, and language files will come in later milestones.
+system with original menus, screens, language files, and starter areas
+in the familiar v3 layout.
 
 **Upgrading from v3** is an option. A sysop points v4 at an existing v3 system
 directory, keeps their `.CTL` configuration, display files, menus, language
@@ -19,9 +19,9 @@ Callers get TTY, ANSI, AVATAR, and **RIPscrip** graphics, plus **256-colour and
 24-bit ANSI colour** and modern terminal extensions where the terminal supports
 them.
 
-> Status: the server and installer are runnable. Callers see a placeholder
-> session while the login, menus, and other features are being built. See the
-> [roadmap](docs/roadmap.md) for the work breakdown.
+> Status: callers can register, sign in, use the starter menus, and leave
+> private comments. General message reading and posting and file transfers
+> are still on the [roadmap](docs/roadmap.md).
 
 ## Try the current server
 

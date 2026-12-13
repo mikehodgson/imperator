@@ -11,9 +11,18 @@ process arguments.
 
 The listeners default to loopback addresses on ports 2323 (Telnet), 5130
 (RLogin), and 2222 (SSH). Pass an explicit IP and port or `off` for each one.
-Start the installed system with `maxd --system <directory>`. At this stage
-callers see a welcome screen and can sign in; the interactive menus are
-added in a later milestone.
+Start the installed system with `maxd --system <directory>`. Callers can sign
+in or register, then use the lobby to reach the message, file, account,
+and chat/help menus. The operator desk is restricted to the `Sysop` class.
+RIP clients get a graphical lobby heading and the same access-filtered menu
+options as ANSI and TTY clients.
+
+The starter areas are `GENERAL` for local discussion, `SYSOP` for private
+comments to the operator, and `UPLOADS` under `File\Uploads`. Message reading
+and posting, file browsing and transfers, and live chat are not offered
+until their runtime handlers are available. The installed `protocol.ctl`
+lists the built-in transfer protocols for reference; only external drivers
+need active `Protocol` sections.
 
 To keep an existing v3 system instead, follow the
 [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init).
