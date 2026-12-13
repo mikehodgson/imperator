@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use max_config::Transport;
+use max_store::callers::{self, CallerFlags};
 use max_store::password::PasswordHash;
 use max_store::users::{self, User};
 use maxd::Daemon;
@@ -121,6 +122,75 @@ async fn add_account(daemon: &Daemon) -> i64 {
 }
 
 #[tokio::test]
+async fn logoff_and_carrier_loss_record_one_call_each() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(
+        root.join("max.ctl"),
+        format!("{MAX_CTL}\nSession Section\n Uses ByeBye bye\nEnd Session Section\n"),
+    )
+    .unwrap();
+    std::fs::write(root.join("bye.bbs"), b"Configured goodbye\r\n").unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    let id = add_account(&daemon).await;
+    let address = daemon.address(Transport::Telnet).unwrap();
+
+    for (count, carrier_lost) in [(1, false), (2, true)] {
+        let (mut client, _) = telnet_logo(address).await;
+        client.write_all(b"Enigma\r").await.unwrap();
+        read_until(&mut client, "Password: ").await;
+        client.write_all(b"analytical-engine\r").await.unwrap();
+        read_until(&mut client, "Signed in.").await;
+        let online = daemon.database().read(callers::online).unwrap();
+        assert_eq!(online.len(), 1);
+        assert_eq!(online[0].user_id, Some(id));
+        let node = online[0].node;
+        if !carrier_lost {
+            client.write_all(b"\r").await.unwrap();
+            read_until(&mut client, "Log off now?").await;
+            client.write_all(b"n").await.unwrap();
+            read_until(&mut client, "Signed in.").await;
+            client.write_all(b"\ry").await.unwrap();
+            let output = read_until(&mut client, "Goodbye!").await;
+            assert!(output.contains("Configured goodbye"));
+        }
+        drop(client);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while daemon.server().nodes().in_use() != 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        daemon
+            .database()
+            .read(|db| {
+                assert_eq!(callers::online(db)?, []);
+                assert_eq!(callers::for_user(db, id, 10)?.len(), count);
+                let last = callers::last_caller(db, Some(node))?.unwrap().data;
+                assert_eq!(last.name, "Ada Lovelace");
+                assert_eq!(last.transport.as_deref(), Some("telnet"));
+                assert_eq!(last.user_id, Some(id));
+                assert!(last.logoff_at.is_some());
+                assert!(last.flags.contains(CallerFlags::LOGON));
+                assert_eq!(last.flags.contains(CallerFlags::LOST_CARRIER), carrier_lost);
+                let user = users::get(db, id)?.unwrap();
+                assert_eq!(user.stats.times_called, last.calls);
+                assert_eq!(user.stats.calls_today, last.calls);
+                assert_eq!(user.last_call_at, Some(last.login_at));
+                let stats = callers::node_stats(db, node)?;
+                assert_eq!(stats.num_callers, last.calls);
+                assert_eq!(stats.today_callers, last.calls);
+                assert_eq!(stats.last_user, last.name);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn authenticated_call_warns_and_ends_at_subscription_expiry() {
     let system = system();
     std::fs::write(
@@ -209,7 +279,7 @@ async fn login_checks_names_and_passwords_and_shows_configured_displays() {
         let output = read_until(&mut client, "Signed in.").await;
         assert!(output.contains("Configured welcome"));
         assert!(!output.contains("analytical-engine"), "password was echoed");
-        client.write_all(b"\r").await.unwrap();
+        client.write_all(b"\ry").await.unwrap();
         read_until(&mut client, "Goodbye!").await;
     }
 

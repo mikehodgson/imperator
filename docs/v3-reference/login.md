@@ -54,3 +54,12 @@ A subscription deadline can be an expiry date/time or a remaining minute
 balance, whichever is earlier. At expiry, the demotion flag changes the
 account's level and recalculates its allowance. The hang-up flag ends the
 call and soft-deletes the account, matching the legacy expiry flag.
+
+## Logoff
+
+Until the menu engine is available, a key at the signed-in prompt offers
+logoff. Yes shows `Uses ByeBye` and ends the call; no returns to the
+signed-in prompt. RIP is reset on a writable connection after the goodbye
+display. Completed logons appear in the caller log even if the connection
+drops before confirmation. The caller record, per-node totals and last caller,
+user counters, and removal from the online list are saved together.

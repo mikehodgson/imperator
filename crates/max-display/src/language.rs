@@ -76,6 +76,8 @@ pub enum StringId {
     NoAccount = 0xf00a,
     /// v4 authenticated placeholder prompt.
     SignedIn = 0xf00b,
+    /// Ask an authenticated caller to confirm logoff.
+    ConfirmLogoff = 0xf00c,
 }
 
 impl StringId {
@@ -116,6 +118,7 @@ impl StringId {
             Self::NameTaken => "v4_name_taken",
             Self::NoAccount => "v4_no_account",
             Self::SignedIn => "v4_signed_in",
+            Self::ConfirmLogoff => "v4_confirm_logoff",
         }
     }
 

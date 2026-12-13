@@ -8,7 +8,9 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use jiff::{ZonedDateTime, civil::DateTime};
 use max_config::{AccessDefinitions, Event, EventFile};
+use max_net::ConnectionInfo;
 use max_paths::SysPath;
+use max_store::callers::{self, CallerData, CallerFlags, Session};
 use max_store::users::{self, User, UserId};
 use max_store::{Database, Error};
 use tokio::time::Instant;
@@ -66,7 +68,7 @@ impl CallLimits {
             user,
             login_at: now.datetime(),
             started: Instant::now(),
-            admitted: false,
+            record: None,
             expired: false,
             lease,
         }))
@@ -149,14 +151,48 @@ pub(crate) struct Call<'a> {
     pub(crate) user: User,
     pub(crate) login_at: DateTime,
     pub(crate) started: Instant,
-    pub(crate) admitted: bool,
-    pub(crate) expired: bool,
+    expired: bool,
+    record: Option<CallerData>,
     event: Option<Duration>,
     subscription: Option<Duration>,
     lease: CallLease<'a>,
 }
 
 impl Call<'_> {
+    pub(crate) async fn admit(
+        &mut self,
+        db: &Database,
+        connection: &ConnectionInfo,
+        node: u16,
+        aliases: bool,
+    ) -> Result<()> {
+        let name = if aliases {
+            self.user.alias.as_deref().unwrap_or(&self.user.name)
+        } else {
+            &self.user.name
+        };
+        let mut data = CallerData::new(name, node, self.login_at);
+        data.user_id = Some(self.user.id);
+        data.city.clone_from(&self.user.city);
+        data.logon_priv = self.user.priv_level;
+        data.logon_xkeys = self.user.keys;
+        data.remote_addr = Some(connection.peer.to_string());
+        data.transport = Some(crate::transport_name(connection.transport).to_ascii_lowercase());
+        let session = Session {
+            node,
+            user_id: data.user_id,
+            name: data.name.clone(),
+            started_at: data.login_at,
+            remote_addr: data.remote_addr.clone(),
+            transport: data.transport.clone(),
+            activity: "Online".into(),
+        };
+        db.write_async(move |tx| callers::begin_session(tx, &session))
+            .await?;
+        self.record = Some(data);
+        Ok(())
+    }
+
     pub(crate) fn boundary(&self) -> Result<(Instant, Boundary)> {
         let mut limit = (
             self.lease.limits.class_budget(&self.user, self.login_at)?,
@@ -218,32 +254,50 @@ impl Call<'_> {
         Ok(!self.user.is_deleted())
     }
 
-    pub(crate) async fn finish(&self, db: &Database) -> Result<()> {
+    pub(crate) async fn finish(&mut self, db: &Database, flags: CallerFlags) -> Result<()> {
+        let Some(mut data) = self.record.take() else {
+            return Ok(());
+        };
         let id = self.user.id;
         let login_at = self.login_at;
         let expiry = self.user.expiry.clone();
         let elapsed_minutes =
             u32::try_from(self.started.elapsed().as_secs() / 60).unwrap_or(u32::MAX);
+        data.logoff_at = Some(ZonedDateTime::now().datetime());
+        data.logoff_priv = self.user.priv_level;
+        data.logoff_xkeys = self.user.keys;
+        data.flags = CallerFlags::LOGON | flags;
+        if self.expired {
+            data.flags |= CallerFlags::EXPIRED;
+        }
         db.write_async(move |tx| {
-            let mut user = users::get(tx, id)?.ok_or(Error::NotFound("caller account"))?;
-            if user
-                .last_call_at
-                .is_none_or(|last| last.date() != login_at.date())
-            {
-                user.stats.calls_today = 0;
-                user.stats.minutes_today = 0;
-                user.stats.minutes_added_today = 0;
-                user.stats.kb_downloaded_today = 0;
-                user.stats.files_downloaded_today = 0;
+            if let Some(mut user) = users::get(tx, id)? {
+                if user
+                    .last_call_at
+                    .is_none_or(|last| last.date() != login_at.date())
+                {
+                    user.stats.calls_today = 0;
+                    user.stats.minutes_today = 0;
+                    user.stats.minutes_added_today = 0;
+                    user.stats.kb_downloaded_today = 0;
+                    user.stats.files_downloaded_today = 0;
+                }
+                user.stats.times_called = user.stats.times_called.saturating_add(1);
+                user.stats.calls_today = user.stats.calls_today.saturating_add(1);
+                user.stats.minutes_today = user.stats.minutes_today.saturating_add(elapsed_minutes);
+                user.last_call_at = Some(login_at);
+                if user.expiry == expiry && expiry.flags & EXPIRY_MINUTES != 0 {
+                    user.expiry.minutes = expiry.minutes.saturating_sub(elapsed_minutes);
+                }
+                data.calls = user.stats.times_called;
+                users::update(tx, &user)?;
+            } else {
+                data.user_id = None;
             }
-            user.stats.times_called = user.stats.times_called.saturating_add(1);
-            user.stats.calls_today = user.stats.calls_today.saturating_add(1);
-            user.stats.minutes_today = user.stats.minutes_today.saturating_add(elapsed_minutes);
-            user.last_call_at = Some(login_at);
-            if user.expiry == expiry && expiry.flags & EXPIRY_MINUTES != 0 {
-                user.expiry.minutes = expiry.minutes.saturating_sub(elapsed_minutes);
-            }
-            users::update(tx, &user)
+            callers::record(tx, &data)?;
+            callers::count_call(tx, data.node, &data.name, login_at)?;
+            callers::end_session(tx, data.node)?;
+            Ok(())
         })
         .await?;
         Ok(())
