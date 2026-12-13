@@ -13,9 +13,6 @@ References: v3 `max/m_read.c`, `max/m_header.c`, `max/m_misc.c`,
   Current reopens the selected message; original and reply follow the
   parent and first reply respectively. The author editor uses this message
   when it has been selected.
-- The last-read cursor can move backward. A separate per-user high-read
-  pointer is monotonic and used to distinguish previously seen messages.
-  The area export high-water mark is independent of what callers read.
 
 ## Browsing and tags
 
@@ -41,3 +38,23 @@ their tag status, and `-` clears the caller's tags. The QWK selection
 uses the same browse criteria but does not create or send a packet until
 the packet builder in M6-E03-S01 is available. Choosing this output
 does not mark messages received or advance pointers.
+
+## Last-read and export pointers
+
+v3 saves the position when leaving an area and resolves a missing UID
+to the closest surviving message at or before that UID on re-entry.
+v4 saves on each direct read, so the same position survives both an area
+change and a dropped connection. A next/previous/jump that cannot display
+a message does not move the saved position. Moving backward changes the
+last-read UID, but never lowers the separate high-read UID.
+
+Unrestricted All, New, or From browse reads advance only the areas whose
+messages were actually displayed. The advances are committed together
+when the browse ends (including a caller stop) and do not move an area
+backward. Brief lists, searches, and personal-mail checks leave the
+sequential position alone, though reading personal mail still sets its
+received bit.
+
+The area export high-water UID is separate from both caller pointers.
+It is imported from v3 where available and maintained through the
+message store's export API; caller reads never change it.

@@ -1,4 +1,7 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use anyhow::Result;
 use max_config::{MenuCommand, MessageStyleFlag};
@@ -19,7 +22,7 @@ use super::{
     Session,
     change::saved,
     message_areas::hidden,
-    message_reader::{View, matches_name, safe_line, screen_settings, visible},
+    message_reader::{ReadKind, View, matches_name, safe_line, screen_settings, visible},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -307,7 +310,7 @@ impl Session<'_> {
     }
 
     async fn read_browse<R, W>(
-        &self,
+        &mut self,
         login: &Login,
         io: &mut LoginIo<R, W>,
         user: &mut User,
@@ -318,7 +321,9 @@ impl Session<'_> {
         W: AsyncWrite + Unpin + Send,
     {
         let mut count = 0;
-        while let Some((batch, sysop)) = scan.batch(login).await? {
+        let advance = matches!(scan.criteria, Match::All | Match::New | Match::From(_));
+        let mut pointers = HashMap::<AreaId, u32>::new();
+        'reading: while let Some((batch, sysop)) = scan.batch(login).await? {
             for (index, message) in batch {
                 let area = &scan.areas[index];
                 let flow = self
@@ -331,14 +336,43 @@ impl Session<'_> {
                         View {
                             netmail: area.netmail,
                             sysop,
-                            nonstop: false,
+                            kind: ReadKind::Browse,
                         },
                     )
                     .await?;
                 count += 1;
-                if flow == Flow::Stop {
-                    return Ok(count);
+                if advance {
+                    let uid = pointers.entry(area.id).or_default();
+                    *uid = (*uid).max(message.uid);
                 }
+                if flow == Flow::Stop {
+                    break 'reading;
+                }
+            }
+        }
+        if !pointers.is_empty() {
+            let selected_area = scan
+                .areas
+                .iter()
+                .find(|area| self.reader.current(&area.tag).is_some())
+                .map(|area| area.id);
+            let id = user.id;
+            let selection_advanced = login
+                .database
+                .write_async(move |db| {
+                    users::get_active(db, id)?;
+                    let mut selection_advanced = false;
+                    for (area, uid) in pointers {
+                        if uid > messages::last_read(db, id, area)?.last_read_uid {
+                            messages::mark_read(db, id, area, uid)?;
+                            selection_advanced |= selected_area == Some(area);
+                        }
+                    }
+                    Ok(selection_advanced)
+                })
+                .await?;
+            if selection_advanced {
+                self.reader.clear_selection();
             }
         }
         Ok(count)

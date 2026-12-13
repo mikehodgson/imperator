@@ -455,6 +455,19 @@ pub fn by_uid(conn: &Connection, area_id: AreaId, uid: u32) -> Result<Option<Mes
     )
 }
 
+/// Resolves a last-read UID to that message or the closest surviving earlier UID.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`].
+pub fn at_or_before_uid(conn: &Connection, area_id: AreaId, uid: u32) -> Result<Option<Message>> {
+    fetch(
+        conn,
+        "SELECT * FROM messages WHERE area_id = ?1 AND uid <= ?2 ORDER BY uid DESC LIMIT 1",
+        params![area_id, uid],
+    )
+}
+
 /// The first message numbered above `after` that matches `filter`. Pass 0 to start at the
 /// beginning.
 ///

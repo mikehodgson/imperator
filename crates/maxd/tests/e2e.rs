@@ -970,6 +970,204 @@ End Menu
             .msg_area,
         "B00"
     );
+    let pointers = daemon
+        .database()
+        .read_async(move |db| {
+            let current = messages::area_by_tag(db, "B00")?.unwrap().id;
+            let tagged = messages::area_by_tag(db, "B01")?.unwrap().id;
+            let other = messages::area_by_tag(db, "B02")?.unwrap().id;
+            Ok([
+                messages::last_read(db, id, current)?.last_read_uid,
+                messages::last_read(db, id, tagged)?.last_read_uid,
+                messages::last_read(db, id, other)?.last_read_uid,
+            ])
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        pointers,
+        [1, 2, 0],
+        "only the tagged, unrestricted browse read advances"
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "checks pointer movement against the same caller and database"
+)]
+async fn message_reader_resumes_pointers_across_area_changes_and_reconnects() {
+    use max_store::messages::{self, LastRead, MessageData};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nMsgArea ONE\n Style Echo\nEnd MsgArea\nMsgArea TWO\nEnd MsgArea\n\
+         Menu MAIN\nRead_Next \"\" \"N Next\"\nRead_Previous \"\" \"P Previous\"\n\
+         Msg_Current \"\" \"C Current\"\nRead_Individual \"\" \"J Jump\"\n\
+         Read_Nonstop \"\" \"T Nonstop\"\nSame_Direction \"\" \"S Same direction\"\n\
+         Msg_Area \"\" \"] Next area\"\nMsg_Area \"\" \"[ Previous area\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    let (one, two) = daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.msg_area = "ONE".into();
+            users::update(db, &user)?;
+            let one = messages::ensure_area(db, "ONE")?;
+            let two = messages::ensure_area(db, "TWO")?;
+            for (area, uid) in [(one, 10), (one, 20), (one, 30), (one, 40), (two, 100)] {
+                messages::append_with_uid(
+                    db,
+                    area,
+                    uid,
+                    &MessageData {
+                        subject: format!("Subject UID {uid}"),
+                        ..MessageData::default()
+                    },
+                )?;
+            }
+            messages::mark_read(db, id, one, 20)?;
+            messages::kill(db, one, 2)?;
+            messages::renumber(db, one)?;
+            messages::set_high_water(db, one, 10)?;
+            Ok((one, two))
+        })
+        .await
+        .unwrap();
+    let database = daemon.database();
+    let pointers = |area| async move {
+        database
+            .read_async(move |db| {
+                Ok((
+                    messages::last_read(db, id, area)?,
+                    messages::high_water(db, area)?,
+                ))
+            })
+            .await
+            .unwrap()
+    };
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let (mut client, _) = telnet_logo(address).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    assert!(
+        menu_command(&mut client, "n")
+            .await
+            .contains("Subject UID 30")
+    );
+    assert_eq!(
+        pointers(one).await,
+        (
+            LastRead {
+                last_read_uid: 30,
+                high_read_uid: 30
+            },
+            10
+        )
+    );
+    assert!(
+        menu_command(&mut client, "p")
+            .await
+            .contains("Subject UID 10")
+    );
+    assert_eq!(
+        pointers(one).await,
+        (
+            LastRead {
+                last_read_uid: 10,
+                high_read_uid: 30
+            },
+            10
+        )
+    );
+    assert!(
+        jump_to_message(&mut client, "3")
+            .await
+            .contains("Subject UID 40")
+    );
+    assert!(
+        menu_command(&mut client, "s")
+            .await
+            .contains("Subject UID 30")
+    );
+    assert!(
+        menu_command(&mut client, "s")
+            .await
+            .contains("Subject UID 10")
+    );
+    assert!(
+        menu_command(&mut client, "s")
+            .await
+            .contains("No matching message.")
+    );
+    assert_eq!(
+        pointers(one).await,
+        (
+            LastRead {
+                last_read_uid: 10,
+                high_read_uid: 40
+            },
+            10
+        )
+    );
+    assert!(menu_command(&mut client, "]").await.contains("Saved."));
+    assert!(
+        menu_command(&mut client, "n")
+            .await
+            .contains("Subject UID 100")
+    );
+    assert_eq!(
+        pointers(two).await,
+        (
+            LastRead {
+                last_read_uid: 100,
+                high_read_uid: 100
+            },
+            0
+        )
+    );
+    assert!(menu_command(&mut client, "[").await.contains("Saved."));
+    assert!(
+        menu_command(&mut client, "c")
+            .await
+            .contains("Subject UID 10")
+    );
+    let output = menu_command(&mut client, "t").await;
+    assert!(output.contains("Subject UID 30") && output.contains("Subject UID 40"));
+    assert_eq!(
+        pointers(one).await,
+        (
+            LastRead {
+                last_read_uid: 40,
+                high_read_uid: 40
+            },
+            10
+        )
+    );
+    drop(client);
+    let (mut client, _) = telnet_logo(address).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    assert!(
+        menu_command(&mut client, "p")
+            .await
+            .contains("Subject UID 30")
+    );
+    assert_eq!(
+        pointers(one).await,
+        (
+            LastRead {
+                last_read_uid: 30,
+                high_read_uid: 40
+            },
+            10
+        )
+    );
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 

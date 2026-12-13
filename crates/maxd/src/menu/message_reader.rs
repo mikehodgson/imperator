@@ -50,7 +50,14 @@ enum Target {
 pub(super) struct View {
     pub(super) netmail: bool,
     pub(super) sysop: bool,
-    pub(super) nonstop: bool,
+    pub(super) kind: ReadKind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReadKind {
+    Direct,
+    Nonstop,
+    Browse,
 }
 
 impl Session<'_> {
@@ -147,7 +154,11 @@ impl Session<'_> {
                     View {
                         netmail,
                         sysop,
-                        nonstop: command == C::ReadNonstop,
+                        kind: if command == C::ReadNonstop {
+                            ReadKind::Nonstop
+                        } else {
+                            ReadKind::Direct
+                        },
                     },
                 )
                 .await?;
@@ -210,10 +221,15 @@ impl Session<'_> {
                 };
                 let viewer = users::get_active(db, id)?;
                 let sysop = sysop_level.is_some_and(|level| viewer.priv_level >= level);
-                let selected = current
-                    .map(|uid| messages::by_uid(db, area.id, uid))
-                    .transpose()?
-                    .flatten();
+                let selected = if matches!(target, Target::Number(_)) {
+                    None
+                } else {
+                    let uid = match current {
+                        Some(uid) => uid,
+                        None => messages::last_read(db, id, area.id)?.last_read_uid,
+                    };
+                    messages::at_or_before_uid(db, area.id, uid)?
+                };
                 let message = match target {
                     Target::Number(n) => messages::by_number(db, area.id, n)?,
                     Target::Current => selected,
@@ -277,7 +293,7 @@ impl Session<'_> {
             self.reader.kludges && view.sysop,
         )?;
         let mut settings = screen_settings(user, io.caps.screen_size);
-        settings.more &= !view.nonstop;
+        settings.more &= view.kind != ReadKind::Nonstop;
         let mut terminal = Terminal::new(&mut io.writer, io.caps.video_mode(), io.charset);
         terminal.set_attribute(Attribute::from_dos(11)).await?;
         let mut output = PagedOutput::new(&mut terminal, &mut io.keys, settings);
@@ -308,6 +324,9 @@ impl Session<'_> {
                 }
                 caller.stats.msgs_read = caller.stats.msgs_read.saturating_add(1);
                 users::update(db, &caller)?;
+                if view.kind != ReadKind::Browse {
+                    messages::mark_read(db, id, area_id, uid)?;
+                }
                 Ok(caller.stats.msgs_read)
             })
             .await?;
