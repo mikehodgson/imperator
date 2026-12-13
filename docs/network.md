@@ -66,3 +66,37 @@ session normally starts with a known window size.
   reported as window changes. In binary mode (file transfers) input passes
   through untouched, so transferred data is never mistaken for a window
   message.
+
+## SSH (REQ-NET-03)
+
+SSH is provided by the [`russh`](https://crates.io/crates/russh) library,
+built with its pure-Rust `ring` backend, so no C toolchain or CMake is
+needed on Windows. The server identifies itself as `SSH-2.0-Maximus_<version>`.
+
+**Host key.** `SSH HostKey` names the key file. When the file does not
+exist, an Ed25519 key is generated and written in OpenSSH format:
+
+- on Unix the file is created with mode `0600`, and an existing key that
+  other users can read triggers a warning in the log;
+- on Windows the file inherits the permissions of its directory, so keep
+  the key in a directory that only the BBS account and administrators can
+  read.
+
+Existing Ed25519, ECDSA, and RSA keys (for example ones generated with
+`ssh-keygen`) are used as they are. Encrypted keys are not supported.
+
+**Authentication.** Clients may authenticate with a password or a public
+key, or as a guest without credentials (`none`). The transport asks an
+`Authenticator` to decide. The BBS login policy (user passwords, registered
+keys, `SSH Guest`, `SSH AutoLogin`) is supplied by the login milestone;
+until then `maxd` accepts every caller as a guest and shows the normal
+login flow. Rejections take a constant one second, and a client gets at
+most six attempts per connection.
+
+**Session.** The first session channel that requests a shell becomes the
+caller's connection. Its PTY terminal type (or a `TERM` environment
+variable), its `COLORTERM` variable, and its window size are reported like
+the other transports, and `window-change` requests update the size. Exec
+and subsystem requests are refused; SFTP and SCP are added separately. A
+caller has 60 seconds to authenticate and start a shell. When the session
+ends, the channel is closed and the client is disconnected.

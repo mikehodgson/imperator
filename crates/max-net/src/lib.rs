@@ -7,8 +7,10 @@
 
 pub mod connection;
 pub mod rlogin;
+pub mod ssh;
 pub mod telnet;
 
 pub use connection::{Connection, ConnectionInfo, Control, RemoteUser, SshMethod, Transport};
 pub use rlogin::RloginOptions;
+pub use ssh::{Authenticator, SshServer};
 pub use telnet::TelnetOptions;
