@@ -103,6 +103,24 @@ The results are defaults: the user can still choose the video mode,
 charset, colour depth, and extensions. Detection is conservative, and an
 extension is enabled only when the terminal reports it.
 
+## Extensions
+
+`Extensions` holds the optional features a session may use, taken from
+detection or the user's settings. Each one sends nothing (or plain text)
+unless it is enabled:
+
+| Extension | Sent when enabled | Otherwise |
+|---|---|---|
+| Font selection | `CSI page ; font SP D` (CTerm) | nothing |
+| Window title | `OSC 2 ; title BEL`, control characters removed | nothing |
+| Hyperlinks | `OSC 8 ;; url ST text OSC 8 ;; ST` | the text only |
+| Bracketed paste | `CSI ? 2004 h` / `l`; the key decoder reports paste start and end | nothing |
+| ANSI music | music in display files passes through | removed |
+
+ANSI music is `ESC[M`, `ESC[N`, or `ESC[|` followed by the tune and
+ending with 0x0E. Only a sequence that ends with 0x0E on the same line
+is treated as music, so the ordinary `ESC[M` (delete line) is kept.
+
 ## Paging
 
 The More prompt (`More [Y,n,=]?`) follows the v3 rules:
