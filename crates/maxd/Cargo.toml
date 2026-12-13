@@ -12,8 +12,17 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+max-config.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
+max-net.workspace = true
+max-store.workspace = true
+max-term.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tracing.workspace = true
+
+[dev-dependencies]
+russh.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

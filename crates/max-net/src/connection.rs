@@ -135,7 +135,8 @@ impl Control {
                 }
                 changed = activity.changed() => {
                     if changed.is_err() {
-                        tokio::time::sleep_until(*activity.borrow() + timeout).await;
+                        let last = *activity.borrow();
+                        tokio::time::sleep_until(last + timeout).await;
                         return;
                     }
                 }

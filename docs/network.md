@@ -89,8 +89,8 @@ Existing Ed25519, ECDSA, and RSA keys (for example ones generated with
 key, or as a guest without credentials (`none`). The transport asks an
 `Authenticator` to decide. The BBS login policy (user passwords, registered
 keys, `SSH Guest`, `SSH AutoLogin`) is supplied by the login milestone;
-until then `maxd` accepts every caller as a guest and shows the normal
-login flow. Rejections take a constant one second, and a client gets at
+until then `maxd` accepts every caller as a guest and shows the
+placeholder session. Rejections take a constant one second, and a client gets at
 most six attempts per connection.
 
 **Session.** The first session channel that requests a shell becomes the
@@ -132,3 +132,29 @@ On shutdown the server stops accepting callers and sends every session a
 warning. Sessions show the warning and log the caller off. Any session
 still running after the grace period is closed.
 
+## Running maxd
+
+```text
+maxd --system <dir> [--grace <seconds>]
+```
+
+`--system` is the system directory holding `max.ctl` (or the control file
+itself) and defaults to the current directory. On start `maxd`:
+
+1. loads `max.ctl` and logs its warnings; an error stops it;
+2. opens (and migrates) the database at `Path Database`, relative to the
+   system directory, creating its folder if needed;
+3. loads the SSH host key at `SSH HostKey`, generating one if it is
+   missing, when SSH is enabled;
+4. binds every enabled `Listen` address and logs
+   `listening transport=<name> address=<address>` for each, then `ready`.
+
+`maxd` refuses to start when no listener is enabled. Ctrl-C (and SIGTERM
+on Unix, Ctrl-Break on Windows) starts a shutdown: sessions are warned and
+get `--grace` seconds (default 30) to finish. Logging goes to standard
+error; set `MAX_LOG` (for example `MAX_LOG=debug`) to change the level.
+
+Until the login flow arrives (M4), every caller gets a placeholder
+session: `maxd` detects the terminal, shows the system name, node,
+transport, and terminal type, and disconnects on the next key, after
+`Idle Timeout`, or at shutdown. Every SSH caller is admitted as a guest.

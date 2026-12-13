@@ -22,7 +22,7 @@ pub use areas::{
     FileAreaFlag, FileAreaType, MessageArea, MessageBaseFormat, MessageOrigin, MessageRenum,
     MessageStyle, MessageStyleFlag, OriginAddress,
 };
-pub use check::{CheckSummary, ConfigCheck};
+pub use check::{CheckSummary, ConfigCheck, system_resolver};
 pub use colors::{ColorDefinitions, ColorSlot, parse_attribute};
 pub use events::{
     DAY_ALL, DAY_SUNDAY, DAY_WEEKDAYS, DAY_WEEKEND, Event, EventFile, EventTime, MAX_TUNE_NAME,

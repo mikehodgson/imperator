@@ -16,6 +16,7 @@ publish = false
 max-config = { path = "crates/max-config" }
 max-core = { path = "crates/max-core" }
 max-legacy = { path = "crates/max-legacy" }
+max-net = { path = "crates/max-net" }
 max-paths = { path = "crates/max-paths" }
 max-store = { path = "crates/max-store" }
 max-term = { path = "crates/max-term" }

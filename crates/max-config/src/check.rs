@@ -357,7 +357,11 @@ impl ConfigCheck {
 }
 
 /// Builds the resolver for a loaded system: its root, `Path Remap` entries, and `Path System`.
-fn system_resolver(
+///
+/// # Errors
+///
+/// Returns an error if the system root cannot be used as a path root.
+pub fn system_resolver(
     config: &SystemConfig,
     settings: Option<&MaxCtlSettings>,
 ) -> Result<SysPath, PathError> {
