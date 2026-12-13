@@ -1107,9 +1107,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "max-admin",
  "max-config",
  "max-core",
+ "max-paths",
+ "maxd",
  "tempfile",
+ "tokio",
  "tracing",
 ]
 

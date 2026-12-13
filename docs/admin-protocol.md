@@ -52,3 +52,23 @@ number and the request ID that established its subscription. Subscribers
 that cannot keep up are logged and may miss events; reconnect and query
 `status`/`nodes` to resynchronize.
 
+## CLI
+
+Use `maxctl` to issue commands to the local `maxd` endpoint. By default it
+reads `max.ctl` from the current directory; `--system` accepts either a
+system directory or its `max.ctl` file:
+
+```text
+maxctl --system /srv/maximus status
+maxctl --system /srv/maximus nodes
+maxctl --system /srv/maximus broadcast "Scheduled maintenance"
+maxctl --system /srv/maximus kick 3
+maxctl --system /srv/maximus reload
+maxctl --system /srv/maximus shutdown --message "Maintenance" --grace 30
+maxctl --system /srv/maximus events
+```
+
+`events` streams administrative events until Ctrl-C. `reload` currently
+records a request but does not apply runtime configuration changes; restart
+`maxd` to apply them.
+
