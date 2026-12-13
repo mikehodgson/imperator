@@ -4,12 +4,16 @@
 //! Until the login flow exists (M4), each caller gets a placeholder session
 //! that shows the logo and waits for a key.
 
+pub mod admin;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use admin::{AdminService, AdminState, ShutdownRequest};
 use anyhow::{Context, Result, anyhow, bail};
+use max_admin::{AdminListener, Endpoint};
 use max_config::{Diagnostic, MaxCtlSettings, Severity, SystemConfig, Transport, system_resolver};
 use max_net::ssh::{self, AllowGuests, SshServer};
 use max_net::{GateSettings, Server, ServerSettings, Session};
@@ -17,6 +21,7 @@ use max_store::Database;
 use max_term::{ColourDepth, ProbeOptions};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 /// What sessions are told when the server shuts down.
@@ -28,6 +33,8 @@ pub struct Daemon {
     server: Server,
     listeners: Vec<(Transport, SocketAddr)>,
     accept_tasks: Vec<JoinHandle<()>>,
+    admin: AdminService,
+    admin_shutdown: watch::Receiver<Option<ShutdownRequest>>,
     database: Database,
 }
 
@@ -60,6 +67,14 @@ impl Daemon {
             .resolve(&v4.database_path)
             .with_context(|| format!("invalid Path Database {:?}", v4.database_path))?;
         let database = open_database(database_path).await?;
+        let system_root = config.entry.parent().unwrap_or(&config.entry);
+        #[cfg(unix)]
+        let admin_endpoint =
+            resolve_admin_endpoint(system_root, v4.admin_socket.as_deref(), &resolver)?;
+        #[cfg(windows)]
+        let admin_endpoint = resolve_admin_endpoint(system_root, v4.admin_socket.as_deref())?;
+        let admin_listener = AdminListener::bind(&admin_endpoint)
+            .with_context(|| format!("cannot bind admin endpoint {}", admin_endpoint.address()))?;
 
         let ssh = match v4.listener(Transport::Ssh) {
             Some(_) => {
@@ -106,10 +121,19 @@ impl Daemon {
         if listeners.is_empty() {
             bail!("no listeners are enabled; add a Listen line to max.ctl");
         }
+        let (shutdown_tx, admin_shutdown) = watch::channel(None);
+        let admin_state = Arc::new(AdminState::new(
+            server.clone(),
+            listeners.clone(),
+            shutdown_tx,
+        ));
+        let admin = AdminService::start(admin_listener, &admin_endpoint, admin_state);
         Ok(Self {
             server,
             listeners,
             accept_tasks,
+            admin,
+            admin_shutdown,
             database,
         })
     }
@@ -141,16 +165,53 @@ impl Daemon {
         &self.database
     }
 
+    /// The local admin endpoint address or named-pipe name.
+    #[must_use]
+    pub fn admin_endpoint(&self) -> &str {
+        self.admin.endpoint()
+    }
+
+    /// Completes when a local administrator requests a shutdown.
+    pub async fn wait_for_admin_shutdown(&mut self) -> Option<ShutdownRequest> {
+        match self.admin_shutdown.wait_for(Option::is_some).await {
+            Ok(request) => request.clone(),
+            Err(_) => None,
+        }
+    }
+
     /// Stops accepting callers, warns every session with `message`, waits
     /// up to `grace` for them to finish, and closes the rest. Returns the
     /// number of sessions that had to be closed.
     pub async fn shutdown(self, message: &str, grace: Duration) -> usize {
+        self.admin.stop().await;
         let closed = self.server.shutdown(message, grace).await;
         for task in self.accept_tasks {
             let _ = task.await;
         }
         closed
     }
+}
+
+#[cfg(unix)]
+fn resolve_admin_endpoint(
+    system_root: &Path,
+    configured: Option<&str>,
+    resolver: &max_paths::SysPath,
+) -> Result<Endpoint> {
+    match configured {
+        Some(path) => {
+            let path = resolver
+                .resolve(path)
+                .with_context(|| format!("invalid Admin Socket {path:?}"))?;
+            Ok(Endpoint::Unix(path))
+        }
+        None => Ok(Endpoint::for_system(system_root, None)?),
+    }
+}
+
+#[cfg(windows)]
+fn resolve_admin_endpoint(system_root: &Path, configured: Option<&str>) -> Result<Endpoint> {
+    Ok(Endpoint::for_system(system_root, configured)?)
 }
 
 /// Completes when the process is asked to stop: Ctrl-C everywhere,
@@ -235,6 +296,7 @@ pub const fn transport_name(transport: Transport) -> &'static str {
 enum Ending {
     Key,
     Idle,
+    Kick,
     Shutdown(String),
     Hangup,
 }
@@ -247,6 +309,7 @@ async fn placeholder(name: Arc<str>, session: Session) {
         idle_timeout,
         mut shutdown,
         gate: _,
+        mut events,
     } = session;
     let info = connection.connect_info();
     let transport = connection.info.transport;
@@ -264,13 +327,24 @@ async fn placeholder(name: Arc<str>, session: Session) {
 
     let ending = if detection.other_input.is_empty() {
         let mut key = [0u8; 1];
-        tokio::select! {
-            read = reader.read(&mut key) => match read {
-                Ok(0) | Err(_) => Ending::Hangup,
-                Ok(_) => Ending::Key,
-            },
-            () = connection.control.idle(idle_timeout) => Ending::Idle,
-            message = shutdown.wait() => Ending::Shutdown(message),
+        loop {
+            tokio::select! {
+                read = reader.read(&mut key) => break match read {
+                    Ok(0) | Err(_) => Ending::Hangup,
+                    Ok(_) => Ending::Key,
+                },
+                () = connection.control.idle(idle_timeout) => break Ending::Idle,
+                message = shutdown.wait() => break Ending::Shutdown(message),
+                event = events.recv() => match event {
+                    Some(max_net::SessionEvent::Broadcast(message)) => {
+                        if writer.write_all(format!("\r\n{message}\r\n").as_bytes()).await.is_err() {
+                            break Ending::Hangup;
+                        }
+                    }
+                    Some(max_net::SessionEvent::Kick) => break Ending::Kick,
+                    None => break Ending::Hangup,
+                }
+            }
         }
     } else {
         Ending::Key
@@ -279,6 +353,7 @@ async fn placeholder(name: Arc<str>, session: Session) {
         Ending::Hangup => return,
         Ending::Key => "Goodbye!".to_owned(),
         Ending::Idle => "You have been idle too long. Goodbye!".to_owned(),
+        Ending::Kick => "You have been disconnected by the SysOp.".to_owned(),
         Ending::Shutdown(message) => message,
     };
     let _ = writer

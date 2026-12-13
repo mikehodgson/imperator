@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 use maxd::{Daemon, SHUTDOWN_MESSAGE};
 
@@ -28,13 +28,20 @@ fn main() -> Result<()> {
 }
 
 async fn run(cli: Cli) -> Result<()> {
-    let daemon = Daemon::start(&cli.system).await?;
+    let mut daemon = Daemon::start(&cli.system).await?;
     tracing::info!("ready");
-    maxd::shutdown_requested().await?;
-    tracing::info!(grace = cli.grace, "shutting down");
-    let closed = daemon
-        .shutdown(SHUTDOWN_MESSAGE, Duration::from_secs(cli.grace))
-        .await;
+    let (message, grace) = tokio::select! {
+        result = maxd::shutdown_requested() => {
+            result?;
+            (SHUTDOWN_MESSAGE.to_owned(), Duration::from_secs(cli.grace))
+        }
+        request = daemon.wait_for_admin_shutdown() => {
+            let request = request.context("admin shutdown channel closed")?;
+            (request.message, request.grace)
+        }
+    };
+    tracing::info!(grace = grace.as_secs(), "shutting down");
+    let closed = daemon.shutdown(&message, grace).await;
     tracing::info!(closed, "stopped");
     Ok(())
 }
