@@ -951,6 +951,7 @@ dependencies = [
  "insta",
  "max-core",
  "max-paths",
+ "max-term",
  "tempfile",
  "thiserror",
 ]
@@ -969,6 +970,18 @@ dependencies = [
 [[package]]
 name = "max-display"
 version = "0.1.0"
+dependencies = [
+ "max-config",
+ "max-core",
+ "max-legacy",
+ "max-paths",
+ "max-term",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "max-ftn"
@@ -1065,6 +1078,8 @@ dependencies = [
  "anyhow",
  "clap",
  "max-core",
+ "max-display",
+ "max-paths",
  "tracing",
 ]
 
@@ -1132,6 +1147,7 @@ dependencies = [
  "max-admin",
  "max-config",
  "max-core",
+ "max-display",
  "max-net",
  "max-paths",
  "max-store",

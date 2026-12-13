@@ -499,7 +499,11 @@ impl<'a> Compiler<'a> {
             text.truncate(end);
         }
         if !alternate {
-            if !no_rle {
+            if !no_rle
+                && !text
+                    .windows(2)
+                    .any(|bytes| bytes == [0x16, max_term::colour::STYLE_SELECTOR])
+            {
                 text = run_length_encode(&text);
             }
             self.add_primary(name, numeric, no_rle, mex)?;
@@ -606,6 +610,25 @@ impl<'a> Compiler<'a> {
             let start = index;
             while text.get(index).copied().is_some_and(is_id_byte) {
                 index += 1;
+            }
+            if text[start..index].eq_ignore_ascii_case(b"V4COLOR") && text.get(index) == Some(&b'(')
+            {
+                let rest = &text[index + 1..];
+                let end = rest
+                    .iter()
+                    .position(|&byte| byte == b')')
+                    .ok_or_else(|| self.error("unclosed V4COLOR expression"))?;
+                let (foreground, background) = std::str::from_utf8(&rest[..end])
+                    .ok()
+                    .and_then(|value| value.split_once(','))
+                    .ok_or_else(|| self.error("V4COLOR expects two comma-separated colours"))?;
+                let style = max_term::Style::parse_extended(foreground.trim(), background.trim())
+                    .ok_or_else(|| {
+                    self.error("V4COLOR expects idx:NN or rgb:RRGGBB colours")
+                })?;
+                output.extend(style.extension_bytes());
+                index += end + 2;
+                continue;
             }
             self.expand_define(&text[start..index], &mut output)?;
             match text.get(index) {

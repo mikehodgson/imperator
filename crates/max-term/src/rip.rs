@@ -268,6 +268,34 @@ fn parse_text_window(arguments: &str) -> Option<RipEvent> {
 /// and returns the terminal to a full-screen text window.
 pub const RIP_RESET: &str = "\r!|*\r\n";
 
+/// Remove RIP command lines from a byte stream, preserving all other bytes.
+pub fn strip(bytes: &[u8]) -> Vec<u8> {
+    let mut filter = RipFilter::new();
+    strip_chunk(&mut filter, bytes, true)
+}
+
+/// Remove RIP commands while keeping state across literal display chunks.
+/// Set `finish` on the last chunk to release a pending text character.
+pub fn strip_chunk(filter: &mut RipFilter, bytes: &[u8], finish: bool) -> Vec<u8> {
+    // A one-to-one byte mapping preserves both CP437 and UTF-8 bytes.
+    let text: String = bytes.iter().copied().map(char::from).collect();
+    let mut segments = Vec::new();
+    filter.feed(&text, &mut segments);
+    if finish {
+        filter.finish(&mut segments);
+    }
+    let mut output = Vec::new();
+    for segment in segments {
+        if let RipSegment::Text(text) = segment {
+            output.extend(
+                text.chars()
+                    .map(|character| u32::from(character).to_le_bytes()[0]),
+            );
+        }
+    }
+    output
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

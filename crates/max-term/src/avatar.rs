@@ -5,6 +5,7 @@
 //! them for the caller's video mode. The command table is documented in
 //! `docs/v3-reference/avatar.md`.
 
+use crate::colour::{STYLE_OPERANDS, STYLE_SELECTOR, Style};
 use crate::encoder::{Attribute, CursorDirection, TerminalEncoder, VideoMode};
 
 const CTRL_L: u8 = 0x0c;
@@ -24,6 +25,8 @@ pub enum AvatarOp {
     ClearScreen,
     /// `^V^A attr`: set the video attribute.
     SetAttribute(Attribute),
+    /// `^V~`: a v4 extended style.
+    SetStyle(Style),
     /// `^V^B`: turn on blink for the current attribute.
     Blink,
     /// `^V^C`..`^V^F`: move the cursor one cell.
@@ -70,6 +73,7 @@ impl AvatarOp {
             Self::Byte(byte) => vec![byte],
             Self::ClearScreen => vec![CTRL_L],
             Self::SetAttribute(attribute) => avatar_attribute(0x01, attribute, &[]),
+            Self::SetStyle(style) => style.extension_bytes(),
             Self::Blink => vec![CTRL_V, 0x02],
             Self::Move(direction) => vec![
                 CTRL_V,
@@ -143,6 +147,10 @@ enum State {
     Pattern {
         length: usize,
         bytes: Vec<u8>,
+    },
+    Style {
+        bytes: [u8; STYLE_OPERANDS],
+        index: usize,
     },
 }
 
@@ -278,6 +286,20 @@ impl AvatarParser {
                     State::Ground
                 }
             }
+            State::Style { mut bytes, index } => {
+                bytes[index] = byte;
+                if index + 1 == bytes.len() {
+                    if let Some(style) = Style::from_extension(&bytes) {
+                        ops.push(AvatarOp::SetStyle(style));
+                    }
+                    State::Ground
+                } else {
+                    State::Style {
+                        bytes,
+                        index: index + 1,
+                    }
+                }
+            }
         };
     }
 
@@ -308,6 +330,10 @@ impl AvatarParser {
                 have: 0,
             },
             0x0f => emit(AvatarOp::ClearToEos),
+            STYLE_SELECTOR => State::Style {
+                bytes: [0; STYLE_OPERANDS],
+                index: 0,
+            },
             CTRL_Y if !self.nested => State::PatternLength,
             // ^V^I insert mode, ^V^N delete character, and unknown commands
             // are ignored.
@@ -359,6 +385,11 @@ impl AvatarTranslator {
         &self.encoder
     }
 
+    /// Access the output encoder to set ANSI art style and capabilities.
+    pub const fn encoder_mut(&mut self) -> &mut TerminalEncoder {
+        &mut self.encoder
+    }
+
     /// Consumes the translator and returns its encoder.
     #[must_use]
     pub fn into_encoder(self) -> TerminalEncoder {
@@ -397,6 +428,7 @@ impl AvatarTranslator {
             AvatarOp::SetAttribute(attribute) => {
                 output.extend(self.encoder.set_attribute(attribute));
             }
+            AvatarOp::SetStyle(style) => output.extend(self.encoder.set_style(style)),
             AvatarOp::Blink => {
                 let current = self.encoder.current_attribute().unwrap_or_default();
                 if mode == VideoMode::Avatar {

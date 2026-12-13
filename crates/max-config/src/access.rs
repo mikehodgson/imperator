@@ -1,5 +1,7 @@
 //! Semantic parser for v3 `access.ctl` class definitions.
 
+use max_core::access::AccessEvaluator;
+
 use crate::{
     ConfigItem, Diagnostic, Section, SectionKind, Severity, SourceLocation, SystemConfig, Token,
 };
@@ -173,6 +175,21 @@ pub struct AccessDefinitions {
 }
 
 impl AccessDefinitions {
+    /// Builds the runtime evaluator from the configured names, aliases, and levels.
+    #[must_use]
+    pub fn evaluator(&self) -> AccessEvaluator {
+        AccessEvaluator::new(
+            self.classes
+                .iter()
+                .map(|class| max_core::access::AccessClass {
+                    name: class.name.clone(),
+                    aliases: class.alias.iter().cloned().collect(),
+                    level: class.level,
+                })
+                .collect(),
+        )
+    }
+
     /// Parses access-class sections from a loaded control file.
     ///
     /// # Errors

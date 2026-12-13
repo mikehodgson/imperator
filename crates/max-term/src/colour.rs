@@ -115,6 +115,11 @@ pub struct Style {
     pub blink: bool,
 }
 
+/// AVATAR selector reserved for a v4 style.
+pub const STYLE_SELECTOR: u8 = 0x7e;
+/// Size of the two printable colour operands following the style selector.
+pub const STYLE_OPERANDS: usize = 14;
+
 impl Style {
     /// Creates a non-blinking style.
     #[must_use]
@@ -123,6 +128,64 @@ impl Style {
             foreground,
             background,
             blink: false,
+        }
+    }
+
+    /// Parse the two operands of an author-facing `v4color` directive.
+    pub fn parse_extended(foreground: &str, background: &str) -> Option<Self> {
+        Some(Self::new(
+            Self::parse_colour(foreground)?,
+            Self::parse_colour(background)?,
+        ))
+    }
+
+    /// Encode this style using the v4 display and language token.
+    pub fn extension_bytes(self) -> Vec<u8> {
+        let part = |colour| match colour {
+            Colour::Classic(index) => format!("c{:06x}", index & 15),
+            Colour::Indexed(index) => format!("i{index:06x}"),
+            Colour::Rgb(Rgb { r, g, b }) => format!("r{r:02x}{g:02x}{b:02x}"),
+        };
+        let mut bytes = vec![0x16, STYLE_SELECTOR];
+        bytes.extend(part(self.foreground).bytes());
+        bytes.extend(part(self.background).bytes());
+        bytes
+    }
+
+    /// Decode the fixed-width colour operands of a v4 style token.
+    pub fn from_extension(bytes: &[u8; STYLE_OPERANDS]) -> Option<Self> {
+        let parse = |bytes: &[u8]| {
+            let (&kind, digits) = bytes.split_first()?;
+            if !digits.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            let value = u32::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
+            let [_, r, g, b] = value.to_be_bytes();
+            match kind {
+                b'c' if value <= 15 => Some(Colour::Classic(b)),
+                b'i' if value <= 255 => Some(Colour::Indexed(b)),
+                b'r' => Some(Colour::Rgb(Rgb::new(r, g, b))),
+                _ => None,
+            }
+        };
+        Some(Self::new(parse(&bytes[..7])?, parse(&bytes[7..])?))
+    }
+
+    fn parse_colour(value: &str) -> Option<Colour> {
+        let (kind, digits) = value.split_once(':')?;
+        if kind.eq_ignore_ascii_case("idx")
+            && !digits.is_empty()
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            digits.parse().ok().map(Colour::Indexed)
+        } else if kind.eq_ignore_ascii_case("rgb")
+            && digits.len() == 6
+            && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            let [_, r, g, b] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
+            Some(Colour::Rgb(Rgb::new(r, g, b)))
+        } else {
+            None
         }
     }
 

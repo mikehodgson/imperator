@@ -104,6 +104,69 @@ async fn telnet_logo(address: SocketAddr) -> (TcpStream, String) {
     (stream, text)
 }
 
+#[tokio::test]
+async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(
+        root.join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nSession Section\n Check RIP\n Uses Logo logo\nEnd Session Section\n\
+            Language Section\n Language english\nEnd Language Section\n"
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir(root.join("Lang")).unwrap();
+    std::fs::write(
+        root.join("Lang").join("english.mad"),
+        b":global\r\npress_enter_s=\"Text prompt\";\r\n@RIP press_enter_s=\"!|T0010RIP prompt\\n\";\r\n",
+    ).unwrap();
+    std::fs::write(
+        root.join("logo.rbs"),
+        b"!|T0000RIP logo\r\n\x0fRYN \x0fUYButton accepted\r\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("logo.bbs"),
+        b"Text logo\r\n!|Tc0DO NOT SEND\r\n\x01|*NOT THIS EITHER\r\n",
+    )
+    .unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    let address = daemon.address(Transport::Telnet).unwrap();
+
+    let mut rip = TcpStream::connect(address).await.unwrap();
+    let probes = read_until(&mut rip, "\x1b[c").await;
+    assert!(probes.contains("\x1b[!"));
+    rip.write_all(b"RIPSCRIP015400\x1b[?1;2cy").await.unwrap();
+    let text = read_until(&mut rip, "RIP logo").await;
+    assert!(text.contains("Enable RIP graphics?"));
+    assert!(text.contains("!|T0000RIP logo"));
+    assert!(!text.contains("Text logo"));
+    // The host string sent by a RIP mouse button is ordinary menu input.
+    rip.write_all(b"y").await.unwrap();
+    let text = read_until(&mut rip, "RIP prompt").await;
+    assert!(text.contains("Button accepted"));
+    assert!(text.contains("!|T0010RIP prompt"));
+    rip.write_all(b"\r").await.unwrap();
+    let text = read_until(&mut rip, "Goodbye!").await;
+    assert!(text.contains(max_term::rip::RIP_RESET));
+
+    for reply in [b"\x1b[?1;2c".as_slice(), b"RIPSCRIP015400\x1b[?1;2cn"] {
+        let mut plain = TcpStream::connect(address).await.unwrap();
+        read_until(&mut plain, "\x1b[c").await;
+        plain.write_all(reply).await.unwrap();
+        let text = read_until(&mut plain, "Text prompt").await;
+        assert!(text.contains("Text logo"));
+        assert!(!text.contains("!|") && !text.contains("\x01|"));
+        plain.write_all(b"x").await.unwrap();
+        assert!(!read_until(&mut plain, "Goodbye!").await.contains("!|"));
+    }
+
+    daemon
+        .shutdown("test complete", Duration::from_secs(2))
+        .await;
+}
+
 async fn rlogin_logo(address: SocketAddr) -> String {
     let mut stream = TcpStream::connect(address).await.unwrap();
     stream
@@ -180,6 +243,7 @@ async fn serves_the_logo_over_every_transport() {
     for (text, transport) in [(&telnet_text, "Telnet"), (&rlogin, "RLogin"), (&ssh, "SSH")] {
         assert!(text.contains("Maximus v4"), "{text}");
         assert!(text.contains("Test BBS"), "{text}");
+        assert!(!text.contains("\x1b[!"), "RIP was not enabled in max.ctl");
         assert!(
             text.contains(&format!("connected by {transport}")),
             "{text}"

@@ -1,0 +1,293 @@
+//! Symbolic language lookup and formatting of CP437/AVATAR templates.
+
+use max_config::{MadFile, StringTable};
+use max_core::charset::{Charset, CharsetError, ControlMode};
+use max_term::avatar::{AvatarOp, AvatarParser, AvatarTranslator};
+
+/// Named entries used by Rust callers. Numbers are the v3 LTF ABI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u16)]
+pub enum StringId {
+    /// Standard Enter prompt.
+    PressEnter = 0x42,
+    /// An entry in a numbered selection list.
+    ListOption = 0x88,
+    /// Enter prompt with the RIP control strip.
+    PressEnterContinue = 0xb5,
+    /// Caller RIP status, with a left-aligned text parameter.
+    RipStatus = 0x16f,
+}
+
+impl StringId {
+    /// The corresponding `.mad` source symbol.
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::PressEnter => "press_enter_s",
+            Self::ListOption => "list_option",
+            Self::PressEnterContinue => "press_enter_c",
+            Self::RipStatus => "stat_11",
+        }
+    }
+
+    /// Legacy number used in a compiled `.ltf`.
+    pub const fn number(self) -> u16 {
+        self as u16
+    }
+}
+
+/// A named source or a numeric legacy language table.
+#[derive(Debug, Clone, Copy)]
+pub enum Language<'a> {
+    /// Source language: resolve symbols even if entries are reordered.
+    Source(&'a MadFile),
+    /// Compiled language: slots must match the v3 numbering.
+    Compiled(&'a StringTable),
+}
+
+impl<'a> Language<'a> {
+    fn get(self, id: StringId, rip: bool) -> Option<&'a [u8]> {
+        let (table, number) = match self {
+            Self::Source(mad) => (&mad.table, mad.symbol(id.symbol())?.number),
+            Self::Compiled(table) => (table, id.number()),
+        };
+        if rip && let Some(alternate) = table.alternate(number) {
+            return Some(alternate);
+        }
+        table.string(number)
+    }
+}
+
+/// Selects the caller's language with a required system-default fallback.
+#[derive(Debug, Clone, Copy)]
+pub struct Languages<'a> {
+    /// The system's default language.
+    pub default: Language<'a>,
+    /// The caller's selected language, when different.
+    pub selected: Option<Language<'a>>,
+}
+
+impl<'a> Languages<'a> {
+    /// Look up the stored byte string, including the RIP alternate if selected.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LanguageError::Missing`] if neither table defines the ID.
+    pub fn get(self, id: StringId, rip: bool) -> Result<&'a [u8], LanguageError> {
+        self.selected
+            .and_then(|table| table.get(id, rip))
+            .or_else(|| self.default.get(id, rip))
+            .ok_or(LanguageError::Missing(id))
+    }
+}
+
+/// A checked argument to a language format string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Param<'a> {
+    /// String parameter.
+    Text(&'a str),
+    /// Signed decimal or a dynamic width/precision.
+    Int(i64),
+    /// Unsigned decimal, octal, or hexadecimal.
+    UInt(u64),
+    /// A single CP437-representable character.
+    Char(char),
+}
+
+/// A missing ID, invalid template or unrepresentable substitution.
+#[derive(Debug, thiserror::Error)]
+pub enum LanguageError {
+    /// No string is available in either language.
+    #[error("missing language string {0:?}")]
+    Missing(StringId),
+    /// Incomplete template or mismatched argument types.
+    #[error("invalid language format or arguments near parameter {0}")]
+    Format(usize),
+    /// A parameter cannot be represented in the legacy encoding.
+    #[error(transparent)]
+    Charset(#[from] CharsetError),
+}
+
+/// Format and render a MAID string with the session's terminal translator.
+/// Argument bytes are always text, not AVATAR operations.
+///
+/// # Errors
+///
+/// Returns an error if the format, argument count, types or encoding are invalid.
+pub fn render(
+    template: &[u8],
+    parameters: &[Param<'_>],
+    terminal: &mut AvatarTranslator,
+) -> Result<Vec<u8>, LanguageError> {
+    let ops = AvatarParser::parse(template);
+    let mut args = Arguments {
+        params: parameters,
+        index: 0,
+    };
+    let mut output = Vec::new();
+    let mut span = Vec::new();
+    for op in ops {
+        if let AvatarOp::Byte(byte) = op {
+            span.push(byte);
+        } else {
+            write_span(&span, &mut args, terminal, &mut output)?;
+            span.clear();
+            terminal.translate_op(op, &mut output);
+        }
+    }
+    write_span(&span, &mut args, terminal, &mut output)?;
+    if args.index != parameters.len() {
+        return Err(LanguageError::Format(args.index));
+    }
+    Ok(output)
+}
+
+struct Arguments<'a> {
+    params: &'a [Param<'a>],
+    index: usize,
+}
+
+impl<'a> Arguments<'a> {
+    fn next(&mut self) -> Result<Param<'a>, LanguageError> {
+        let value = self.params.get(self.index).copied().ok_or(self.error())?;
+        self.index += 1;
+        Ok(value)
+    }
+
+    fn error(&self) -> LanguageError {
+        LanguageError::Format(self.index)
+    }
+
+    fn quantity(&mut self, input: &mut &[u8]) -> Result<Option<i64>, LanguageError> {
+        if let Some(tail) = input.strip_prefix(b"*") {
+            *input = tail;
+            return match self.next()? {
+                Param::Int(value) if value.unsigned_abs() <= 65_536 => Ok(Some(value)),
+                _ => Err(self.error()),
+            };
+        }
+        let len = input
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        if len == 0 {
+            return Ok(None);
+        }
+        let (digits, tail) = input.split_at(len);
+        *input = tail;
+        let number = std::str::from_utf8(digits)
+            .ok()
+            .and_then(|digits| digits.parse::<i64>().ok());
+        number
+            .filter(|&value| value <= 65_536)
+            .map(Some)
+            .ok_or(self.error())
+    }
+}
+
+fn write_span(
+    mut span: &[u8],
+    args: &mut Arguments<'_>,
+    terminal: &mut AvatarTranslator,
+    output: &mut Vec<u8>,
+) -> Result<(), LanguageError> {
+    while let Some((&byte, rest)) = span.split_first() {
+        span = rest;
+        if byte != b'%' {
+            terminal.translate_op(AvatarOp::Byte(byte), output);
+        } else if let Some(tail) = span.strip_prefix(b"%") {
+            terminal.translate_op(AvatarOp::Byte(b'%'), output);
+            span = tail;
+        } else {
+            for byte in substitution(&mut span, args)? {
+                terminal.translate_op(AvatarOp::Byte(byte), output);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn substitution(input: &mut &[u8], args: &mut Arguments<'_>) -> Result<Vec<u8>, LanguageError> {
+    let flags_len = input
+        .iter()
+        .take_while(|byte| b"-+ #0".contains(byte))
+        .count();
+    let (flags, tail) = input.split_at(flags_len);
+    *input = tail;
+    let width = args.quantity(input)?.unwrap_or(0);
+    let left = flags.contains(&b'-') || width < 0;
+    let width = usize::try_from(width.unsigned_abs()).map_err(|_| args.error())?;
+    let precision = if let Some(tail) = input.strip_prefix(b".") {
+        *input = tail;
+        usize::try_from(args.quantity(input)?.unwrap_or(0)).ok()
+    } else {
+        None
+    };
+    if let Some(b'l' | b'h') = input.first() {
+        *input = &input[1..];
+    }
+    let (&specifier, rest) = input.split_first().ok_or_else(|| args.error())?;
+    *input = rest;
+    let (prefix, mut value) = match (specifier, args.next()?) {
+        (b's', Param::Text(text)) => {
+            let mut bytes = Charset::Cp437.encode(text, ControlMode::Text)?;
+            bytes.truncate(precision.unwrap_or(bytes.len()));
+            ("", bytes)
+        }
+        (b'c', Param::Char(character)) => (
+            "",
+            Charset::Cp437.encode(&character.to_string(), ControlMode::Text)?,
+        ),
+        (b'd' | b'i', Param::Int(number)) => {
+            let prefix = if number < 0 {
+                "-"
+            } else if flags.contains(&b'+') {
+                "+"
+            } else if flags.contains(&b' ') {
+                " "
+            } else {
+                ""
+            };
+            (prefix, digits(number.unsigned_abs().to_string(), precision))
+        }
+        (b'u' | b'o' | b'x' | b'X', Param::UInt(number)) => {
+            let (prefix, number) = match specifier {
+                b'o' => ("0", format!("{number:o}")),
+                b'x' => ("0x", format!("{number:x}")),
+                b'X' => ("0X", format!("{number:X}")),
+                _ => ("", number.to_string()),
+            };
+            let prefix = if flags.contains(&b'#') && number != "0" {
+                prefix
+            } else {
+                ""
+            };
+            (prefix, digits(number, precision))
+        }
+        _ => return Err(args.error()),
+    };
+    let padding = width.saturating_sub(prefix.len() + value.len());
+    let zero =
+        flags.contains(&b'0') && precision.is_none() && !matches!(specifier, b'c' | b's') && !left;
+    let mut output = Vec::new();
+    if !left && !zero {
+        output.resize(padding, b' ');
+    }
+    output.extend_from_slice(prefix.as_bytes());
+    if zero {
+        output.resize(output.len() + padding, b'0');
+    }
+    output.append(&mut value);
+    if left {
+        output.resize(output.len() + padding, b' ');
+    }
+    Ok(output)
+}
+
+fn digits(value: String, precision: Option<usize>) -> Vec<u8> {
+    if value == "0" && precision == Some(0) {
+        return Vec::new();
+    }
+    let mut bytes = vec![b'0'; precision.unwrap_or(0).saturating_sub(value.len())];
+    bytes.extend(value.into_bytes());
+    bytes
+}

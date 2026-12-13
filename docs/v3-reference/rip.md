@@ -89,3 +89,18 @@ no special code.
 RIPscrip 2.x and 3.0 add commands, but they use the same framing. The
 BBS passes them through unchanged; only the four commands above change
 its state.
+## Pre-login session
+
+With `Check RIP` in the `Session` section, `maxd` sends a bounded
+`ESC [ !` probe. A validated version reply triggers the RIP offer;
+Enter or `Y` enables it, while `N` or Esc leaves the session in text
+mode. Silent or non-RIP terminals get no RIP artwork or reset. Without
+`Check RIP`, the session sends no RIP probe either.
+
+The configured `Uses Logo` reference uses ordinary display resolution,
+including `.rbs`/`.rip` and the default language tag. The default
+language can provide a RIP alternate for `press_enter_s`. The client
+itself translates a mouse or button host string into input bytes; Maximus
+feeds those bytes to its normal key decoder. Before a graceful logoff,
+the session sends a RIP reset if RIP was active. Account-specific choices
+and menus are handled in later login and menu work.

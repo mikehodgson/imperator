@@ -1,5 +1,7 @@
 //! `colors.ctl` attribute definitions.
 
+use max_term::{Attribute, Style};
+
 use crate::{ConfigItem, Diagnostic, SectionKind, Severity, SystemConfig};
 
 /// A named colour slot from the `Colors` section.
@@ -147,6 +149,8 @@ fn color_value(name: &str) -> Result<u8, String> {
 pub struct ColorDefinitions {
     /// Slots defined, in file order. A slot defined twice keeps its last value.
     pub attributes: Vec<(ColorSlot, u8)>,
+    /// Extended styles, present only for explicitly extended slots.
+    pub styles: Vec<(ColorSlot, Style)>,
     /// Warnings for obsolete or unknown statements.
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -191,14 +195,39 @@ impl ColorDefinitions {
                     });
                     continue;
                 };
-                let words = directive
+                let mut words = directive
                     .arguments
                     .iter()
                     .skip(1)
-                    .map(|token| token.text.as_str());
-                let attribute = parse_attribute(words).map_err(|word| {
-                    Diagnostic::error(location.clone(), format!("invalid colour `{word}`"))
-                })?;
+                    .map(|token| token.text.as_str())
+                    .peekable();
+                definitions.styles.retain(|(existing, _)| *existing != slot);
+                let attribute = if words
+                    .peek()
+                    .is_some_and(|word| word.eq_ignore_ascii_case("v4color"))
+                {
+                    words.next();
+                    let (Some(foreground), Some(background), None) =
+                        (words.next(), words.next(), words.next())
+                    else {
+                        return Err(Diagnostic::error(
+                            location.clone(),
+                            "v4color expects exactly two colours",
+                        ));
+                    };
+                    let style = Style::parse_extended(foreground, background).ok_or_else(|| {
+                        Diagnostic::error(
+                            location.clone(),
+                            "v4color expects idx:NN or rgb:RRGGBB colours",
+                        )
+                    })?;
+                    definitions.styles.push((slot, style));
+                    style.to_attribute(false).dos_byte()
+                } else {
+                    parse_attribute(words).map_err(|word| {
+                        Diagnostic::error(location.clone(), format!("invalid colour `{word}`"))
+                    })?
+                };
                 definitions
                     .attributes
                     .retain(|(existing, _)| *existing != slot);
@@ -214,6 +243,18 @@ impl ColorDefinitions {
             .iter()
             .find(|(defined, _)| *defined == slot)
             .map(|&(_, attribute)| attribute)
+    }
+
+    /// Returns a slot in the full colour model.
+    pub fn style(&self, slot: ColorSlot) -> Option<Style> {
+        self.styles
+            .iter()
+            .find(|(defined, _)| *defined == slot)
+            .map(|&(_, style)| style)
+            .or_else(|| {
+                self.get(slot)
+                    .map(|attribute| Style::from(Attribute::from_dos(attribute)))
+            })
     }
 }
 
