@@ -969,6 +969,14 @@ dependencies = [
 [[package]]
 name = "max-display"
 version = "0.1.0"
+dependencies = [
+ "max-core",
+ "max-legacy",
+ "max-term",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "max-ftn"

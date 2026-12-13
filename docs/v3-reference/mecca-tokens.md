@@ -85,6 +85,12 @@ byte; it is counted in the operand column.
 Unknown selectors are surfaced separately; the decoder cannot infer operands
 for an unknown opcode. Outside commands are never executed by the decoder.
 
+The interpreter executes control flow and translates terminal primitives.
+The session supplies the caller's access profile and class keys, resolves
+files, and implements questionnaire, menu, and MEX hooks. Legacy shell
+commands, directory changes, and file deletions are not exposed as hooks.
+Unimplemented opcodes are reported once per display invocation.
+
 ## Verification
 
 The `max-legacy` integration test `mecca` embeds independently compiled

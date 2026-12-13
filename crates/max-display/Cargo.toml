@@ -10,6 +10,15 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+max-core.workspace = true
+max-legacy.workspace = true
+max-term.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+max-term = { workspace = true, features = ["test-harness"] }
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true
