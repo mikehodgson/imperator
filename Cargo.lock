@@ -951,6 +951,7 @@ dependencies = [
  "insta",
  "max-core",
  "max-paths",
+ "max-term",
  "tempfile",
  "thiserror",
 ]

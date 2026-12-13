@@ -173,3 +173,27 @@ masked input for passwords, and word wrap for the message editors.
 `max_term::harness` (enabled in tests, or with the `test-harness`
 feature) provides a virtual screen and a scripted session, so any
 command can be tested through what the caller would actually see.
+## Authoring extended colours
+
+Use the v4-only `v4color` keyword with two colour values (foreground
+then background). `idx:NN` is an xterm palette index from 0 to 255;
+`rgb:RRGGBB` is a six-digit RGB value.
+
+```text
+MECCA:      [v4color rgb:028cff idx:236]Welcome
+MAID:       greeting= V4COLOR(rgb:028cff,idx:236) "Welcome";
+colors.ctl: Status Bar v4color rgb:028cff idx:236
+```
+
+In compiled displays and language tables the reserved AVATAR selector
+`16 7e` introduces a v4 style. Its two seven-byte operands are ASCII:
+`rRRGGBB` for RGB, `i0000HH` for an indexed colour, or `c00000H` for
+a classic DOS colour. This selector has no named v3 encoding. The
+style is converted to the session's colour depth, never forwarded raw.
+Legacy colour names and attribute bytes retain their original meaning.
+
+`.ans` files can also use standard SGR indexed and RGB colours. A
+trailing SAUCE record and its `COMNT` block are metadata, not content.
+For character ANSI art, a SAUCE column count narrower than the terminal
+is used for artwork wrapping; iCE and known CTerm font hints are sent
+only when the corresponding capability is present.

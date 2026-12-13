@@ -110,3 +110,37 @@ fn applies_c_width_precision_and_sign() {
     .unwrap();
     assert_eq!(bytes, b"Max   -003 002A %");
 }
+
+#[test]
+fn v4_colour_source_is_identical_in_maid_and_mecca() {
+    use max_display::compiler::{SourceKind, compile};
+    use max_term::ColourDepth;
+
+    let dir = tempfile::tempdir().unwrap();
+    let paths = SysPath::new(dir.path()).unwrap();
+    std::fs::write(
+        dir.path().join("art.mad"),
+        b":global\r\npress_enter_s=V4COLOR(rgb:028cff,idx:236) \"Hi\";\r\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("art.mec"),
+        b"[v4color rgb:028cff idx:236]Hi",
+    )
+    .unwrap();
+    let mad = MadFile::load("art.mad", &paths, V3Platform::Nt).unwrap();
+    let language = Languages {
+        default: Language::Source(&mad),
+        selected: None,
+    };
+    let bytes = language.get(StringId::PressEnter, false).unwrap();
+    assert_eq!(compile(&paths, "art.mec", SourceKind::Mec).unwrap(), bytes);
+    let mut ansi = AvatarTranslator::new(
+        TerminalEncoder::new(VideoMode::Ansi, OutputCharset::Utf8)
+            .with_colour(ColourDepth::TrueColor, false),
+    );
+    assert_eq!(
+        render(bytes, &[], &mut ansi).unwrap(),
+        b"\x1b[38;2;2;140;255;48;5;236;25mHi"
+    );
+}

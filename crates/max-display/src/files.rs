@@ -4,8 +4,8 @@ use std::io::{self, Read as _};
 use std::path::PathBuf;
 
 use max_paths::{PathError, SysPath};
-use max_term::VideoMode;
 use max_term::avatar::{AvatarOp, AvatarTranslator};
+use max_term::{Extensions, VideoMode};
 
 pub(crate) const MAX_FILE_BYTES: usize = 2 * 1024 * 1024;
 const EXTENSIONS: &[&str] = &[".rbs", ".rip", ".gbs", ".bbs", ".ans", ".avt", ".txt", ""];
@@ -23,6 +23,15 @@ pub enum Format {
     Avatar,
     /// RIPscrip transmitted verbatim.
     Rip,
+}
+
+/// Display-art capabilities negotiated with the current client.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ArtOptions {
+    /// Whether the client supports toggling iCE colours.
+    pub ice_colour: bool,
+    /// Optional terminal extensions.
+    pub extensions: Extensions,
 }
 
 /// A loaded display and its format.
@@ -172,34 +181,113 @@ pub(crate) fn render_raw(
     terminal: &mut AvatarTranslator,
     document: &Document,
     rip: bool,
+    columns: u16,
+    options: ArtOptions,
 ) -> Vec<u8> {
+    let (content, sauce) = crate::sauce::split(&document.bytes);
     match document.format {
-        Format::Rip if rip => document.bytes.clone(),
+        Format::Rip if rip => content.to_vec(),
         Format::Rip => Vec::new(),
-        Format::Avatar => terminal.translate(&document.bytes),
+        Format::Avatar => terminal.translate(content),
         Format::Plain | Format::Ansi => {
             let mut out = Vec::new();
-            let mut remaining = document.bytes.as_slice();
+            let ansi =
+                terminal.encoder().mode() == VideoMode::Ansi && document.format == Format::Ansi;
+            let original_ice = terminal.encoder().ice_colour();
+            let art_ice = ansi && options.ice_colour && sauce.is_some_and(|record| record.ice);
+            let width = sauce
+                .and_then(|record| record.width)
+                .filter(|&width| ansi && width < columns);
+            let mut column = Some(0);
+            let font = ansi
+                && options.extensions.font_selection
+                && sauce.is_some_and(|record| record.font.eq_ignore_ascii_case(b"IBM VGA"));
+            if art_ice && !original_ice {
+                out.extend_from_slice(b"\x1b[?33h");
+                let depth = terminal.encoder().colour_depth();
+                terminal.encoder_mut().set_colour(depth, true);
+                terminal.encoder_mut().reset_attribute();
+            }
+            if font {
+                out.extend(options.extensions.select_font(0, 0));
+            }
+            let mut remaining = content;
+            let mut sgr = crate::ansi::Sgr::default();
             while let Some((&byte, rest)) = remaining.split_first() {
                 if byte == 0x1a {
                     break;
                 }
                 if byte == 0x1b && document.format == Format::Ansi {
                     let len = escape_len(remaining);
-                    if terminal.encoder().mode() == VideoMode::Ansi {
-                        out.extend_from_slice(&remaining[..len]);
+                    let sequence = &remaining[..len];
+                    if let Some(params) = sequence
+                        .strip_prefix(b"\x1b[")
+                        .and_then(|body| body.strip_suffix(b"m"))
+                    {
+                        sgr.apply(params, terminal.encoder_mut(), &mut out);
+                    } else if ansi {
+                        if let Some(body) = sequence.strip_prefix(b"\x1b[") {
+                            column = cursor_column(body, column);
+                        }
+                        if !sequence.starts_with(b"\x1b]") {
+                            out.extend_from_slice(sequence);
+                        }
                     }
                     remaining = &remaining[len..];
                     continue;
                 }
                 if byte >= b' ' || matches!(byte, b'\r' | b'\n' | b'\t' | 7 | 8) {
+                    if let (Some(width), Some(current)) = (width, column) {
+                        if byte >= b' ' && current >= width {
+                            terminal.translate_op(AvatarOp::Byte(b'\r'), &mut out);
+                            terminal.translate_op(AvatarOp::Byte(b'\n'), &mut out);
+                            column = Some(1);
+                        } else {
+                            column = Some(match byte {
+                                b'\r' | b'\n' => 0,
+                                b'\t' => current.saturating_add(8 - current % 8),
+                                8 => current.saturating_sub(1),
+                                7 => current,
+                                _ => current.saturating_add(1),
+                            });
+                        }
+                    } else if byte == b'\r' {
+                        column = Some(0);
+                    }
                     terminal.translate_op(AvatarOp::Byte(byte), &mut out);
                 }
                 remaining = rest;
             }
+            if art_ice && !original_ice {
+                out.extend_from_slice(b"\x1b[25m\x1b[?33l");
+                let depth = terminal.encoder().colour_depth();
+                terminal.encoder_mut().set_colour(depth, false);
+                terminal.encoder_mut().reset_attribute();
+            }
             out
         }
         Format::Compiled => unreachable!("the interpreter handles compiled streams"),
+    }
+}
+
+fn cursor_column(body: &[u8], column: Option<u16>) -> Option<u16> {
+    let (&command, params) = body.split_last()?;
+    let mut parameters = std::str::from_utf8(params).ok()?.split(';');
+    let field = |parameter: Option<&str>| {
+        parameter
+            .and_then(|value| value.parse::<u16>().ok())
+            .unwrap_or(1)
+            .max(1)
+    };
+    let first = field(parameters.next());
+    match command {
+        b'H' | b'f' => Some(field(parameters.next()) - 1),
+        b'G' | b'`' => Some(first - 1),
+        b'C' => column.map(|value| value.saturating_add(first)),
+        b'D' => column.map(|value| value.saturating_sub(first)),
+        b'E' | b'F' => Some(0),
+        b'u' => None,
+        _ => column,
     }
 }
 

@@ -82,6 +82,7 @@ async fn reference_display_selects_privilege_and_terminal_mode() {
                 class_keys: &[],
                 rip: false,
                 columns: 80,
+                art: files::ArtOptions::default(),
             },
             &mut host,
         )
@@ -105,6 +106,7 @@ async fn actions_and_guards_keep_their_order_across_a_link() {
             class_keys: &[],
             rip: false,
             columns: 80,
+            art: files::ArtOptions::default(),
         },
         &mut host,
     )
@@ -131,6 +133,7 @@ async fn malformed_and_cyclic_gotos_fail_explicitly() {
         class_keys: &[],
         rip: false,
         columns: 80,
+        art: files::ArtOptions::default(),
     };
     let encoder = TerminalEncoder::new(VideoMode::Ansi, OutputCharset::Utf8);
     let mut host = TestHost::new();
@@ -199,6 +202,7 @@ async fn resolves_localized_and_mode_specific_displays_without_leaking_rip() {
             class_keys: &[],
             rip: variant.rip,
             columns: 80,
+            art: files::ArtOptions::default(),
         };
         let mut host = TestHost::new();
         render(
@@ -217,4 +221,88 @@ async fn resolves_localized_and_mode_specific_displays_without_leaking_rip() {
         files::resolve(&paths, ":cover", tty).unwrap(),
         Source::Mex("cover".into())
     );
+}
+
+#[tokio::test]
+async fn truecolour_ansi_art_is_mapped_at_each_session_depth() {
+    use max_term::ColourDepth;
+    use max_term::harness::CellColour;
+
+    for (depth, expected) in [
+        (ColourDepth::Classic16, CellColour::Indexed(9)),
+        (ColourDepth::Indexed256, CellColour::Indexed(203)),
+        (ColourDepth::TrueColor, CellColour::Rgb(255, 85, 85)),
+    ] {
+        let mut host = TestHost::new();
+        render(
+            Document {
+                format: Format::Ansi,
+                bytes: b"\x1b[38;2;255;85;85mA\x1b[48:5:25mB".to_vec(),
+            },
+            TerminalEncoder::new(VideoMode::Ansi, OutputCharset::Utf8).with_colour(depth, false),
+            &Profile {
+                access: &AccessEvaluator::default(),
+                caller: &caller(10),
+                class_keys: &[],
+                rip: false,
+                columns: 80,
+                art: files::ArtOptions::default(),
+            },
+            &mut host,
+        )
+        .await
+        .unwrap();
+        assert_eq!(host.screen.text().trim_end(), "AB");
+        assert_eq!(host.screen.cell(0, 0).unwrap().foreground, expected);
+        assert_eq!(host.screen.cell(0, 1).unwrap().foreground, expected);
+    }
+}
+
+#[tokio::test]
+async fn sauce_metadata_is_removed_and_supported_hints_are_applied() {
+    for comments in [false, true] {
+        let mut record = [0; 128];
+        record[..7].copy_from_slice(b"SAUCE00");
+        record[94..98].copy_from_slice(&[1, 1, 4, 0]);
+        record[104] = u8::from(comments);
+        record[105] = 1;
+        record[106..113].copy_from_slice(b"IBM VGA");
+        let mut bytes = b"ABCDE\x1a".to_vec();
+        if comments {
+            bytes.extend_from_slice(b"COMNT");
+            bytes.extend([b'X'; 64]);
+        }
+        bytes.extend(record);
+        let (body, sauce) = max_display::sauce::split(&bytes);
+        assert_eq!(body, b"ABCDE");
+        assert_eq!(sauce.unwrap().comments().count(), usize::from(comments));
+        let mut host = TestHost::new();
+        render(
+            Document {
+                format: Format::Ansi,
+                bytes,
+            },
+            TerminalEncoder::new(VideoMode::Ansi, OutputCharset::Utf8),
+            &Profile {
+                access: &AccessEvaluator::default(),
+                caller: &caller(10),
+                class_keys: &[],
+                rip: false,
+                columns: 80,
+                art: files::ArtOptions {
+                    ice_colour: true,
+                    extensions: max_term::Extensions {
+                        font_selection: true,
+                        ..Default::default()
+                    },
+                },
+            },
+            &mut host,
+        )
+        .await
+        .unwrap();
+        assert_eq!(host.screen.text().trim_end(), "ABCD\nE");
+        assert!(host.screen.raw().starts_with(b"\x1b[?33h\x1b[0;0 D"));
+        assert!(host.screen.raw().ends_with(b"\x1b[?33l"));
+    }
 }

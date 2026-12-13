@@ -219,6 +219,7 @@ fn shape(family: Family, code: u8, first: Option<u8>) -> Option<(usize, Argument
         (Avatar, 12) => (3, Bare),
         (Avatar, 13) => (4, Bare),
         (Avatar, 0x19) => (2 + usize::from(first.unwrap_or_default()), Bare),
+        (Avatar, 0x7e) => (14, Bare),
         (Avatar, 2..=7 | 9 | 14..=15) => (0, Bare),
         (Maximus, 1 | 3..=5 | 7 | 11 | 16 | 18) => (0, Bare),
         (Maximus, 2 | 6 | 14 | b'c' | b'H' | b'I' | b'l' | b'p' | b's' | b'T' | b'y') => (1, Bare),

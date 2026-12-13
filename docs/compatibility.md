@@ -51,7 +51,7 @@ The status column uses these values:
 | Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED | M4-E01-S01..S03 | Decoder, interpreter, and confined mode/language lookup |
 | MECCA sources `*.mec`, `*.mer` | `Hlp\`, `Misc\`, `Rip\` | RENDERED after `max-tools mecca` compiles them | M4-E01-S04 | Reference byte parity for all 84 fixture sources |
 | Language strings | `Lang\` | RENDERED | M4-E01-S05 | Checked IDs, default fallback, RIP variants and formatted AVATAR text |
-| `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED. ANSI files may also use v4 256-colour and 24-bit SGR, downsampled per session; SAUCE records are honoured and never shown ([ADR-0011](decisions/0011-extended-colour-and-rip.md)). | M4-E01-S03, M4-E01-S06 | TODO |
+| `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED. ANSI files may also use v4 256-colour and 24-bit SGR, downsampled per session; SAUCE records are honoured and never shown ([ADR-0011](decisions/0011-extended-colour-and-rip.md)). | M4-E01-S03, M4-E01-S06 | RENDERED |
 | RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | RENDERED to at least the v3 level: detection at login, RIP-safe output, text windows, and resets ([rip.md](v3-reference/rip.md)). Detection, RIP-safe paging, text windows, and resets are done (M3-E01-S07/S08); `.rbs`, language alternates, and menu modifiers are pending. | M3-E01-S08, M4-E01-S07 | TODO (terminal layer done) |
 | RIP icons and scenes | `Path RIP` | RENDERED: sent to RIP callers whose cache lacks them, as in v3 | M7-E03-S04 | TODO |
 | MEX `*.vm` | `M\` | RENDERED (VM) | M9-E01..E02 | TODO |

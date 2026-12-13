@@ -266,6 +266,13 @@ impl Compiler<'_> {
                 "save" => self.saved = Some(self.colour),
                 "load" => self.set_colour(self.saved.unwrap_or(0x80)),
                 "restore" => self.colour = self.saved.unwrap_or(0x80),
+                "v4color" => {
+                    let foreground = arg(&mut remaining).map_err(fail)?;
+                    let background = arg(&mut remaining).map_err(fail)?;
+                    let style = max_term::Style::parse_extended(foreground, background)
+                        .ok_or_else(|| fail("v4color expects two idx:NN or rgb:RRGGBB colours"))?;
+                    self.out.extend(style.extension_bytes());
+                }
                 "magenta" => {
                     self.colour = 0x85;
                     self.out.extend_from_slice(b"\x16\x01\x10\x05");

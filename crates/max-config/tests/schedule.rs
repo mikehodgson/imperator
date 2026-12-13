@@ -56,6 +56,33 @@ fn colour_statements_warn_and_reject_bad_names() -> TestResult {
 }
 
 #[test]
+fn extended_colour_slots_keep_full_style_and_respect_legacy_overrides() -> TestResult {
+    use max_term::{Colour, Rgb, Style};
+
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("colors.ctl");
+    std::fs::write(
+        &path,
+        "Colors Section\n Status Bar v4color rgb:028cff idx:236\n WFC Line v4color idx:40 idx:0\n WFC Line cyan on red\nEnd Colors Section\n",
+    )?;
+    let (config, _) = SystemConfig::load(&path)?;
+    let definitions = ColorDefinitions::parse(&config)?;
+    assert_eq!(
+        definitions.style(ColorSlot::StatusBar),
+        Some(Style::new(
+            Colour::Rgb(Rgb::new(2, 140, 255)),
+            Colour::Indexed(236)
+        )),
+    );
+    assert_eq!(definitions.get(ColorSlot::WfcLine), Some(0x43));
+    assert_eq!(
+        definitions.style(ColorSlot::WfcLine),
+        Some(Style::new(Colour::Classic(3), Colour::Classic(4)))
+    );
+    Ok(())
+}
+
+#[test]
 fn shipped_event_files_parse() -> TestResult {
     for task in [0, 1] {
         let file = EventFile::load(&fixture_root().join(EventFile::file_name(task)))?;

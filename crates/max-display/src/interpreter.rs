@@ -10,7 +10,7 @@ use max_legacy::text::cp437 as decode;
 use max_term::avatar::{AvatarOp, AvatarTranslator};
 use max_term::{TerminalEncoder, VideoMode};
 
-use crate::files::{Document, Format, render_raw};
+use crate::files::{ArtOptions, Document, Format, render_raw};
 
 const STEPS: usize = 200_000;
 const MAX_DEPTH: usize = 16;
@@ -27,6 +27,8 @@ pub struct Profile<'a> {
     pub rip: bool,
     /// Number of columns when starting the display.
     pub columns: u16,
+    /// Available ANSI art extensions.
+    pub art: ArtOptions,
 }
 
 /// An action delegated to the calling session.
@@ -124,7 +126,11 @@ struct Frame {
 }
 
 impl Frame {
-    fn new(document: Document) -> Self {
+    fn new(mut document: Document) -> Self {
+        if document.format == Format::Compiled {
+            let length = crate::sauce::split(&document.bytes).0.len();
+            document.bytes.truncate(length);
+        }
         Self {
             document,
             pc: 0,
@@ -193,6 +199,8 @@ impl Interpreter<'_> {
                 &mut self.terminal,
                 &frame.document,
                 self.profile.rip,
+                self.profile.columns,
+                self.profile.art,
             ))
             .await?;
             self.frames.pop();
