@@ -3,13 +3,15 @@
 //! [`Pager`] counts output lines the way v3 does: the count starts at 1 and
 //! the caller is asked "More [Y,n,=]?" once it reaches the screen length.
 //! [`PagedOutput`] applies the pager, tab expansion, and the clear-screen
-//! setting to text written to a [`Terminal`].
+//! setting to text written to a [`Terminal`]. For RIP callers it also keeps
+//! RIP command lines out of the counts and applies RIP text windows.
 
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::encoder::{Terminal, TerminalError, VideoMode};
 use crate::input::{Key, KeyReader};
 use crate::line::{LineOptions, LineOutcome, read_line};
+use crate::rip::{RIP_RESET, RipEvent, RipFilter, RipSegment};
 
 /// The default More prompt; normally supplied by the language file.
 pub const DEFAULT_MORE_PROMPT: &str = "More [Y,n,=]? ";
@@ -34,6 +36,9 @@ pub struct ScreenSettings {
     pub hotkeys: bool,
     /// The More prompt text.
     pub more_prompt: String,
+    /// The caller uses RIPscrip: RIP lines are sent unchanged and never
+    /// counted, and RIP text windows change the screen size.
+    pub rip: bool,
 }
 
 impl Default for ScreenSettings {
@@ -46,6 +51,7 @@ impl Default for ScreenSettings {
             clear_screen: true,
             hotkeys: true,
             more_prompt: DEFAULT_MORE_PROMPT.to_owned(),
+            rip: false,
         }
     }
 }
@@ -168,6 +174,9 @@ pub struct PagedOutput<'a, R, W> {
     settings: ScreenSettings,
     pager: Pager,
     column: u16,
+    width: u16,
+    wrap: bool,
+    rip: Option<RipFilter>,
 }
 
 impl<'a, R, W> PagedOutput<'a, R, W>
@@ -182,13 +191,24 @@ where
         settings: ScreenSettings,
     ) -> Self {
         let pager = Pager::new(settings.length, settings.more);
+        let width = settings.width;
+        let rip = settings.rip.then(RipFilter::new);
         Self {
             terminal,
             keys,
             settings,
             pager,
             column: 1,
+            width,
+            wrap: true,
+            rip,
         }
+    }
+
+    /// The usable screen width, which a RIP text window can narrow.
+    #[must_use]
+    pub const fn width(&self) -> u16 {
+        self.width
     }
 
     /// The pager state.
@@ -219,12 +239,120 @@ where
         }
     }
 
-    /// Writes text, pausing at each full screen.
+    /// Writes text, pausing at each full screen. For RIP callers, RIP
+    /// lines are sent unchanged and do not count towards the screen.
     ///
     /// # Errors
     ///
     /// Returns an error if the caller disconnects or output fails.
     pub async fn write(&mut self, text: &str) -> Result<Flow, TerminalError> {
+        let Some(filter) = &mut self.rip else {
+            return self.write_text(text).await;
+        };
+        let mut segments = Vec::new();
+        filter.feed(text, &mut segments);
+        self.write_segments(segments).await
+    }
+
+    /// Sends anything held back by the RIP filter, such as a `!` at the end
+    /// of the last write.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the caller disconnects or output fails.
+    pub async fn finish(&mut self) -> Result<Flow, TerminalError> {
+        let Some(filter) = &mut self.rip else {
+            return Ok(Flow::Continue);
+        };
+        let mut segments = Vec::new();
+        filter.finish(&mut segments);
+        self.write_segments(segments).await
+    }
+
+    /// Resets the caller's RIP windows (when leaving RIP mode or logging
+    /// off) and returns to the full screen.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if output fails.
+    pub async fn rip_reset(&mut self) -> Result<(), TerminalError> {
+        if self.rip.is_some() {
+            self.finish().await?;
+            self.terminal.write_bytes(RIP_RESET.as_bytes()).await?;
+            self.terminal.flush().await?;
+            self.apply_rip_event(RipEvent::Reset);
+        }
+        Ok(())
+    }
+
+    async fn write_segments(&mut self, segments: Vec<RipSegment>) -> Result<Flow, TerminalError> {
+        for segment in segments {
+            match segment {
+                RipSegment::Text(text) => {
+                    if self.write_text(&text).await? == Flow::Stop {
+                        return Ok(Flow::Stop);
+                    }
+                }
+                RipSegment::Command(command) => {
+                    let mut bytes = Vec::with_capacity(command.len() + 1);
+                    let mut previous = '\0';
+                    for character in command.chars() {
+                        if character == '\n' && previous != '\r' {
+                            bytes.push(b'\r');
+                        }
+                        let mut buffer = [0; 4];
+                        bytes.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
+                        previous = character;
+                    }
+                    self.terminal.write_bytes(&bytes).await?;
+                }
+                RipSegment::Event(event) => self.apply_rip_event(event),
+            }
+        }
+        self.terminal.flush().await?;
+        Ok(Flow::Continue)
+    }
+
+    fn apply_rip_event(&mut self, event: RipEvent) {
+        match event {
+            RipEvent::TextWindow {
+                x0,
+                y0,
+                x1,
+                y1,
+                wrap,
+                ..
+            } => {
+                let width = x1 - x0 + 1;
+                let length = y1 - y0 + 1;
+                if width != self.width || length != self.pager.length() {
+                    self.home();
+                }
+                self.width = width;
+                self.pager.set_length(length);
+                self.wrap = wrap;
+            }
+            RipEvent::Reset => {
+                self.width = self.settings.width;
+                self.pager.set_length(self.settings.length);
+                self.wrap = true;
+                self.terminal.encoder_mut().reset_attribute();
+                self.home();
+            }
+            RipEvent::EraseWindow => {
+                self.terminal.encoder_mut().reset_attribute();
+                self.home();
+            }
+            RipEvent::Home => self.home(),
+        }
+    }
+
+    const fn home(&mut self) {
+        self.pager.line = 1;
+        self.column = 1;
+    }
+
+    async fn write_text(&mut self, text: &str) -> Result<Flow, TerminalError> {
         let mut pending = String::new();
         for character in text.chars() {
             match character {
@@ -252,7 +380,9 @@ where
                     pending.push(character);
                     if !character.is_control() {
                         self.column += 1;
-                        if self.column > self.settings.width {
+                        if self.column > self.width && !self.wrap {
+                            self.column = self.width;
+                        } else if self.column > self.width {
                             self.column = 1;
                             self.terminal.write_text(&pending).await?;
                             pending.clear();
@@ -469,5 +599,70 @@ mod tests {
             harness.drain(Duration::from_millis(20)).await.unwrap();
             assert!(harness.screen().raw().starts_with(expected));
         }
+    }
+
+    fn rip_settings(length: u16) -> ScreenSettings {
+        ScreenSettings {
+            rip: true,
+            ..settings(length)
+        }
+    }
+
+    #[tokio::test]
+    async fn long_rip_lines_are_never_wrapped_or_paged() {
+        let rip_line = format!("!|{}\n", "L0000HR9Q".repeat(40));
+        let text = format!(
+            "Line 1\n{}Line 2\n{}Line 3\nLine 4\n",
+            rip_line.repeat(5),
+            rip_line
+        );
+        let (harness, flow) = run_listing(VideoMode::Ansi, rip_settings(6), text, &[]).await;
+        assert_eq!(flow, Flow::Continue);
+        let raw = String::from_utf8_lossy(harness.screen().raw()).into_owned();
+        assert!(!raw.contains("More"));
+        assert!(raw.contains(&rip_line.replace('\n', "\r\n")));
+    }
+
+    #[tokio::test]
+    async fn rip_text_window_changes_the_pager_length() {
+        let text = format!("!|w00000Z0310\n{}", listing());
+        let (harness, flow) = run_listing(VideoMode::Ansi, rip_settings(6), text, &[b"n"]).await;
+        assert_eq!(flow, Flow::Stop);
+        let raw = String::from_utf8_lossy(harness.screen().raw()).into_owned();
+        assert!(raw.contains("Line 3\r\n"));
+        assert!(!raw.contains("Line 4"));
+    }
+
+    #[tokio::test]
+    async fn non_rip_sessions_are_unchanged() {
+        let text = "!|w00000Z0310\nLine 1\n\u{1}|e\n".to_owned();
+        let mut no_more = settings(6);
+        no_more.more = false;
+        let (harness, _) = run_listing(VideoMode::Ansi, no_more, text, &[]).await;
+        assert_eq!(
+            harness.screen().raw(),
+            b"!|w00000Z0310\r\nLine 1\r\n\x01|e\r\nEND"
+        );
+
+        // Without RIP, a long RIP-looking line is ordinary text: it wraps
+        // and is paged.
+        let text = format!("!|{}\nafter\n", "x".repeat(300));
+        let (_, flow) = run_listing(VideoMode::Ansi, settings(6), text, &[b"n"]).await;
+        assert_eq!(flow, Flow::Stop);
+    }
+
+    #[tokio::test]
+    async fn rip_reset_restores_the_full_screen() {
+        let (mut harness, bbs) = SessionHarness::with_size(6, 40, OutputCharset::Utf8);
+        let (read, write) = tokio::io::split(bbs);
+        let mut terminal = Terminal::new(write, VideoMode::Ansi, OutputCharset::Utf8);
+        let mut keys = KeyReader::new(read, KeyDecoder::new(OutputCharset::Utf8));
+        let mut output = PagedOutput::new(&mut terminal, &mut keys, rip_settings(10));
+        output.write("!|w00000Z0310\n").await.unwrap();
+        assert_eq!((output.width(), output.pager().length()), (36, 4));
+        output.rip_reset().await.unwrap();
+        assert_eq!((output.width(), output.pager().length()), (80, 10));
+        harness.drain(Duration::from_millis(20)).await.unwrap();
+        assert!(harness.screen().raw().ends_with(b"\r!|*\r\n"));
     }
 }

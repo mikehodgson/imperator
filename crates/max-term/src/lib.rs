@@ -14,6 +14,7 @@ pub mod harness;
 pub mod input;
 pub mod line;
 pub mod pager;
+pub mod rip;
 
 pub use caps::{Capabilities, ConnectInfo, Detection, ProbeOptions, ProbeReply, detect};
 pub use colour::{Colour, ColourDepth, Rgb, Style};
@@ -23,3 +24,4 @@ pub use encoder::{
 pub use input::{DelKey, Key, KeyDecoder, KeyReader};
 pub use line::{Echo, LineEditor, LineOptions, LineOutcome, read_line};
 pub use pager::{Flow, MoreAnswer, PagedOutput, Pager, ScreenSettings};
+pub use rip::{RipEvent, RipFilter, RipSegment};

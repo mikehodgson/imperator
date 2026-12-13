@@ -119,6 +119,28 @@ The More prompt (`More [Y,n,=]?`) follows the v3 rules:
 - with hotkeys on, one key answers the prompt; otherwise the user types
   an answer and presses Enter.
 
+## RIPscrip
+
+For a caller using RIP, output passes through a RIP filter before the
+pager (see [v3-reference/rip.md](v3-reference/rip.md) for the details):
+
+- a line that starts with `!|`, or contains `^A|` or `^B|`, is a RIP
+  line. It is sent unchanged (no wrapping, paging, or charset
+  translation) and does not count towards the screen. A backslash at the
+  end of a line continues the RIP line on the next one;
+- a text window command (`|w`) sets the usable width and length, and the
+  More prompt follows it. With window wrap off, long lines are clipped
+  rather than counted as several lines;
+- a reset (`|*`) restores the full screen. `|e` (erase window) and `|H`
+  (home) restart the line count;
+- leaving RIP mode or logging off sends a RIP reset;
+- buttons and mouse fields send their host commands as ordinary
+  keystrokes, so no special input handling is needed;
+- commands from RIPscrip 2.x and 3.0 pass through unchanged.
+
+Callers that are not using RIP see no change: RIP-looking text is
+treated as ordinary text.
+
 ## Input
 
 The key decoder understands the arrow, navigation, and function-key

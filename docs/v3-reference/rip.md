@@ -1,0 +1,91 @@
+# RIPscrip
+
+This page describes how v3 handled RIPscrip 1.54 output, how v4 behaves,
+and where they differ. It is written from the v3 behaviour, not copied
+from its sources.
+
+## Framing
+
+RIP commands travel inside ordinary text. A RIP line starts with a
+lead-in:
+
+- `!` as the first character of a line, or
+- `^A` (0x01) or `^B` (0x02) anywhere in a line,
+
+followed immediately by `|`. The line holds one or more commands, each
+starting with `|`, and ends at the next line end (LF, CR LF, or a lone
+CR). A `!` or `^A` that is not followed by `|` is ordinary text.
+
+In RIPscrip 1.54 a backslash escapes the next character. A backslash
+just before the line end continues the command on the next line, and
+`\|`, `\!`, and `\\` stand for the literal characters inside text
+arguments. v3 did not handle continuations; v4 does.
+
+Commands are a letter (level 0) or a digit and letter (level 1 and up,
+for example `|1K`), followed by fixed-width arguments.
+
+## MegaNums
+
+Numeric arguments are *MegaNums*: base-36 digits using `0`–`9` then
+`A`–`Z` (lower case is accepted too). A two-digit MegaNum is
+`36 × first + second`, so `00` is 0, `0Z` is 35, `10` is 36, and `ZZ`
+is 1295.
+
+v3's helper for two-digit arguments multiplied the first digit by 37
+instead of 36, so its idea of a window size was wrong whenever a
+coordinate was 36 or more. v4 uses the correct value.
+
+## Commands that affect the BBS
+
+Most RIP commands only draw. The BBS tracks a few because they change
+what counts as the screen:
+
+| Command | Arguments | Effect on the BBS |
+|---|---|---|
+| `\|w` text window | x0:2 y0:2 x1:2 y1:2 wrap:1 font:1 | The usable text area becomes columns x0–x1 and rows y0–y1 (inclusive). If the size changed, the line and column counts restart. `wrap` 0 means long lines are clipped at the right edge instead of wrapping. |
+| `\|*` reset windows | none | Back to the full screen, wrap on, default font; counts restart and the current colour is forgotten. |
+| `\|e` erase window | none | The window is cleared: counts restart and the current colour is forgotten. |
+| `\|H` home | none | Cursor to the window's top left: counts restart. |
+
+Example: `|w0000271710` is a window from (0,0) to (79,43) with wrap on
+and font 0, which is 80 columns by 44 rows.
+
+v3 computed the window size as `x1 - x0` by `y1 - y0`, one less than the
+inclusive size in each direction. v4 uses the inclusive size.
+
+## Line counting
+
+Characters on a RIP line are never counted as columns, and the line end
+that finishes a RIP line does not count as a screen line, so RIP output
+never triggers a More prompt or a wrap. RIP lines are also never
+charset-translated.
+
+## Resets
+
+v3 sends a reset (`\r!|*` followed by a line end) when a caller turns
+RIP off and when a menu option asks for a reset. Clearing the screen
+for a RIP caller sends an extra carriage return first so that any RIP
+line in progress is ended. v4 also resets when a RIP caller logs off.
+
+## Detection
+
+v3 detected RIP at login by sending a RIP level-1 *file query* for an
+icon that does not exist, then waiting about two seconds for the
+terminal to answer `0` or `1`; any other input was discarded.
+
+v4 instead sends the standard RIPscrip query `ESC[!`, which a RIP
+terminal answers with `RIPSCRIP` and six digits (version and vendor).
+It is sent as part of the general capability probe, so it costs no extra
+time, and other input is kept. Callers can still choose RIP themselves.
+
+## Input from RIP terminals
+
+Buttons and mouse fields send their *host command* text when clicked.
+This arrives as ordinary keystrokes, so menus and prompts handle it with
+no special code.
+
+## Later versions
+
+RIPscrip 2.x and 3.0 add commands, but they use the same framing. The
+BBS passes them through unchanged; only the four commands above change
+its state.
