@@ -5,4 +5,4 @@ allow-expect-in-tests = true
 allow-dbg-in-tests = true
 
 # Domain terms that are names, not code, in doc comments. ".." keeps clippy's defaults.
-doc-valid-idents = ["FidoNet", "RLogin", "AreaFix", "EchoMail", "NetMail", "BinkP", "QWK", ".."]
+doc-valid-idents = ["FidoNet", "RLogin", "AreaFix", "EchoMail", "NetMail", "BinkP", "QWK", "PuTTY", "SyncTERM", "NetRunner", "CTerm", "RIPscrip", "RIPterm", "XTVERSION", "MegaNum", ".."]

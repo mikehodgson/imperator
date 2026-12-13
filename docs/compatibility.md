@@ -43,7 +43,7 @@ The status column uses these values:
 | `CALLERS.BBS` | `File Callers` | One `callers` row per call, linked to the user by name or alias. | M2-E02-S05, M2-E03-S05 | IMPORTED |
 | `BBSTAT??.BBS`, `LASTUS??.BBS` | | Each node's statistics become a `node_stats` row; `LASTUS??.BBS` (or `LASTUSER.BBS`) is only cross-checked, because the newest call is the last caller. | M2-E02-S05, M2-E03-S05 | IMPORTED |
 | DOS `stamp_combo` and FTS-0001 dates | USER.BBS, messages, file records | Decoded as local civil time; v4 uses jiff for civil/zoned conversions. Invalid stamps import as unknown. | M0-E03-S01, M2-E03 | IMPORTED |
-| CP437 text and FTN `CHRS` charset | users, messages, file descriptions | Decoded to UTF-8 on import (a message's `CHRS` kludge selects CP437/CP850/Latin-1/UTF-8; unknown charsets fall back to CP437 with a warning). Session output conversion is M3. | M0-E03-S02, M2-E03 | IMPORTED |
+| CP437 text and FTN `CHRS` charset | users, messages, file descriptions | Decoded to UTF-8 on import (a message's `CHRS` kludge selects CP437/CP850/Latin-1/UTF-8; unknown charsets fall back to CP437 with a warning). Session output is converted back to CP437 (or sent as UTF-8) per caller by `max-term`. | M0-E03-S02, M2-E03, M3-E01-S02 | IMPORTED |
 | DOS-style paths and drive remaps | `.CTL` and `.CFG` paths | Resolved through confined, case-insensitive `SysPath` | M0-E03-S03, M1-E02 | TODO (resolver exists; config integration pending) |
 | `access.ctl` classes and ACS | `access.ctl`, `menus.ctl`, area files | Core evaluator handles privilege, class, key, and name/alias terms | M0-E03-S04, M1-E04 | TODO (evaluator exists; config/session integration pending) |
 | FTN address text | `Address` lines, message kludges, `squish.cfg` | Core type parses 2D–5D, partial forms, and v3 `-1`/`All`/`World` wildcards | M0-E03-S05, M11-E01 | TODO (type exists; config/packet integration pending) |
@@ -51,7 +51,7 @@ The status column uses these values:
 | Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED | M4-E01-S01..S03 | TODO |
 | MECCA sources `*.mec` | | RENDERED after `max-tools mecca` compiles them | M4-E01-S04 | TODO |
 | `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED. ANSI files may also use v4 256-colour and 24-bit SGR, downsampled per session; SAUCE records are honoured and never shown ([ADR-0011](decisions/0011-extended-colour-and-rip.md)). | M4-E01-S03, M4-E01-S06 | TODO |
-| RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | RENDERED to at least the v3 level: detection at login, RIP-safe output, text windows, and resets | M3-E01-S08, M4-E01-S07 | TODO |
+| RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | RENDERED to at least the v3 level: detection at login, RIP-safe output, text windows, and resets ([rip.md](v3-reference/rip.md)). Detection, RIP-safe paging, text windows, and resets are done (M3-E01-S07/S08); `.rbs`, language alternates, and menu modifiers are pending. | M3-E01-S08, M4-E01-S07 | TODO (terminal layer done) |
 | RIP icons and scenes | `Path RIP` | RENDERED: sent to RIP callers whose cache lacks them, as in v3 | M7-E03-S04 | TODO |
 | MEX `*.vm` | `M\` | RENDERED (VM) | M9-E01..E02 | TODO |
 | MEX `*.mex`, `max.mh` | `M\` | Compiled by `max-tools mex` | M9-E03 | TODO |

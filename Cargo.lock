@@ -530,6 +530,7 @@ dependencies = [
 name = "max-term"
 version = "0.1.0"
 dependencies = [
+ "insta",
  "max-core",
  "thiserror",
  "tokio",
