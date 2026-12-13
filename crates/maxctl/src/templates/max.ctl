@@ -16,3 +16,7 @@ Include access.ctl
 Include msgarea.ctl
 Include filearea.ctl
 Include menus.ctl
+
+Language Section
+    Language english
+End Language Section

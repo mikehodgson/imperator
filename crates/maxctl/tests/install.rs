@@ -3,11 +3,13 @@
 
 use std::fs;
 use std::io::Write as _;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use max_config::Transport;
+use max_config::{MadFile, Transport, V3Platform, expand_rle};
+use max_paths::SysPath;
 use max_store::password::{PasswordHash, Verification};
 use max_store::users;
 use maxd::Daemon;
@@ -57,6 +59,7 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         .output()
         .unwrap();
     assert!(check.status.success(), "{check:?}");
+    check_installed_language(&system);
     for file in [
         "max.ctl",
         "access.ctl",
@@ -94,7 +97,134 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
-fn check_key_editor(system: &std::path::Path) {
+fn check_installed_language(system: &Path) {
+    let paths = SysPath::new(system).unwrap();
+    let installed = MadFile::load("Lang/english.mad", &paths, V3Platform::Nt).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/v3/system");
+    let legacy = MadFile::load(
+        "Lang/english.mad",
+        &SysPath::new(fixture).unwrap(),
+        V3Platform::Nt,
+    )
+    .unwrap();
+    let legacy_symbols: Vec<_> = installed
+        .symbols
+        .iter()
+        .filter(|symbol| !symbol.name.starts_with("v4_"))
+        .collect();
+    assert_eq!(legacy_symbols.len(), legacy.symbols.len());
+    for expected in &legacy.symbols {
+        let actual = installed
+            .symbols
+            .iter()
+            .find(|symbol| symbol.name == expected.name)
+            .unwrap();
+        assert_eq!(
+            (
+                actual.number,
+                actual.heap,
+                actual.numeric,
+                actual.no_rle,
+                actual.mex,
+                actual.user_heap,
+            ),
+            (
+                expected.number,
+                expected.heap,
+                expected.numeric,
+                expected.no_rle,
+                expected.mex,
+                expected.user_heap,
+            ),
+            "{} ABI metadata differs",
+            expected.name
+        );
+        let installed_text = expand_rle(installed.table.string(actual.number).unwrap());
+        let legacy_text = expand_rle(legacy.table.string(expected.number).unwrap());
+        assert_eq!(
+            format_directives(&installed_text),
+            format_directives(&legacy_text),
+            "{} parameter format differs",
+            expected.name
+        );
+        if matches!(expected.name.as_str(), "press_enter_c" | "stat_11") {
+            assert!(installed.table.alternate(actual.number).is_some());
+        }
+    }
+
+    for symbol in [
+        "wrong_pwd",
+        "press_enter_s",
+        "usr_pwd",
+        "l_invalid_pwd",
+        "invalid_pwd",
+        "enter_city",
+        "enter_phone",
+        "enter_name",
+        "list_option",
+        "press_enter_c",
+        "so_and_so_calling",
+        "stat_11",
+        "log_not_in_ulist",
+        "log_applic",
+        "bad_uword",
+        "what_first_name",
+        "what_last_name",
+        "s_alias",
+        "invalid_punct",
+        "pvt_system",
+        "get_pwd1",
+        "check_pwd2",
+        "v4_confirm_application",
+        "v4_real_name",
+        "v4_data_phone",
+        "v4_choose_video",
+        "v4_choose_charset",
+        "v4_choose_colour",
+        "v4_invalid_choice",
+        "v4_weak_password",
+        "v4_password_mismatch",
+        "v4_name_taken",
+        "v4_no_account",
+        "v4_signed_in",
+        "v4_confirm_logoff",
+    ] {
+        assert!(installed.symbol(symbol).is_some(), "missing {symbol}");
+    }
+}
+
+fn format_directives(bytes: &[u8]) -> Vec<String> {
+    let mut formats = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] != b'%' {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        index += 1;
+        if bytes.get(index) == Some(&b'%') {
+            index += 1;
+            continue;
+        }
+        while bytes
+            .get(index)
+            .is_some_and(|byte| b"-+ #0'0123456789.*hlLjzt".contains(byte))
+        {
+            index += 1;
+        }
+        if bytes
+            .get(index)
+            .is_some_and(|byte| b"diuoxXfFeEgGaAcsp".contains(byte))
+        {
+            index += 1;
+            formats.push(String::from_utf8_lossy(&bytes[start..index]).into_owned());
+        }
+    }
+    formats
+}
+
+fn check_key_editor(system: &Path) {
     let path = system.join("Keys").join("ssh_host_ed25519_key");
     let key = russh::keys::PrivateKey::read_openssh_file(path).unwrap();
     let fingerprint = key
