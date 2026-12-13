@@ -1,2 +1,62 @@
 ; SPDX-License-Identifier: MIT
-; Local menu definitions go here.
+; Starter menus offer only commands with runtime handlers.
+Menu MAIN
+    Title Maximus lobby
+    OptionWidth 28
+    HeaderFile Rip\Lobby RIP
+    Link_Menu MESSAGE "" "M Message desk"
+    Link_Menu FILE "" "F File desk"
+    Link_Menu CHANGE "" "C Account settings"
+    Link_Menu CHAT "" "H Chat and help"
+    Link_Menu SYSOP Sysop "O Operator desk"
+    Userlist "" "U Caller list"
+    Statistics "" "S Call statistics"
+    Version "" "V Server version"
+    Goodbye "" "G Sign off"
+End Menu
+
+; Add message reading and posting after their handlers land (M6).
+Menu MESSAGE
+    Title Message desk
+    OptionWidth 36
+    Leave_Comment "" "C Leave a private comment"
+    Return "" "B Back to lobby"
+End Menu
+
+; Add file browsing and transfers after their handlers land (M7).
+Menu FILE
+    Title File desk
+    OptionWidth 28
+    Display_File Hlp\Files "" "I About file areas"
+    Return "" "B Back to lobby"
+End Menu
+
+Menu CHANGE
+    Title Account settings
+    OptionWidth 28
+    Chg_Password "" "P Change password"
+    Chg_Charset "" "U Character encoding"
+    Chg_Colour "" "C ANSI colours"
+    Chg_Help "" "H Menu detail"
+    Chg_Video "" "V Display mode"
+    Chg_Ssh_Keys "" "K Manage SSH keys"
+    Chg_City "" "L Change location"
+    Chg_Userlist "" "A Caller list visibility"
+    Return "" "B Back to lobby"
+End Menu
+
+; Add live chat when the runtime supports it (M8).
+Menu CHAT
+    Title Chat and help
+    OptionWidth 28
+    Yell "" "P Request the operator"
+    Display_File Hlp\Contents "" "H Getting started"
+    Return "" "B Back to lobby"
+End Menu
+
+Menu SYSOP
+    Title Operator desk
+    OptionWidth 28
+    User_Editor Sysop "E Edit an account"
+    Return "" "B Back to lobby"
+End Menu

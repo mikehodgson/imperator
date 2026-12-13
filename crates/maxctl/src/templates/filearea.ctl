@@ -1,2 +1,7 @@
 ; SPDX-License-Identifier: MIT
-; Local file-area definitions go here.
+FileArea UPLOADS
+    Desc Incoming files
+    ACS Normal
+    Upload File\Uploads
+    Download File\Uploads
+End FileArea

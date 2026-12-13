@@ -22,13 +22,26 @@ const DATABASE: &str = "Maximus.db";
 const HOST_KEY: &str = r"Keys\ssh_host_ed25519_key";
 const SYSOP_LEVEL: u16 = 100;
 const DIRECTORIES: &[&str] = &[
-    "Misc", "Hlp", "Lang", "M", "Rip", "Menus", "Temp", "IPC", "Stage", "Olr", "Msg", "File",
+    "Misc",
+    "Hlp",
+    "Lang",
+    "M",
+    "Rip",
+    "Menus",
+    "Temp",
+    "IPC",
+    "Stage",
+    "Olr",
+    "Msg",
+    "File",
+    "File/Uploads",
 ];
 const CONTROL_FILES: &[(&str, &str)] = &[
     ("access.ctl", include_str!("templates/access.ctl")),
     ("msgarea.ctl", include_str!("templates/msgarea.ctl")),
     ("filearea.ctl", include_str!("templates/filearea.ctl")),
     ("menus.ctl", include_str!("templates/menus.ctl")),
+    ("protocol.ctl", include_str!("templates/protocol.ctl")),
 ];
 
 #[derive(Args)]
@@ -180,7 +193,7 @@ pub(crate) fn run(options: Init) -> Result<()> {
         name = quoted_name,
         sysop = quoted_sysop,
         nodes = nodes,
-        listeners = listeners,
+        listeners = listeners.trim_end().replace('\n', "\n    "),
         database = DATABASE,
     );
     fs::create_dir_all(directory)
@@ -197,7 +210,13 @@ pub(crate) fn run(options: Init) -> Result<()> {
     let database = directory.join(DATABASE);
     write_new(&database, b"")?;
     let db = Database::open(database)?;
-    db.write(|tx| users::insert(tx, &user))?;
+    db.write(|tx| {
+        users::insert(tx, &user)?;
+        max_store::messages::create_area(tx, "GENERAL")?;
+        max_store::messages::create_area(tx, "SYSOP")?;
+        max_store::files::create_area(tx, "UPLOADS")?;
+        Ok(())
+    })?;
     write_new(
         &directory.join("max.ctl"),
         format!("\u{feff}{config}").as_bytes(),

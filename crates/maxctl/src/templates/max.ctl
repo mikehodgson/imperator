@@ -9,17 +9,20 @@ System Section
     Path Temp Temp
     Path Database {database}
     Nodes {nodes}
+    {listeners}
 End System Section
 
-{listeners}
 Include access.ctl
 Include msgarea.ctl
 Include filearea.ctl
 Include menus.ctl
+Include protocol.ctl
 
 Session Section
     Check RIP
+    First Menu MAIN
     Logon Level Normal
+    Comment Area SYSOP
     Uses Logo Misc\Logo
     Uses Welcome Misc\Welcome
     Uses Application Misc\Application

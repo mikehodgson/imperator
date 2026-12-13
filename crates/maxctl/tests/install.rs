@@ -10,14 +10,14 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use max_config::{MadFile, Transport, V3Platform, expand_rle};
+use max_config::{MadFile, MenuDefinitions, SystemConfig, Transport, V3Platform, expand_rle};
 use max_core::access::{AccessContext, AccessEvaluator};
 use max_display::files::{self, ArtOptions, Document, Format, Source, Variant};
 use max_display::interpreter::{self, Action, Host, Profile, Response};
 use max_legacy::mecca::Family;
 use max_paths::SysPath;
 use max_store::password::{PasswordHash, Verification};
-use max_store::users;
+use max_store::{files as stored_files, messages, users};
 use max_term::harness::VirtualScreen;
 use max_term::{ColourDepth, OutputCharset, TerminalEncoder, VideoMode};
 use maxd::Daemon;
@@ -67,6 +67,9 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         .output()
         .unwrap();
     assert!(check.status.success(), "{check:?}");
+    let report = String::from_utf8(check.stdout).unwrap();
+    assert!(report.contains("OK: 0 error(s), 0 warning(s)"), "{report}");
+    check_installed_menus(&system);
     check_installed_language(&system);
     check_installed_displays(&system);
     check_logo_snapshots(&system).await;
@@ -76,6 +79,7 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         "filearea.ctl",
         "msgarea.ctl",
         "menus.ctl",
+        "protocol.ctl",
     ] {
         let text = fs::read_to_string(system.join(file)).unwrap();
         assert!(text.contains("SPDX-License-Identifier: MIT"));
@@ -93,6 +97,15 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     assert_eq!(user.priv_level, 100);
     assert!(matches!(user.password, PasswordHash::Argon2id(_)));
     assert_eq!(user.password.verify(secret).unwrap(), Verification::Match);
+    daemon
+        .database()
+        .read(|db| {
+            assert!(messages::area_by_tag(db, "GENERAL")?.is_some());
+            assert!(messages::area_by_tag(db, "SYSOP")?.is_some());
+            assert!(stored_files::area_by_tag(db, "UPLOADS")?.is_some());
+            Ok(())
+        })
+        .unwrap();
     assert!(
         !fs::read(system.join("Maximus.db"))
             .unwrap()
@@ -104,8 +117,80 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         .await
         .unwrap();
     check_signup_and_login(&daemon).await;
+    check_menu_snapshots(&daemon, secret).await;
     check_key_editor(&system);
     daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+fn check_installed_menus(system: &Path) {
+    let (config, _) = SystemConfig::load(system.join("max.ctl")).unwrap();
+    let menus = MenuDefinitions::parse(&config).unwrap();
+    let matrix = include_str!("../../../docs/compatibility.md")
+        .split("## 2. Menu commands")
+        .nth(1)
+        .unwrap()
+        .split("## 3.")
+        .next()
+        .unwrap();
+    for menu in &menus.menus {
+        for option in &menu.options {
+            let keyword = option.keyword.to_ascii_lowercase();
+            let row = matrix
+                .lines()
+                .filter(|row| row.starts_with("| `"))
+                .find(|row| {
+                    row.split('|')
+                        .nth(1)
+                        .unwrap()
+                        .contains(&format!("`{keyword}`"))
+                })
+                .unwrap_or_else(|| panic!("missing compatibility row for {keyword}"));
+            assert!(row.contains("| IMPLEMENTED |"), "{row}");
+        }
+    }
+    assert!(system.join("File").join("Uploads").is_dir());
+}
+
+async fn check_menu_snapshots(daemon: &Daemon, secret: &str) {
+    let address = daemon.address(Transport::Telnet).unwrap();
+    for (mode, reply) in [
+        ("tty", b"".as_slice()),
+        ("ansi", b"\x1b[?1;2c"),
+        ("rip", b"RIPSCRIP015400\x1b[?1;2cy"),
+    ] {
+        let mut caller = TcpStream::connect(address).await.unwrap();
+        read_until(&mut caller, "\x1b[c").await;
+        if !reply.is_empty() {
+            caller.write_all(reply).await.unwrap();
+        }
+        read_until(&mut caller, "Name: ").await;
+        caller.write_all(b"Test Operator\r").await.unwrap();
+        read_until(&mut caller, "Password: ").await;
+        caller
+            .write_all(format!("{secret}\r").as_bytes())
+            .await
+            .unwrap();
+        let screen = read_until(&mut caller, "Select an option: ").await;
+        let title = screen.find("Maximus lobby:").unwrap();
+        let start = if mode == "rip" {
+            screen.find("!|*|e|c0B|T0010Maximus lobby").unwrap()
+        } else {
+            screen[..title].rfind('\n').map_or(0, |i| i + 1)
+        };
+        let menu = &screen[start..];
+        assert_eq!(menu.contains('\x1b'), mode != "tty", "{menu:?}");
+        let snapshot = menu
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace('\x1b', "<ESC>");
+        insta::assert_snapshot!(format!("fresh-menu-{mode}"), snapshot);
+        caller.write_all(b"o\r").await.unwrap();
+        let operator = read_until(&mut caller, "Select an option: ").await;
+        assert!(operator.contains("Edit an account"), "{operator}");
+        caller.shutdown().await.unwrap();
+    }
 }
 
 fn check_installed_language(system: &Path) {
@@ -427,7 +512,7 @@ async fn check_signup_and_login(daemon: &Daemon) {
     caller.write_all(b"UTF-8\r").await.unwrap();
     read_until(&mut caller, "Colours [").await;
     caller.write_all(b"256\r").await.unwrap();
-    let created = read_until(&mut caller, "Signed in.").await;
+    let created = read_until(&mut caller, "Select an option: ").await;
     assert!(created.contains("Your display preferences"));
     assert!(created.contains("Welcome to "));
     drop(caller);
@@ -440,9 +525,39 @@ async fn check_signup_and_login(daemon: &Daemon) {
         .write_all(format!("{secret}\r").as_bytes())
         .await
         .unwrap();
-    let signed_in = read_until(&mut caller, "Signed in.").await;
+    let signed_in = read_until(&mut caller, "Select an option: ").await;
     assert!(signed_in.contains("Welcome to "));
     assert!(!signed_in.contains(secret));
+    assert!(signed_in.contains("Maximus lobby:"));
+    assert!(!signed_in.contains("Operator desk"));
+    caller.write_all(b"m\r").await.unwrap();
+    let message = read_until(&mut caller, "Select an option: ").await;
+    assert!(message.contains("Leave a private comment"), "{message:?}");
+    caller.write_all(b"c\r").await.unwrap();
+    read_until(&mut caller, "Comment subject").await;
+    caller.write_all(b"Hello operator\r").await.unwrap();
+    read_until(&mut caller, "Enter your private comment.").await;
+    caller
+        .write_all(b"Thanks for the board.\r.\r")
+        .await
+        .unwrap();
+    let message = read_until(&mut caller, "Select an option: ").await;
+    assert!(message.contains("Saved."), "{message}");
+    daemon
+        .database()
+        .read(|db| {
+            let area = messages::area_by_tag(db, "SYSOP")?.unwrap();
+            let message = messages::by_number(db, area.id, 1)?.unwrap().data;
+            assert_eq!(message.to_name, "Test Operator");
+            assert!(message.attributes.contains(messages::Attributes::PRIVATE));
+            Ok(())
+        })
+        .unwrap();
+    caller.write_all(b"b\r").await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+    caller.write_all(b"f\r").await.unwrap();
+    let files = read_until(&mut caller, "Select an option: ").await;
+    assert!(files.contains("About file areas"));
 }
 
 async fn read_until(stream: &mut TcpStream, needle: &str) -> String {
@@ -454,23 +569,13 @@ async fn read_until(stream: &mut TcpStream, needle: &str) -> String {
             assert_ne!(count, 0, "connection ended before {needle:?}: {bytes:?}");
             bytes.extend_from_slice(&chunk[..count]);
             let text = String::from_utf8_lossy(&bytes).into_owned();
-            if text.contains("Enable RIP graphics? [Y/n] ") {
-                stream.write_all(b"n").await.unwrap();
-                bytes.clear();
-                continue;
-            }
-            if text.contains("Enable RIP graphics? [Y/n] ") {
-                stream.write_all(b"n").await.unwrap();
-                bytes.clear();
-                continue;
-            }
             if text.contains(needle) {
                 return text;
             }
         }
     })
     .await
-    .unwrap()
+    .unwrap_or_else(|_| panic!("timed out waiting for {needle:?}"))
 }
 
 fn check_key_editor(system: &Path) {
