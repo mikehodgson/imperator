@@ -1,5 +1,5 @@
 use super::*;
-use max_config::{AccessDefinitions, MenuDefinitions, SystemConfig};
+use max_config::{AccessDefinitions, MenuCommand, MenuDefinitions, SystemConfig};
 use max_term::OutputCharset;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -115,5 +115,108 @@ fn seven_links_can_return_and_display_does_not_push() -> Result<()> {
     }
     assert_eq!(session.current.names[0], "MAIN");
     assert!(session.return_to_parent());
+    Ok(())
+}
+
+#[test]
+fn command_matrix_matches_the_runtime_for_every_keyword() -> Result<()> {
+    use std::collections::BTreeMap;
+
+    use super::dispatch::Handler;
+
+    let document = include_str!("../../../../docs/compatibility.md");
+    let section = document
+        .split("## 2. Menu commands")
+        .nth(1)
+        .and_then(|tail| tail.split("## 3.").next())
+        .ok_or_else(|| anyhow::anyhow!("missing command matrix"))?;
+    let mut documented = BTreeMap::new();
+    for row in section.lines().filter(|row| row.starts_with("| `")) {
+        let columns: Vec<_> = row.split('|').map(str::trim).collect();
+        let status = columns[3];
+        assert!(
+            matches!(status, "IMPLEMENTED" | "TODO" | "UNSUPPORTED"),
+            "unexpected status in {row}"
+        );
+        for keyword in columns[1].split('`').skip(1).step_by(2) {
+            assert!(
+                documented.insert(keyword, status).is_none(),
+                "duplicate {keyword}"
+            );
+        }
+    }
+    for &(keyword, command) in MenuCommand::keywords() {
+        assert_eq!(MenuCommand::from_keyword(keyword), Some(command));
+        let status = documented
+            .remove(keyword)
+            .ok_or_else(|| anyhow::anyhow!("{keyword} is missing from the compatibility matrix"))?;
+        assert_eq!(
+            Handler::from(command) != Handler::Unavailable,
+            status == "IMPLEMENTED",
+            "{keyword} does not match its documented status"
+        );
+    }
+    assert!(
+        documented.is_empty(),
+        "unrecognized matrix keywords: {documented:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn visibility_and_execution_share_access_and_terminal_filters() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("menus.ctl");
+    std::fs::write(
+        &path,
+        r#"Menu MAIN
+Local NoRIP UsrRemote Return "/1" "Allowed"
+NoDsp Return "" "Hidden"
+UsrLocal Return "" "Console"
+RIP Return "" "Graphics"
+End Menu
+"#,
+    )?;
+    let (config, _) = SystemConfig::load(path)?;
+    let menus = MenuDefinitions::parse(&config)?;
+    let menu = &menus.menus[0];
+    let context = AccessContext {
+        privilege: 0,
+        real_privilege: 0,
+        keys: 1,
+        name: String::new(),
+        alias: String::new(),
+    };
+    let mut caller = Caller {
+        access: &AccessEvaluator::default(),
+        context: &context,
+        area: AreaTypes::LOCAL,
+        local: false,
+        rip: false,
+    };
+    let visible = String::from_utf8(generated(
+        menu,
+        "Main",
+        &caller,
+        Help::Novice,
+        80,
+        TerminalEncoder::new(VideoMode::Tty, OutputCharset::Utf8),
+    )?)?;
+    assert!(visible.contains("A)llowed"));
+    assert!(!visible.contains("H)idden") && caller.allows(&menu.options[1]));
+    assert!(!caller.allows(&menu.options[2]));
+    assert!(!caller.allows(&menu.options[3]));
+    caller.rip = true;
+    assert!(!caller.allows(&menu.options[0]) && caller.allows(&menu.options[3]));
+    caller.rip = false;
+    caller.area = AreaTypes::ECHO;
+    assert!(!caller.allows(&menu.options[0]));
+    caller.area = AreaTypes::LOCAL;
+    let keyless = AccessContext {
+        keys: 0,
+        ..context.clone()
+    };
+    caller.context = &keyless;
+    assert!(!caller.allows(&menu.options[0]));
     Ok(())
 }

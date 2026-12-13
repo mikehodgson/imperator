@@ -51,6 +51,8 @@ pub enum MenuCommand {
     XternConcur = 205,
     /// `Goodbye`: log off.
     Goodbye = 301,
+    /// `Statistics`: show system statistics (named in v4; v3 reserves this code).
+    Statistics = 302,
     /// `Yell`: page the sysop.
     Yell = 303,
     /// `Userlist`: list users.
@@ -255,6 +257,7 @@ const COMMANDS: &[(&str, MenuCommand)] = &[
     ("xtern_chain", MenuCommand::XternChain),
     ("xtern_concur", MenuCommand::XternConcur),
     ("goodbye", MenuCommand::Goodbye),
+    ("statistics", MenuCommand::Statistics),
     ("yell", MenuCommand::Yell),
     ("userlist", MenuCommand::Userlist),
     ("version", MenuCommand::Version),

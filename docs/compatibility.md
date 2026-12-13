@@ -71,25 +71,27 @@ The status column uses these values:
 ## 2. Menu commands (`menus.ctl`)
 
 Source: the `option` enum and keyword table in v3 `max/option.h`. Aliases are noted in the keyword column.
+`IMPLEMENTED` commands have a runtime handler; `TODO` and `UNSUPPORTED` commands
+use a localized unavailable handler if selected. A test checks every keyword and alias against this table.
 
 ### Misc block
 
 | Keyword | Story | Status | Notes |
 |---|---|---|---|
-| `display_menu` | M5-E01-S02 | TODO | |
-| `display_file` | M5-E01-S02 | TODO | |
-| `message` | M5-E01-S02 | TODO | Go to the message menu |
-| `file` | M5-E01-S02 | TODO | Go to the file menu |
-| `other` | M5-E01-S02 | TODO | |
-| `press_enter` | M5-E01-S02 | TODO | |
-| `key_poke` | M5-E01-S02 | TODO | |
-| `clear_stacked` | M5-E01-S02 | TODO | |
-| `if` | M5-E01-S02 | TODO | |
-| `menupath` | M5-E01-S02 | TODO | |
-| `cls` | M5-E01-S02 | TODO | |
+| `display_menu` | M5-E01-S02 | IMPLEMENTED | |
+| `display_file` | M5-E01-S02 | IMPLEMENTED | |
+| `message` | M5-E01-S02 | IMPLEMENTED | Go to the message menu |
+| `file` | M5-E01-S02 | IMPLEMENTED | Go to the file menu |
+| `other` | M5-E01-S02 | IMPLEMENTED | Return to the configured initial menu |
+| `press_enter` | M5-E01-S02 | IMPLEMENTED | |
+| `key_poke` | M5-E01-S02 | IMPLEMENTED | |
+| `clear_stacked` | M5-E01-S02 | IMPLEMENTED | |
+| `if` | M5-E01-S02 | IMPLEMENTED | ACS condition for `Then` and `Else` options |
+| `menupath` | M5-E01-S02 | IMPLEMENTED | Alternate `menus.ctl`; does not load compiled `.mnu` |
+| `cls` | M5-E01-S02 | IMPLEMENTED | |
 | `mex` | M9-E02-S06 | TODO | |
-| `link_menu` | M5-E01-S02 | TODO | |
-| `return` | M5-E01-S02 | TODO | |
+| `link_menu` | M5-E01-S02 | IMPLEMENTED | Seven nested links |
+| `return` | M5-E01-S02 | IMPLEMENTED | |
 
 ### Xtern block
 
@@ -106,13 +108,13 @@ Source: the `option` enum and keyword table in v3 `max/option.h`. Aliases are no
 | Keyword | Story | Status | Notes |
 |---|---|---|---|
 | `goodbye` | M5-E02-S02 | TODO | |
-| `statistics` | M5-E02-S02 | TODO | Commented out of the v3 keyword table |
+| `statistics` | M5-E02-S02 | TODO | Accepted in v4; commented out of the v3 keyword table |
 | `yell` | M8-E02-S05 | TODO | |
 | `userlist` | M5-E02-S02 | TODO | |
 | `version` | M5-E02-S02 | TODO | |
 | `user_editor` | M5-E02-S03 | TODO | |
 | `leave_comment` | M5-E02-S02 | TODO | |
-| `climax` | M5-E01-S03 | TODO | Undocumented; investigate, likely UNSUPPORTED |
+| `climax` | M5-E01-S03 | UNSUPPORTED | Legacy command has no v3 behaviour |
 
 ### Message block
 

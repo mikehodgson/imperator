@@ -435,6 +435,9 @@ Menu Lobby
     NoDsp If "name=Ada_Lovelace" "" "C condition"
     Then Display_File right "" "C allowed"
     Else Display_File wrong "" "C denied"
+    NoDsp Key_Poke c "" "K chain"
+    NoDsp MenuPath Alt "" "P use alternate definitions"
+    NoDsp Display_Menu REMOTE "" "P open alternate menu"
     Userlist "" "Unavailable"
     Return "" "Quit"
 End Menu
@@ -453,6 +456,12 @@ End Menu
     std::fs::write(root.join("custom.bbs"), "Custom side room\r\n").unwrap();
     std::fs::write(root.join("wrong.bbs"), "Should not appear\r\n").unwrap();
     std::fs::write(root.join("right.bbs"), "Conditional display\r\n").unwrap();
+    std::fs::create_dir(root.join("Alt")).unwrap();
+    std::fs::write(
+        root.join("Alt").join("menus.ctl"),
+        "Menu REMOTE\nTitle Alternate desk\nReturn \"\" \"Quit\"\nEnd Menu\n",
+    )
+    .unwrap();
     let daemon = Daemon::start(root).await.unwrap();
     add_account(&daemon).await;
 
@@ -472,12 +481,16 @@ End Menu
 
     client.write_all(b"r\r").await.unwrap();
     read_until(&mut client, "Select an option: ").await;
-    client.write_all(b"c\r").await.unwrap();
+    client.write_all(b"k\r").await.unwrap();
     let conditional = read_until(&mut client, "Select an option: ").await;
     assert!(conditional.contains("Conditional display"), "{conditional}");
     assert!(!conditional.contains("Should not appear"));
     client.write_all(b"u\r").await.unwrap();
-    read_until(&mut client, "This command is not available yet.").await;
+    let unavailable = read_until(&mut client, "Select an option: ").await;
+    assert!(unavailable.contains("This command is not available yet."));
+    client.write_all(b"p\r").await.unwrap();
+    let alternate = read_until(&mut client, "Select an option: ").await;
+    assert!(alternate.contains("Alternate desk"));
     client.write_all(b"q\r").await.unwrap();
     read_until(&mut client, "Goodbye!").await;
     daemon.shutdown("done", Duration::from_secs(2)).await;
