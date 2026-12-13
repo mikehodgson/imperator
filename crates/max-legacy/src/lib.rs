@@ -14,6 +14,7 @@ pub mod callers;
 pub mod files;
 mod hash;
 pub mod lastread;
+pub mod mecca;
 mod read;
 pub mod sdm;
 pub mod squish;
