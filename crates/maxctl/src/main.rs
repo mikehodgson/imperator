@@ -29,8 +29,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create a fresh Maximus system.
-    Init(install::Init),
+    /// Create a fresh Maximus system or explicitly upgrade from v3.
+    Init(Box<install::Init>),
     /// Configuration tools.
     #[command(subcommand)]
     Config(ConfigCommand),
@@ -80,16 +80,11 @@ fn main() -> Result<ExitCode> {
     max_core::telemetry::init("warn")?;
     match cli.command {
         Command::Init(options) => {
-            install::run(options)?;
+            install::run(*options)?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Config(ConfigCommand::Check { path }) => {
-            let entry = if path.is_dir() {
-                path.join("max.ctl")
-            } else {
-                path
-            };
-            let check = ConfigCheck::run(&entry);
+            let check = ConfigCheck::run(&path);
             print!("{}", render(&check));
             Ok(if check.has_errors() {
                 ExitCode::FAILURE
@@ -212,12 +207,7 @@ where
 }
 
 fn resolve_endpoint(system: &Path) -> Result<Endpoint> {
-    let entry = if system.is_dir() {
-        system.join("max.ctl")
-    } else {
-        system.to_path_buf()
-    };
-    let (config, diagnostics) = SystemConfig::load(&entry)
+    let (config, diagnostics) = SystemConfig::load(system)
         .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;
     let settings = MaxCtlSettings::parse(&config)
         .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;

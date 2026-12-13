@@ -111,18 +111,46 @@ pub struct SystemConfig {
 }
 
 impl SystemConfig {
-    /// Loads an entry control file with its directory as the system root.
+    /// Loads an entry control file, or `max.ctl` in a system directory.
     ///
     /// # Errors
     ///
     /// Returns a located error on invalid syntax or an I/O or include failure.
     pub fn load(path: impl AsRef<Path>) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
-        let path = path.as_ref();
+        Self::load_system(path.as_ref(), None)
+    }
+
+    /// Loads proposed contents in place of the entry control file without writing them.
+    /// Includes still come from disk and resolve relative to the real system directory.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::load`], including if the existing entry cannot be resolved.
+    pub fn load_with_contents(
+        path: impl AsRef<Path>,
+        contents: &[u8],
+    ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
+        Self::load_system(path.as_ref(), Some(contents))
+    }
+
+    fn load_system(
+        path: &Path,
+        contents: Option<&[u8]>,
+    ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
+        let directory_entry;
+        let path = if path.is_dir() {
+            directory_entry = SysPath::new(path)
+                .and_then(|resolver| resolver.resolve_existing("max.ctl"))
+                .map_err(|error| Diagnostic::error(start(path), error.to_string()))?;
+            &directory_entry
+        } else {
+            path
+        };
         let entry = canonical_entry(path)?;
         let root = entry.parent().unwrap_or(&entry);
         let resolver = SysPath::new(root)
             .map_err(|error| Diagnostic::error(start(path), error.to_string()))?;
-        Self::load_entry(&entry, &resolver)
+        Self::load_entry(&entry, &resolver, contents)
     }
 
     /// Loads an entry control file using an explicit system-root and remap policy for includes.
@@ -135,10 +163,14 @@ impl SystemConfig {
         entry: impl AsRef<Path>,
         resolver: &SysPath,
     ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
-        Self::load_entry(&canonical_entry(entry.as_ref())?, resolver)
+        Self::load_entry(&canonical_entry(entry.as_ref())?, resolver, None)
     }
 
-    fn load_entry(entry: &Path, resolver: &SysPath) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
+    fn load_entry(
+        entry: &Path,
+        resolver: &SysPath,
+        contents: Option<&[u8]>,
+    ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
         let mut loader = Loader {
             resolver,
             active: Vec::new(),
@@ -150,7 +182,11 @@ impl SystemConfig {
                 items: Vec::new(),
             },
         };
-        loader.read(entry, &start(entry))?;
+        if let Some(bytes) = contents {
+            loader.parse_file(entry, bytes)?;
+        } else {
+            loader.read(entry, &start(entry))?;
+        }
         Ok((loader.config, loader.diagnostics))
     }
 }
@@ -205,7 +241,11 @@ impl Loader<'_> {
                 format!("cannot read {}: {error}", path.display()),
             )
         })?;
-        let lines = lex(path, &bytes)?;
+        self.parse_file(path, &bytes)
+    }
+
+    fn parse_file(&mut self, path: &Path, bytes: &[u8]) -> Result<(), Diagnostic> {
+        let lines = lex(path, bytes)?;
         self.active.push(path.to_owned());
         self.config.files.push(path.to_owned());
         let result = self.parse(lines);

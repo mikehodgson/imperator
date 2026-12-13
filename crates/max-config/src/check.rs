@@ -64,27 +64,36 @@ impl ConfigCheck {
     /// it is mapped to the directory containing `entry`, as a migrated v3 tree expects.
     pub fn run(entry: impl AsRef<Path>) -> Self {
         let entry = entry.as_ref();
-        let mut check = Self {
-            entry: entry.to_owned(),
-            files: Vec::new(),
-            diagnostics: Vec::new(),
-            summary: CheckSummary::default(),
-        };
-        let config = match SystemConfig::load(entry) {
+        match SystemConfig::load(entry) {
             Ok((config, diagnostics)) => {
-                check.diagnostics.extend(diagnostics);
-                config
+                let mut check = Self::from_config(&config, diagnostics);
+                if !entry.is_dir() {
+                    entry.clone_into(&mut check.entry);
+                }
+                check
             }
-            Err(error) => {
-                check.diagnostics.push(error);
-                return check;
-            }
+            Err(error) => Self {
+                entry: entry.to_owned(),
+                files: Vec::new(),
+                diagnostics: vec![error],
+                summary: CheckSummary::default(),
+            },
+        }
+    }
+
+    /// Checks an already loaded configuration, including its referenced files.
+    pub fn from_config(config: &SystemConfig, diagnostics: Vec<Diagnostic>) -> Self {
+        let mut check = Self {
+            entry: config.entry.clone(),
+            files: Vec::new(),
+            diagnostics,
+            summary: CheckSummary::default(),
         };
         for file in &config.files {
             check.add_file(file.clone());
         }
         check.summary.control_files = check.files.len();
-        check.check_config(&config);
+        check.check_config(config);
         check
     }
 

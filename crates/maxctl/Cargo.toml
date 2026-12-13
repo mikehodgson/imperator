@@ -16,16 +16,18 @@ jiff.workspace = true
 max-admin.workspace = true
 max-config.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
+max-import = { path = "../max-import" }
 max-paths.workspace = true
 max-store.workspace = true
 rpassword.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tracing.workspace = true
 
 [dev-dependencies]
 maxd = { path = "../maxd" }
 russh.workspace = true
-tempfile.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

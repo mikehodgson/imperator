@@ -15,6 +15,9 @@ Start the installed system with `maxd --system <directory>`. At this stage
 callers see the placeholder session; menus, screens, and language content
 are added in later milestones.
 
+To keep an existing v3 system instead, follow the
+[guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init).
+
 Maximus v4 reads `max.ctl` directly; SILT-generated `.prm` files are not
 required. See the [complete v3 keyword inventory](v3-reference/config-keywords.md)
 and [control-file syntax](v3-reference/config-syntax.md).

@@ -12,6 +12,8 @@ use max_store::Database;
 use max_store::password::PasswordHash;
 use max_store::users::{self, User};
 
+mod upgrade;
+
 const DATABASE: &str = "Maximus.db";
 const HOST_KEY: &str = r"Keys\ssh_host_ed25519_key";
 const SYSOP_LEVEL: u16 = 100;
@@ -28,24 +30,34 @@ const CONTROL_FILES: &[(&str, &str)] = &[
 #[derive(Args)]
 pub(crate) struct Init {
     /// New or empty system directory.
-    directory: PathBuf,
+    #[arg(required_unless_present = "upgrade", conflicts_with = "upgrade")]
+    directory: Option<PathBuf>,
+    /// Explicitly upgrade an existing v3 system directory.
+    #[arg(long, value_name = "DIRECTORY")]
+    upgrade: Option<PathBuf>,
+    /// Preview the configuration and run the importer without changing the system.
+    #[arg(long, requires = "upgrade")]
+    dry_run: bool,
+    /// Map an additional DOS prefix to a native path during upgrade. Repeat as needed.
+    #[arg(long, requires = "upgrade", num_args = 2, value_names = ["DOS_PREFIX", "NATIVE_PATH"])]
+    path_remap: Vec<String>,
     /// Use flags and defaults instead of prompting.
     #[arg(long)]
     non_interactive: bool,
     /// Name displayed to callers.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "upgrade")]
     name: Option<String>,
     /// Sysop account name.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "upgrade")]
     sysop: Option<String>,
     /// Sysop password; prefer --password-stdin to keep it out of process arguments.
-    #[arg(long, conflicts_with = "password_stdin")]
+    #[arg(long, conflicts_with_all = ["password_stdin", "upgrade"])]
     sysop_password: Option<String>,
     /// Read one line from standard input for the sysop password.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "upgrade")]
     password_stdin: bool,
     /// Maximum number of simultaneous callers (default 32).
-    #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+    #[arg(long, conflicts_with = "upgrade", value_parser = clap::value_parser!(u16).range(1..))]
     nodes: Option<u16>,
     #[command(flatten)]
     listeners: Listeners,
@@ -98,13 +110,34 @@ impl Listeners {
 }
 
 pub(crate) fn run(options: Init) -> Result<()> {
-    let directory = &options.directory;
+    if let Some(directory) = options.upgrade {
+        return upgrade::run(
+            &directory,
+            options.dry_run,
+            options.listeners,
+            &options.path_remap,
+        );
+    }
+    let directory = options
+        .directory
+        .as_deref()
+        .context("missing installation directory")?;
     match fs::read_dir(directory) {
-        Ok(mut entries) => ensure!(
-            entries.next().transpose()?.is_none(),
-            "{} is not empty; choose a new or empty directory",
-            directory.display()
-        ),
+        Ok(mut entries) => {
+            if upgrade::legacy_entry(directory)?.is_some() {
+                bail!(
+                    "{} contains an existing system (max.ctl or max.prm); no files were changed.\n\
+                     Choose a new or empty directory for a fresh install, or use \
+                     `maxctl init --upgrade <directory> --dry-run` to preview a v3 upgrade.",
+                    directory.display()
+                );
+            }
+            ensure!(
+                entries.next().transpose()?.is_none(),
+                "{} is not empty; choose a new or empty directory",
+                directory.display()
+            );
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => {
             return Err(error).with_context(|| format!("cannot list {}", directory.display()));
