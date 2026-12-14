@@ -5,6 +5,7 @@ mod external;
 mod protocol_log;
 pub mod telnet;
 mod template;
+pub mod zmodem;
 
 pub use external::{CallerLink, ExternalTransfer, TransferError, TransferReport};
 pub use protocol_log::{Direction, LoggedFile, parse_log};
