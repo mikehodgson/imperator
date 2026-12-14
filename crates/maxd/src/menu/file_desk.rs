@@ -1,3 +1,5 @@
+mod upload;
+
 use std::time::Duration;
 use std::{fmt::Write as _, fs, path::PathBuf};
 
@@ -304,6 +306,9 @@ impl Session<'_> {
             MenuCommand::FileDownload => {
                 self.download_files(login, io, user, &area, argument)
                     .await?;
+            }
+            MenuCommand::FileUpload => {
+                self.upload_files(login, io, user, &area, argument).await?;
             }
             _ => bail!("not a current-file-area command"),
         }

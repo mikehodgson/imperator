@@ -78,6 +78,17 @@ References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
   before transfer. Successful transfers update per-file download counts and
   the caller's lifetime and daily KB/file counters.
 
+- `File_Upload` receives one Xmodem file, a Ymodem batch, or one Zmodem file
+  into a private staging directory under the active area's configured upload
+  path. A catalogue duplicate in any area is rejected before publication.
+  ZIP uploads use a bounded in-memory `FILE_ID.DIZ` description; other archive
+  formats may use the configured `Extract` command, and files without a usable
+  description prompt the caller. `Upload Check Virus <command>` runs against
+  the staged payload before it is published. A missing, timed-out, or
+  unsuccessful hook preserves the hidden staging directory for manual review.
+  Successful uploads update the catalogue, caller upload counters, and the
+  configured upload time reward.
+
 ## Generated files
 
 The FB utility writes these into the area's file directory. The base name follows the FILES.BBS name (for example `FILES.DAT`, `FILES.IDX`, `FILES.DMP`).

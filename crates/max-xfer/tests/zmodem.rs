@@ -9,7 +9,8 @@ use std::{
 
 use max_paths::SysPath;
 use max_xfer::zmodem::{
-    Error, SendFile, receive, receive_to_area, safe_name, send, send_bytes_with_receipt,
+    Error, ReceivedFile, SendFile, receive, receive_to_area, safe_name, send,
+    send_bytes_with_receipt, stage_received_to_area,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, copy_bidirectional, join},
@@ -107,6 +108,33 @@ fn zmodem_accepts_only_portable_upload_basenames() {
         assert!(!safe_name(name), "accepted {name:?}");
     }
     assert!(safe_name("News 2026.zip"));
+}
+
+#[tokio::test]
+#[allow(clippy::unwrap_used)]
+async fn staged_upload_can_be_kept_for_quarantine() {
+    let directory = tempfile::tempdir().unwrap();
+    let upload = directory.path().join("uploads");
+    std::fs::create_dir(&upload).unwrap();
+    let paths = SysPath::new(directory.path()).unwrap();
+    let staged = stage_received_to_area(
+        ReceivedFile {
+            name: "blocked.zip".into(),
+            bytes: b"blocked payload".to_vec(),
+            modified: None,
+        },
+        &paths,
+        "uploads",
+    )
+    .await
+    .unwrap();
+
+    let quarantine = staged.quarantine();
+    assert!(quarantine.starts_with(upload));
+    assert_eq!(
+        std::fs::read(quarantine.join("payload")).unwrap(),
+        b"blocked payload"
+    );
 }
 
 #[tokio::test]

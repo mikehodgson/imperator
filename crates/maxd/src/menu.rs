@@ -114,6 +114,7 @@ pub(crate) struct Menus {
     bbs_name: String,
     sysop_name: String,
     sysop_level: Option<u16>,
+    upload_scan_command: Option<String>,
 }
 
 impl Menus {
@@ -161,6 +162,29 @@ impl Menus {
                         .is_some_and(|alias| alias.eq_ignore_ascii_case("sysop"))
             })
             .map(|class| class.level);
+        let upload_scan_command = settings
+            .session
+            .iter()
+            .rev()
+            .find(|entry| entry.keyword == SessionKeyword::Upload)
+            .filter(|entry| {
+                entry
+                    .arguments
+                    .first()
+                    .is_some_and(|argument| argument.is_keyword("check"))
+                    && entry
+                        .arguments
+                        .get(1)
+                        .is_some_and(|argument| argument.is_keyword("virus"))
+            })
+            .map(|entry| {
+                entry.arguments[2..]
+                    .iter()
+                    .map(|argument| argument.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .filter(|command| !command.trim().is_empty());
         let barricades = message_areas::Barricades::load(&paths, &areas);
         let evaluator = access.evaluator();
         Ok(Self {
@@ -182,6 +206,7 @@ impl Menus {
             access_classes: access.classes.clone(),
             main: main_commands::Settings::new(settings),
             sysop_level,
+            upload_scan_command,
             paths,
             areas,
             file_areas,

@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::unused_async_trait_impl)]
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Cursor, Write as _};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -56,6 +56,7 @@ Access Sysop
 End Access
 FileArea PUBLIC
  Download Public
+ Upload Public
  Type DateAuto
 End FileArea
 FileDivisionBegin EXTRA Caller unused Extra downloads
@@ -81,6 +82,7 @@ Menu MAIN
  File_Type "" "V View"
  File_Tag "" "G Download queue"
  File_Download "" "D Download"
+ File_Upload "" "U Upload"
 End Menu
 "#
         ),
@@ -154,6 +156,47 @@ fn write_file_desk_fixtures(root: &Path) {
         b"FILE.SCR in configured archive",
     )
     .unwrap();
+}
+
+fn upload_archive(description: &[u8]) -> Vec<u8> {
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    archive
+        .start_file("FILE_ID.DIZ", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    archive.write_all(description).unwrap();
+    archive.finish().unwrap().into_inner()
+}
+
+async fn upload_zmodem_file(daemon: &Daemon, name: &str, bytes: &[u8]) -> String {
+    let socket = telnet_logo(daemon.address(Transport::Telnet).unwrap())
+        .await
+        .0;
+    let (rx, mut tx) = tokio::io::split(telnet_data(socket));
+    let mut rx = tokio::io::BufReader::new(rx);
+    tx.write_all(b"Ada Lovelace\r").await.unwrap();
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Password: ", "analytical-engine\r"),
+            ("Select an option: ", "u\r"),
+            ("Start a Zmodem upload now.\r\n", ""),
+        ],
+    )
+    .await;
+    max_xfer::zmodem::send_bytes(&mut rx, &mut tx, name, bytes, None, Duration::from_secs(10))
+        .await
+        .unwrap();
+    let output = read_until(&mut rx, "Select an option: ").await;
+    drop((rx, tx));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while daemon.server().nodes().in_use() != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    output
 }
 
 async fn file_desk_login(daemon: &Daemon) -> TcpStream {
@@ -295,6 +338,153 @@ async fn file_download_sends_the_selected_file_and_updates_accounting() {
         .unwrap();
     let log = std::fs::read_to_string(root.path().join("transfer.log")).unwrap();
     assert!(log.contains("File download manual.zip (1 KB) by Ada Lovelace"));
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_upload_extracts_diz_and_updates_accounting() {
+    use max_store::files;
+
+    let (root, daemon, id) = file_desk_fixture().await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.settings.default_protocol = -6;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let bytes = upload_archive(b"Uploaded through the file desk\r\nsecond line\r\n");
+    let output = upload_zmodem_file(&daemon, "new-upload.zip", &bytes).await;
+    assert!(output.contains("Uploaded 1 file(s)."), "{output}");
+
+    daemon
+        .database()
+        .read_async(move |db| {
+            let user = users::get_active(db, id)?;
+            assert_eq!(user.stats.kb_uploaded, 1);
+            assert_eq!(user.stats.files_uploaded, 1);
+            let area = files::area_by_tag(db, "PUBLIC")?.unwrap();
+            let file = files::find(db, area.id, "new-upload.zip")?.unwrap();
+            assert_eq!(
+                file.data.as_file().unwrap().description,
+                ["Uploaded through the file desk", "second line"]
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(root.path().join("Public").join("new-upload.zip")).unwrap(),
+        bytes
+    );
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_upload_rejects_a_duplicate_in_another_area() {
+    use max_store::files::{self, EntryData, FileData};
+
+    let (root, daemon, id) = file_desk_fixture().await;
+    daemon
+        .database()
+        .write_async(|db| {
+            let area = files::area_by_tag(db, "EXTRA.SECOND")?.unwrap();
+            files::append(
+                db,
+                area.id,
+                &EntryData::File(FileData {
+                    name: "duplicate.zip".into(),
+                    ..FileData::default()
+                }),
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.settings.default_protocol = -6;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let bytes = upload_archive(b"Duplicate file description\r\n");
+    let output = upload_zmodem_file(&daemon, "duplicate.zip", &bytes).await;
+    assert!(
+        output.contains("That file or file area is not available."),
+        "{output}"
+    );
+    assert!(!root.path().join("Public").join("duplicate.zip").exists());
+    daemon
+        .database()
+        .read_async(move |db| {
+            let user = users::get_active(db, id)?;
+            assert_eq!(user.stats.files_uploaded, 0);
+            let matches = files::locate(db, "duplicate.zip")?;
+            assert_eq!(matches.len(), 1);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_upload_scan_failure_quarantines_the_staged_file() {
+    let (root, daemon, id) = file_desk_fixture().await;
+    let max_ctl = std::fs::read_to_string(root.path().join("max.ctl")).unwrap();
+    std::fs::write(
+        root.path().join("max.ctl"),
+        max_ctl.replace(
+            "Uses Filename_Format FileHelp",
+            "Uses Filename_Format FileHelp\n Upload Check Virus missing-scan-hook",
+        ),
+    )
+    .unwrap();
+    daemon.shutdown("restart", Duration::from_secs(1)).await;
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.settings.default_protocol = -6;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let bytes = upload_archive(b"Quarantined file description\r\n");
+    let output = upload_zmodem_file(&daemon, "quarantine.zip", &bytes).await;
+    assert!(
+        output.contains("could not be verified and was quarantined"),
+        "{output}"
+    );
+    let quarantined = std::fs::read_dir(root.path().join("Public"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".max-upload-")
+        })
+        .expect("failed scan keeps a hidden upload staging directory");
+    assert_eq!(
+        std::fs::read(quarantined.path().join("payload")).unwrap(),
+        bytes
+    );
+    daemon
+        .database()
+        .read_async(move |db| {
+            let user = users::get_active(db, id)?;
+            assert_eq!(user.stats.files_uploaded, 0);
+            Ok(())
+        })
+        .await
+        .unwrap();
     daemon.shutdown("done", Duration::from_secs(1)).await;
 }
 
@@ -1072,7 +1262,7 @@ End Menu
 
 fn qwk_member(bytes: &[u8], name: &str) -> Vec<u8> {
     use std::io::Read as _;
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut file = zip.by_name(name).unwrap();
     let mut data = Vec::new();
     file.read_to_end(&mut data).unwrap();

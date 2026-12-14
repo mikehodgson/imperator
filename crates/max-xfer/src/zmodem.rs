@@ -484,7 +484,7 @@ pub struct StagedFile {
     /// Reported modification time in seconds since the Unix epoch, if present.
     pub modified: Option<u32>,
     path: PathBuf,
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
 }
 
 impl StagedFile {
@@ -492,6 +492,12 @@ impl StagedFile {
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Keeps the staged directory in place for manual inspection after validation fails.
+    #[must_use]
+    pub fn quarantine(self) -> PathBuf {
+        self.directory.keep()
     }
 }
 
@@ -517,9 +523,33 @@ where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
+    let directory = staging_directory(paths, upload).await?;
+    let file = receive(input, output, max_bytes, limit, prefix).await?;
+    tokio::task::spawn_blocking(move || stage(file, directory))
+        .await
+        .map_err(io::Error::other)?
+}
+
+/// Stages a received file inside a configured upload area for validation.
+///
+/// # Errors
+///
+/// Returns an unsafe or missing area path, or a staging I/O error.
+pub async fn stage_received_to_area(
+    file: ReceivedFile,
+    paths: &SysPath,
+    upload: &str,
+) -> Result<StagedFile, Error> {
+    let directory = staging_directory(paths, upload).await?;
+    tokio::task::spawn_blocking(move || stage(file, directory))
+        .await
+        .map_err(io::Error::other)?
+}
+
+async fn staging_directory(paths: &SysPath, upload: &str) -> Result<tempfile::TempDir, Error> {
     let paths = paths.clone();
     let upload = upload.to_owned();
-    let directory = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let root = paths.resolve_existing(&upload)?;
         Ok::<_, Error>(
             tempfile::Builder::new()
@@ -528,11 +558,7 @@ where
         )
     })
     .await
-    .map_err(io::Error::other)??;
-    let file = receive(input, output, max_bytes, limit, prefix).await?;
-    tokio::task::spawn_blocking(move || stage(file, directory))
-        .await
-        .map_err(io::Error::other)?
+    .map_err(io::Error::other)?
 }
 
 fn stage(file: ReceivedFile, directory: tempfile::TempDir) -> Result<StagedFile, Error> {
@@ -553,7 +579,7 @@ fn stage(file: ReceivedFile, directory: tempfile::TempDir) -> Result<StagedFile,
         size: file.bytes.len() as u64,
         modified: file.modified,
         path,
-        _directory: directory,
+        directory,
     })
 }
 

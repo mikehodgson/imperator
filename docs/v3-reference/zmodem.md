@@ -31,6 +31,10 @@ time to a private, randomly named staging directory inside that upload
 directory. The sender's basename is metadata only. An abort leaves no
 staged file, and dropping the staged result removes it. Publishing and
 accounting happen after the separate upload-flow checks, not in the protocol.
+Xmodem and Ymodem uploads use the same staging helper after their bounded
+receivers complete. A failed configured upload-check keeps the staging
+directory, including its `payload`, for manual review; successful publication
+copies the file under its validated basename and then drops the staging copy.
 
 The session transfer boundary uses transparent Telnet data with IAC doubling,
 or raw SSH channel data. It suspends the idle timer and restores text mode

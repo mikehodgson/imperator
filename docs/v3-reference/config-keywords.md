@@ -82,7 +82,7 @@ directives instead.
 | `Format` | `Time`, `Date`, `MsgHeader`, `MsgFormat`, `MsgFooter`, `FileHeader`, `FileFormat`, `FileFooter`. |
 | `Define` | `Cume`, `Time`, `Logon`, `File`. |
 | `Ratio` | `Threshold`. |
-| `Upload` | `Check Dupe`/`Dupe`, `Check Dupe Extension`, `Check Virus`, `Reward`, `Log`, `.BBS`, `Space Free`. |
+| `Upload` | `Check Virus <command>` runs the configured executable on a staged file before publication; a failed check leaves it quarantined. Other v3 upload subkeywords are not yet interpreted. |
 | `MailChecker` | `Kill`, `Reply`. |
 | `Local` | `Editor`, `Input`. |
 | `Comment` | Log-off comment settings. |
