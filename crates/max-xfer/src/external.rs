@@ -156,7 +156,7 @@ impl ExternalTransfer<'_> {
         let handoff = Handoff::prepare(io, &link)?;
         values.handle.clone_from(&handoff.handle);
         let command_line = expand(template, &values);
-        let mut command = build_command(&command_line, &self.work_dir)
+        let mut command = self::command_line(&command_line, &self.work_dir)
             .ok_or_else(|| TransferError::EmptyCommand(name.clone()))?;
         command.current_dir(&self.work_dir).stderr(Stdio::piped());
         if let Some(log) = &log_path {
@@ -258,7 +258,10 @@ fn remove_if_present(path: &Path) -> Result<(), TransferError> {
 ///
 /// Words are separated by whitespace, and double quotes group a word. On Windows the text
 /// after the program is passed to it unchanged, so the program sees the quoting as written.
-fn build_command(line: &str, work_dir: &Path) -> Option<Command> {
+/// Parses a trusted configuration command line without invoking a shell.
+///
+/// A bare executable name is looked up in `work_dir` before `PATH`.
+pub fn command_line(line: &str, work_dir: &Path) -> Option<Command> {
     let line = line.trim();
     let (program, rest) = if let Some(quoted) = line.strip_prefix('"') {
         let end = quoted.find('"').unwrap_or(quoted.len());

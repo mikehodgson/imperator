@@ -8,7 +8,7 @@ use max_core::ftn_address::FtnAddress;
 use max_store::messages::{self, Attributes, Filter, LastRead, MessageData};
 use max_store::password::PasswordHash;
 use max_store::users::{self, User};
-use max_store::{Database, Error};
+use max_store::{Database, Error, qwk};
 
 type TestResult = Result<(), Box<dyn StdError>>;
 
@@ -35,6 +35,34 @@ fn add_user(db: &Database, name: &str) -> max_store::Result<i64> {
         date(2026, 1, 1).at(0, 0, 0, 0),
     );
     db.write(|tx| users::insert(tx, &user))
+}
+
+#[test]
+fn qwk_conferences_survive_restart_and_never_reuse_deleted_numbers() -> TestResult {
+    let (dir, db) = open()?;
+    let ada = add_user(&db, "Ada Lovelace")?;
+    let grace = add_user(&db, "Grace Hopper")?;
+    let (general, replies) = db.write(|tx| {
+        let general = messages::ensure_area(tx, "GENERAL")?;
+        let replies = messages::ensure_area(tx, "REPLIES")?;
+        assert_eq!(qwk::conference_for(tx, ada, general)?, 1);
+        assert_eq!(qwk::conference_for(tx, ada, replies)?, 2);
+        assert_eq!(qwk::conference_for(tx, grace, replies)?, 1);
+        Ok((general, replies))
+    })?;
+    drop(db);
+    let db = Database::open(dir.path().join("max.db"))?;
+    db.write(|tx| {
+        assert_eq!(qwk::conference_for(tx, ada, replies)?, 2);
+        assert_eq!(qwk::area_for(tx, grace, 1)?, Some(replies));
+        tx.execute("DELETE FROM msg_areas WHERE id = ?1", [general])?;
+        let readded = messages::ensure_area(tx, "GENERAL")?;
+        assert_eq!(qwk::conference_for(tx, ada, readded)?, 3);
+        assert_eq!(qwk::area_for(tx, ada, 1)?, None);
+        assert_eq!(qwk::area_for(tx, ada, 2)?, Some(replies));
+        Ok(())
+    })?;
+    Ok(())
 }
 
 #[test]

@@ -20,6 +20,7 @@ max-display = { path = "crates/max-display" }
 max-legacy = { path = "crates/max-legacy" }
 max-net = { path = "crates/max-net" }
 max-paths = { path = "crates/max-paths" }
+max-session = { path = "crates/max-session" }
 max-store = { path = "crates/max-store" }
 max-term = { path = "crates/max-term" }
 max-xfer = { path = "crates/max-xfer" }
@@ -44,6 +45,7 @@ thiserror = "2.0.21"
 tokio = "1.54.2"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+zip = { version = "8.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 # Crates that genuinely need `unsafe` (ConPTY, socket handoff) override this

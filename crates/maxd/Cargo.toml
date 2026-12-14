@@ -20,6 +20,7 @@ max-display.workspace = true
 max-legacy.workspace = true
 max-net.workspace = true
 max-paths.workspace = true
+max-session.workspace = true
 max-store.workspace = true
 max-term.workspace = true
 max-xfer.workspace = true
