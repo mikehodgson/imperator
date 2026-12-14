@@ -145,6 +145,8 @@ pub struct AccessClass {
     pub minimum_transfer_baud: u32,
     /// Daily download limit in kilobytes.
     pub file_limit_kilobytes: u32,
+    /// Maximum files downloaded per day; `None` means unlimited.
+    pub file_count_limit: Option<u32>,
     /// Required upload-to-download ratio.
     pub file_ratio: u16,
     /// Download allowance in kilobytes before the file ratio applies.
@@ -281,6 +283,7 @@ fn default_class(name: &Token, key: char, section: &Section) -> AccessClass {
         minimum_logon_baud: 300,
         minimum_transfer_baud: 300,
         file_limit_kilobytes: 1000,
+        file_count_limit: None,
         file_ratio: 0,
         free_ratio_kilobytes: 0,
         upload_reward_percent: 0,
@@ -324,6 +327,7 @@ fn parse_class_directive(
             class.minimum_transfer_baud = parse_baud(directive, "XferBaud")?;
         }
         "filelimit" => class.file_limit_kilobytes = parse_u32(directive, "FileLimit")?,
+        "filecountlimit" => class.file_count_limit = Some(parse_u32(directive, "FileCountLimit")?),
         "fileratio" => class.file_ratio = parse_u16(directive, "FileRatio")?,
         "ratiofree" | "free" => class.free_ratio_kilobytes = parse_u16(directive, "RatioFree")?,
         "uploadreward" | "reward" => {

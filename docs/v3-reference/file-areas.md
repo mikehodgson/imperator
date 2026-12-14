@@ -73,10 +73,13 @@ References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
   `File_Download` prompts for one or more names, accepts names in its menu
   argument, or accepts `queue` to send the available tagged files across
   accessible areas. The caller's selected Xmodem, Ymodem, or Zmodem protocol
-  is used (when no preference is set, the caller is prompted). Daily KB limits,
-  class download ratios, `FreeSize` areas, and `FF_NOBYTES` files are checked
-  before transfer. Successful transfers update per-file download counts and
-  the caller's lifetime and daily KB/file counters.
+  is used (when no preference is set, the caller is prompted). The daily
+  `FileLimit` (KB), optional v4 `FileCountLimit`, and download ratio are checked
+  before transfer. As in v3, `RatioFree` is a floor for the allowed lifetime
+  downloads, not an amount added on top of the uploaded KB times `FileRatio`.
+  `FreeSize` areas and `FF_NOBYTES` files bypass the byte limits, but still
+  count as files. Successful transfers update per-file download counts
+  and the caller's lifetime and daily KB/file counters.
 
 - `File_Upload` receives one Xmodem file, a Ymodem batch, or one Zmodem file
   into a private staging directory under the active area's configured upload

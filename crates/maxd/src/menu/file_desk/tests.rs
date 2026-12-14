@@ -87,7 +87,7 @@ fn title_rows_keep_the_v3_columns_counter_and_offline_marker() {
 fn download_limits_check_daily_kilobytes_and_ratio_allowance() {
     let class = caller_class(10, 2, 5, "");
     let mut user = caller();
-    user.stats.kb_uploaded = 2;
+    user.stats.kb_uploaded = 3;
     user.stats.kb_downloaded = 5;
     user.stats.kb_downloaded_today = 4;
     assert!(download_limits_allow(
@@ -109,13 +109,21 @@ fn download_limits_check_daily_kilobytes_and_ratio_allowance() {
         &user,
         &[available(5 * 1024, false)]
     ));
+    // Uploaded allowance (6 KB) and RatioFree (5 KB) are alternatives.
+    assert!(!download_limits_allow(
+        &class,
+        &user,
+        &[available(2048, false)]
+    ));
 }
 
 #[test]
 #[allow(clippy::unwrap_used)]
 fn download_limits_allow_free_bytes_and_no_file_limit_classes() {
     let class = caller_class(0, 5, 0, "");
-    let user = caller();
+    let mut user = caller();
+    user.stats.kb_downloaded = 50;
+    user.stats.kb_downloaded_today = 10;
     assert!(!download_limits_allow(
         &class,
         &user,
@@ -152,6 +160,19 @@ fn download_limits_apply_free_ratio_and_unrestricted_ratio() {
         &user,
         &[available(100 * 1024, false)]
     ));
+}
+
+#[test]
+fn download_count_limit_includes_free_files_and_allows_an_exact_limit() {
+    let mut class = caller_class(100, 0, 0, "Hide\n FileCountLimit 2");
+    assert_eq!(class.file_count_limit, Some(2));
+    let mut user = caller();
+    user.stats.files_downloaded_today = 1;
+    let files = [available(1, true), available(1, false)];
+    assert!(download_limits_allow(&class, &user, &files[..1]));
+    assert!(!download_limits_allow(&class, &user, &files));
+    class.access_flags = caller_class(0, 0, 0, "NoFileLimit").access_flags;
+    assert!(download_limits_allow(&class, &user, &files));
 }
 
 #[test]

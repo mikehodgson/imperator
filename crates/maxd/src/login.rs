@@ -465,18 +465,7 @@ where
         kind: DisplayFileKeyword,
         user: Option<&User>,
     ) -> bool {
-        match displays
-            .show(
-                kind,
-                &mut self.keys,
-                &mut self.writer,
-                &self.caps,
-                self.charset,
-                user,
-                &mut self.rip_assets_sent,
-            )
-            .await
-        {
+        match displays.show(kind, self, user).await {
             Ok(shown) => shown,
             Err(error) => {
                 tracing::warn!(?kind, %error, "could not show session display");

@@ -50,6 +50,7 @@ Session Section
 End Session Section
 Access Caller
  Level 0
+ FileCountLimit 1
 End Access
 Access Sysop
  Level 100
@@ -434,6 +435,10 @@ async fn file_download_sends_the_selected_file_and_updates_accounting() {
     assert_eq!(qwk_member(&received.bytes, "CONTENTS.TXT"), b"Fixture");
     let menu = read_until(&mut rx, "Select an option: ").await;
     assert!(!menu.contains("The file transfer did not complete."));
+    tx.write_all(b"d\r").await.unwrap();
+    transfer_menu(&mut rx, &mut tx, &[("Filename or mask", "manual.zip\r")]).await;
+    let refusal = read_until(&mut rx, "Select an option: ").await;
+    assert!(!refusal.contains("Start a Zmodem download"), "{refusal}");
     drop((rx, tx));
     tokio::time::timeout(Duration::from_secs(5), async {
         while daemon.server().nodes().in_use() != 0 {
@@ -457,6 +462,7 @@ async fn file_download_sends_the_selected_file_and_updates_accounting() {
             let caller = callers::for_user(db, id, 1)?.remove(0).data;
             assert_eq!(caller.files_down, 1);
             assert_eq!(caller.kb_down, 1);
+            assert!(caller.flags.contains(CallerFlags::DL_LIMIT));
             Ok(())
         })
         .await
@@ -3887,6 +3893,85 @@ async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
         assert!(!read_until(&mut plain, "Goodbye!").await.contains("!|"));
     }
 
+    daemon
+        .shutdown("test complete", Duration::from_secs(2))
+        .await;
+}
+
+#[tokio::test]
+async fn rip_client_receives_only_missing_or_stale_assets_before_display() {
+    const ART: &str = "!|1I000000000CACHED.ICO|1I000000000NEW.ICO|1R00000000SCENE.RIP";
+    const ICON: &[u8] = b"\0\xff\r\n\x18icon";
+    const SCENE: &[u8] = b"!|T0000Scene contents\r\n";
+
+    let system = system();
+    let root = system.path();
+    std::fs::write(
+        root.join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nSession Section\n Check RIP\n RIP Path Rip\n Uses Logo logo\n\
+             End Session Section\nMenu MAIN\n HeaderFile logo\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir(root.join("Rip")).unwrap();
+    std::fs::write(root.join("Rip").join("cached.ico"), b"cached").unwrap();
+    std::fs::write(root.join("Rip").join("new.ico"), ICON).unwrap();
+    std::fs::write(root.join("Rip").join("scene.rip"), SCENE).unwrap();
+    std::fs::write(root.join("logo.rip"), format!("{ART}\r\n")).unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    add_account(&daemon).await;
+
+    let mut socket = TcpStream::connect(daemon.address(Transport::Telnet).unwrap())
+        .await
+        .unwrap();
+    socket.write_all(&[255, 251, 0, 255, 253, 0]).await.unwrap();
+    let (reader, mut writer) = tokio::io::split(telnet_data(socket));
+    let mut reader = tokio::io::BufReader::new(reader);
+    transfer_menu(
+        &mut reader,
+        &mut writer,
+        &[
+            ("\x1b[c", "RIPSCRIP015400\x1b[?1;2cy"),
+            ("!|1F020000CACHED.ICO\r\n", "1.6\r\n"),
+            ("!|1F020000NEW.ICO\r\n", "0\r\n"),
+            ("!|1F020000SCENE.RIP\r\n", "1.1\r\n"),
+            ("!|0\x1b07040000<>\r\n", ""),
+        ],
+    )
+    .await;
+    let assets = max_xfer::zmodem::receive_batch(
+        &mut reader,
+        &mut writer,
+        2,
+        ICON.len() + SCENE.len(),
+        Duration::from_secs(10),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        assets
+            .iter()
+            .map(|asset| (asset.name.as_str(), asset.bytes.as_slice()))
+            .collect::<Vec<_>>(),
+        [("NEW.ICO", ICON), ("SCENE.RIP", SCENE)]
+    );
+    let logo = read_until(&mut reader, "Name: ").await;
+    assert!(logo.contains(ART), "{logo}");
+    writer.write_all(b"Ada Lovelace\r").await.unwrap();
+    transfer_menu(
+        &mut reader,
+        &mut writer,
+        &[("Password: ", "analytical-engine\r")],
+    )
+    .await;
+    let menu = read_until(&mut reader, "Select an option: ").await;
+    assert!(menu.contains(ART), "{menu}");
+    assert!(
+        !menu.contains("!|1F") && !menu.contains("!|0\x1b"),
+        "{menu}"
+    );
+    drop((reader, writer));
     daemon
         .shutdown("test complete", Duration::from_secs(2))
         .await;

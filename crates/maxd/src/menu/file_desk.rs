@@ -368,18 +368,30 @@ impl Session<'_> {
         if matches!(protocol, -2 | -4) && selected.len() != 1 {
             return unavailable(login, io).await;
         }
-        if let Err(error) = transfer_files(login, io, &selected, protocol, protocol_name).await {
-            tracing::warn!(user = user.id, %error, "file download did not complete");
-            return io
-                .prompt(
-                    &login.displays,
-                    StringId::WriteTransferError,
-                    &[],
-                    b"\r\nThe file transfer did not complete.\r\n",
-                )
-                .await;
+        let receipts = match transfer_files(login, io, &selected, protocol, protocol_name).await {
+            Ok(receipts) => receipts,
+            Err(error) => {
+                tracing::warn!(user = user.id, %error, "file download did not complete");
+                return io
+                    .prompt(
+                        &login.displays,
+                        StringId::WriteTransferError,
+                        &[],
+                        b"\r\nThe file transfer did not complete.\r\n",
+                    )
+                    .await;
+            }
+        };
+        let delivered: Vec<_> = selected
+            .into_iter()
+            .zip(receipts)
+            .filter_map(|(file, received)| received.then_some(file))
+            .collect();
+        if delivered.is_empty() {
+            tracing::info!(user = user.id, "client skipped all offered files");
+            return Ok(());
         }
-        self.record_downloads(login, user, &selected, protocol_name)
+        self.record_downloads(login, user, &delivered, protocol_name)
             .await
     }
 
@@ -434,7 +446,12 @@ impl Session<'_> {
                 else {
                     return Ok(None);
                 };
-                selected.push(file);
+                if !selected
+                    .iter()
+                    .any(|entry: &AvailableFile| entry.id == file.id)
+                {
+                    selected.push(file);
+                }
             }
             selected
         };
@@ -866,7 +883,18 @@ fn download_limits_allow(class: &AccessClass, user: &User, files: &[AvailableFil
     if class.access_flags.contains(AccessFlag::NoFileLimit) {
         return true;
     }
+    let file_total =
+        u64::from(user.stats.files_downloaded_today).saturating_add(files.len() as u64);
+    if class
+        .file_count_limit
+        .is_some_and(|limit| file_total > u64::from(limit))
+    {
+        return false;
+    }
     let kilobytes = download_kilobytes(files);
+    if kilobytes == 0 {
+        return true;
+    }
     let daily_total = u64::from(user.stats.kb_downloaded_today).saturating_add(kilobytes);
     if daily_total > u64::from(class.file_limit_kilobytes) {
         return false;
@@ -875,7 +903,7 @@ fn download_limits_allow(class: &AccessClass, user: &User, files: &[AvailableFil
         || u64::from(user.stats.kb_downloaded).saturating_add(kilobytes)
             <= u64::from(user.stats.kb_uploaded)
                 .saturating_mul(u64::from(class.file_ratio))
-                .saturating_add(u64::from(class.free_ratio_kilobytes))
+                .max(u64::from(class.free_ratio_kilobytes))
 }
 
 fn download_kilobytes(files: &[AvailableFile]) -> u64 {
@@ -902,7 +930,7 @@ async fn transfer_files<R, W>(
     selected: &[AvailableFile],
     protocol: i8,
     protocol_name: &'static str,
-) -> Result<()>
+) -> Result<Vec<bool>>
 where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
@@ -944,7 +972,7 @@ where
                 Duration::from_secs(120),
             )
             .await
-            .map(|_| ())
+            .map(|_| vec![true])
             .map_err(anyhow::Error::from)
         }
         -3 | -7 => ymodem::send(
@@ -954,8 +982,9 @@ where
             Duration::from_secs(120),
         )
         .await
+        .map(|()| vec![true; files.len()])
         .map_err(anyhow::Error::from),
-        -6 => zmodem::send(
+        -6 => zmodem::send_with_receipts(
             &mut transfer.input,
             &mut transfer.output,
             &files,
@@ -965,8 +994,7 @@ where
         .map_err(anyhow::Error::from),
         _ => unreachable!("protocol was validated before transfer"),
     };
-    transfer.finish(result)?;
-    Ok(())
+    transfer.finish(result)
 }
 
 fn protocol_number(protocol: &str) -> Option<i8> {
@@ -1176,28 +1204,10 @@ where
             return Ok(name);
         }
         let displays = &login.displays;
-        let shown = displays
-            .show(
-                help,
-                &mut io.keys,
-                &mut io.writer,
-                &io.caps,
-                io.charset,
-                Some(user),
-                &mut io.rip_assets_sent,
-            )
-            .await?;
+        let shown = displays.show(help, io, Some(user)).await?;
         if !shown && help != DisplayFileKeyword::FilenameFormat {
             displays
-                .show(
-                    DisplayFileKeyword::FilenameFormat,
-                    &mut io.keys,
-                    &mut io.writer,
-                    &io.caps,
-                    io.charset,
-                    Some(user),
-                    &mut io.rip_assets_sent,
-                )
+                .show(DisplayFileKeyword::FilenameFormat, io, Some(user))
                 .await?;
         }
         io.write(b"").await?;

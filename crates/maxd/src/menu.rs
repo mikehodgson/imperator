@@ -571,18 +571,7 @@ where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
-    match displays
-        .show_named(
-            path,
-            &mut io.keys,
-            &mut io.writer,
-            &io.caps,
-            io.charset,
-            Some(user),
-            &mut io.rip_assets_sent,
-        )
-        .await
-    {
+    match displays.show_named(path, io, Some(user)).await {
         Ok(shown) => {
             io.write(b"").await?;
             Ok(shown)
