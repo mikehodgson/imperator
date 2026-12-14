@@ -5,8 +5,8 @@
 //! requests a PTY, and starts a shell. The shell channel becomes the
 //! session's [`Connection`]. The PTY's terminal type, the `COLORTERM`
 //! environment variable, and window changes are reported the same way as
-//! for the other transports. Exec and subsystem requests are refused here;
-//! SFTP and SCP are added separately.
+//! for the other transports. When enabled, an authenticated SFTP channel can
+//! be handed to the session layer instead of a shell. Exec remains disabled.
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -93,6 +93,7 @@ pub struct SshServer {
     config: Arc<russh::server::Config>,
     authenticator: Arc<dyn Authenticator>,
     setup_timeout: Duration,
+    sftp: bool,
 }
 
 impl std::fmt::Debug for SshServer {
@@ -132,6 +133,7 @@ impl SshServer {
             config: Arc::new(config),
             authenticator,
             setup_timeout: Duration::from_secs(60),
+            sftp: false,
         }
     }
 
@@ -139,6 +141,13 @@ impl SshServer {
     #[must_use]
     pub const fn with_setup_timeout(mut self, timeout: Duration) -> Self {
         self.setup_timeout = timeout;
+        self
+    }
+
+    /// Allows the session layer to handle SFTP for authenticated BBS accounts.
+    #[must_use]
+    pub const fn with_sftp(mut self, enabled: bool) -> Self {
+        self.sftp = enabled;
         self
     }
 
@@ -161,6 +170,7 @@ impl SshServer {
             window: None,
             window_tx: None,
             ready: Some(ready_tx),
+            sftp: self.sftp,
         };
         let setup = async {
             let session = russh::server::run_stream(Arc::clone(&self.config), stream, handler)
@@ -208,6 +218,7 @@ struct SshHandler {
     window: Option<(u16, u16)>,
     window_tx: Option<watch::Sender<Option<(u16, u16)>>>,
     ready: Option<oneshot::Sender<Connection>>,
+    sftp: bool,
 }
 
 impl SshHandler {
@@ -218,6 +229,42 @@ impl SshHandler {
             method,
         });
         Auth::Accept
+    }
+
+    fn start_channel(
+        &mut self,
+        channel: ChannelId,
+        session: &mut Session,
+        sftp: bool,
+    ) -> Result<(), russh::Error> {
+        if self
+            .channel
+            .as_ref()
+            .is_none_or(|shell| shell.id() != channel)
+        {
+            return session.channel_failure(channel);
+        }
+        let (Some(ready), Some(shell)) = (self.ready.take(), self.channel.take()) else {
+            return session.channel_failure(channel);
+        };
+        session.channel_success(channel)?;
+        let mut info = ConnectionInfo::new(Transport::Ssh, self.peer);
+        info.term_type.clone_from(&self.term_type);
+        info.colorterm.clone_from(&self.colorterm);
+        info.remote_user.clone_from(&self.user);
+        info.sftp = sftp;
+        let (control, link) = control(self.window);
+        let Link {
+            window, activity, ..
+        } = link;
+        self.window_tx = Some(window);
+        let stream = spawn_channel_pump(shell, session.handle(), activity);
+        let _ = ready.send(Connection {
+            info,
+            stream,
+            control,
+        });
+        Ok(())
     }
 }
 
@@ -352,30 +399,7 @@ impl russh::server::Handler for SshHandler {
         channel: ChannelId,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        let (Some(ready), Some(shell)) = (self.ready.take(), self.channel.take()) else {
-            return session.channel_failure(channel);
-        };
-        if shell.id() != channel {
-            return session.channel_failure(channel);
-        }
-        session.channel_success(channel)?;
-
-        let mut info = ConnectionInfo::new(Transport::Ssh, self.peer);
-        info.term_type.clone_from(&self.term_type);
-        info.colorterm.clone_from(&self.colorterm);
-        info.remote_user.clone_from(&self.user);
-        let (control, link) = control(self.window);
-        let Link {
-            window, activity, ..
-        } = link;
-        self.window_tx = Some(window);
-        let stream = spawn_channel_pump(shell, session.handle(), activity);
-        let _ = ready.send(Connection {
-            info,
-            stream,
-            control,
-        });
-        Ok(())
+        self.start_channel(channel, session, false)
     }
 
     async fn exec_request(
@@ -390,10 +414,23 @@ impl russh::server::Handler for SshHandler {
     async fn subsystem_request(
         &mut self,
         channel: ChannelId,
-        _name: &str,
+        name: &str,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        session.channel_failure(channel)
+        if self.sftp
+            && name == "sftp"
+            && matches!(
+                self.user,
+                Some(RemoteUser::Ssh {
+                    method: SshMethod::PublicKey { .. } | SshMethod::Password { .. },
+                    ..
+                })
+            )
+        {
+            self.start_channel(channel, session, true)
+        } else {
+            session.channel_failure(channel)
+        }
     }
 }
 

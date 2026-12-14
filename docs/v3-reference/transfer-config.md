@@ -111,7 +111,9 @@ End Reader Section
 |---|---|
 | `Archivers` | Archiver definition file, relative to the system directory |
 | `Packet Name` | QWK packet base name; v3 truncates it to 8 characters (v4 warns) |
-| `Work Directory` | Scratch directory for building and unpacking packets |
+| `Work Directory` | Parent for external archiver scratch space and source of `HELLO`, `NEWS`, `GOODBYE`, `DOOR.ID`, and `BLT-n`. Built-in ZIP and REP import use memory. |
 | `Phone Number` | Written to the QWK `CONTROL.DAT`; the rest of the line |
-| `Max Messages` | Most messages in one packet |
+| `Max Messages` | Most messages in one packet; zero or omitted means no count limit, subject to the packet byte limit |
 | `App`, `Application` | Ignored (third-party extensions) |
+
+See [QWK and REP](qwk.md#using-offline-mail-in-v4) for terminal and SFTP usage.

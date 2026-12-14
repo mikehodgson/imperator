@@ -92,6 +92,7 @@ enum Source<'a> {
 struct OpenSource<'a> {
     reader: Box<dyn FileReader + Send + Unpin + 'a>,
     position: u64,
+    size: u32,
 }
 
 async fn offer<'a>(sender: &mut Sender, entry: Source<'a>) -> Result<OpenSource<'a>, Error> {
@@ -132,6 +133,7 @@ async fn offer<'a>(sender: &mut Sender, entry: Source<'a>) -> Result<OpenSource<
     Ok(OpenSource {
         reader,
         position: 0,
+        size,
     })
 }
 
@@ -152,7 +154,9 @@ where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    send_sources(input, output, files.iter().map(Source::Disk), limit).await
+    send_sources(input, output, files.iter().map(Source::Disk), limit, false)
+        .await
+        .map(|_| ())
 }
 
 /// Sends an in-memory file without creating a local scratch file.
@@ -177,6 +181,35 @@ where
         output,
         std::iter::once(Source::Memory(name, bytes, modified)),
         limit,
+        false,
+    )
+    .await
+    .map(|_| ())
+}
+
+/// Sends a new in-memory file and verifies that the receiver acknowledged the
+/// entire file. A skip or a resume that doesn't receive every byte returns `false`.
+///
+/// # Errors
+///
+/// Returns metadata, transport, and protocol errors as in [`send`].
+pub async fn send_bytes_with_receipt<R, W>(
+    input: &mut R,
+    output: &mut W,
+    name: &str,
+    bytes: &[u8],
+    limit: Duration,
+) -> Result<bool, Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    send_sources(
+        input,
+        output,
+        std::iter::once(Source::Memory(name, bytes, None)),
+        limit,
+        true,
     )
     .await
 }
@@ -186,16 +219,20 @@ async fn send_sources<'a, R, W>(
     output: &mut W,
     files: impl Iterator<Item = Source<'a>>,
     limit: Duration,
-) -> Result<(), Error>
+    receipt: bool,
+) -> Result<bool, Error>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
     let mut sender = Sender::new()?;
     sender.set_streaming_window(64);
-    let result = time::timeout(limit, send_session(&mut sender, input, output, files))
-        .await
-        .unwrap_or(Err(Error::Timeout));
+    let result = time::timeout(
+        limit,
+        send_session(&mut sender, input, output, files, receipt),
+    )
+    .await
+    .unwrap_or(Err(Error::Timeout));
     if result.is_err() && !matches!(result, Err(Error::Cancelled)) {
         sender.abort();
         if let Action::WriteWire(bytes) = sender.poll() {
@@ -301,7 +338,8 @@ async fn send_session<'a, R, W>(
     input: &mut R,
     output: &mut W,
     mut files: impl Iterator<Item = Source<'a>>,
-) -> Result<(), Error>
+    receipt: bool,
+) -> Result<bool, Error>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -310,6 +348,9 @@ where
     let mut complete = false;
     let mut block = Vec::new();
     let mut wire = WireInput::default();
+    let mut response = ResponseHeader::default();
+    let mut prefix = 0;
+    let mut delivered = false;
     loop {
         match sender.poll() {
             Action::WriteWire(bytes) => {
@@ -325,9 +366,13 @@ where
                 block.resize(max_len, 0);
                 file.reader.read_exact(&mut block).await?;
                 file.position = offset + max_len as u64;
+                if offset <= prefix {
+                    prefix = prefix.max(file.position);
+                }
                 sender.submit_file(&block)?;
             }
             Action::Event(Event::FileCompleted) => {
+                delivered = response.receiver_init && prefix == u64::from(file.size);
                 if let Some(next) = files.next() {
                     file = offer(sender, next).await?;
                 } else {
@@ -336,14 +381,80 @@ where
             }
             Action::Event(Event::SessionCompleted) => complete = true,
             Action::Event(Event::Aborted) => return Err(Error::Cancelled),
-            Action::Idle if complete => return finish_header(input).await,
+            Action::Idle if complete => {
+                finish_header(input).await?;
+                return Ok(delivered);
+            }
             Action::Idle => {
-                if !wire.read(input, |bytes| sender.submit_wire(bytes)).await? {
+                if !wire
+                    .read(input, |bytes| {
+                        if receipt {
+                            // Poll between header bytes so FileCompleted is correlated with
+                            // the exact CRC-validated response (ZRINIT versus ZSKIP).
+                            let used = sender.submit_wire(&bytes[..1])?;
+                            if used == 1 {
+                                response.push(bytes[0]);
+                            }
+                            Ok(used)
+                        } else {
+                            sender.submit_wire(bytes)
+                        }
+                    })
+                    .await?
+                {
                     sender.timeout()?;
                 }
             }
             _ => return Err(zmodem2::Error::InvalidState.into()),
         }
+    }
+}
+
+#[derive(Default)]
+enum HeaderStart {
+    #[default]
+    Idle,
+    Pad,
+    Escape,
+    HexFirst,
+    HexSecond(bool),
+    Binary,
+    BinaryEscaped,
+}
+
+#[derive(Default)]
+struct ResponseHeader {
+    start: HeaderStart,
+    receiver_init: bool,
+}
+
+impl ResponseHeader {
+    fn push(&mut self, byte: u8) {
+        use HeaderStart as S;
+        if matches!(byte, 0x11 | 0x13 | 0x91 | 0x93) {
+            return;
+        }
+        self.start = match (&self.start, byte) {
+            (S::Pad, 0x18) => S::Escape,
+            (S::Escape, b'A' | b'C') => S::Binary,
+            (S::Escape, b'B') => S::HexFirst,
+            (S::HexFirst, b) => S::HexSecond(b == b'0'),
+            (S::HexSecond(zero), b) => {
+                self.receiver_init = *zero && b == b'1';
+                S::Idle
+            }
+            (S::Binary, 0x18) => S::BinaryEscaped,
+            (S::Binary, b) => {
+                self.receiver_init = b == 1;
+                S::Idle
+            }
+            (S::BinaryEscaped, b) => {
+                self.receiver_init = b == 0x41;
+                S::Idle
+            }
+            (_, b'*') => S::Pad,
+            _ => S::Idle,
+        };
     }
 }
 

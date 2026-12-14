@@ -10,7 +10,7 @@ use max_core::{access::AccessEvaluator, charset::Charset, ftn_address::FtnAddres
 use max_display::language::{Param, StringId};
 use max_store::{
     callers,
-    messages::{self, Attributes, Message, MessageData},
+    messages::{self, AreaId, Attachment, Attributes, Message, MessageData},
     users::{self, User},
 };
 use max_term::Echo;
@@ -25,6 +25,8 @@ use super::{
     message_reader::{safe_line, visible},
 };
 
+mod offline;
+
 const NETWORK_FLAGS: &[(&str, Attributes)] = &[
     ("Private", Attributes::PRIVATE),
     ("Crash", Attributes::CRASH),
@@ -35,12 +37,13 @@ const NETWORK_FLAGS: &[(&str, Attributes)] = &[
     ("UpdateRequest", Attributes::FILE_UPDATE_REQUEST),
 ];
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Gate {
     ask: Option<u16>,
     assume: Option<u16>,
 }
 
+#[derive(Clone)]
 pub(super) struct Settings {
     address: Option<FtnAddress>,
     system_name: String,
@@ -303,7 +306,7 @@ impl Draft {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub(super) enum Notice {
     Invalid,
     Denied,
@@ -576,22 +579,10 @@ impl Session<'_> {
         else {
             return Ok(None);
         };
-        let mut baseline = orig.clone();
-        if !address.starts_with('.') {
-            baseline.point = 0;
-        }
-        let Ok(dest) = FtnAddress::parse_relative(&address, &baseline) else {
+        let Some(dest) = parse_destination(&address, orig) else {
             Notice::Invalid.show(login, io).await?;
             return Ok(None);
         };
-        if dest.domain.as_ref().is_some_and(|domain| {
-            !domain
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
-        }) {
-            Notice::Invalid.show(login, io).await?;
-            return Ok(None);
-        }
         Ok(Some(dest))
     }
 
@@ -733,12 +724,6 @@ impl Session<'_> {
                 if !debit(&mut current, cost) {
                     return Ok(Err(Notice::NoCredit));
                 }
-                if let Some(orig) = &data.orig
-                    && !editing
-                {
-                    let serial = messages::next_msgid_serial(db)?;
-                    data.kludges.push(format!("MSGID: {orig} {serial:08x}"));
-                }
                 if editing {
                     let Some(target) = parent else {
                         return Ok(Err(Notice::Denied));
@@ -751,13 +736,7 @@ impl Session<'_> {
                     {
                         data.reply_to_uid = Some(parent.uid);
                     }
-                    let new = messages::append(db, area, &data)?;
-                    if let Some(attachment) = &attachment {
-                        messages::add_attachment(db, new.id, attachment)?;
-                    }
-                    if let Some(parent_uid) = data.reply_to_uid {
-                        messages::add_reply(db, area, parent_uid, new.uid)?;
-                    }
+                    append_post(db, area, &mut data, attachment.as_ref())?;
                     current.stats.msgs_posted = current.stats.msgs_posted.saturating_add(1);
                     callers::add_activity(db, node, 1, 0, 0)?;
                 }
@@ -822,7 +801,7 @@ impl Session<'_> {
             data.seen_by.clear();
             data.fts_date = None;
         }
-        if !self.decorate(area, &mut data)? {
+        if !self.system.writer.decorate(area, &mut data)? {
             return Ok(Err(Notice::NoOrigin));
         }
         if editing {
@@ -830,7 +809,9 @@ impl Session<'_> {
         }
         Ok(Ok(PreparedDraft { data, cost, source }))
     }
+}
 
+impl Settings {
     fn decorate(&self, area: &MessageArea, data: &mut MessageData) -> Result<bool> {
         let now = ZonedDateTime::now().datetime();
         data.written_at = Some(now);
@@ -841,10 +822,7 @@ impl Session<'_> {
         }
         let address = match &data.orig {
             Some(address) => Some(address.clone()),
-            None => self
-                .system
-                .writer
-                .address(area.origin.as_ref().map(|origin| &origin.primary))?,
+            None => self.address(area.origin.as_ref().map(|origin| &origin.primary))?,
         };
         let Some(address) = address else {
             return Ok(false);
@@ -854,7 +832,7 @@ impl Session<'_> {
             .as_ref()
             .map(|origin| origin.text.as_str())
             .filter(|text| !text.is_empty())
-            .unwrap_or(&self.system.writer.system_name);
+            .unwrap_or(&self.system_name);
         write!(
             data.body,
             "\r--- Maximus v4\r * Origin: {} ({})",
@@ -862,10 +840,7 @@ impl Session<'_> {
             address.display_v3()
         )?;
         if style(area, Style::EchoMail) {
-            let seen_by = self
-                .system
-                .writer
-                .address(area.origin.as_ref().map(|origin| &origin.seen_by))?;
+            let seen_by = self.address(area.origin.as_ref().map(|origin| &origin.seen_by))?;
             if let Some(seen_by) = seen_by {
                 data.seen_by
                     .push(format!("{}/{}", seen_by.net, seen_by.node));
@@ -874,6 +849,41 @@ impl Session<'_> {
         data.orig = Some(address);
         Ok(true)
     }
+}
+
+fn parse_destination(address: &str, mut baseline: FtnAddress) -> Option<FtnAddress> {
+    if !address.starts_with('.') {
+        baseline.point = 0;
+    }
+    let dest = FtnAddress::parse_relative(address, &baseline).ok()?;
+    dest.domain
+        .as_ref()
+        .is_none_or(|domain| {
+            domain
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+        })
+        .then_some(dest)
+}
+
+fn append_post(
+    db: &max_store::rusqlite::Connection,
+    area: AreaId,
+    data: &mut MessageData,
+    attachment: Option<&Attachment>,
+) -> max_store::Result<()> {
+    if let Some(orig) = &data.orig {
+        let serial = messages::next_msgid_serial(db)?;
+        data.kludges.push(format!("MSGID: {orig} {serial:08x}"));
+    }
+    let new = messages::append(db, area, data)?;
+    if let Some(attachment) = attachment {
+        messages::add_attachment(db, new.id, attachment)?;
+    }
+    if let Some(parent_uid) = data.reply_to_uid {
+        messages::add_reply(db, area, parent_uid, new.uid)?;
+    }
+    Ok(())
 }
 
 fn update_bit(attributes: &mut Attributes, bit: Attributes, set: bool) {

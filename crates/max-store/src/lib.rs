@@ -23,6 +23,7 @@ pub mod messages;
 pub mod meta;
 mod migrate;
 pub mod password;
+pub mod qwk;
 pub mod security;
 mod sql;
 pub mod ssh_keys;

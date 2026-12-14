@@ -26,6 +26,9 @@ use super::{
     message_reader::{ReadKind, View, matches_name, safe_line, screen_settings, visible},
 };
 
+mod offline;
+pub(super) use offline::Packet as QwkPacket;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scope {
     Current,
@@ -231,17 +234,48 @@ impl Session<'_> {
             .database
             .read_async(move |db| users::get_active(db, id))
             .await?;
-        let areas = if request.scope == Scope::Current {
-            let Some(area) = self.accessible_area(&active) else {
-                return no_area(login, io).await;
+        let Some(mut scan) = self
+            .scan(login, &active, request.scope, request.criteria)
+            .await?
+        else {
+            return no_area(login, io).await;
+        };
+        let count = match request.output {
+            Output::List => scan.list(login, io, user).await?,
+            Output::Read => self.read_browse(login, io, user, &mut scan).await?,
+            Output::Qwk => return self.download_qwk(login, io, &active, &mut scan).await,
+        };
+        if count == 0 {
+            io.prompt(
+                &login.displays,
+                StringId::MessageNotFound,
+                &[],
+                b"\r\nNo matching message.\r\n",
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    async fn scan(
+        &self,
+        login: &Login,
+        caller: &User,
+        scope: Scope,
+        criteria: Match,
+    ) -> Result<Option<Scan>> {
+        let id = caller.id;
+        let areas = if scope == Scope::Current {
+            let Some(area) = self.accessible_area(caller) else {
+                return Ok(None);
             };
             vec![area]
         } else {
-            self.admissible_areas(&active)
+            self.admissible_areas(caller)
                 .into_iter()
                 .filter(|area| {
                     !(hidden(area)
-                        || matches!(request.criteria, Match::Your)
+                        || matches!(criteria, Match::Your)
                             && area.style.flags.contains(&MessageStyleFlag::NoMailCheck))
                 })
                 .collect()
@@ -255,8 +289,8 @@ impl Session<'_> {
                 )
             })
             .collect();
-        let tagged_only = request.scope == Scope::Tagged;
-        let new_only = request.criteria.new_only();
+        let tagged_only = scope == Scope::Tagged;
+        let new_only = criteria.new_only();
         let areas = login
             .database
             .read_async(move |db| {
@@ -290,36 +324,14 @@ impl Session<'_> {
             })
             .await?;
 
-        let mut scan = Scan {
+        Ok(Some(Scan {
             areas: areas.into(),
             position: Position::default(),
-            criteria: request.criteria,
+            criteria,
             caller: id,
             sysop_level: self.system.sysop_level,
             since: self.browse_since,
-        };
-        let count = match request.output {
-            Output::List => scan.list(login, io, user).await?,
-            Output::Read => self.read_browse(login, io, user, &mut scan).await?,
-            Output::Qwk => {
-                let mut count = 0;
-                while let Some((batch, _)) = scan.batch(login).await? {
-                    count += batch.len();
-                }
-                return io.prompt(&login.displays, StringId::BrowseQwkPending, &[Param::Text(&count.to_string())],
-                    b"\r\nQWK selected %s message(s). Packet creation is not available yet.\r\n").await;
-            }
-        };
-        if count == 0 {
-            io.prompt(
-                &login.displays,
-                StringId::MessageNotFound,
-                &[],
-                b"\r\nNo matching message.\r\n",
-            )
-            .await?;
-        }
-        Ok(())
+        }))
     }
 
     async fn read_browse<R, W>(

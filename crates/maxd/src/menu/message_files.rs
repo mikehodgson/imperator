@@ -300,7 +300,7 @@ where
         .ok_or(()))
 }
 
-async fn receive<R, W>(
+pub(super) async fn receive<R, W>(
     login: &Login,
     io: &mut LoginIo<R, W>,
     limit: usize,
@@ -337,7 +337,7 @@ where
     }
 }
 
-async fn transfer_error<R, W>(
+pub(super) async fn transfer_error<R, W>(
     login: &Login,
     io: &mut LoginIo<R, W>,
     error: &zmodem::Error,

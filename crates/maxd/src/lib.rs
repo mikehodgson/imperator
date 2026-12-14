@@ -94,6 +94,7 @@ impl Daemon {
 
         let name: Arc<str> = settings.system.name.as_deref().unwrap_or("Maximus").into();
         let login = Arc::new(Login::new(&config, &settings, resolver, database.clone()).await?);
+        let ssh = ssh.map(|ssh| ssh.with_sftp(login.menus.is_enabled()));
         let server = Server::new(
             ServerSettings {
                 nodes: v4.nodes,
@@ -344,6 +345,12 @@ impl Ending {
 
 #[allow(clippy::too_many_lines)]
 async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
+    if session.connection.info.sftp {
+        if let Err(error) = menu::run_sftp(login, session).await {
+            tracing::warn!(%error, "SFTP session failed");
+        }
+        return;
+    }
     let Session {
         mut connection,
         node,

@@ -7,9 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use max_xfer::zmodem::{Error, SendFile, receive, send};
+use max_xfer::zmodem::{Error, SendFile, receive, send, send_bytes_with_receipt};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt, BufReader, copy_bidirectional, join},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, copy_bidirectional, join},
     net::{TcpListener, TcpStream},
     process::Command,
 };
@@ -98,6 +98,71 @@ async fn zmodem_finishes_at_the_boundary_of_the_next_command() {
         assert_eq!(&next, b"next");
     };
     tokio::join!(sending, receiving);
+}
+
+#[tokio::test]
+async fn zmodem_receipt_distinguishes_complete_resumed_and_skipped_sends() {
+    use zmodem2::{Action, Event, Receiver};
+
+    let bytes = b"offline packet data";
+    let limit = Duration::from_secs(5);
+    for resume in [None, Some(("TEST.QWK", &bytes[..8]))] {
+        let (sender, receiver) = tokio::io::duplex(4096);
+        let (reader, mut writer) = tokio::io::split(sender);
+        let (rx, mut tx) = tokio::io::split(receiver);
+        let mut reader = BufReader::new(reader);
+        let mut rx = BufReader::new(rx);
+        let (receipt, file) = tokio::join!(
+            send_bytes_with_receipt(&mut reader, &mut writer, "TEST.QWK", bytes, limit),
+            receive(&mut rx, &mut tx, bytes.len(), limit, resume),
+        );
+        assert_eq!(receipt.unwrap(), resume.is_none());
+        assert_eq!(file.unwrap().bytes, bytes);
+    }
+
+    let (sender, receiver) = tokio::io::duplex(4096);
+    let (reader, mut writer) = tokio::io::split(sender);
+    let (rx, mut tx) = tokio::io::split(receiver);
+    let skip = async {
+        let mut receiver = Receiver::new().unwrap();
+        receiver.set_manual_file_accept(true);
+        let mut rx = BufReader::new(rx);
+        let mut finished = false;
+        loop {
+            match receiver.poll() {
+                Action::WriteWire(bytes) => {
+                    let len = bytes.len();
+                    tx.write_all(bytes).await.unwrap();
+                    receiver.wire_written(len);
+                }
+                Action::Event(Event::FileStarted(_)) => receiver.skip_file().unwrap(),
+                Action::Event(Event::SessionCompleted) => finished = true,
+                Action::Idle if finished => {
+                    let mut footer = [0; 4];
+                    rx.read_exact(&mut footer).await.unwrap();
+                    assert_eq!(&footer[2..], b"OO");
+                    break;
+                }
+                Action::Idle => {
+                    let bytes = rx.fill_buf().await.unwrap();
+                    let used = receiver.submit_wire(bytes).unwrap();
+                    assert_ne!(used, 0, "skip handshake stalled");
+                    rx.consume(used);
+                }
+                action => panic!("unexpected skip action: {action:?}"),
+            }
+        }
+    };
+    let mut reader = BufReader::new(reader);
+    let (receipt, ()) = tokio::time::timeout(limit, async {
+        tokio::join!(
+            send_bytes_with_receipt(&mut reader, &mut writer, "TEST.QWK", bytes, limit),
+            skip,
+        )
+    })
+    .await
+    .unwrap();
+    assert!(!receipt.unwrap());
 }
 
 #[tokio::test]

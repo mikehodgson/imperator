@@ -37,7 +37,10 @@ mod message_editor;
 mod message_files;
 mod message_reader;
 mod message_write;
+mod sftp;
 mod user_editor;
+
+pub(crate) use sftp::run as run_sftp;
 
 #[derive(Clone, Copy)]
 enum Help {
@@ -97,6 +100,8 @@ pub(crate) struct Menus {
     preferences: change::Choices,
     main: main_commands::Settings,
     writer: message_write::Settings,
+    bbs_name: String,
+    sysop_name: String,
     sysop_level: Option<u16>,
 }
 
@@ -154,6 +159,12 @@ impl Menus {
             definitions: Arc::new(definitions),
             first,
             writer: message_write::Settings::load(settings, access, &evaluator),
+            bbs_name: settings
+                .system
+                .name
+                .clone()
+                .unwrap_or_else(|| "Maximus".into()),
+            sysop_name: settings.system.sysop.clone().unwrap_or_default(),
             access: evaluator,
             main: main_commands::Settings::new(settings),
             sysop_level,

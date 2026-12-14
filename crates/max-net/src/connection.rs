@@ -74,6 +74,8 @@ pub struct ConnectionInfo {
     pub colorterm: Option<String>,
     /// The caller's identity, if the transport supplied one.
     pub remote_user: Option<RemoteUser>,
+    /// Whether this SSH session requested the authenticated SFTP subsystem.
+    pub sftp: bool,
 }
 
 impl ConnectionInfo {
@@ -86,6 +88,7 @@ impl ConnectionInfo {
             term_type: None,
             colorterm: None,
             remote_user: None,
+            sftp: false,
         }
     }
 }

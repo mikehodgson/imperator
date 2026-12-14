@@ -39,6 +39,7 @@ pub(super) enum Handler {
     TagAreas,
     RestrictBrowse,
     EnterMessage,
+    UploadReply,
     MessageFile(MenuCommand),
     MessageAction(MenuCommand),
     EditCommand,
@@ -73,7 +74,6 @@ impl From<MenuCommand> for Handler {
             | C::XternChain
             | C::XternConcur
             | C::Climax
-            | C::MsgUploadQwk
             | C::MsgTrack
             | C::FileLocate
             | C::FileTitles
@@ -93,6 +93,7 @@ impl From<MenuCommand> for Handler {
             | C::ChatCb
             | C::ChatToggle
             | C::ChatPvt => Self::Unavailable,
+            C::MsgUploadQwk => Self::UploadReply,
             C::ChgCity
             | C::ChgPassword
             | C::ChgHelp
@@ -282,6 +283,7 @@ impl Session<'_> {
             Handler::TagAreas => self.tag_message_areas(login, io, user).await?,
             Handler::RestrictBrowse => self.restrict_browse(login, io, user).await?,
             Handler::EnterMessage => self.enter_message(login, io, user).await?,
+            Handler::UploadReply => self.upload_rep(login, io, user).await?,
             Handler::MessageFile(command) => self.message_file(login, io, user, command).await?,
             Handler::MessageAction(command) => {
                 self.message_action(login, io, user, command, arg).await?;
