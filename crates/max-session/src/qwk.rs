@@ -13,6 +13,8 @@ const LINE_END: u8 = 0xe3;
 pub const MAX_PACKET_BYTES: usize = 8 * 1024 * 1024;
 pub use max_store::qwk::MAX_CONFERENCES;
 pub mod packing;
+mod reply;
+pub use reply::{Reply, replies};
 
 /// Packet creation or decoding failed.
 #[derive(Debug, thiserror::Error)]
@@ -29,6 +31,9 @@ pub enum Error {
     /// I/O error.
     #[error("offline packet I/O: {0}")]
     Io(#[from] io::Error),
+    /// Character conversion failed.
+    #[error("offline packet text: {0}")]
+    Text(#[from] max_core::charset::CharsetError),
 }
 
 /// Current BBS and caller information written into CONTROL.DAT.

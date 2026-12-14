@@ -513,6 +513,145 @@ End Menu
 }
 
 #[tokio::test]
+#[expect(clippy::too_many_lines, reason = "validates the full QWK-to-REP transaction")]
+async fn qwk_rep_import_replies_to_exported_uid_and_reports_rejects() {
+    use max_session::qwk::{self, Conference, Control};
+    use max_store::messages::{self, Attributes, MessageData};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Reader Section
+  Packet Name reader
+End Reader Section
+MsgArea LOCAL
+  Style Private
+End MsgArea
+Menu MAIN
+  Msg_Upload_QWK "" "U Upload replies"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let caller = add_account(&daemon).await;
+    let (area, conference, original) = daemon
+        .database()
+        .write_async(move |db| {
+            let area = messages::ensure_area(db, "LOCAL")?;
+            messages::raise_next_uid(db, area, 60)?;
+            let original = messages::append(
+                db,
+                area,
+                &MessageData {
+                    from_name: "Grace Hopper".into(),
+                    to_name: "Ada Lovelace".into(),
+                    subject: "Original subject".into(),
+                    body: "Hello".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            let conference = max_store::qwk::conference_for(db, caller, area)?;
+            let original = messages::by_uid(db, area, original.uid)?.unwrap();
+            Ok((area, conference, original))
+        })
+        .await
+        .unwrap();
+    let original_uid = original.uid;
+    let control = Control {
+        id: "READER",
+        bbs: "Test BBS",
+        city: "",
+        phone: "",
+        sysop: "Operator",
+        caller: "Ada Lovelace",
+        created: jiff::ZonedDateTime::now().datetime(),
+    };
+    let packet = qwk::build(
+        &control,
+        &[Conference {
+            number: conference,
+            name: "LOCAL",
+            messages: &[(original, true)],
+        }],
+        qwk::Files::new(),
+        1,
+    )
+    .unwrap();
+    let mut rep = vec![b' '; 128];
+    rep[..6].copy_from_slice(b"READER");
+    let header = &packet["MESSAGES.DAT"][128..256];
+    let mut reply = header.to_vec();
+    reply[21..46].copy_from_slice(&header[46..71]);
+    reply[46..71].copy_from_slice(b"Forged Sender            ");
+    // The offline reader places the packet's immutable message number in the reply field.
+    reply[108..115].copy_from_slice(&header[1..8]);
+    reply.extend_from_slice(b"An offline reply.\xe3Second line.");
+    reply.resize(256, b' ');
+    rep.extend_from_slice(&reply);
+    reply[123..125].copy_from_slice(&250_u16.to_le_bytes());
+    rep.extend_from_slice(&reply);
+    let bytes = qwk::archive(&qwk::Files::from([("READER.MSG".into(), rep)])).unwrap();
+
+    let (socket, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    let (rx, mut tx) = tokio::io::split(telnet_data(socket));
+    let mut rx = tokio::io::BufReader::new(rx);
+    tx.write_all(b"Ada Lovelace\r").await.unwrap();
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Password: ", "analytical-engine\r"),
+            ("Select an option: ", "u\r"),
+            ("Start a Zmodem upload now.\r\n", ""),
+        ],
+    )
+    .await;
+    max_xfer::zmodem::send_bytes(
+        &mut rx,
+        &mut tx,
+        "reader.rep",
+        &bytes,
+        None,
+        Duration::from_secs(10),
+    )
+    .await
+    .unwrap();
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[("Offline replies: 1 posted, 1 rejected.", "")],
+    )
+    .await;
+    daemon
+        .database()
+        .read_async(move |db| {
+            let replies = messages::by_uid(db, area, original_uid)?
+                .unwrap()
+                .data
+                .replies;
+            assert_eq!(replies.len(), 1);
+            let stored = messages::by_uid(db, area, replies[0])?.unwrap();
+            assert_eq!(stored.data.reply_to_uid, Some(original_uid));
+            assert_eq!(stored.data.author_id, Some(caller));
+            assert_eq!(stored.data.from_name, "Ada Lovelace");
+            assert_eq!(stored.data.to_name, "Grace Hopper");
+            assert_eq!(stored.data.body, "An offline reply.\rSecond line.");
+            assert!(stored.data.attributes.contains(Attributes::PRIVATE));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    drop((rx, tx));
+    daemon
+        .shutdown("test shutdown", Duration::from_secs(1))
+        .await;
+}
+
+#[tokio::test]
 #[expect(
     clippy::too_many_lines,
     reason = "checks filter changes and pointer effects in one session"
@@ -2538,7 +2677,7 @@ Menu Lobby
     NoDsp Key_Poke c "" "K chain"
     NoDsp MenuPath Alt "" "P use alternate definitions"
     NoDsp Display_Menu REMOTE "" "P open alternate menu"
-    Msg_Upload_QWK "" "Unavailable"
+    File_Download "" "Unavailable"
     Return "" "Quit"
 End Menu
 Menu SUB

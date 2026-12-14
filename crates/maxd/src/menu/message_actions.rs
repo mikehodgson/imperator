@@ -517,7 +517,7 @@ impl Session<'_> {
     }
 }
 
-fn original_msgid(source: &Message) -> Option<String> {
+pub(super) fn original_msgid(source: &Message) -> Option<String> {
     source.data.kludges.iter().find_map(|line| {
         line.strip_prefix("MSGID: ")
             .filter(|id| !id.is_empty())

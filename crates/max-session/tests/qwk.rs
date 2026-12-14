@@ -90,3 +90,28 @@ fn qwk_members_match_golden_packet() {
         std::fs::write(path, bytes).unwrap();
     }
 }
+
+#[test]
+fn rep_validates_identity_and_framing_before_returning_records() {
+    let mut body = vec![b' '; 384];
+    body[..7].copy_from_slice(b"MAXIMUS");
+    body[129..136].copy_from_slice(b"  7    ");
+    body[149..152].copy_from_slice(b"All");
+    body[199..204].copy_from_slice(b"Reply");
+    body[244..250].copy_from_slice(b"2     ");
+    body[256..267].copy_from_slice(b"Line 1\xe3Caf\x82");
+    let archive =
+        |entry: Vec<u8>| qwk::archive(&qwk::Files::from([("maximus.msg".into(), entry)])).unwrap();
+    let bytes = archive(body.clone());
+    let replies = qwk::replies(&bytes, "MAXIMUS").unwrap();
+    let reply = replies[0].as_ref().unwrap();
+    assert_eq!(reply.conference, 7);
+    assert_eq!(reply.body, "Line 1\rCaf\u{e9}");
+    assert_eq!(reply.parent, None);
+
+    let mut wrong = body.clone();
+    wrong[0] = b'X';
+    assert!(qwk::replies(&archive(wrong), "MAXIMUS").is_err());
+    body[244] = b'3';
+    assert!(qwk::replies(&archive(body), "MAXIMUS").is_err());
+}

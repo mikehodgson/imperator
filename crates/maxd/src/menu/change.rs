@@ -1,7 +1,8 @@
 use anyhow::Result;
 use jiff::ZonedDateTime;
 use max_config::{
-    ArchiverDefinitions, MenuCommand, ProtocolDefinitions, ReaderSettings, SystemConfig, V3Platform,
+    Archiver, ArchiverDefinitions, MenuCommand, ProtocolDefinitions, ReaderSettings, SystemConfig,
+    V3Platform,
 };
 use max_display::language::{Param, StringId};
 use max_paths::{PathError, SysPath};
@@ -33,7 +34,8 @@ const PROTOCOLS: &[(&str, i8)] = &[
 #[derive(Default)]
 pub(super) struct Choices {
     protocols: Vec<String>,
-    archivers: Vec<String>,
+    pub(super) archivers: Vec<Archiver>,
+    pub(super) reader: ReaderSettings,
 }
 
 impl Choices {
@@ -44,7 +46,17 @@ impl Choices {
             .into_iter()
             .map(|entry| entry.name)
             .collect();
-        let reader = ReaderSettings::parse(config).map_err(|e| crate::diagnostic_error(&e))?;
+        let mut reader = ReaderSettings::parse(config).map_err(|e| crate::diagnostic_error(&e))?;
+        for warning in &reader.diagnostics {
+            tracing::warn!(%warning, "offline reader configuration warning");
+        }
+        if let Some(id) = &mut reader.packet_name {
+            anyhow::ensure!(
+                max_session::qwk::valid_id(id) && max_xfer::zmodem::safe_name(id),
+                "Reader Packet Name must be a portable QWK ID"
+            );
+            id.make_ascii_uppercase();
+        }
         let archivers =
             match paths.resolve_existing(reader.archivers.as_deref().unwrap_or("compress.cfg")) {
                 Ok(path) => {
@@ -53,11 +65,7 @@ impl Choices {
                     for warning in definitions.diagnostics {
                         tracing::warn!(%warning, "archiver configuration warning");
                     }
-                    definitions
-                        .archivers
-                        .into_iter()
-                        .map(|entry| entry.name)
-                        .collect()
+                    definitions.archivers
                 }
                 Err(PathError::NotFound(_)) if reader.archivers.is_none() => Vec::new(),
                 Err(error) => return Err(error.into()),
@@ -65,7 +73,12 @@ impl Choices {
         Ok(Self {
             protocols,
             archivers,
+            reader,
         })
+    }
+
+    pub(super) fn packet_id(&self) -> &str {
+        self.reader.packet_name.as_deref().unwrap_or("MAXIMUS")
     }
 
     pub(super) async fn run<R, W>(
@@ -167,7 +180,11 @@ impl Choices {
                 .map(|&(name, _)| name)
                 .chain(self.protocols.iter().map(String::as_str))
                 .collect(),
-            MenuCommand::ChgArchiver => self.archivers.iter().map(String::as_str).collect(),
+            MenuCommand::ChgArchiver => self
+                .archivers
+                .iter()
+                .map(|entry| entry.name.as_str())
+                .collect(),
             _ => Vec::new(),
         };
         if choices.is_empty() {
@@ -343,7 +360,10 @@ impl Choices {
                 false
             }
             C::ChgArchiver => {
-                settings.archiver = lookup(&self.archivers, value)
+                settings.archiver = self
+                    .archivers
+                    .iter()
+                    .position(|entry| entry.name.eq_ignore_ascii_case(value))
                     .and_then(|index| u8::try_from(index).ok())
                     .ok_or("archiver is not available")?;
                 false

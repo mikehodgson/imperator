@@ -244,6 +244,10 @@ pub enum StringId {
     WriteNoAttachment = 0xf05e,
     /// The file transfer failed.
     WriteTransferError = 0xf05f,
+    /// An offline reply archive could not be imported.
+    QwkRepInvalid = 0xf060,
+    /// Counts of posted and rejected offline replies.
+    QwkRepResult = 0xf061,
 }
 
 impl StringId {
@@ -369,6 +373,8 @@ impl StringId {
             Self::WriteExportError => "v4_write_export_error",
             Self::WriteNoAttachment => "v4_write_no_attachment",
             Self::WriteTransferError => "v4_write_transfer_error",
+            Self::QwkRepInvalid => "v4_qwk_rep_invalid",
+            Self::QwkRepResult => "v4_qwk_rep_result",
         }
     }
 
