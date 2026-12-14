@@ -15,9 +15,9 @@ const MAX_TAGS: usize = 100;
 const ESTIMATE_BYTES_PER_SECOND: u64 = 3840;
 
 pub(in crate::menu) struct DownloadTag {
-    id: FileId,
-    area: String,
-    name: String,
+    pub(in crate::menu) id: FileId,
+    pub(in crate::menu) area: String,
+    pub(in crate::menu) name: String,
 }
 
 impl Session<'_> {

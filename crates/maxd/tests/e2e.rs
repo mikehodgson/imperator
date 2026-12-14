@@ -80,6 +80,7 @@ Menu MAIN
  File_Locate "" "L Locate"
  File_Type "" "V View"
  File_Tag "" "G Download queue"
+ File_Download "" "D Download"
 End Menu
 "#
         ),
@@ -211,6 +212,89 @@ async fn file_desk_lists_and_scans_accessible_areas_and_persists_selection() {
     let titles = menu_dialog(&mut client, "t", &[]).await;
     assert!(titles.contains("notes.txt"));
     drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_download_sends_the_selected_file_and_updates_accounting() {
+    use max_store::files;
+
+    let (root, daemon, id) = file_desk_fixture().await;
+    std::fs::write(
+        root.path().join("max.ctl"),
+        std::fs::read_to_string(root.path().join("max.ctl"))
+            .unwrap()
+            .replace(
+                "End System Section",
+                "Log File transfer.log\nEnd System Section",
+            ),
+    )
+    .unwrap();
+    daemon.shutdown("restart", Duration::from_secs(1)).await;
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.settings.default_protocol = -6;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let socket = telnet_logo(daemon.address(Transport::Telnet).unwrap())
+        .await
+        .0;
+    let (rx, mut tx) = tokio::io::split(telnet_data(socket));
+    let mut rx = tokio::io::BufReader::new(rx);
+    tx.write_all(b"Ada Lovelace\r").await.unwrap();
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Password: ", "analytical-engine\r"),
+            ("Select an option: ", "d\r"),
+            ("Filename or mask", "manual.zip\r"),
+            ("Start a Zmodem download now.\r\n", ""),
+        ],
+    )
+    .await;
+    let received =
+        max_xfer::zmodem::receive(&mut rx, &mut tx, 65_536, Duration::from_secs(10), None)
+            .await
+            .unwrap();
+    assert_eq!(received.name, "manual.zip");
+    assert_eq!(qwk_member(&received.bytes, "CONTENTS.TXT"), b"Fixture");
+    let menu = read_until(&mut rx, "Select an option: ").await;
+    assert!(!menu.contains("The file transfer did not complete."));
+    drop((rx, tx));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while daemon.server().nodes().in_use() != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    daemon
+        .database()
+        .read_async(move |db| {
+            let user = users::get_active(db, id)?;
+            assert_eq!(user.stats.kb_downloaded, 1);
+            assert_eq!(user.stats.kb_downloaded_today, 1);
+            assert_eq!(user.stats.files_downloaded, 1);
+            assert_eq!(user.stats.files_downloaded_today, 1);
+            let area = files::area_by_tag(db, "PUBLIC")?.unwrap();
+            let file = files::find(db, area.id, "manual.zip")?.unwrap();
+            assert_eq!(file.data.as_file().unwrap().download_count, 1);
+            let caller = callers::for_user(db, id, 1)?.remove(0).data;
+            assert_eq!(caller.files_down, 1);
+            assert_eq!(caller.kb_down, 1);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let log = std::fs::read_to_string(root.path().join("transfer.log")).unwrap();
+    assert!(log.contains("File download manual.zip (1 KB) by Ada Lovelace"));
     daemon.shutdown("done", Duration::from_secs(1)).await;
 }
 
@@ -1721,7 +1805,13 @@ End Menu
     .await;
     upload_text_and_attach(&mut rx, &mut tx).await;
     drop((rx, tx));
-
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while daemon.server().nodes().in_use() != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
     daemon
         .database()
         .read_async(move |db| {
@@ -3259,7 +3349,7 @@ End Menu
     assert!(!conditional.contains("Should not appear"));
     client.write_all(b"u\r").await.unwrap();
     let unavailable = read_until(&mut client, "Select an option: ").await;
-    assert!(unavailable.contains("This command is not available yet."));
+    assert!(unavailable.contains("That file or file area is not available."));
     client.write_all(b"p\r").await.unwrap();
     let alternate = read_until(&mut client, "Select an option: ").await;
     assert!(alternate.contains("Alternate desk"));

@@ -1,4 +1,37 @@
 use super::*;
+use max_config::AccessDefinitions;
+
+fn caller_class(file_limit: u32, ratio: u16, free_ratio: u16, flags: &str) -> AccessClass {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("max.ctl");
+    fs::write(
+        &config,
+        format!(
+            "Access Caller\n Level 0\n FileLimit {file_limit}\n FileRatio {ratio}\n RatioFree {free_ratio}\n Flags {flags}\nEnd Access\n"
+        ),
+    )
+    .unwrap();
+    let (config, _) = max_config::SystemConfig::load(config).unwrap();
+    AccessDefinitions::parse(&config).unwrap().classes.remove(0)
+}
+
+fn caller() -> User {
+    User::new(
+        "Ada Lovelace",
+        max_store::password::PasswordHash::hash("analytical-engine").unwrap(),
+        "2026-01-01T00:00:00".parse().unwrap(),
+    )
+}
+
+fn available(size: u64, free_bytes: bool) -> AvailableFile {
+    AvailableFile {
+        id: 1,
+        name: "test.zip".into(),
+        path: PathBuf::from("test.zip"),
+        size,
+        free_bytes,
+    }
+}
 
 #[test]
 #[allow(clippy::unwrap_used)]
@@ -47,4 +80,84 @@ fn title_rows_keep_the_v3_columns_counter_and_offline_marker() {
                                     when it reaches the edge
     GONE.ZIP     offline            [   0] Legacy listing
     ");
+}
+
+#[test]
+#[allow(clippy::unwrap_used)]
+fn download_limits_check_daily_kilobytes_and_ratio_allowance() {
+    let class = caller_class(10, 2, 5, "");
+    let mut user = caller();
+    user.stats.kb_uploaded = 2;
+    user.stats.kb_downloaded = 5;
+    user.stats.kb_downloaded_today = 4;
+    assert!(download_limits_allow(
+        &class,
+        &user,
+        &[available(1024, false)]
+    ));
+
+    user.stats.kb_downloaded_today = 10;
+    assert!(!download_limits_allow(
+        &class,
+        &user,
+        &[available(1, false)]
+    ));
+
+    user.stats.kb_downloaded_today = 0;
+    assert!(!download_limits_allow(
+        &class,
+        &user,
+        &[available(5 * 1024, false)]
+    ));
+}
+
+#[test]
+#[allow(clippy::unwrap_used)]
+fn download_limits_allow_free_bytes_and_no_file_limit_classes() {
+    let class = caller_class(0, 5, 0, "");
+    let user = caller();
+    assert!(!download_limits_allow(
+        &class,
+        &user,
+        &[available(1024 * 1024, false)]
+    ));
+    assert!(download_limits_allow(
+        &class,
+        &user,
+        &[available(1024 * 1024, true)]
+    ));
+
+    let unlimited = caller_class(0, 5, 0, "NoFileLimit");
+    assert!(download_limits_allow(
+        &unlimited,
+        &user,
+        &[available(1024 * 1024, false)]
+    ));
+}
+
+#[test]
+#[allow(clippy::unwrap_used)]
+fn download_limits_apply_free_ratio_and_unrestricted_ratio() {
+    let class = caller_class(100, 2, 5, "");
+    let user = caller();
+    assert!(download_limits_allow(
+        &class,
+        &user,
+        &[available(5 * 1024, false)]
+    ));
+
+    let no_ratio = caller_class(100, 0, 0, "");
+    assert!(download_limits_allow(
+        &no_ratio,
+        &user,
+        &[available(100 * 1024, false)]
+    ));
+}
+
+#[test]
+fn download_protocol_names_map_to_built_in_selections() {
+    assert_eq!(protocol_number("Xmodem"), Some(-2));
+    assert_eq!(protocol_number("YMODEM-G"), Some(-7));
+    assert_eq!(protocol_number("Zmodem"), Some(-6));
+    assert_eq!(protocol_number("SEALINK"), None);
 }

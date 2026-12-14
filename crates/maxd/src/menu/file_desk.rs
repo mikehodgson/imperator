@@ -1,3 +1,4 @@
+use std::time::Duration;
 use std::{fmt::Write as _, fs, path::PathBuf};
 
 use anyhow::{Result, bail, ensure};
@@ -6,18 +7,20 @@ use jiff::{
     civil::{Date, DateTime},
 };
 use max_config::{
-    AreaEntry, DisplayFileKeyword, FileArea, FileAreaFlag, MaxCtlSettings, MenuCommand, MenuHotkey,
-    SessionKeyword,
+    AccessClass, AccessFlag, AreaEntry, DisplayFileKeyword, FileArea, FileAreaFlag, MaxCtlSettings,
+    MenuCommand, MenuHotkey, SessionKeyword,
 };
 use max_core::access::AccessContext;
 use max_display::language::{Param, StringId};
 use max_paths::{PathError, SysPath};
 use max_store::{
     Database,
+    callers::CallerFlags,
     files::{self, Entry, EntryData, FileData, FileFlags, FileId},
     users::{self, User},
 };
 use max_term::{Echo, Flow, PagedOutput, Terminal};
+use max_xfer::{xmodem, ymodem, zmodem};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::login::{Login, LoginIo};
@@ -35,6 +38,7 @@ struct AvailableFile {
     name: String,
     path: PathBuf,
     size: u64,
+    free_bytes: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -82,6 +86,7 @@ impl Session<'_> {
         user: &mut User,
         command: MenuCommand,
         hotkey: Option<MenuHotkey>,
+        argument: &str,
     ) -> Result<()>
     where
         R: AsyncRead + Unpin + Send,
@@ -97,10 +102,14 @@ impl Session<'_> {
             MenuCommand::FileNewFiles => self.new_files(login, io, &mut active).await,
             MenuCommand::FileLocate => self.locate_files(login, io, &active).await,
             MenuCommand::FileTag => self.tag_downloads(login, io, &active).await,
-            _ => self.current_file_command(login, io, &active, command).await,
+            _ => {
+                self.current_file_command(login, io, &mut active, command, argument)
+                    .await
+            }
         };
         user.file_area = active.file_area;
         user.new_files_since = active.new_files_since;
+        user.stats = active.stats;
         if let Err(error) = result {
             tracing::warn!(node = self.node, %error, command = command.keyword(), "file desk command failed");
             return io
@@ -258,17 +267,18 @@ impl Session<'_> {
     }
 
     async fn current_file_command<R, W>(
-        &self,
+        &mut self,
         login: &Login,
         io: &mut LoginIo<R, W>,
-        user: &User,
+        user: &mut User,
         command: MenuCommand,
+        argument: &str,
     ) -> Result<()>
     where
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        let Some(area) = self.current_file_area(user) else {
+        let Some(area) = self.current_file_area(user).cloned() else {
             return unavailable(login, io).await;
         };
         match command {
@@ -278,7 +288,7 @@ impl Session<'_> {
                     login,
                     io,
                     user,
-                    area,
+                    &area,
                     entries,
                     Titles {
                         comments: true,
@@ -287,12 +297,219 @@ impl Session<'_> {
                 )?;
                 page(io, user, rows).await?;
             }
-            MenuCommand::FileRaw => self.raw_files(login, io, user, area).await?,
+            MenuCommand::FileRaw => self.raw_files(login, io, user, &area).await?,
             MenuCommand::FileContents | MenuCommand::FileView => {
-                self.view_file(login, io, user, area, command).await?;
+                self.view_file(login, io, user, &area, command).await?;
+            }
+            MenuCommand::FileDownload => {
+                self.download_files(login, io, user, &area, argument)
+                    .await?;
             }
             _ => bail!("not a current-file-area command"),
         }
+        Ok(())
+    }
+
+    async fn download_files<R, W>(
+        &mut self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &mut User,
+        area: &FileArea,
+        argument: &str,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let Some(selected) = self
+            .resolve_download_selection(login, io, user, area, argument)
+            .await?
+        else {
+            return unavailable(login, io).await;
+        };
+        let Some(protocol) = self.download_protocol(login, io, user).await? else {
+            return unavailable(login, io).await;
+        };
+        let Some(class) = self
+            .system
+            .access_classes
+            .iter()
+            .filter(|class| class.level <= user.priv_level)
+            .max_by_key(|class| class.level)
+        else {
+            return unavailable(login, io).await;
+        };
+        if !download_limits_allow(class, user, &selected) {
+            self.record_caller_flag(CallerFlags::DL_LIMIT);
+            return unavailable(login, io).await;
+        }
+        let Some(protocol_name) = transfer_protocol_name(protocol) else {
+            return unavailable(login, io).await;
+        };
+        if matches!(protocol, -2 | -4) && selected.len() != 1 {
+            return unavailable(login, io).await;
+        }
+        if let Err(error) = transfer_files(login, io, &selected, protocol, protocol_name).await {
+            tracing::warn!(user = user.id, %error, "file download did not complete");
+            return io
+                .prompt(
+                    &login.displays,
+                    StringId::WriteTransferError,
+                    &[],
+                    b"\r\nThe file transfer did not complete.\r\n",
+                )
+                .await;
+        }
+        self.record_downloads(login, user, &selected, protocol_name)
+            .await
+    }
+
+    async fn resolve_download_selection<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        area: &FileArea,
+        argument: &str,
+    ) -> Result<Option<Vec<AvailableFile>>>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let request = if argument.trim().is_empty() {
+            file_prompt(login, io, user, DisplayFileKeyword::FilenameFormat).await?
+        } else {
+            argument.trim().to_owned()
+        };
+        let selected = if request.eq_ignore_ascii_case("queue") {
+            let areas: Vec<_> = self
+                .file_entries(user)
+                .into_iter()
+                .filter_map(|entry| match entry {
+                    AreaEntry::Area(area) => Some(area.clone()),
+                    AreaEntry::Division(_) => None,
+                })
+                .collect();
+            let mut selected = Vec::new();
+            for tag in &self.downloads {
+                let Some(area) = areas.iter().find(|area| area.name == tag.area) else {
+                    continue;
+                };
+                if let Some(file) = self
+                    .available_file(&login.database, user, area, &tag.name)
+                    .await?
+                    .filter(|file| file.id == tag.id)
+                {
+                    selected.push(file);
+                }
+            }
+            selected
+        } else if request.is_empty() {
+            Vec::new()
+        } else {
+            let mut selected = Vec::new();
+            for name in request.split_whitespace() {
+                let Some(file) = self
+                    .available_file(&login.database, user, area, name)
+                    .await?
+                else {
+                    return Ok(None);
+                };
+                selected.push(file);
+            }
+            selected
+        };
+        Ok((!selected.is_empty()).then_some(selected))
+    }
+
+    async fn download_protocol<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+    ) -> Result<Option<i8>>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        Ok(Some(match user.settings.default_protocol {
+            -1 => {
+                let answer = prompt_line(
+                    login,
+                    io,
+                    StringId::FileProtocolPrompt,
+                    &[],
+                    b"\r\nTransfer protocol [XMODEM/YMODEM/ZMODEM]: ",
+                )
+                .await?;
+                let Some(protocol) = protocol_number(&answer) else {
+                    return Ok(None);
+                };
+                protocol
+            }
+            protocol => protocol,
+        }))
+    }
+
+    async fn record_downloads(
+        &mut self,
+        login: &Login,
+        user: &mut User,
+        selected: &[AvailableFile],
+        protocol: &str,
+    ) -> Result<()> {
+        let ids: Vec<_> = selected.iter().map(|file| file.id).collect();
+        let file_count: u32 = ids.len().try_into()?;
+        let kilobytes = u32::try_from(download_kilobytes(selected).min(u64::from(u32::MAX)))
+            .unwrap_or(u32::MAX);
+        let account_id = user.id;
+        let updated = login
+            .database
+            .write_async(move |db| {
+                let mut account = users::get_active(db, account_id)?;
+                for id in &ids {
+                    files::record_download(db, *id)?;
+                }
+                account.stats.kb_downloaded = account.stats.kb_downloaded.saturating_add(kilobytes);
+                account.stats.kb_downloaded_today =
+                    account.stats.kb_downloaded_today.saturating_add(kilobytes);
+                account.stats.files_downloaded =
+                    account.stats.files_downloaded.saturating_add(file_count);
+                account.stats.files_downloaded_today = account
+                    .stats
+                    .files_downloaded_today
+                    .saturating_add(file_count);
+                users::update(db, &account)?;
+                Ok(account)
+            })
+            .await?;
+        *user = updated;
+        self.downloads
+            .retain(|tag| !selected.iter().any(|file| tag.id == file.id));
+        let names = selected
+            .iter()
+            .map(|file| safe_line(&file.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        login
+            .log(
+                StringId::LogFileDownload,
+                &[
+                    Param::Text(&names),
+                    Param::UInt(u64::from(kilobytes)),
+                    Param::Text(&user.name),
+                ],
+                b"+File download %s (%lu KB) by %s",
+            )
+            .await?;
+        tracing::info!(
+            user = user.id,
+            files = selected.len(),
+            kilobytes,
+            protocol,
+            "file download completed"
+        );
         Ok(())
     }
 
@@ -519,6 +736,8 @@ impl Session<'_> {
         }) else {
             return Ok(None);
         };
+        let free_bytes =
+            file.flags.contains(FileFlags::NOBYTES) || has_flag(area, FileAreaFlag::FreeBytes);
         let Some(directory) = file.path.as_deref().or(area.download.as_deref()) else {
             return Ok(None);
         };
@@ -540,6 +759,7 @@ impl Session<'_> {
                             name: file.name,
                             path: resolved,
                             size: metadata.len(),
+                            free_bytes,
                         }),
                 )
             }
@@ -622,6 +842,124 @@ fn adjacent<'a>(
 
 fn has_flag(area: &FileArea, flag: FileAreaFlag) -> bool {
     area.kind.flags.contains(&flag)
+}
+
+fn download_limits_allow(class: &AccessClass, user: &User, files: &[AvailableFile]) -> bool {
+    if class.access_flags.contains(AccessFlag::NoFileLimit) {
+        return true;
+    }
+    let kilobytes = download_kilobytes(files);
+    let daily_total = u64::from(user.stats.kb_downloaded_today).saturating_add(kilobytes);
+    if daily_total > u64::from(class.file_limit_kilobytes) {
+        return false;
+    }
+    class.file_ratio == 0
+        || u64::from(user.stats.kb_downloaded).saturating_add(kilobytes)
+            <= u64::from(user.stats.kb_uploaded)
+                .saturating_mul(u64::from(class.file_ratio))
+                .saturating_add(u64::from(class.free_ratio_kilobytes))
+}
+
+fn download_kilobytes(files: &[AvailableFile]) -> u64 {
+    files
+        .iter()
+        .filter(|file| !file.free_bytes)
+        .fold(0, |total, file| {
+            total.saturating_add(file.size.div_ceil(1024))
+        })
+}
+
+fn transfer_protocol_name(protocol: i8) -> Option<&'static str> {
+    match protocol {
+        -2 | -4 => Some("xmodem"),
+        -3 | -7 => Some("ymodem"),
+        -6 => Some("zmodem"),
+        _ => None,
+    }
+}
+
+async fn transfer_files<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    selected: &[AvailableFile],
+    protocol: i8,
+    protocol_name: &'static str,
+) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    let files: Vec<_> = selected
+        .iter()
+        .map(|file| zmodem::SendFile {
+            path: &file.path,
+            name: &file.name,
+        })
+        .collect();
+    let protocol_label = match protocol_name {
+        "xmodem" => "Xmodem",
+        "ymodem" => "Ymodem",
+        _ => "Zmodem",
+    };
+    let mut transfer = io
+        .begin_transfer(
+            &login.displays,
+            protocol_name,
+            StringId::FileTransferStart,
+            &[Param::Text(protocol_label)],
+            b"\r\nStart a %s download now.\r\n",
+        )
+        .await?;
+    let result = match protocol {
+        -2 | -4 => {
+            let mut source = tokio::fs::File::open(files[0].path).await?;
+            let mode = if protocol == -4 {
+                xmodem::Mode::OneK
+            } else {
+                xmodem::Mode::Checksum
+            };
+            xmodem::send(
+                &mut transfer.input,
+                &mut transfer.output,
+                &mut source,
+                mode,
+                Duration::from_secs(120),
+            )
+            .await
+            .map(|_| ())
+            .map_err(anyhow::Error::from)
+        }
+        -3 | -7 => ymodem::send(
+            &mut transfer.input,
+            &mut transfer.output,
+            &files,
+            Duration::from_secs(120),
+        )
+        .await
+        .map_err(anyhow::Error::from),
+        -6 => zmodem::send(
+            &mut transfer.input,
+            &mut transfer.output,
+            &files,
+            Duration::from_secs(120),
+        )
+        .await
+        .map_err(anyhow::Error::from),
+        _ => unreachable!("protocol was validated before transfer"),
+    };
+    transfer.finish(result)?;
+    Ok(())
+}
+
+fn protocol_number(protocol: &str) -> Option<i8> {
+    match protocol.trim().to_ascii_lowercase().as_str() {
+        "xmodem" => Some(-2),
+        "ymodem" => Some(-3),
+        "xmodem-1k" => Some(-4),
+        "zmodem" => Some(-6),
+        "ymodem-g" => Some(-7),
+        _ => None,
+    }
 }
 
 fn filename(name: &str) -> bool {

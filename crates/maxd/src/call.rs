@@ -2,7 +2,10 @@
 
 use std::collections::HashSet;
 use std::io;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{
+    Arc, Mutex, PoisonError,
+    atomic::{AtomicU16, Ordering},
+};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -11,7 +14,7 @@ use max_config::{AccessDefinitions, Event, EventFile};
 use max_net::ConnectionInfo;
 use max_paths::SysPath;
 use max_store::callers::{self, CallerData, CallerFlags, Session};
-use max_store::users::{self, User, UserId};
+use max_store::users::{self, Stats, User, UserId};
 use max_store::{Database, Error};
 use tokio::time::Instant;
 
@@ -54,18 +57,37 @@ impl CallLimits {
         let Some(lease) = lease else {
             return Ok(None);
         };
+        let now = ZonedDateTime::now();
+        let today = now.date();
         let Some(user) = db
-            .read_async(move |db| users::get(db, id))
+            .write_async(move |db| {
+                let Some(mut user) = users::get(db, id)? else {
+                    return Ok(None);
+                };
+                if user.is_deleted() {
+                    return Ok(None);
+                }
+                if user.last_call_at.is_none_or(|last| last.date() != today) {
+                    user.stats.calls_today = 0;
+                    user.stats.minutes_today = 0;
+                    user.stats.minutes_added_today = 0;
+                    user.stats.kb_downloaded_today = 0;
+                    user.stats.files_downloaded_today = 0;
+                    users::update(db, &user)?;
+                }
+                Ok(Some(user))
+            })
             .await?
-            .filter(|user| !user.is_deleted())
         else {
             return Ok(None);
         };
-        let now = ZonedDateTime::now();
+        let starting_stats = user.stats.clone();
         Ok(Some(Call {
             event: next_exit(&self.events, &now)?,
             subscription: subscription_deadline(&user, &now)?,
             user,
+            starting_stats,
+            caller_flags: Arc::default(),
             login_at: now.datetime(),
             started: Instant::now(),
             record: None,
@@ -149,6 +171,8 @@ pub(crate) enum Boundary {
 
 pub(crate) struct Call<'a> {
     pub(crate) user: User,
+    starting_stats: Stats,
+    caller_flags: Arc<AtomicU16>,
     pub(crate) login_at: DateTime,
     pub(crate) started: Instant,
     expired: bool,
@@ -211,6 +235,10 @@ impl Call<'_> {
         self.subscription == Some(Duration::ZERO)
     }
 
+    pub(crate) fn caller_flags(&self) -> Arc<AtomicU16> {
+        Arc::clone(&self.caller_flags)
+    }
+
     pub(crate) async fn expire(&mut self, db: &Database) -> Result<bool> {
         let id = self.user.id;
         let previous = self.user.expiry.clone();
@@ -267,6 +295,27 @@ impl Call<'_> {
         data.logoff_priv = self.user.priv_level;
         data.logoff_xkeys = self.user.keys;
         data.flags = CallerFlags::LOGON | flags;
+        data.flags |= CallerFlags(self.caller_flags.load(Ordering::Relaxed));
+        data.files_up = self
+            .user
+            .stats
+            .files_uploaded
+            .saturating_sub(self.starting_stats.files_uploaded);
+        data.files_down = self
+            .user
+            .stats
+            .files_downloaded
+            .saturating_sub(self.starting_stats.files_downloaded);
+        data.kb_up = self
+            .user
+            .stats
+            .kb_uploaded
+            .saturating_sub(self.starting_stats.kb_uploaded);
+        data.kb_down = self
+            .user
+            .stats
+            .kb_downloaded
+            .saturating_sub(self.starting_stats.kb_downloaded);
         if self.expired {
             data.flags |= CallerFlags::EXPIRED;
         }
@@ -279,8 +328,6 @@ impl Call<'_> {
                     user.stats.calls_today = 0;
                     user.stats.minutes_today = 0;
                     user.stats.minutes_added_today = 0;
-                    user.stats.kb_downloaded_today = 0;
-                    user.stats.files_downloaded_today = 0;
                 }
                 user.stats.times_called = user.stats.times_called.saturating_add(1);
                 user.stats.calls_today = user.stats.calls_today.saturating_add(1);

@@ -1,12 +1,18 @@
 //! Caller-facing menu presentation and input.
 
-use max_config::AccessDefinitions;
 use max_config::{
-    AreaTypes, DisplayLevels, MenuDefinition, MenuHotkey, MenuOption, OptionModifier,
+    AccessClass, AccessDefinitions, AreaTypes, DisplayLevels, MenuDefinition, MenuHotkey,
+    MenuOption, OptionModifier,
 };
 use max_core::access::{AccessContext, AccessEvaluator};
 use max_term::{Attribute, Key, TerminalEncoder, VideoMode};
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::VecDeque,
+    sync::{
+        Arc,
+        atomic::{AtomicU16, Ordering},
+    },
+};
 
 use anyhow::Result;
 use max_config::{
@@ -15,6 +21,7 @@ use max_config::{
 };
 use max_display::language::StringId;
 use max_paths::SysPath;
+use max_store::callers::CallerFlags;
 use max_store::users::User;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
@@ -95,6 +102,7 @@ pub(crate) struct Menus {
     definitions: Arc<MenuDefinitions>,
     first: String,
     access: AccessEvaluator,
+    access_classes: Vec<AccessClass>,
     paths: SysPath,
     areas: Vec<AreaEntry<MessageArea>>,
     file_areas: Vec<AreaEntry<max_config::FileArea>>,
@@ -171,6 +179,7 @@ impl Menus {
                 .unwrap_or_else(|| "Maximus".into()),
             sysop_name: settings.system.sysop.clone().unwrap_or_default(),
             access: evaluator,
+            access_classes: access.classes.clone(),
             main: main_commands::Settings::new(settings),
             sysop_level,
             paths,
@@ -203,6 +212,7 @@ impl Menus {
             reader: message_reader::Reader::default(),
             browse_since: None,
             downloads: Vec::new(),
+            caller_flags: None,
         })
     }
 }
@@ -268,6 +278,7 @@ pub(crate) struct Session<'a> {
     reader: message_reader::Reader,
     browse_since: Option<jiff::civil::Date>,
     downloads: Vec<file_desk::DownloadTag>,
+    caller_flags: Option<Arc<AtomicU16>>,
 }
 
 fn access_context(user: &User) -> AccessContext {
@@ -287,6 +298,15 @@ fn encoder<R, W>(io: &LoginIo<R, W>) -> TerminalEncoder {
 impl Session<'_> {
     pub(crate) fn set_node(&mut self, node: u16) {
         self.node = node;
+    }
+    pub(crate) fn set_caller_flags(&mut self, flags: Arc<AtomicU16>) {
+        self.caller_flags = Some(flags);
+    }
+
+    pub(crate) fn record_caller_flag(&self, flag: CallerFlags) {
+        if let Some(flags) = &self.caller_flags {
+            flags.fetch_or(flag.bits(), Ordering::Relaxed);
+        }
     }
     pub(crate) fn queued(&self) -> Option<Key> {
         self.stacked.0.front().copied()

@@ -70,7 +70,13 @@ References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
   listing, and estimates time at an illustrative 3,840 bytes/s (v3's
   local-mode baseline), not the current network speed. Missing or newly
   restricted entries remain removable but do not contribute to the total.
-  Tagging does not transfer files or affect download accounting.
+  `File_Download` prompts for one or more names, accepts names in its menu
+  argument, or accepts `queue` to send the available tagged files across
+  accessible areas. The caller's selected Xmodem, Ymodem, or Zmodem protocol
+  is used (when no preference is set, the caller is prompted). Daily KB limits,
+  class download ratios, `FreeSize` areas, and `FF_NOBYTES` files are checked
+  before transfer. Successful transfers update per-file download counts and
+  the caller's lifetime and daily KB/file counters.
 
 ## Generated files
 

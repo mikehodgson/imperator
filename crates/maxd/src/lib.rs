@@ -596,6 +596,7 @@ where
     let mut menu = login.menus.session(&call.user);
     if let Some(menu) = &mut menu {
         menu.set_node(node);
+        menu.set_caller_flags(call.caller_flags());
     }
     if let Ok(result) = time::timeout_at(deadline, welcome(login, io, &call.user)).await {
         result?;

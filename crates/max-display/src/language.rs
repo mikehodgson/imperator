@@ -282,6 +282,12 @@ pub enum StringId {
     FileTagFull = 0xf072,
     /// Total bytes, estimated seconds, and estimate rate.
     FileTagTotal = 0xf073,
+    /// Ask which transfer protocol to use for a file download.
+    FileProtocolPrompt = 0xf074,
+    /// Begin a file transfer using the selected protocol.
+    FileTransferStart = 0xf075,
+    /// System log entry for completed file downloads.
+    LogFileDownload = 0xf076,
 }
 
 impl StringId {
@@ -426,6 +432,9 @@ impl StringId {
             Self::FileTagDuplicate => "v4_file_tag_duplicate",
             Self::FileTagFull => "v4_file_tag_full",
             Self::FileTagTotal => "v4_file_tag_total",
+            Self::FileProtocolPrompt => "v4_file_protocol_prompt",
+            Self::FileTransferStart => "v4_file_transfer_start",
+            Self::LogFileDownload => "v4_log_file_download",
         }
     }
 
