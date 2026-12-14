@@ -36,4 +36,5 @@ Conventions: all integers are **little-endian**. v3 compiles every on-disk struc
 | [language-files.md](language-files.md) | `language.ctl`, MAID `.mad` sources, and compiled `.ltf` tables |
 | [transfer-config.md](transfer-config.md) | `protocol.ctl`, `compress.cfg` archivers, and `reader.ctl` |
 | [qwk.md](qwk.md) | QWK packet and REP reply records, Zmodem and SFTP workflow |
+| [block-modems.md](block-modems.md) | Xmodem and Ymodem packet framing and handshakes |
 | [events.md](events.md) | Scheduled `events*.bbs` files and `colors.ctl` attributes |
