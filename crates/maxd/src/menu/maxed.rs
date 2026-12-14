@@ -424,6 +424,7 @@ mod tests {
         let mut io = LoginIo {
             keys: KeyReader::new(reader, KeyDecoder::new(OutputCharset::Utf8)),
             writer,
+            rip_assets_sent: std::collections::HashSet::new(),
             detected: caps.clone(),
             caps,
             charset: OutputCharset::Utf8,

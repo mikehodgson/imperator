@@ -579,6 +579,7 @@ where
             &io.caps,
             io.charset,
             Some(user),
+            &mut io.rip_assets_sent,
         )
         .await
     {

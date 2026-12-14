@@ -389,6 +389,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     let mut io = LoginIo {
         keys,
         writer,
+        rip_assets_sent: std::collections::HashSet::new(),
         detected: capabilities.clone(),
         caps: capabilities,
         charset,
