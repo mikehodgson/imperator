@@ -29,6 +29,7 @@ use crate::{
 mod change;
 mod dispatch;
 mod main_commands;
+mod maxed;
 mod message_areas;
 mod message_browse;
 mod message_editor;

@@ -1489,3 +1489,7 @@ v4_bored_header = "\r\nFrom: %s\r\nTo: %s\r\nSubject: %s\r\n";
 v4_bored_search = "Find text (Enter prepends): ";
 v4_bored_delete_end = "Last line (Enter uses first): ";
 v4_bored_help = "\r\nUse Enter on an empty line to stop typing. Edit searches one line; Delete takes a range.\r\n";
+v4_maxed_insert = "MaxEd INS ^K? Help";
+v4_maxed_overwrite = "MaxEd OVR ^K? Help";
+v4_maxed_help = "^KS Save  ^KQ Abort  ^KH Edit menu\r\n^KR Quote window  ^KC Copy quote page\r\n";
+v4_maxed_resume = "\r\nPress any key to return.\r\n";

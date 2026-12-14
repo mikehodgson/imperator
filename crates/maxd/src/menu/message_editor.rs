@@ -9,7 +9,7 @@ use max_display::language::{Param, StringId};
 use max_paths::SysPath;
 use max_store::users::{self, User};
 use max_term::{
-    Echo, Key, LineOptions, LineOutcome, Terminal,
+    Echo, Key, LineOptions, LineOutcome, Terminal, VideoMode,
     pager::{Flow, PagedOutput},
     read_line,
 };
@@ -19,6 +19,7 @@ use crate::login::{Login, LoginIo};
 
 use super::{
     Caller, Help, Session, encoder, generated, matches_key,
+    maxed::{self, Exit},
     message_reader::{safe_line, screen_settings, visible},
     message_write::{Draft, Notice, field, prompt, style},
     show_file,
@@ -59,13 +60,31 @@ impl Session<'_> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        append_lines(login, io, user, &mut draft).await?;
+        let mut resume = true;
         loop {
             let id = user.id;
             let actor = login
                 .database
                 .read_async(move |db| users::get_active(db, id))
                 .await?;
+            if resume {
+                resume = false;
+                if !actor.flags.line_editor && io.caps.video_mode() != VideoMode::Tty {
+                    let can_quote = draft
+                        .original
+                        .as_ref()
+                        .is_some_and(|message| visible(&actor, self.sysop(&actor), message));
+                    match maxed::edit(&login.displays, io, &actor, &mut draft, can_quote).await? {
+                        Exit::Abort => return Ok(()),
+                        Exit::Save if self.save_draft(login, io, user, area, &draft).await? => {
+                            return Ok(());
+                        }
+                        Exit::Menu | Exit::Save => {}
+                    }
+                } else {
+                    append_lines(login, io, &actor, &mut draft).await?;
+                }
+            }
             let Some(command) = self.edit_menu(login, io, &actor, area).await? else {
                 continue;
             };
@@ -75,7 +94,7 @@ impl Session<'_> {
                 }
                 C::EditSave => {}
                 C::EditAbort => return Ok(()),
-                C::EditContinue => append_lines(login, io, &actor, &mut draft).await?,
+                C::EditContinue => resume = true,
                 C::EditList => list(login, io, user, &draft).await?,
                 C::EditEdit | C::EditInsert | C::EditDelete => {
                     edit_line(login, io, &mut draft, command).await?;
@@ -164,18 +183,7 @@ impl Session<'_> {
             }
         }
         if key == Key::Char('?') {
-            if !login
-                .displays
-                .show(
-                    DisplayFileKeyword::BoredHelp,
-                    &mut io.keys,
-                    &mut io.writer,
-                    &io.caps,
-                    io.charset,
-                    Some(user),
-                )
-                .await?
-            {
+            if !editor_help(&login.displays, io, user, DisplayFileKeyword::BoredHelp).await? {
                 io.prompt(&login.displays, StringId::BoredHelp, &[],
                     b"\r\nUse Enter on an empty line to stop typing. Edit searches one line; Delete takes a range.\r\n").await?;
             }
@@ -328,6 +336,28 @@ impl Session<'_> {
             }
         }
     }
+}
+
+pub(super) async fn editor_help<R, W>(
+    displays: &crate::login_display::LoginDisplays,
+    io: &mut LoginIo<R, W>,
+    user: &User,
+    help: DisplayFileKeyword,
+) -> Result<bool>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    displays
+        .show(
+            help,
+            &mut io.keys,
+            &mut io.writer,
+            &io.caps,
+            io.charset,
+            Some(user),
+        )
+        .await
 }
 
 pub(super) fn text_lines(text: &str) -> Vec<String> {

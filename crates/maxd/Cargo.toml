@@ -28,6 +28,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+max-term = { workspace = true, features = ["test-harness"] }
 tempfile.workspace = true
 
 [lints]

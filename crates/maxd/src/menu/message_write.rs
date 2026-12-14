@@ -230,10 +230,11 @@ pub(super) struct Draft {
     pub(super) original: Option<Message>,
 }
 
+pub(super) const MAX_DRAFT_LINES: usize = 1024;
+pub(super) const MAX_DRAFT_BYTES: usize = 65_536;
+
 impl Draft {
     pub(super) fn replace(&mut self, range: std::ops::Range<usize>, lines: Vec<String>) -> bool {
-        const MAX_LINES: usize = 1024;
-        const MAX_BYTES: usize = 65_536;
         let count = self.lines.len() - range.len() + lines.len();
         let bytes = self.lines[..range.start]
             .iter()
@@ -241,7 +242,7 @@ impl Draft {
             .chain(&self.lines[range.end..])
             .map(|line| line.len() + 1)
             .sum::<usize>();
-        if count > MAX_LINES || bytes > MAX_BYTES {
+        if count > MAX_DRAFT_LINES || bytes > MAX_DRAFT_BYTES {
             return false;
         }
         self.lines.splice(range, lines);

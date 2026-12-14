@@ -17,6 +17,17 @@ References: v3 `max/m_enter.c`, `max/m_header.c`, `max/mh_tty.c`,
   leaving the search blank prepends the new text, as in `max/max_bor.c`.
   Insert adds a line before its target. Delete takes an inclusive range.
   The built-in menu's `?` shows `Uses BoredHelp` or built-in instructions.
+- MaxEd is selected for ANSI or AVATAR callers who have not requested
+  the line editor. It wraps display rows at words and scrolls to keep
+  the cursor visible; only explicit Enter inserts a stored line break.
+  Arrow, Home, End, Page, Insert and Delete keys work alongside the
+  WordStar-style commands in `max/maxed.c`. Ctrl-Q S/D moves to either
+  end of a line and Ctrl-Q Y deletes to its end. Ctrl-K S/D (or Ctrl-Z)
+  saves, Ctrl-K Q aborts, Ctrl-K H opens EDIT, and Ctrl-K ? (or F1)
+  shows `Uses MaxedHelp`. Ctrl-K R toggles the original-message pane;
+  Page Up/Down there scroll the quote and Ctrl-K C copies the selected
+  page into the draft. Ctrl-W redraws. The DOS shell shortcut is not
+  offered on a network session.
 - Netmail accepts an explicit destination relative to the local FTN address.
   `Message Edit Ask` and `Message Edit Assume` set the privilege gates for
   optional and automatic FTN flags. A forced public/private area takes

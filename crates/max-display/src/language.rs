@@ -214,6 +214,14 @@ pub enum StringId {
     BoredDeleteEnd = 0xf04f,
     /// Fallback BORED instructions.
     BoredHelp = 0xf050,
+    /// `MaxEd` status while inserting text.
+    MaxedInsert = 0xf051,
+    /// `MaxEd` status while replacing text.
+    MaxedOverwrite = 0xf052,
+    /// Fallback `MaxEd` help.
+    MaxedHelp = 0xf053,
+    /// Prompt to return to `MaxEd` after help.
+    MaxedResume = 0xf054,
 }
 
 impl StringId {
@@ -324,6 +332,10 @@ impl StringId {
             Self::BoredSearch => "v4_bored_search",
             Self::BoredDeleteEnd => "v4_bored_delete_end",
             Self::BoredHelp => "v4_bored_help",
+            Self::MaxedInsert => "v4_maxed_insert",
+            Self::MaxedOverwrite => "v4_maxed_overwrite",
+            Self::MaxedHelp => "v4_maxed_help",
+            Self::MaxedResume => "v4_maxed_resume",
         }
     }
 
