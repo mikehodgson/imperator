@@ -58,6 +58,8 @@ Menu FILE
     File_Raw "" "R List directory"
     File_NewFiles "" "N Scan for new files"
     File_Contents "" "C List archive contents"
+    File_Locate "" "L Locate files"
+    File_View "" "V View text or archive"
     Return "" "B Back to lobby"
 End Menu
 

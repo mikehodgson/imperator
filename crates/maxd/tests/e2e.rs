@@ -77,34 +77,14 @@ Menu MAIN
  File_Raw "" "R Directory"
  File_NewFiles "" "N New files"
  File_Contents "" "C Contents"
+ File_Locate "" "L Locate"
+ File_Type "" "V View"
 End Menu
 "#
         ),
     )
     .unwrap();
-    std::fs::write(
-        root.path().join("FileHelp.bbs"),
-        b"Use a catalogue filename.",
-    )
-    .unwrap();
-    std::fs::create_dir(root.path().join("Public")).unwrap();
-    std::fs::create_dir(root.path().join("Second")).unwrap();
-    std::fs::write(
-        root.path().join("Public").join("disk-only.txt"),
-        b"Raw file",
-    )
-    .unwrap();
-    let packet = max_session::qwk::archive(&max_session::qwk::Files::from([(
-        "CONTENTS.TXT".into(),
-        b"Fixture".to_vec(),
-    )]))
-    .unwrap();
-    std::fs::write(root.path().join("Public").join("manual.zip"), packet).unwrap();
-    std::fs::write(
-        root.path().join("Second").join("notes.txt"),
-        b"A file in the second area",
-    )
-    .unwrap();
+    write_file_desk_fixtures(root.path());
     let daemon = Daemon::start(root.path()).await.unwrap();
     let caller = add_account(&daemon).await;
     daemon
@@ -115,6 +95,9 @@ End Menu
                 ("EXTRA.SECOND", "notes.txt", "Equipment notes"),
                 ("SKIP", "skip.zip", "Omit this from new files"),
                 ("STAFF", "staff.zip", "Staff equipment"),
+                ("EXTRA.SECOND", "binary.dat", "Binary document"),
+                ("EXTRA.SECOND", "legacy.mock", "Configured archive"),
+                ("PUBLIC", "guarded.zip", "Sensitive equipment"),
             ] {
                 let area = files::ensure_area(db, tag)?;
                 files::append(
@@ -125,6 +108,7 @@ End Menu
                         size: Some(1024),
                         file_date: Some("2026-01-02T00:00:00".parse().unwrap()),
                         description: vec![description.into()],
+                        access: (name == "guarded.zip").then(|| "Sysop".into()),
                         ..FileData::default()
                     }),
                 )?;
@@ -134,6 +118,40 @@ End Menu
         .await
         .unwrap();
     (root, daemon, caller)
+}
+
+fn write_file_desk_fixtures(root: &Path) {
+    std::fs::write(root.join("FileHelp.bbs"), b"Use a catalogue filename.").unwrap();
+    std::fs::create_dir(root.join("Public")).unwrap();
+    std::fs::create_dir(root.join("Second")).unwrap();
+    std::fs::write(root.join("Public").join("disk-only.txt"), b"Raw file").unwrap();
+    let packet = max_session::qwk::archive(&max_session::qwk::Files::from([(
+        "CONTENTS.TXT".into(),
+        b"Fixture".to_vec(),
+    )]))
+    .unwrap();
+    std::fs::write(root.join("Public").join("manual.zip"), packet).unwrap();
+    std::fs::write(
+        root.join("Second").join("notes.txt"),
+        b"A file in the second area",
+    )
+    .unwrap();
+    std::fs::write(root.join("Second").join("binary.dat"), b"text\0binary").unwrap();
+    let view = if cfg!(windows) {
+        "cmd.exe /d /c type %a"
+    } else {
+        "cat %a"
+    };
+    std::fs::write(
+        root.join("compress.cfg"),
+        format!("Archiver Mock\n Extension MOCK\n View {view}\nEnd\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Second").join("legacy.mock"),
+        b"FILE.SCR in configured archive",
+    )
+    .unwrap();
 }
 
 async fn file_desk_login(daemon: &Daemon) -> TcpStream {
@@ -191,6 +209,55 @@ async fn file_desk_lists_and_scans_accessible_areas_and_persists_selection() {
     assert!(stored.new_files_since.is_some());
     let titles = menu_dialog(&mut client, "t", &[]).await;
     assert!(titles.contains("notes.txt"));
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_desk_locate_and_view_respect_area_and_file_access() {
+    let (_root, daemon, _) = file_desk_fixture().await;
+    let mut client = file_desk_login(&daemon).await;
+    let results = menu_dialog(
+        &mut client,
+        "l",
+        &[("Search by filename mask", "EQUIPMENT")],
+    )
+    .await;
+    assert!(
+        results.contains("manual.zip") && results.contains("notes.txt"),
+        "{results}"
+    );
+    assert!(
+        !results.contains("guarded.zip") && !results.contains("staff.zip"),
+        "{results}"
+    );
+    let results = menu_dialog(&mut client, "l", &[("Search by filename mask", "N?TES.*")]).await;
+    assert!(
+        results.contains("notes.txt") && results.contains("1 file(s) found."),
+        "{results}"
+    );
+    menu_dialog(
+        &mut client,
+        "a",
+        &[("File area name or number", "EXTRA.SECOND")],
+    )
+    .await;
+    let text = menu_dialog(&mut client, "v", &[("Filename or mask", "notes.txt")]).await;
+    assert!(text.contains("A file in the second area"));
+    let binary = menu_dialog(&mut client, "v", &[("Filename or mask", "binary.dat")]).await;
+    assert!(binary.contains("Binary files cannot be displayed as text."));
+    let archive = menu_dialog(&mut client, "v", &[("Filename or mask", "legacy.mock")]).await;
+    assert!(
+        archive.contains("FILE.SCR in configured archive"),
+        "{archive}"
+    );
+    let path = menu_dialog(
+        &mut client,
+        "v",
+        &[("Filename or mask", r"..\Public\disk-only.txt")],
+    )
+    .await;
+    assert!(path.contains("That file or file area is not available."));
     drop(client);
     daemon.shutdown("done", Duration::from_secs(1)).await;
 }

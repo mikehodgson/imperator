@@ -266,6 +266,10 @@ pub enum StringId {
     FileMatches = 0xf06a,
     /// File listing or view failed.
     FileReadError = 0xf06b,
+    /// File locate prompt.
+    FileLocatePrompt = 0xf06c,
+    /// Binary file cannot be displayed as text.
+    FileBinary = 0xf06d,
 }
 
 impl StringId {
@@ -402,6 +406,8 @@ impl StringId {
             Self::FileOffline => "v4_file_offline",
             Self::FileMatches => "v4_file_matches",
             Self::FileReadError => "v4_file_read_error",
+            Self::FileLocatePrompt => "v4_file_locate_prompt",
+            Self::FileBinary => "v4_file_binary",
         }
     }
 

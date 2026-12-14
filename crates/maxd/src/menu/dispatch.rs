@@ -76,8 +76,6 @@ impl From<MenuCommand> for Handler {
             | C::XternConcur
             | C::Climax
             | C::MsgTrack
-            | C::FileLocate
-            | C::FileView
             | C::FileUpload
             | C::FileDownload
             | C::FileKill
@@ -120,9 +118,13 @@ impl From<MenuCommand> for Handler {
             C::UserEditor => Self::UserEditor,
             C::MsgEditUser => Self::MessageUserEditor,
             C::MsgArea => Self::MessageArea,
-            C::FileArea | C::FileTitles | C::FileRaw | C::FileNewFiles | C::FileContents => {
-                Self::FileDesk(command)
-            }
+            C::FileArea
+            | C::FileTitles
+            | C::FileRaw
+            | C::FileNewFiles
+            | C::FileContents
+            | C::FileLocate
+            | C::FileView => Self::FileDesk(command),
             C::SameDirection
             | C::ReadNext
             | C::ReadPrevious

@@ -1,6 +1,6 @@
 use std::{fmt::Write as _, fs, path::PathBuf};
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use jiff::{
     Timestamp, ZonedDateTime,
     civil::{Date, DateTime},
@@ -88,6 +88,7 @@ impl Session<'_> {
         let result = match command {
             MenuCommand::FileArea => self.select_file_area(login, io, &mut active, hotkey).await,
             MenuCommand::FileNewFiles => self.new_files(login, io, &mut active).await,
+            MenuCommand::FileLocate => self.locate_files(login, io, &active).await,
             _ => self.current_file_command(login, io, &active, command).await,
         };
         user.file_area = active.file_area;
@@ -279,11 +280,8 @@ impl Session<'_> {
                 page(io, user, rows).await?;
             }
             MenuCommand::FileRaw => self.raw_files(login, io, user, area).await?,
-            MenuCommand::FileContents => {
-                let name = file_prompt(login, io, user, DisplayFileKeyword::ContentsHelp).await?;
-                if !name.is_empty() {
-                    self.show_archive(login, io, user, area, &name).await?;
-                }
+            MenuCommand::FileContents | MenuCommand::FileView => {
+                self.view_file(login, io, user, area, command).await?;
             }
             _ => bail!("not a current-file-area command"),
         }
@@ -486,9 +484,16 @@ impl Session<'_> {
             return Ok(None);
         }
         let tag = area.name.clone();
+        let snapshot = user.clone();
         let name = name.to_owned();
         let file = database
             .read_async(move |db| {
+                let current = users::get_active(db, snapshot.id)?;
+                if !super::message_actions::same_access(&current, &snapshot)
+                    || current.file_area != snapshot.file_area
+                {
+                    return Ok(None);
+                }
                 let Some(area) = files::area_by_tag(db, &tag)? else {
                     return Ok(None);
                 };
@@ -509,41 +514,24 @@ impl Session<'_> {
         let Some(directory) = file.path.as_deref().or(area.download.as_deref()) else {
             return Ok(None);
         };
-        ensure!(filename(&file.name), "invalid indexed filename");
+        ensure!(
+            filename(&file.name) && !file.name.contains(['*', '?']),
+            "invalid indexed filename"
+        );
         let paths = self.system.paths.clone();
         let path = format!(r"{}\{}", directory.trim_end_matches(['\\', '/']), file.name);
+        let directory = directory.to_owned();
         tokio::task::spawn_blocking(move || match paths.resolve_existing(&path) {
-            Ok(resolved) if fs::metadata(&resolved)?.is_file() => Ok(Some(resolved)),
-            Ok(_) | Err(PathError::NotFound(_)) => Ok(None),
+            Ok(resolved) => {
+                let directory = paths.resolve_existing(&directory)?;
+                Ok((resolved.parent() == Some(directory.as_path())
+                    && fs::metadata(&resolved)?.is_file())
+                .then_some(resolved))
+            }
+            Err(PathError::NotFound(_)) => Ok(None),
             Err(error) => Err(error.into()),
         })
         .await?
-    }
-
-    async fn show_archive<R, W>(
-        &self,
-        login: &Login,
-        io: &mut LoginIo<R, W>,
-        user: &User,
-        area: &FileArea,
-        name: &str,
-    ) -> Result<()>
-    where
-        R: AsyncRead + Unpin + Send,
-        W: AsyncWrite + Unpin + Send,
-    {
-        let Some(path) = self
-            .catalogued_path(&login.database, user, area, name)
-            .await?
-        else {
-            return unavailable(login, io).await;
-        };
-        let rows = tokio::task::spawn_blocking(move || zip_rows(&path)).await??;
-        let count = rows.len();
-        if page(io, user, rows).await? == Flow::Continue {
-            matches(login, io, count).await?;
-        }
-        Ok(())
     }
 }
 
@@ -748,6 +736,7 @@ fn title_row(
 
 #[cfg(test)]
 mod tests;
+mod view;
 
 fn raw_rows(
     paths: &SysPath,
@@ -789,26 +778,6 @@ fn raw_rows(
     }
     rows.sort_by_cached_key(|line| line.to_ascii_uppercase());
     Ok(rows)
-}
-
-fn zip_rows(path: &std::path::Path) -> Result<Vec<String>> {
-    let file = fs::File::open(path)?;
-    ensure!(
-        file.metadata()?.len() <= 64 * 1024 * 1024,
-        "archive exceeds the listing size limit"
-    );
-    let mut archive = zip::ZipArchive::new(file).context("read ZIP central directory")?;
-    ensure!(archive.len() <= 4096, "archive has too many members");
-    (0..archive.len())
-        .map(|index| {
-            let file = archive.by_index_raw(index)?;
-            Ok(format!(
-                "{:>10}  {}\n",
-                file.size(),
-                safe_line(&file.name()?)
-            ))
-        })
-        .collect()
 }
 
 async fn file_prompt<R, W>(

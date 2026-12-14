@@ -26,14 +26,14 @@ max-term.workspace = true
 max-xfer.workspace = true
 russh.workspace = true
 russh-sftp.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tracing.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
 max-term = { workspace = true, features = ["test-harness"] }
-tempfile.workspace = true
 
 [lints]
 workspace = true
