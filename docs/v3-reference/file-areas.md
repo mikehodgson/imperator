@@ -89,6 +89,16 @@ References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
   Successful uploads update the catalogue, caller upload counters, and the
   configured upload time reward.
 
+- `File_Kill`, `File_Hurl`, and `File_Override` are sysop-only. Each operation
+  rechecks the active account's sysop privilege before changing data. `File_Kill`
+  removes the catalogue entry and its on-disk file; `File_Hurl` moves a catalogue
+  entry and, when present, its file to another accessible area's download
+  directory without overwriting an existing file; `File_Override` changes the
+  catalogue entry's explicit directory after verifying that the named file
+  exists there. All paths are resolved through `SysPath`. Each successful
+  operation records an audit entry in the same transaction as its catalogue
+  change.
+
 ## Generated files
 
 The FB utility writes these into the area's file directory. The base name follows the FILES.BBS name (for example `FILES.DAT`, `FILES.IDX`, `FILES.DMP`).

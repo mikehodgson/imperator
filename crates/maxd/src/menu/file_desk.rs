@@ -1,3 +1,4 @@
+mod operations;
 mod upload;
 
 use std::time::Duration;
@@ -280,6 +281,18 @@ impl Session<'_> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
+        match command {
+            MenuCommand::FileKill => {
+                return self.file_kill(login, io, user, argument).await;
+            }
+            MenuCommand::FileHurl => {
+                return self.file_hurl(login, io, user, argument).await;
+            }
+            MenuCommand::FileOverride => {
+                return self.file_override(login, io, user, argument).await;
+            }
+            _ => {}
+        }
         let Some(area) = self.current_file_area(user).cloned() else {
             return unavailable(login, io).await;
         };

@@ -76,9 +76,6 @@ impl From<MenuCommand> for Handler {
             | C::XternConcur
             | C::Climax
             | C::MsgTrack
-            | C::FileKill
-            | C::FileHurl
-            | C::FileOverride
             | C::WhoIsOn
             | C::ChatPage
             | C::ChatCb
@@ -122,6 +119,9 @@ impl From<MenuCommand> for Handler {
             | C::FileContents
             | C::FileLocate
             | C::FileTag
+            | C::FileKill
+            | C::FileHurl
+            | C::FileOverride
             | C::FileView
             | C::FileUpload
             | C::FileDownload => Self::FileDesk(command),

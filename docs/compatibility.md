@@ -149,7 +149,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | `file_tag` | M7-E01-S03 | IMPLEMENTED | Session queue across areas, with add, list, remove/clear, and size and time estimates |
 | `file_download` | M7-E03-S01 | IMPLEMENTED | Prompts for files or downloads the session queue; honours the caller's built-in protocol choice, daily KB limit, ratio allowance, and free-byte flags, then records successful downloads. |
 | `file_upload` | M7-E03-S02 | IMPLEMENTED | Receives built-in Xmodem, Ymodem, or Zmodem uploads into the active area's staging directory; rejects catalogue duplicates, imports ZIP `FILE_ID.DIZ` (or uses a configured archiver), runs `Upload Check Virus` when set, quarantines hook failures, and records upload/reward accounting. |
-| `file_kill`, `file_hurl`, `file_override` | M7-E03-S03 | TODO |
+| `file_kill`, `file_hurl`, `file_override` | M7-E03-S03 | IMPLEMENTED | Sysop-only catalogue and filesystem operations; paths are confined through `SysPath` and each successful change is audited. |
 
 ### Change block
 

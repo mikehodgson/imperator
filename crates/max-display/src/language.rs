@@ -298,6 +298,12 @@ pub enum StringId {
     FileUploadRejected = 0xf07a,
     /// Number of uploaded files.
     FileUploadComplete = 0xf07b,
+    /// Ask for the destination area when moving a file.
+    FileHurlAreaPrompt = 0xf07f,
+    /// Ask for the override directory for a file.
+    FileOverridePathPrompt = 0xf080,
+    /// Confirm completion of a sysop file operation.
+    FileOperationComplete = 0xf081,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -452,6 +458,9 @@ impl StringId {
             Self::FileUploadDescription => "v4_file_upload_description",
             Self::FileUploadRejected => "v4_file_upload_rejected",
             Self::FileUploadComplete => "v4_file_upload_complete",
+            Self::FileHurlAreaPrompt => "v4_file_hurl_area_prompt",
+            Self::FileOverridePathPrompt => "v4_file_override_path_prompt",
+            Self::FileOperationComplete => "v4_file_operation_complete",
             Self::LogFileUpload => "v4_log_file_upload",
         }
     }

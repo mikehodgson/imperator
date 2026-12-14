@@ -83,6 +83,9 @@ Menu MAIN
  File_Tag "" "G Download queue"
  File_Download "" "D Download"
  File_Upload "" "U Upload"
+ File_Kill "" "K Kill"
+ File_Hurl "" "H Hurl"
+ File_Override "" "O Override"
 End Menu
 "#
         ),
@@ -102,6 +105,7 @@ End Menu
                 ("EXTRA.SECOND", "binary.dat", "Binary document"),
                 ("EXTRA.SECOND", "legacy.mock", "Configured archive"),
                 ("PUBLIC", "guarded.zip", "Sensitive equipment"),
+                ("PUBLIC", "override.zip", "Override location"),
             ] {
                 let area = files::ensure_area(db, tag)?;
                 files::append(
@@ -135,6 +139,7 @@ fn write_file_desk_fixtures(root: &Path) {
     )]))
     .unwrap();
     std::fs::write(root.join("Public").join("manual.zip"), packet).unwrap();
+    std::fs::write(root.join("Public").join("override.zip"), b"original").unwrap();
     std::fs::write(
         root.join("Second").join("notes.txt"),
         b"A file in the second area",
@@ -156,6 +161,7 @@ fn write_file_desk_fixtures(root: &Path) {
         b"FILE.SCR in configured archive",
     )
     .unwrap();
+    std::fs::write(root.join("Second").join("override.zip"), b"override").unwrap();
 }
 
 fn upload_archive(description: &[u8]) -> Vec<u8> {
@@ -254,6 +260,125 @@ async fn file_desk_lists_and_scans_accessible_areas_and_persists_selection() {
     assert!(stored.new_files_since.is_some());
     let titles = menu_dialog(&mut client, "t", &[]).await;
     assert!(titles.contains("notes.txt"));
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_operations_require_sysop_access() {
+    let (root, daemon, _) = file_desk_fixture().await;
+    let mut client = file_desk_login(&daemon).await;
+    for command in ["k", "h", "o"] {
+        send_line(&mut client, command).await;
+        let output = read_until(&mut client, "Select an option: ").await;
+        assert!(
+            output.contains("That file or file area is not available."),
+            "{output}"
+        );
+    }
+    assert!(root.path().join("Public").join("manual.zip").exists());
+    let catalogued = daemon
+        .database()
+        .read_async(|db| {
+            let area = max_store::files::area_by_tag(db, "PUBLIC")?.unwrap();
+            Ok(max_store::files::find(db, area.id, "manual.zip")?.is_some())
+        })
+        .await
+        .unwrap();
+    assert!(catalogued);
+    let audit = daemon
+        .database()
+        .read_async(|db| max_store::security::audit_entries(db, None, 10))
+        .await
+        .unwrap();
+    assert_eq!(audit.len(), 0);
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn sysop_file_operations_update_disk_catalogue_and_audit() {
+    let (root, daemon, id) = file_desk_fixture().await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.priv_level = 100;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let mut client = file_desk_login(&daemon).await;
+
+    let moved = menu_dialog(
+        &mut client,
+        "a",
+        &[("File area name or number", "EXTRA.SECOND")],
+    )
+    .await;
+    assert!(moved.contains("EXTRA.SECOND"), "{moved}");
+    let hurl = menu_dialog(
+        &mut client,
+        "h",
+        &[
+            ("Filename or mask", "notes.txt"),
+            ("Target file area", "PUBLIC"),
+        ],
+    )
+    .await;
+    assert!(
+        hurl.contains("File operation completed for notes.txt."),
+        "{hurl}"
+    );
+    assert!(!root.path().join("Second").join("notes.txt").exists());
+    assert!(root.path().join("Public").join("notes.txt").exists());
+
+    menu_dialog(&mut client, "a", &[("File area name or number", "PUBLIC")]).await;
+    let overridden = menu_dialog(
+        &mut client,
+        "o",
+        &[
+            ("Filename or mask", "override.zip"),
+            ("Override directory", "Second"),
+        ],
+    )
+    .await;
+    assert!(
+        overridden.contains("File operation completed for override.zip."),
+        "{overridden}"
+    );
+    let killed = menu_dialog(&mut client, "k", &[("Filename or mask", "manual.zip")]).await;
+    assert!(
+        killed.contains("File operation completed for manual.zip."),
+        "{killed}"
+    );
+    assert!(!root.path().join("Public").join("manual.zip").exists());
+
+    let audit = daemon
+        .database()
+        .read_async(|db| {
+            let actions = max_store::security::audit_entries(db, None, 10)?
+                .into_iter()
+                .map(|(_, entry)| entry.action)
+                .collect::<Vec<_>>();
+            let public = max_store::files::area_by_tag(db, "PUBLIC")?.unwrap();
+            let second = max_store::files::area_by_tag(db, "EXTRA.SECOND")?.unwrap();
+            let hurl = max_store::files::find(db, public.id, "notes.txt")?.is_some()
+                && max_store::files::find(db, second.id, "notes.txt")?.is_none();
+            let killed = max_store::files::find(db, public.id, "manual.zip")?.is_none();
+            let override_path = max_store::files::find(db, public.id, "override.zip")?
+                .and_then(|entry| entry.data.as_file().cloned())
+                .and_then(|file| file.path);
+            Ok((actions, hurl, killed, override_path))
+        })
+        .await
+        .unwrap();
+    assert!(audit.0.contains(&"file.kill".to_owned()));
+    assert!(audit.0.contains(&"file.hurl".to_owned()));
+    assert!(audit.0.contains(&"file.override".to_owned()));
+    assert!(audit.1);
+    assert!(audit.2);
+    assert_eq!(audit.3.as_deref(), Some("Second"));
     drop(client);
     daemon.shutdown("done", Duration::from_secs(1)).await;
 }
