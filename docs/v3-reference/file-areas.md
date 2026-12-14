@@ -26,6 +26,32 @@ FILES.BBS is a CP437 text file. FB reads it one line at a time, using these rule
 
 FILES.BBS remains the editable source of truth. The binary files below are generated from it by the FB utility.
 
+## Caller file desk
+
+References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
+`max/f_locate.c`, `max/f_misc.c`, `max/max_fbbs.c`, and `max/f_con.c`.
+
+- The area list follows the configured divisions and applies area access
+  before presenting their entries. Hidden areas do not appear in ordinary
+  lists. A direct selection can still name a hidden area if access permits.
+- Titles follow catalogue order. Names occupy a 12-column field; the dated
+  layout adds a seven-column size, the file date, and a new-file marker.
+  An unavailable file shows `offline` instead of its size and date. A
+  stored counter (including an explicitly stored zero) precedes the
+  description in brackets. Descriptions wrap at screen width and continue
+  under the description column.
+- Raw mode lists the download directory rather than the catalogue and accepts
+  a filename mask (blank means `*.*`). It shows directories, sizes, and
+  modification dates separately from titles and retains the area boundary.
+- A new-file scan uses the upload date and skips areas marked `NoNew` or
+  excluded from global indexing. The account remembers the last scan time.
+  v4 updates it after a completed scan so cancelling does not lose results,
+  and uses the file date if no upload date is known.
+- `File_Contents` lists members without extracting the archive. In v3
+  `Uses Filename_Format` names the help display for the filename prompt
+  in the upload flow, not the format for catalogue rows. v4 also makes
+  this display available with `?` at file-desk filename and mask prompts.
+
 ## Generated files
 
 The FB utility writes these into the area's file directory. The base name follows the FILES.BBS name (for example `FILES.DAT`, `FILES.IDX`, `FILES.DMP`).

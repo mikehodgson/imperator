@@ -143,7 +143,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status |
 |---|---|---|
-| `file_area`, `file_titles`, `file_raw`, `file_newfiles`, `file_contents` | M7-E01-S01 | TODO |
+| `file_area`, `file_titles`, `file_raw`, `file_newfiles`, `file_contents` | M7-E01-S01 | IMPLEMENTED | Division and ACS navigation, paged catalogue and directory listings, new-file scan, and ZIP contents |
 | `file_locate`, `file_view` | M7-E01-S02 | TODO |
 | `file_tag` | M7-E01-S03 | TODO |
 | `file_download` | M7-E03-S01 | TODO |

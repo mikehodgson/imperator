@@ -252,6 +252,20 @@ pub enum StringId {
     QwkPackError = 0xf063,
     /// Packet skipped or incompletely received.
     QwkNotDelivered = 0xf064,
+    /// File area selection prompt.
+    FileAreaPrompt = 0xf065,
+    /// A file area or file is absent or inaccessible.
+    FileUnavailable = 0xf066,
+    /// Filename or mask prompt.
+    FileNamePrompt = 0xf067,
+    /// Last new-file scan date prompt.
+    FileSincePrompt = 0xf068,
+    /// Indexed file needs a disk rescan or has gone offline.
+    FileOffline = 0xf069,
+    /// Listing/scan result count.
+    FileMatches = 0xf06a,
+    /// File listing or view failed.
+    FileReadError = 0xf06b,
 }
 
 impl StringId {
@@ -381,6 +395,13 @@ impl StringId {
             Self::QwkSend => "v4_qwk_send",
             Self::QwkPackError => "v4_qwk_pack_error",
             Self::QwkNotDelivered => "v4_qwk_not_delivered",
+            Self::FileAreaPrompt => "v4_file_area_prompt",
+            Self::FileUnavailable => "v4_file_unavailable",
+            Self::FileNamePrompt => "v4_file_name_prompt",
+            Self::FileSincePrompt => "v4_file_since_prompt",
+            Self::FileOffline => "v4_file_offline",
+            Self::FileMatches => "v4_file_matches",
+            Self::FileReadError => "v4_file_read_error",
         }
     }
 

@@ -37,6 +37,164 @@ fn system() -> tempfile::TempDir {
     dir
 }
 
+async fn file_desk_fixture() -> (tempfile::TempDir, Daemon, i64) {
+    use max_store::files::{self, EntryData, FileData};
+
+    let root = system();
+    std::fs::write(
+        root.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Session Section
+ Uses Filename_Format FileHelp
+End Session Section
+Access Caller
+ Level 0
+End Access
+Access Sysop
+ Level 100
+End Access
+FileArea PUBLIC
+ Download Public
+ Type DateAuto
+End FileArea
+FileDivisionBegin EXTRA Caller unused Extra downloads
+FileArea SECOND
+ Download Second
+End FileArea
+FileDivisionEnd
+FileArea SKIP
+ Download Second
+ Type NoNew
+End FileArea
+FileArea STAFF
+ ACS Sysop
+ Download Second
+End FileArea
+Menu MAIN
+ File_Area "" "A Choose file area"
+ File_Titles "" "T Titles"
+ File_Raw "" "R Directory"
+ File_NewFiles "" "N New files"
+ File_Contents "" "C Contents"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("FileHelp.bbs"),
+        b"Use a catalogue filename.",
+    )
+    .unwrap();
+    std::fs::create_dir(root.path().join("Public")).unwrap();
+    std::fs::create_dir(root.path().join("Second")).unwrap();
+    std::fs::write(
+        root.path().join("Public").join("disk-only.txt"),
+        b"Raw file",
+    )
+    .unwrap();
+    let packet = max_session::qwk::archive(&max_session::qwk::Files::from([(
+        "CONTENTS.TXT".into(),
+        b"Fixture".to_vec(),
+    )]))
+    .unwrap();
+    std::fs::write(root.path().join("Public").join("manual.zip"), packet).unwrap();
+    std::fs::write(
+        root.path().join("Second").join("notes.txt"),
+        b"A file in the second area",
+    )
+    .unwrap();
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    let caller = add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(|db| {
+            for (tag, name, description) in [
+                ("PUBLIC", "manual.zip", "Equipment guide"),
+                ("EXTRA.SECOND", "notes.txt", "Equipment notes"),
+                ("SKIP", "skip.zip", "Omit this from new files"),
+                ("STAFF", "staff.zip", "Staff equipment"),
+            ] {
+                let area = files::ensure_area(db, tag)?;
+                files::append(
+                    db,
+                    area,
+                    &EntryData::File(FileData {
+                        name: name.into(),
+                        size: Some(1024),
+                        file_date: Some("2026-01-02T00:00:00".parse().unwrap()),
+                        description: vec![description.into()],
+                        ..FileData::default()
+                    }),
+                )?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (root, daemon, caller)
+}
+
+async fn file_desk_login(daemon: &Daemon) -> TcpStream {
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    client
+}
+
+#[tokio::test]
+async fn file_desk_lists_and_scans_accessible_areas_and_persists_selection() {
+    let (_root, daemon, id) = file_desk_fixture().await;
+    let mut client = file_desk_login(&daemon).await;
+    let titles = menu_dialog(&mut client, "t", &[]).await;
+    assert!(titles.contains("manual.zip"));
+    assert!(!titles.contains("disk-only.txt"));
+    let raw = menu_dialog(
+        &mut client,
+        "r",
+        &[
+            ("Filename or mask", "?"),
+            ("Use a catalogue filename.", "*.TXT"),
+        ],
+    )
+    .await;
+    assert!(raw.contains("disk-only.txt"));
+    assert!(!raw.contains("manual.zip"));
+    let archive = menu_dialog(&mut client, "c", &[("Filename or mask", "MANUAL.ZIP")]).await;
+    assert!(archive.contains("CONTENTS.TXT"));
+    let scan = menu_dialog(&mut client, "n", &[("New files since", "2026-01-01")]).await;
+    assert!(scan.contains("manual.zip"));
+    assert!(scan.contains("notes.txt"));
+    assert!(!scan.contains("skip.zip"));
+    assert!(!scan.contains("staff.zip"));
+    let again = menu_dialog(&mut client, "n", &[("New files since", "")]).await;
+    assert!(again.contains("0 file(s) found."));
+    let areas = menu_dialog(
+        &mut client,
+        "a",
+        &[
+            ("File area name or number", "EXTRA"),
+            ("File area name or number", "1"),
+        ],
+    )
+    .await;
+    assert!(!areas.contains("STAFF"));
+    let stored = daemon
+        .database()
+        .read_async(move |db| users::get_active(db, id))
+        .await
+        .unwrap();
+    assert_eq!(stored.file_area, "EXTRA.SECOND");
+    assert!(stored.new_files_since.is_some());
+    let titles = menu_dialog(&mut client, "t", &[]).await;
+    assert!(titles.contains("notes.txt"));
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
 async fn read_until<R: AsyncRead + Unpin>(reader: &mut R, needle: &str) -> String {
     let mut text = Vec::new();
     let mut buffer = [0u8; 1024];

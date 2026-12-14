@@ -28,6 +28,7 @@ use crate::{
 
 mod change;
 mod dispatch;
+mod file_desk;
 mod main_commands;
 mod maxed;
 mod message_actions;
@@ -96,6 +97,8 @@ pub(crate) struct Menus {
     access: AccessEvaluator,
     paths: SysPath,
     areas: Vec<AreaEntry<MessageArea>>,
+    file_areas: Vec<AreaEntry<max_config::FileArea>>,
+    file_dates: file_desk::FileDateStyle,
     barricades: message_areas::Barricades,
     preferences: change::Choices,
     main: main_commands::Settings,
@@ -130,12 +133,14 @@ impl Menus {
         if !definitions.menus.is_empty() && definitions.find(&first).is_none() {
             anyhow::bail!("first menu {first:?} is not defined");
         }
-        let areas = if definitions.menus.is_empty() {
-            Vec::new()
+        let AreaDefinitions {
+            message: areas,
+            file: file_areas,
+            ..
+        } = if definitions.menus.is_empty() {
+            AreaDefinitions::default()
         } else {
-            AreaDefinitions::parse(config)
-                .map_err(|error| crate::diagnostic_error(&error))?
-                .message
+            AreaDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?
         };
         let sysop_level = access
             .classes
@@ -170,6 +175,8 @@ impl Menus {
             sysop_level,
             paths,
             areas,
+            file_areas,
+            file_dates: file_desk::FileDateStyle::load(settings),
             barricades,
         })
     }

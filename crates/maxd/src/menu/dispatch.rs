@@ -34,6 +34,7 @@ pub(super) enum Handler {
     UserEditor,
     MessageUserEditor,
     MessageArea,
+    FileDesk(MenuCommand),
     ReadMessage(MenuCommand),
     BrowseMessages(MenuCommand),
     TagAreas,
@@ -76,18 +77,13 @@ impl From<MenuCommand> for Handler {
             | C::Climax
             | C::MsgTrack
             | C::FileLocate
-            | C::FileTitles
             | C::FileView
             | C::FileUpload
             | C::FileDownload
-            | C::FileRaw
             | C::FileKill
-            | C::FileContents
             | C::FileHurl
             | C::FileOverride
-            | C::FileNewFiles
             | C::FileTag
-            | C::FileArea
             | C::WhoIsOn
             | C::ChatPage
             | C::ChatCb
@@ -124,6 +120,9 @@ impl From<MenuCommand> for Handler {
             C::UserEditor => Self::UserEditor,
             C::MsgEditUser => Self::MessageUserEditor,
             C::MsgArea => Self::MessageArea,
+            C::FileArea | C::FileTitles | C::FileRaw | C::FileNewFiles | C::FileContents => {
+                Self::FileDesk(command)
+            }
             C::SameDirection
             | C::ReadNext
             | C::ReadPrevious
@@ -274,6 +273,10 @@ impl Session<'_> {
             }
             Handler::MessageArea => {
                 self.select_message_area(login, io, user, option.hotkey())
+                    .await?;
+            }
+            Handler::FileDesk(command) => {
+                self.file_desk(login, io, user, command, option.hotkey())
                     .await?;
             }
             Handler::ReadMessage(command) => self.read_message(login, io, user, command).await?,
