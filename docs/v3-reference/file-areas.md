@@ -24,7 +24,9 @@ FILES.BBS is a CP437 text file. FB reads it one line at a time, using these rule
 - **Fields FB does not take from FILES.BBS.** The uploader is never read from FILES.BBS; it comes from upload records. `FF_OFFLINE` is set when the file is missing from disk, and size and dates also come from the disk.
 - **Not supported by v4.** v4 does not support the "list date" area style, where FB strips a size and date column from the description.
 
-FILES.BBS remains the editable source of truth. The binary files below are generated from it by the FB utility.
+In v3, FILES.BBS is the editable source of truth; the FB utility generates the
+binary files below from it. In v4, [SQLite is authoritative](../decisions/0013-file-catalog-authority.md).
+See [catalogue maintenance](../configuration.md#maintain-file-catalogues) for explicit import and export.
 
 ## Caller file desk
 
@@ -138,4 +140,4 @@ v4 keeps file listings in SQLite (`crates/max-store/migrations/0004_files.sql`, 
 | times_dl | `download_count` | |
 | flag | `flags` | `FileFlags` constants; unknown bits are preserved |
 | MAXFILES.IDX (locate) | `files_name` index | DOS `*`/`?` patterns become `LIKE` patterns; a literal prefix uses the index |
-| (none) | `file_queue` | v4 only: each user's queued downloads, in order |
+| (none) | `file_queue` | Storage API for per-account queues; `File_Tag` keeps its queue in memory for the current call |

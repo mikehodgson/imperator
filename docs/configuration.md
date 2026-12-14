@@ -108,6 +108,36 @@ confined resolver as the server, including `Path Remap`. When `Path System` is
 a DOS path that no remap covers (such as `C:\Max\` in an unmodified v3
 `max.ctl`), it is treated as the directory that contains `max.ctl`.
 
+## Maintain file catalogues
+
+The file desk reads its catalogue from SQLite. Put files intended for callers
+in an area's configured `Download` directory, then run:
+
+```text
+max-tools maxfb --system my-bbs --area GENERAL
+```
+
+Omit `--area` to scan all configured download areas. For an area inside a
+division, use its full tag (for example, `SOFTWARE.UTILS`). Rescanning adds
+new files, refreshes file sizes and dates, and marks missing files offline
+without deleting their entries. When a missing file returns, a rescan marks
+it available again. Rescanning does not read or write a legacy listing.
+
+To merge a v3 text listing or write a legacy copy:
+
+```text
+max-tools maxfb --system my-bbs --area GENERAL --import-files-bbs
+max-tools maxfb --system my-bbs --area GENERAL --export-files-bbs
+```
+
+Both commands use the area's `FileList` path if configured, or `FILES.BBS`
+in its `Download` directory. Import merges descriptions, comments, free
+time/byte flags, and counters without replacing a larger stored counter.
+Export refuses to overwrite an existing listing unless `--replace` is
+given, and rejects names or text that would be corrupted in the legacy
+format. Keep SQLite backups: `FILES.BBS` does not preserve access rules,
+passwords, upload history, or dates. See [ADR-0013](decisions/0013-file-catalog-authority.md).
+
 ## Pre-login artwork and RIP
 
 ```text

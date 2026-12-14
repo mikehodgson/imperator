@@ -7,6 +7,8 @@ use clap::{Parser, Subcommand};
 use max_display::compiler::{SourceKind, compile};
 use max_paths::SysPath;
 
+mod maxfb;
+
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
@@ -27,7 +29,7 @@ enum Command {
     /// Compile MEX scripts (`.mex`) into VM images (`.vm`).
     Mex,
     /// Maintain file-area indexes (`FILES.BBS`).
-    Maxfb,
+    Maxfb(maxfb::Options),
     /// Toss and scan FidoNet mail.
     Maxtoss,
 }
@@ -38,7 +40,7 @@ fn main() -> Result<()> {
     let name = match cli.command {
         Command::Mecca { source, output } => return mecca(&source, output.as_deref()),
         Command::Mex => "mex",
-        Command::Maxfb => "maxfb",
+        Command::Maxfb(options) => return maxfb::run(&options),
         Command::Maxtoss => "maxtoss",
     };
     bail!("`max-tools {name}` is not implemented yet")
