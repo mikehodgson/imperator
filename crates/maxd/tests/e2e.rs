@@ -1558,6 +1558,32 @@ fn telnet_data(socket: TcpStream) -> tokio::io::DuplexStream {
     client
 }
 
+async fn download_attachment<R, W>(reader: &mut R, writer: &mut W)
+where
+    R: tokio::io::AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    transfer_menu(
+        reader,
+        writer,
+        &[
+            ("Select an option: ", "j\r"),
+            ("Message number (Enter cancels): ", "1\r"),
+            ("Start a Zmodem download now.\r\n", ""),
+        ],
+    )
+    .await;
+    let attachment = max_xfer::zmodem::receive(reader, writer, 2048, Duration::from_secs(10), None)
+        .await
+        .unwrap();
+    assert_eq!(attachment.name, "test.bin");
+    assert_eq!(attachment.modified, Some(1_700_000_000));
+    assert_eq!(
+        attachment.bytes,
+        (0..=255).cycle().take(2048).collect::<Vec<_>>()
+    );
+}
+
 async fn upload_text_and_attach<R, W>(reader: &mut R, writer: &mut W)
 where
     R: tokio::io::AsyncBufRead + Unpin,
@@ -1616,7 +1642,6 @@ where
 )]
 async fn message_files_transfer_between_telnet_and_ssh_and_export() {
     use max_store::messages::{self, Attributes};
-    use max_xfer::zmodem::receive;
 
     let system = system();
     std::fs::create_dir(system.path().join("MsgText")).unwrap();
@@ -1720,6 +1745,23 @@ End Menu
         .await
         .unwrap();
 
+    let mut socket = TcpStream::connect(telnet).await.unwrap();
+    socket.write_all(&[255, 251, 0, 255, 253, 0]).await.unwrap();
+    let (rx, mut tx) = tokio::io::split(telnet_data(socket));
+    let mut rx = tokio::io::BufReader::new(rx);
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Name: ", "Grace Hopper\r"),
+            ("Password: ", "transfer test secret\r"),
+        ],
+    )
+    .await;
+    download_attachment(&mut rx, &mut tx).await;
+    transfer_menu(&mut rx, &mut tx, &[("Select an option: ", "")]).await;
+    drop((rx, tx));
+
     let mut ssh = ssh_connect(daemon.address(Transport::Ssh).unwrap()).await;
     assert!(ssh.authenticate_none("guest").await.unwrap().success());
     let (rx, mut tx) = tokio::io::split(ssh_shell(&ssh).await.into_stream());
@@ -1730,21 +1772,10 @@ End Menu
         &[
             ("Name: ", "Grace Hopper\r"),
             ("Password: ", "transfer test secret\r"),
-            ("Select an option: ", "j\r"),
-            ("Message number (Enter cancels): ", "1\r"),
-            ("Start a Zmodem download now.\r\n", ""),
         ],
     )
     .await;
-    let attachment = receive(&mut rx, &mut tx, 2048, Duration::from_secs(10), None)
-        .await
-        .unwrap();
-    assert_eq!(attachment.name, "test.bin");
-    assert_eq!(attachment.modified, Some(1_700_000_000));
-    assert_eq!(
-        attachment.bytes,
-        (0..=255).cycle().take(2048).collect::<Vec<_>>()
-    );
+    download_attachment(&mut rx, &mut tx).await;
     transfer_menu(
         &mut rx,
         &mut tx,

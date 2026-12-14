@@ -10,6 +10,7 @@ mod login;
 mod login_display;
 mod menu;
 mod ssh_auth;
+mod transfer;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};

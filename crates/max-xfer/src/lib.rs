@@ -3,6 +3,7 @@
 
 mod block;
 mod external;
+pub mod progress;
 mod protocol_log;
 pub mod telnet;
 mod template;

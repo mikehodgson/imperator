@@ -13,7 +13,9 @@ pub mod server;
 pub mod ssh;
 pub mod telnet;
 
-pub use connection::{Connection, ConnectionInfo, Control, RemoteUser, SshMethod, Transport};
+pub use connection::{
+    BinaryMode, Connection, ConnectionInfo, Control, RemoteUser, SshMethod, Transport,
+};
 pub use gate::{Gate, GateSettings, IpNet, Verdict};
 pub use nodes::{NodeInfo, NodeLease, NodeManager};
 pub use rlogin::RloginOptions;

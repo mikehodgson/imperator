@@ -32,5 +32,8 @@ directory. The sender's basename is metadata only. An abort leaves no
 staged file, and dropping the staged result removes it. Publishing and
 accounting happen after the separate upload-flow checks, not in the protocol.
 
-During transfer the session suspends the idle timer and restores text mode
-after success, failure, or cancellation. The call deadline remains in force.
+The session transfer boundary uses transparent Telnet data with IAC doubling,
+or raw SSH channel data. It suspends the idle timer and restores text mode
+after success, failure, or cancellation. The call deadline remains in force
+and EOF while transferring is a carrier loss. Progress is reported to the
+operator log, not injected into the protocol stream.

@@ -1179,7 +1179,9 @@ dependencies = [
  "max-legacy",
  "max-paths",
  "max-store",
+ "max-xfer",
  "tempfile",
+ "tokio",
  "tracing",
 ]
 
@@ -1205,6 +1207,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "zmodem2",
 ]
 
