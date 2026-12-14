@@ -48,7 +48,9 @@ jobs:
         run: cargo test --workspace --all-features --locked
       - name: Install independent transfer peers
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y lrzsz
+        run: sudo apt-get update && sudo apt-get install -y lrzsz openssh-client
+      - name: OpenSSH SCP interoperability
+        run: cargo test --locked -p maxd --test e2e openssh_scp -- --ignored
       - name: Xmodem and Ymodem interoperability
         if: runner.os == 'Linux'
         run: cargo test --locked -p max-xfer --test block_modems -- --ignored

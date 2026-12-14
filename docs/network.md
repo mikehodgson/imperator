@@ -119,8 +119,9 @@ and `/upload` is reserved for upload destinations.
 The catalogue is read-only. Download one catalogue file at a time,
 starting at byte zero; resuming from a later offset is not supported.
 The BBS checks daily file and byte limits and the upload/download ratio
-before opening a file. A complete read followed by a successful close
-updates the file counter, user totals, caller record, and system log.
+before opening a file. Complete downloads update the file counter, user
+totals, caller record, and system log. Disconnecting without closing a
+fully read file does not skip accounting; incomplete reads are not counted.
 
 Upload new files to `/upload/<area>/<filename>`, using the qualified area
 tag for a nested area (for example, `/upload/EXTRA.SECOND/file.zip`).
@@ -134,6 +135,14 @@ is no DIZ, the catalogue gets a `Description pending.` placeholder.
 The uploader can replace it once by putting a nonempty UTF-8 text file
 (up to 16 KiB) at `/upload/<area>/descriptions/<filename>`. Use the
 uploaded file's name, including its extension, for `<filename>`.
+
+**SCP.** Current OpenSSH `scp` uses SFTP by default. Clients using
+`scp -O` can also get individual files and put files into upload
+directories (or to a named upload target) using the same absolute
+virtual paths. For example, `scp -O -P 2222 /local/demo.zip caller@bbs:/upload/PUBLIC/`
+uploads to `PUBLIC`. Legacy mode does not run a shell or support remote
+wildcard expansion, recursive copies, or preserving filesystem metadata.
+It counts a download only after the receiving client acknowledges it.
 
 ## Nodes, limits, and bans (REQ-NET-04, REQ-NET-07)
 

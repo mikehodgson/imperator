@@ -8,6 +8,10 @@
 //! RLogin window messages, SSH packets) never reaches the session.
 
 use std::net::SocketAddr;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
@@ -74,8 +78,24 @@ pub struct ConnectionInfo {
     pub colorterm: Option<String>,
     /// The caller's identity, if the transport supplied one.
     pub remote_user: Option<RemoteUser>,
-    /// Whether this SSH session requested the authenticated SFTP subsystem.
-    pub sftp: bool,
+    /// The authenticated SSH file protocol, if this is not a terminal session.
+    pub ssh_file: Option<SshFileRequest>,
+}
+
+/// File services accepted by the SSH listener.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SshFileRequest {
+    /// The SFTP subsystem.
+    Sftp,
+    /// Legacy SCP source (`-f`).
+    ScpDownload(String),
+    /// Legacy SCP sink (`-t`).
+    ScpUpload {
+        /// The target's virtual path.
+        path: String,
+        /// Whether the client requires a directory target.
+        directory: bool,
+    },
 }
 
 impl ConnectionInfo {
@@ -88,7 +108,7 @@ impl ConnectionInfo {
             term_type: None,
             colorterm: None,
             remote_user: None,
-            sftp: false,
+            ssh_file: None,
         }
     }
 }
@@ -99,6 +119,7 @@ pub struct Control {
     window: watch::Receiver<Option<(u16, u16)>>,
     activity: watch::Receiver<Instant>,
     binary: watch::Sender<(bool, Instant)>,
+    exit_status: Arc<AtomicU32>,
 }
 
 /// Keeps the stream in binary mode and pauses the idle deadline until dropped.
@@ -111,6 +132,15 @@ impl Drop for BinaryMode {
 }
 
 impl Control {
+    /// Sets the exit status sent when an SSH channel closes.
+    pub fn set_exit_status(&self, status: u32) {
+        self.exit_status.store(status, Ordering::Relaxed);
+    }
+
+    pub(crate) fn exit_status(&self) -> Arc<AtomicU32> {
+        Arc::clone(&self.exit_status)
+    }
+
     /// The caller's window size as (rows, columns), if known.
     #[must_use]
     pub fn window_size(&self) -> Option<(u16, u16)> {
@@ -194,6 +224,7 @@ pub(crate) fn control(window: Option<(u16, u16)>) -> (Control, Link) {
             window: window_rx,
             activity: activity_rx,
             binary: binary_tx,
+            exit_status: Arc::default(),
         },
         Link {
             window: window_tx,

@@ -4,7 +4,7 @@ use std::{
 };
 
 use anyhow::Result;
-use max_net::{RemoteUser, Session as NetworkSession, SessionEvent, SshMethod};
+use max_net::{RemoteUser, Session as NetworkSession, SessionEvent, SshFileRequest, SshMethod};
 use max_session::qwk::MAX_PACKET_BYTES;
 use max_store::{
     callers::CallerFlags,
@@ -18,58 +18,71 @@ use russh_sftp::{
     server::{self, Handler, StatusReply},
 };
 use tokio::{
-    io,
+    io::{self, AsyncWriteExt, DuplexStream},
     sync::oneshot,
     time::{self, Instant},
 };
 
 mod catalogue;
+mod scp;
 mod upload;
 
 use self::catalogue::{Download, Entry, components};
 use self::upload::Upload;
-use super::{Login, Session, message_actions::same_access, message_browse::QwkPacket};
+use super::{
+    Login, Session, file_desk::AvailableFile, message_actions::same_access,
+    message_browse::QwkPacket,
+};
 use crate::call::Boundary;
 
 pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Result<()> {
     let connection = &mut session.connection;
+    let request = connection
+        .info
+        .ssh_file
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("missing SSH file request"))?;
     let Some(RemoteUser::Ssh {
         method: SshMethod::PublicKey { account, .. } | SshMethod::Password { account },
         ..
     }) = connection.info.remote_user
     else {
-        anyhow::bail!("SFTP requires an authenticated BBS account");
+        anyhow::bail!("SSH file access requires an authenticated BBS account");
     };
     let Some(mut call) = login.limits.begin(&login.database, account).await? else {
-        anyhow::bail!("SFTP account is not available");
+        anyhow::bail!("SSH file account is not available");
     };
     let (deadline, boundary) = call.boundary()?;
     if deadline <= Instant::now() {
         if call.already_expired() {
             call.expire(&login.database).await?;
         }
-        anyhow::bail!("SFTP account has no time remaining");
+        anyhow::bail!("SSH file account has no time remaining");
     }
     let node = session.node.node();
     call.admit(&login.database, &connection.info, node, login.aliases)
         .await?;
     session.gate.record_success(connection.info.peer.ip());
-    let (sftp_stream, mut bridge) = io::duplex(64 * 1024);
+    let (stream, mut bridge) = io::duplex(64 * 1024);
     let (done_tx, done) = oneshot::channel();
-    server::run(
-        sftp_stream,
-        OfflineFiles {
-            login: Arc::clone(&login),
-            caller: call.user.clone(),
-            node,
-            flags: call.caller_flags(),
-            _done: done_tx,
-            packet: None,
-            handles: HashMap::new(),
-            next: 0,
-        },
-    )
-    .await;
+    let mut files = OfflineFiles {
+        login: Arc::clone(&login),
+        caller: call.user.clone(),
+        node,
+        flags: call.caller_flags(),
+        done: Some(done_tx),
+        protocol: "sftp",
+        packet: None,
+        handles: HashMap::new(),
+        next: 0,
+    };
+    if request == SshFileRequest::Sftp {
+        server::run(stream, files).await;
+    } else {
+        files.protocol = "scp";
+        let control = connection.control.clone();
+        tokio::spawn(async move { scp::run(stream, files, request, control).await });
+    }
     let interrupted = async {
         while let Some(event) = session.events.recv().await {
             if event == SessionEvent::Kick {
@@ -78,9 +91,9 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
         }
     };
     let reached_boundary = tokio::select! {
-        result = io::copy_bidirectional(&mut connection.stream, &mut bridge) => {
+        result = relay(&mut connection.stream, &mut bridge) => {
             if let Err(error) = result {
-                tracing::debug!(%error, "SFTP connection closed");
+                tracing::debug!(%error, "SSH file connection closed");
             }
             false
         },
@@ -90,7 +103,12 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
         () = time::sleep_until(deadline) => true,
     };
     drop(bridge);
-    let _ = done.await;
+    if let Ok(Some(file)) = done.await {
+        // An SFTP client can disconnect without sending CLOSE after reading the whole file.
+        if let Err(error) = record_download(&login, &mut call.user, &file, "sftp").await {
+            tracing::warn!(%error, user = account, "could not account for completed SFTP download");
+        }
+    }
     let stats = login
         .database
         .read_async(move |db| Ok(users::get(db, account)?.map(|user| user.stats)))
@@ -102,11 +120,30 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
         && boundary == Boundary::Subscription
         && let Err(error) = call.expire(&login.database).await
     {
-        tracing::error!(%error, user = account, "could not apply expiry to SFTP caller");
+        tracing::error!(%error, user = account, "could not apply expiry to SSH file caller");
     }
     call.finish(&login.database, CallerFlags::NONE).await?;
     stats?;
     Ok(())
+}
+
+async fn relay(connection: &mut DuplexStream, bridge: &mut DuplexStream) -> io::Result<()> {
+    let (mut peer_in, mut peer_out) = io::split(connection);
+    let (mut handler_in, mut handler_out) = io::split(bridge);
+    let incoming = async {
+        io::copy(&mut peer_in, &mut handler_out).await?;
+        handler_out.shutdown().await
+    };
+    let outgoing = io::copy(&mut handler_in, &mut peer_out);
+    tokio::pin!(outgoing);
+    // Keep the SSH channel open until caller accounting is saved, even after the protocol ends.
+    tokio::select! {
+        result = &mut outgoing => result.map(|_| ()),
+        result = incoming => {
+            result?;
+            outgoing.await.map(|_| ())
+        }
+    }
 }
 
 enum Location<'a> {
@@ -136,10 +173,27 @@ struct OfflineFiles {
     caller: User,
     node: u16,
     flags: Arc<AtomicU16>,
-    _done: oneshot::Sender<()>,
+    done: Option<oneshot::Sender<Option<AvailableFile>>>,
+    protocol: &'static str,
     packet: Option<QwkPacket>,
     handles: HashMap<SftpHandle, Open>,
     next: u64,
+}
+
+impl Drop for OfflineFiles {
+    fn drop(&mut self) {
+        if let Some(done) = self.done.take() {
+            let file = if self.protocol == "sftp" {
+                self.handles.drain().find_map(|(_, open)| match open {
+                    Open::Catalogue(download) if download.size() != 0 => download.finish(),
+                    _ => None,
+                })
+            } else {
+                None
+            };
+            let _ = done.send(file);
+        }
+    }
 }
 
 impl OfflineFiles {
@@ -505,7 +559,9 @@ impl Handler for OfflineFiles {
             Open::FileUpload(upload) => self.finish_upload(upload).await?,
             Open::Catalogue(download) => {
                 if let Some(file) = download.finish() {
-                    self.record_download(file, "sftp").await?;
+                    record_download(&self.login, &mut self.caller, &file, self.protocol)
+                        .await
+                        .map_err(failed)?;
                 }
             }
             Open::Download { packet, prefix } if prefix == packet.bytes.len() => {
@@ -554,23 +610,16 @@ impl Handler for OfflineFiles {
     }
 }
 
-impl OfflineFiles {
-    async fn record_download(
-        &mut self,
-        file: super::file_desk::AvailableFile,
-        protocol: &str,
-    ) -> Result<(), StatusReply> {
-        let mut user = self.caller.clone();
-        self.menu()?
-            .record_downloads(
-                &self.login,
-                &mut user,
-                std::slice::from_ref(&file),
-                protocol,
-            )
-            .await
-            .map_err(failed)?;
-        self.caller = user;
-        Ok(())
-    }
+async fn record_download(
+    login: &Login,
+    user: &mut User,
+    file: &AvailableFile,
+    protocol: &str,
+) -> Result<()> {
+    let mut menu = login
+        .menus
+        .session(user)
+        .ok_or_else(|| anyhow::anyhow!("missing file menu"))?;
+    menu.record_downloads(login, user, std::slice::from_ref(file), protocol)
+        .await
 }

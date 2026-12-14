@@ -1453,6 +1453,189 @@ async fn assert_sftp_guest_denied(ssh: SocketAddr) {
 }
 
 #[tokio::test]
+async fn ssh_refuses_shell_commands_and_guest_scp() {
+    let (_root, daemon, _caller) = file_desk_fixture().await;
+    let address = daemon.address(Transport::Ssh).unwrap();
+    let mut guest = ssh_connect(address).await;
+    assert!(guest.authenticate_none("guest").await.unwrap().success());
+    let mut guest_channel = guest.channel_open_session().await.unwrap();
+    guest_channel
+        .exec(true, "scp -f /PUBLIC/manual.zip")
+        .await
+        .unwrap();
+    assert!(matches!(
+        guest_channel.wait().await,
+        Some(ChannelMsg::Failure)
+    ));
+    let mut caller = ssh_connect(address).await;
+    assert!(
+        caller
+            .authenticate_password("Ada Lovelace", "analytical-engine")
+            .await
+            .unwrap()
+            .success()
+    );
+    let mut channel = caller.channel_open_session().await.unwrap();
+    for command in [
+        "echo not permitted",
+        "scp -r -f /PUBLIC",
+        "scp -f -t /PUBLIC/manual.zip",
+    ] {
+        channel.exec(true, command).await.unwrap();
+        assert!(matches!(channel.wait().await, Some(ChannelMsg::Failure)));
+    }
+    daemon
+        .shutdown("test shutdown", Duration::from_secs(2))
+        .await;
+}
+
+#[tokio::test]
+#[ignore = "requires the OpenSSH scp client on PATH"]
+async fn openssh_scp_transfers_files_in_legacy_and_sftp_modes() {
+    use max_store::files;
+
+    for legacy in [true, false] {
+        let (root, daemon, _caller) = file_desk_fixture().await;
+        let address = daemon.address(Transport::Ssh).unwrap();
+        let caller = register_scp_client(&daemon, root.path(), address).await;
+        let payload = vec![0xD2; 96 * 1024 + 7];
+        std::fs::write(root.path().join("incoming.bin"), &payload).unwrap();
+        let put = openssh_scp(
+            root.path(),
+            address,
+            legacy,
+            ["incoming.bin", "127.0.0.1:/upload/PUBLIC/"],
+        )
+        .await;
+        assert!(
+            put.status.success(),
+            "put (legacy={legacy}): {}",
+            String::from_utf8_lossy(&put.stderr)
+        );
+        assert_eq!(
+            std::fs::read(root.path().join("Public").join("incoming.bin")).unwrap(),
+            payload
+        );
+        let get = openssh_scp(
+            root.path(),
+            address,
+            legacy,
+            ["127.0.0.1:/PUBLIC/incoming.bin", "outgoing.bin"],
+        )
+        .await;
+        assert!(
+            get.status.success(),
+            "get (legacy={legacy}): {}",
+            String::from_utf8_lossy(&get.stderr)
+        );
+        assert_eq!(
+            std::fs::read(root.path().join("outgoing.bin")).unwrap(),
+            payload
+        );
+        let denied = openssh_scp(
+            root.path(),
+            address,
+            legacy,
+            ["127.0.0.1:/PUBLIC/manual.zip", "blocked.zip"],
+        )
+        .await;
+        assert!(
+            !denied.status.success(),
+            "limit did not block scp (legacy={legacy})"
+        );
+        assert!(!root.path().join("blocked.zip").exists());
+        daemon
+            .database()
+            .read_async(move |db| {
+                let user = users::get_active(db, caller)?;
+                assert_eq!(
+                    (user.stats.files_uploaded, user.stats.files_downloaded),
+                    (1, 1)
+                );
+                assert_eq!((user.stats.kb_uploaded, user.stats.kb_downloaded), (97, 97));
+                let area = files::area_by_tag(db, "PUBLIC")?.unwrap();
+                let entry = files::find(db, area.id, "incoming.bin")?.unwrap();
+                assert_eq!(entry.data.as_file().unwrap().download_count, 1);
+                Ok(())
+            })
+            .await
+            .unwrap();
+        daemon
+            .shutdown("test shutdown", Duration::from_secs(2))
+            .await;
+    }
+}
+
+async fn register_scp_client(daemon: &Daemon, root: &Path, address: SocketAddr) -> i64 {
+    let (key, _) = max_net::ssh::load_or_generate_host_key(&root.join("caller_key")).unwrap();
+    let fingerprint = key.public_key().fingerprint(HashAlg::Sha256).to_string();
+    let (host, _) =
+        max_net::ssh::load_or_generate_host_key(&root.join("keys").join("ssh_host_ed25519_key"))
+            .unwrap();
+    std::fs::write(
+        root.join("known_hosts"),
+        format!(
+            "[127.0.0.1]:{} {}\n",
+            address.port(),
+            host.public_key().to_openssh().unwrap()
+        ),
+    )
+    .unwrap();
+    std::fs::write(root.join("ssh_config"), "").unwrap();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let caller = User::new(
+                "scp-test",
+                PasswordHash::hash("unused scp password").unwrap(),
+                jiff::ZonedDateTime::now().datetime(),
+            );
+            let id = users::insert(db, &caller)?;
+            max_store::ssh_keys::add(db, id, &fingerprint)?;
+            Ok(id)
+        })
+        .await
+        .unwrap()
+}
+
+async fn openssh_scp(
+    root: &Path,
+    address: SocketAddr,
+    legacy: bool,
+    paths: [&str; 2],
+) -> std::process::Output {
+    let mut command = tokio::process::Command::new("scp");
+    command
+        .current_dir(root)
+        .kill_on_drop(true)
+        .args([
+            "-B",
+            "-F",
+            "ssh_config",
+            "-o",
+            "UserKnownHostsFile=known_hosts",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "IdentitiesOnly=yes",
+            "-i",
+            "caller_key",
+            "-o",
+            "User=scp-test",
+            "-P",
+        ])
+        .arg(address.port().to_string());
+    if legacy {
+        command.arg("-O");
+    }
+    command.args(paths);
+    tokio::time::timeout(Duration::from_secs(15), command.output())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
 async fn sftp_lists_and_charges_only_completed_catalogue_downloads() {
     use max_store::files;
 
@@ -1530,6 +1713,35 @@ async fn sftp_lists_and_charges_only_completed_catalogue_downloads() {
             let area = files::area_by_tag(db, "EXTRA.SECOND")?.unwrap();
             let entry = files::find(db, area.id, "notes.txt")?.unwrap();
             assert_eq!(entry.data.as_file().unwrap().download_count, 1);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn sftp_counts_a_full_download_even_without_a_close_request() {
+    let (_root, daemon, caller) = file_desk_fixture().await;
+    let (_client, sftp) = qwk_sftp(
+        daemon.address(Transport::Ssh).unwrap(),
+        "Ada Lovelace",
+        "analytical-engine",
+    )
+    .await;
+    let mut file = sftp.open("/EXTRA/SECOND/notes.txt").await.unwrap();
+    let mut data = Vec::new();
+    file.read_to_end(&mut data).await.unwrap();
+    assert_eq!(data, b"A file in the second area");
+    sftp.close().await.unwrap();
+    drop(file);
+    let database = daemon.database().clone();
+    daemon
+        .shutdown("test shutdown", Duration::from_secs(2))
+        .await;
+    database
+        .read_async(move |db| {
+            let last = callers::for_user(db, caller, 1)?.remove(0).data;
+            assert_eq!((last.files_down, last.kb_down), (1, 1));
             Ok(())
         })
         .await
