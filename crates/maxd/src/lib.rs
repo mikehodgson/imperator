@@ -385,6 +385,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         caps: capabilities,
         charset,
         language: 0,
+        control: Some(connection.control.clone()),
     };
     let start = async {
         if let Some(version) = io.caps.rip.take() {

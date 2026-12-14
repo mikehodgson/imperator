@@ -366,7 +366,14 @@ pub(super) fn visible(user: &User, sysop: bool, message: &Message) -> bool {
     !message.data.attributes.contains(Attributes::PRIVATE)
         || sysop
         || matches_name(user, &message.data.to_name)
-        || matches_name(user, &message.data.from_name)
+        || is_author(user, message)
+}
+
+pub(super) fn is_author(user: &User, message: &Message) -> bool {
+    message.data.author_id.map_or_else(
+        || matches_name(user, &message.data.from_name),
+        |id| user.id == id,
+    )
 }
 
 pub(super) fn safe_line(value: &str) -> String {

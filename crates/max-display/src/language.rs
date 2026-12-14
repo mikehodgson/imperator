@@ -162,10 +162,93 @@ pub enum StringId {
     BrowseNoCallDate = 0xf035,
     /// Legacy tracking is explicitly unsupported.
     MessageTrackUnsupported = 0xf036,
+    /// Message recipient or sender field.
+    WriteName = 0xf037,
+    /// Message subject field.
+    WriteSubject = 0xf038,
+    /// Explicit netmail destination.
+    WriteAddress = 0xf039,
+    /// Public or private handling.
+    WritePrivacy = 0xf03a,
+    /// Optional netmail handling bit.
+    WriteAttribute = 0xf03b,
+    /// Instructions for entering draft lines.
+    WriteBody = 0xf03c,
+    /// Built-in edit menu.
+    WriteMenu = 0xf03d,
+    /// Edit-menu prompt.
+    WriteAction = 0xf03e,
+    /// Number of a line to edit or delete.
+    WriteLineNumber = 0xf03f,
+    /// Replacement or insertion text.
+    WriteLine = 0xf040,
+    /// Name of a text file in the operator's import directory.
+    WriteDiskFile = 0xf041,
+    /// Header failed basic or area-specific validation.
+    WriteInvalid = 0xf042,
+    /// Message operation is forbidden.
+    WriteDenied = 0xf043,
+    /// Text or line count exceeds a draft limit.
+    WriteTooLong = 0xf044,
+    /// Netmail charge does not fit the caller's balance.
+    WriteNoCredit = 0xf045,
+    /// Cannot post to a network area without an origin.
+    WriteNoOrigin = 0xf046,
+    /// Text import could not be completed.
+    WriteFileError = 0xf047,
+    /// Prompt to use a pseudonym in an anonymous area.
+    WritePseudonym = 0xf048,
+    /// Prompt for formatting a numbered draft line.
+    WriteListedLine = 0xf049,
+    /// No text in the draft.
+    WriteEmpty = 0xf04a,
+    /// Include or skip an optional draft action.
+    WriteConfirm = 0xf04b,
+    /// BORED numbered input prompt.
+    BoredNumber = 0xf04c,
+    /// Header fields for BORED's draft list.
+    BoredHeader = 0xf04d,
+    /// Search prompt for the line replacement command.
+    BoredSearch = 0xf04e,
+    /// Last line of the range to remove.
+    BoredDeleteEnd = 0xf04f,
+    /// Fallback BORED instructions.
+    BoredHelp = 0xf050,
+    /// `MaxEd` status while inserting text.
+    MaxedInsert = 0xf051,
+    /// `MaxEd` status while replacing text.
+    MaxedOverwrite = 0xf052,
+    /// Fallback `MaxEd` help.
+    MaxedHelp = 0xf053,
+    /// Prompt to return to `MaxEd` after help.
+    MaxedResume = 0xf054,
+    /// Area for a reply or move.
+    WriteArea = 0xf055,
+    /// Confirmation for changing a received or exported message.
+    WriteChangeLocked = 0xf056,
+    /// Confirmation for deleting the selected message.
+    WriteKill = 0xf057,
+    /// Headers included in a forwarded draft.
+    WriteForwardHeader = 0xf058,
+    /// Prompt to start a Zmodem receive on the terminal.
+    WriteSend = 0xf059,
+    /// Prompt to start a Zmodem send on the terminal.
+    WriteReceive = 0xf05a,
+    /// Offer to attach a local file to a new message.
+    WriteAttach = 0xf05b,
+    /// Operator's message export filename.
+    WriteExportPath = 0xf05c,
+    /// Error appending the message to the export.
+    WriteExportError = 0xf05d,
+    /// No native attachment for the selected message.
+    WriteNoAttachment = 0xf05e,
+    /// The file transfer failed.
+    WriteTransferError = 0xf05f,
 }
 
 impl StringId {
     /// The corresponding `.mad` source symbol.
+    #[expect(clippy::too_many_lines, reason = "one mapping per language identifier")]
     pub const fn symbol(self) -> &'static str {
         match self {
             Self::WrongPassword => "wrong_pwd",
@@ -245,6 +328,47 @@ impl StringId {
             Self::BrowseDateInvalid => "v4_browse_date_invalid",
             Self::BrowseNoCallDate => "v4_browse_no_call_date",
             Self::MessageTrackUnsupported => "v4_message_track_unsupported",
+            Self::WriteName => "v4_write_name",
+            Self::WriteSubject => "v4_write_subject",
+            Self::WriteAddress => "v4_write_address",
+            Self::WritePrivacy => "v4_write_privacy",
+            Self::WriteAttribute => "v4_write_attribute",
+            Self::WriteBody => "v4_write_body",
+            Self::WriteMenu => "v4_write_menu",
+            Self::WriteAction => "v4_write_action",
+            Self::WriteLineNumber => "v4_write_line_number",
+            Self::WriteLine => "v4_write_line",
+            Self::WriteDiskFile => "v4_write_disk_file",
+            Self::WriteInvalid => "v4_write_invalid",
+            Self::WriteDenied => "v4_write_denied",
+            Self::WriteTooLong => "v4_write_too_long",
+            Self::WriteNoCredit => "v4_write_no_credit",
+            Self::WriteNoOrigin => "v4_write_no_origin",
+            Self::WriteFileError => "v4_write_file_error",
+            Self::WritePseudonym => "v4_write_pseudonym",
+            Self::WriteListedLine => "v4_write_listed_line",
+            Self::WriteEmpty => "v4_write_empty",
+            Self::WriteConfirm => "v4_write_confirm",
+            Self::BoredNumber => "v4_bored_number",
+            Self::BoredHeader => "v4_bored_header",
+            Self::BoredSearch => "v4_bored_search",
+            Self::BoredDeleteEnd => "v4_bored_delete_end",
+            Self::BoredHelp => "v4_bored_help",
+            Self::MaxedInsert => "v4_maxed_insert",
+            Self::MaxedOverwrite => "v4_maxed_overwrite",
+            Self::MaxedHelp => "v4_maxed_help",
+            Self::MaxedResume => "v4_maxed_resume",
+            Self::WriteArea => "v4_write_area",
+            Self::WriteChangeLocked => "v4_write_change_locked",
+            Self::WriteKill => "v4_write_kill",
+            Self::WriteForwardHeader => "v4_write_forward_header",
+            Self::WriteSend => "v4_write_send",
+            Self::WriteReceive => "v4_write_receive",
+            Self::WriteAttach => "v4_write_attach",
+            Self::WriteExportPath => "v4_write_export_path",
+            Self::WriteExportError => "v4_write_export_error",
+            Self::WriteNoAttachment => "v4_write_no_attachment",
+            Self::WriteTransferError => "v4_write_transfer_error",
         }
     }
 

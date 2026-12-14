@@ -13,7 +13,7 @@ use std::str::FromStr;
 use jiff::civil::DateTime;
 use max_core::ftn_address::FtnAddress;
 use rusqlite::types::{Type, Value};
-use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params, params_from_iter};
 
 use crate::error::{Error, Result};
 use crate::sql;
@@ -130,6 +130,8 @@ pub struct Area {
 pub struct MessageData {
     /// Sender name.
     pub from_name: String,
+    /// Authenticated local author, when known; not part of the exported header.
+    pub author_id: Option<UserId>,
     /// Addressee name.
     pub to_name: String,
     /// Subject.
@@ -188,6 +190,73 @@ pub struct MessageKey {
     pub number: u32,
     /// Assigned uid.
     pub uid: u32,
+}
+
+/// Maximum size of a locally stored message attachment.
+pub const MAX_ATTACHMENT_BYTES: usize = 1024 * 1024;
+
+/// One native file attached to a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    /// Filename to offer to the recipient, not a local path.
+    pub filename: String,
+    /// Original file bytes.
+    pub content: Vec<u8>,
+    /// Modification time in seconds since the Unix epoch, if supplied.
+    pub modified: Option<u32>,
+}
+
+/// Stores a native attachment on an existing message with no attachment yet.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if a constraint or the write fails.
+pub fn add_attachment(conn: &Connection, message_id: i64, attachment: &Attachment) -> Result<()> {
+    conn.execute(
+        "INSERT INTO message_attachments (message_id, filename, content, modified)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![
+            message_id,
+            attachment.filename,
+            attachment.content,
+            attachment.modified
+        ],
+    )?;
+    Ok(())
+}
+
+/// Fetches the native attachment on a previously authorized message.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if the read fails.
+pub fn attachment(conn: &Connection, message_id: i64) -> Result<Option<Attachment>> {
+    Ok(conn
+        .query_row(
+            "SELECT filename, content, modified FROM message_attachments WHERE message_id = ?1",
+            [message_id],
+            |row| {
+                Ok(Attachment {
+                    filename: row.get(0)?,
+                    content: row.get(1)?,
+                    modified: row.get(2)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Moves a native attachment to another message in the same transaction.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if a constraint or the write fails.
+pub fn move_attachment(tx: &Transaction<'_>, from_id: i64, to_id: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE message_attachments SET message_id = ?2 WHERE message_id = ?1",
+        params![from_id, to_id],
+    )?;
+    Ok(())
 }
 
 /// Restricts [`next`] and [`prev`] to matching messages. The default matches everything.
@@ -362,6 +431,20 @@ pub fn append_with_uid(
     data: &MessageData,
 ) -> Result<MessageKey> {
     append_inner(conn, area_id, Some(uid), data)
+}
+
+/// Allocates an FTN message serial in the transaction saving the message.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if the serial could not be advanced.
+pub fn next_msgid_serial(conn: &Connection) -> Result<u32> {
+    Ok(conn.query_row(
+        "UPDATE msgid_serial SET serial = max(serial + 1, unixepoch()) WHERE id = 1
+         RETURNING serial",
+        [],
+        |row| row.get(0),
+    )?)
 }
 
 fn append_inner(
@@ -612,17 +695,31 @@ pub fn add_reply(conn: &Connection, area_id: AreaId, uid: u32, reply_uid: u32) -
     Ok(())
 }
 
-/// Deletes the message with `number`. Returns whether it existed. Numbers above it keep their
-/// values until [`renumber`].
+/// Deletes the message with `number` and unlinks its area-local replies. Returns whether it
+/// existed. Numbers above it keep their values until [`renumber`].
 ///
 /// # Errors
 ///
 /// Returns [`Error::Sqlite`].
-pub fn kill(conn: &Connection, area_id: AreaId, number: u32) -> Result<bool> {
-    Ok(conn.execute(
-        "DELETE FROM messages WHERE area_id = ?1 AND number = ?2",
-        params![area_id, number],
-    )? > 0)
+pub fn kill(tx: &Transaction<'_>, area_id: AreaId, number: u32) -> Result<bool> {
+    let uid = tx
+        .query_row(
+            "DELETE FROM messages WHERE area_id = ?1 AND number = ?2 RETURNING uid",
+            params![area_id, number],
+            |row| row.get::<_, u32>(0),
+        )
+        .optional()?;
+    let Some(uid) = uid else { return Ok(false) };
+    tx.execute(
+        "UPDATE messages SET reply_to_uid = NULL WHERE area_id = ?1 AND reply_to_uid = ?2",
+        params![area_id, uid],
+    )?;
+    tx.execute(
+        "DELETE FROM message_replies WHERE reply_uid = ?2 AND message_id IN
+        (SELECT id FROM messages WHERE area_id = ?1)",
+        params![area_id, uid],
+    )?;
+    Ok(true)
 }
 
 /// Packs the area's numbers to `1..=n` in their current order. uids are unchanged. Returns
@@ -851,6 +948,7 @@ fn load_replies(conn: &Connection, message: &mut Message) -> Result<()> {
 fn bind(data: &MessageData) -> Vec<(&'static str, Value)> {
     vec![
         (":from_name", data.from_name.clone().into()),
+        (":author_id", data.author_id.into()),
         (":to_name", data.to_name.clone().into()),
         (":subject", data.subject.clone().into()),
         (
@@ -892,6 +990,7 @@ fn message_from_row(row: &Row<'_>) -> rusqlite::Result<Message> {
         uid: row.get("uid")?,
         data: MessageData {
             from_name: row.get("from_name")?,
+            author_id: row.get("author_id")?,
             to_name: row.get("to_name")?,
             subject: row.get("subject")?,
             orig: get_addr(row, "orig_addr")?,

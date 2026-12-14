@@ -30,10 +30,18 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0007_ssh_keys",
         include_str!("../migrations/0007_ssh_keys.sql"),
     ),
+    (
+        "0008_message_authors",
+        include_str!("../migrations/0008_message_authors.sql"),
+    ),
+    (
+        "0009_message_attachments",
+        include_str!("../migrations/0009_message_attachments.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 7;
+pub const SCHEMA_VERSION: u32 = 9;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

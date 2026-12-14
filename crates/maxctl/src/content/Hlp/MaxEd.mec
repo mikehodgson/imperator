@@ -1,0 +1,9 @@
+MaxEd - full-screen message editor
+
+Move with the arrow, Home, End and Page keys. Insert toggles overwrite;
+Delete removes the character under the cursor. Ctrl-Y deletes a line,
+and Ctrl-Q then Y clears to the end of the line. Ctrl-W redraws.
+
+Ctrl-K then S saves, Q aborts, and H opens the edit menu. R opens or
+closes the original-message pane. In that pane use Page Up or Page Down
+to select a page, then Ctrl-K followed by C to copy it into your draft.

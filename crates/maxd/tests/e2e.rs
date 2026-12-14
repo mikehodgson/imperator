@@ -17,7 +17,7 @@ use max_store::users::{self, User};
 use maxd::Daemon;
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg};
 use russh::{ChannelMsg, client};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 const MAX_CTL: &str = r"System Section
@@ -840,6 +840,804 @@ async fn menu_dialog(client: &mut TcpStream, command: &str, answers: &[(&str, &s
         send_line(client, answer).await;
     }
     read_until(client, "Select an option: ").await
+}
+
+async fn transfer_menu<R, W>(reader: &mut R, writer: &mut W, answers: &[(&str, &str)])
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    for (prompt, answer) in answers {
+        // Only consume the prompt, even when a protocol header follows in the same read.
+        let mut bytes = Vec::new();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !bytes.ends_with(prompt.as_bytes()) {
+                bytes.push(reader.read_u8().await.unwrap());
+            }
+        })
+        .await
+        .unwrap_or_else(|_| {
+            panic!(
+                "waiting for {prompt:?}, got {:?}",
+                String::from_utf8_lossy(&bytes)
+            );
+        });
+        if !answer.is_empty() {
+            writer.write_all(answer.as_bytes()).await.unwrap();
+            writer.flush().await.unwrap();
+        }
+    }
+}
+
+fn telnet_data(socket: TcpStream) -> tokio::io::DuplexStream {
+    use max_xfer::telnet::{TelnetDecoder, escape};
+    let (mut wire_read, mut wire_write) = socket.into_split();
+    let (client, bridge) = tokio::io::duplex(8192);
+    let (mut inbound, mut outbound) = tokio::io::split(bridge);
+    tokio::spawn(async move {
+        let receive = async {
+            let mut codec = TelnetDecoder::new();
+            let mut buf = [0; 4096];
+            let mut decoded = Vec::new();
+            loop {
+                let count = wire_read.read(&mut buf).await?;
+                if count == 0 {
+                    return outbound.shutdown().await;
+                }
+                decoded.clear();
+                codec.decode(&buf[..count], &mut decoded);
+                outbound.write_all(&decoded).await?;
+            }
+        };
+        let send = async {
+            let mut buf = [0; 4096];
+            let mut framed = Vec::new();
+            loop {
+                let count = inbound.read(&mut buf).await?;
+                if count == 0 {
+                    return wire_write.shutdown().await;
+                }
+                framed.clear();
+                escape(&buf[..count], &mut framed);
+                wire_write.write_all(&framed).await?;
+            }
+        };
+        tokio::try_join!(receive, send)
+    });
+    client
+}
+
+async fn upload_text_and_attach<R, W>(reader: &mut R, writer: &mut W)
+where
+    R: tokio::io::AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    use max_xfer::zmodem::send_bytes;
+    let limit = Duration::from_secs(10);
+    transfer_menu(
+        reader,
+        writer,
+        &[
+            ("Select an option: ", "o\r"),
+            ("To (Enter cancels): ", "Grace Hopper\r"),
+            ("Subject (Enter cancels): ", "Transferred message\r"),
+            ("Start a Zmodem upload now.\r\n", ""),
+        ],
+    )
+    .await;
+    send_bytes(
+        reader,
+        writer,
+        "mail.txt",
+        b"Uploaded\r\nsecond line",
+        None,
+        limit,
+    )
+    .await
+    .unwrap();
+    transfer_menu(
+        reader,
+        writer,
+        &[
+            ("Attach a file [y/N]: ", "y\r"),
+            ("Start a Zmodem upload now.\r\n", ""),
+        ],
+    )
+    .await;
+    let bytes: Vec<_> = (0..=255).cycle().take(2048).collect();
+    send_bytes(
+        reader,
+        writer,
+        "test.bin",
+        &bytes,
+        Some(1_700_000_000),
+        limit,
+    )
+    .await
+    .unwrap();
+    transfer_menu(reader, writer, &[("Saved.", "")]).await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "two transports, private downloads and export confinement"
+)]
+async fn message_files_transfer_between_telnet_and_ssh_and_export() {
+    use max_store::messages::{self, Attributes};
+    use max_xfer::zmodem::receive;
+
+    let system = system();
+    std::fs::create_dir(system.path().join("MsgText")).unwrap();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Access Normal
+  Level 0
+End Access
+Access Sysop
+  Level 100
+End Access
+MsgArea LOCAL
+  Style Private Attach
+End MsgArea
+Menu MAIN
+  Msg_Upload "" "O Upload"
+  Msg_Download_Attach "" "J Download"
+  Msg_Xport "" "Z Export"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let author = add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, author)?;
+            user.msg_area = "LOCAL".into();
+            users::update(db, &user)?;
+            for (name, level) in [
+                ("Grace Hopper", 0),
+                ("Test Operator", 100),
+                ("Test Stranger", 0),
+            ] {
+                let mut user = User::new(
+                    name,
+                    PasswordHash::hash("transfer test secret").unwrap(),
+                    jiff::ZonedDateTime::now().datetime(),
+                );
+                user.msg_area = "LOCAL".into();
+                user.priv_level = level;
+                users::insert(db, &user)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let telnet = daemon.address(Transport::Telnet).unwrap();
+    let (socket, _) = telnet_logo(telnet).await;
+    let (rx, mut tx) = tokio::io::split(telnet_data(socket));
+    let mut rx = tokio::io::BufReader::new(rx);
+    tx.write_all(b"Ada Lovelace\r").await.unwrap();
+    transfer_menu(&mut rx, &mut tx, &[("Password: ", "analytical-engine\r")]).await;
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Select an option: ", "o\r"),
+            ("To (Enter cancels): ", "Grace Hopper\r"),
+            ("Subject (Enter cancels): ", "Cancelled upload\r"),
+            ("Start a Zmodem upload now.\r\n", ""),
+        ],
+    )
+    .await;
+    tx.write_all(&[0x18; 10]).await.unwrap();
+    tx.write_all(&[0x08; 10]).await.unwrap();
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[("The file transfer did not complete.", "")],
+    )
+    .await;
+    upload_text_and_attach(&mut rx, &mut tx).await;
+    drop((rx, tx));
+
+    daemon
+        .database()
+        .read_async(move |db| {
+            let area = messages::area_by_tag(db, "LOCAL")?.unwrap().id;
+            assert_eq!(messages::count(db, area)?, 1);
+            let posted = messages::by_number(db, area, 1)?.unwrap();
+            assert_eq!(posted.data.body, "Uploaded\rsecond line");
+            assert!(
+                posted
+                    .data
+                    .attributes
+                    .contains(Attributes::FILE_ATTACH | Attributes::PRIVATE)
+            );
+            assert_eq!(posted.data.author_id, Some(author));
+            assert_eq!(
+                messages::attachment(db, posted.id)?.unwrap().filename,
+                "test.bin"
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let mut ssh = ssh_connect(daemon.address(Transport::Ssh).unwrap()).await;
+    assert!(ssh.authenticate_none("guest").await.unwrap().success());
+    let (rx, mut tx) = tokio::io::split(ssh_shell(&ssh).await.into_stream());
+    let mut rx = tokio::io::BufReader::new(rx);
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Name: ", "Grace Hopper\r"),
+            ("Password: ", "transfer test secret\r"),
+            ("Select an option: ", "j\r"),
+            ("Message number (Enter cancels): ", "1\r"),
+            ("Start a Zmodem download now.\r\n", ""),
+        ],
+    )
+    .await;
+    let attachment = receive(&mut rx, &mut tx, 2048, Duration::from_secs(10), None)
+        .await
+        .unwrap();
+    assert_eq!(attachment.name, "test.bin");
+    assert_eq!(attachment.modified, Some(1_700_000_000));
+    assert_eq!(
+        attachment.bytes,
+        (0..=255).cycle().take(2048).collect::<Vec<_>>()
+    );
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Select an option: ", "z\r"),
+            ("You do not have access", ""),
+        ],
+    )
+    .await;
+    drop((rx, tx, ssh));
+
+    let (mut client, _) = telnet_logo(telnet).await;
+    menu_login(&mut client, "Test Stranger", "transfer test secret").await;
+    assert!(
+        menu_dialog(&mut client, "j", &[("Message number", "1")])
+            .await
+            .contains("You do not have access")
+    );
+    drop(client);
+    let (mut client, _) = telnet_logo(telnet).await;
+    menu_login(&mut client, "Test Operator", "transfer test secret").await;
+    for name in ["../out.txt", "out.txt", "out.txt"] {
+        let response = menu_dialog(
+            &mut client,
+            "z",
+            &[
+                ("Message number", "1"),
+                ("Export filename in MsgText", name),
+            ],
+        )
+        .await;
+        assert!(response.contains(if name.contains('/') {
+            "not valid"
+        } else {
+            "Saved."
+        }));
+    }
+    assert!(!system.path().join("out.txt").exists());
+    let exported = std::fs::read_to_string(system.path().join("MsgText").join("out.txt")).unwrap();
+    assert_eq!(exported.matches("Subject: Transferred message").count(), 2);
+    assert_eq!(exported.matches("Uploaded\r\nsecond line").count(), 2);
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "posts to three area types and verifies atomic netmail charging"
+)]
+async fn message_entry_saves_local_echo_and_netmail() {
+    use max_store::messages::{self, Attributes};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Access Normal
+  Level 0
+End Access
+Access Sysop
+  Level 100
+End Access
+Matrix Section
+  Address 1:234/5
+  Message Edit Ask Crash Sysop
+  Message Edit Ask Hold Normal
+  Message Send Unlisted Normal 25
+End Matrix Section
+MsgArea LOCAL
+  Style Alias Private
+End MsgArea
+MsgArea ECHO
+  Style Echo Public Real
+  Origin 1:234/9 . "Test echo origin"
+End MsgArea
+MsgArea NET
+  Style Net Private
+End MsgArea
+MsgArea LOCKED
+  Style ReadOnly
+End MsgArea
+Menu MAIN
+  Msg_Enter "" "E Enter"
+  Msg_Area "" "] Next area"
+End Menu
+Menu EDIT
+  Edit_Save "" "W Write"
+  Edit_Abort "" "A Abort"
+  Edit_Subj "" "J Subject"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.msg_area = "LOCAL".into();
+            user.stats.netmail_credit = 25;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    for (area, subject, netmail) in [
+        ("LOCAL", "Local note", false),
+        ("ECHO", "Echo note", false),
+        ("NET", "Net note", true),
+        ("NET", "Over balance", true),
+    ] {
+        send_line(&mut client, "e").await;
+        read_until(&mut client, "To (Enter cancels)").await;
+        send_line(&mut client, "Test Recipient").await;
+        if netmail {
+            read_until(&mut client, "FTN destination").await;
+            send_line(&mut client, "234/11").await;
+        }
+        read_until(&mut client, "Subject (Enter cancels)").await;
+        send_line(&mut client, subject).await;
+        if netmail {
+            let options = read_until(&mut client, "Set Hold").await;
+            assert!(!options.contains("Set Crash"));
+            send_line(&mut client, "y").await;
+        }
+        read_until(&mut client, "Enter message text").await;
+        send_line(&mut client, "Draft text").await;
+        send_line(&mut client, ".").await;
+        assert!(
+            read_until(&mut client, "Edit command: ")
+                .await
+                .contains("Write")
+        );
+        if subject == "Over balance" {
+            send_line(&mut client, "w").await;
+            assert!(
+                read_until(&mut client, "Edit command: ")
+                    .await
+                    .contains("Insufficient netmail credit.")
+            );
+            menu_command(&mut client, "a").await;
+        } else {
+            assert!(menu_command(&mut client, "w").await.contains("Saved."));
+        }
+        if area != "NET" {
+            assert!(menu_command(&mut client, "]").await.contains("Saved."));
+        }
+    }
+    assert!(menu_command(&mut client, "]").await.contains("Saved."));
+    assert!(
+        menu_command(&mut client, "e")
+            .await
+            .contains("You do not have access")
+    );
+
+    let (local, echo, net) = daemon
+        .database()
+        .read_async(move |db| {
+            let mut entries = Vec::new();
+            for name in ["LOCAL", "ECHO", "NET"] {
+                let area = messages::area_by_tag(db, name)?.unwrap().id;
+                assert_eq!(messages::count(db, area)?, 1);
+                entries.push(messages::by_number(db, area, 1)?.unwrap().data);
+            }
+            let user = users::get_active(db, id)?;
+            assert_eq!((user.stats.msgs_posted, user.stats.netmail_debit), (3, 25));
+            Ok((entries.remove(0), entries.remove(0), entries.remove(0)))
+        })
+        .await
+        .unwrap();
+    assert_eq!(local.from_name, "Enigma");
+    assert_eq!(local.author_id, Some(id));
+    assert_eq!(local.body, "Draft text");
+    assert!(local.attributes.contains(Attributes::PRIVATE));
+    assert_eq!(local.kludges, [] as [String; 0]);
+    assert_eq!(echo.from_name, "Ada Lovelace");
+    assert_eq!(echo.orig.unwrap().to_string(), "1:234/9");
+    assert_eq!(net.dest.unwrap().to_string(), "1:234/11");
+    assert!(
+        net.attributes
+            .contains(Attributes::PRIVATE | Attributes::HOLD)
+    );
+    assert!(!net.attributes.contains(Attributes::CRASH));
+    for (area, address) in [(&echo.body, "1:234/9"), (&net.body, "1:234/5")] {
+        assert!(area.contains("\r--- Maximus v4\r * Origin: "));
+        assert!(area.ends_with(&format!("({address})")));
+    }
+    assert!(echo.kludges[0].starts_with("MSGID: 1:234/9 "));
+    assert!(net.kludges[0].starts_with("MSGID: 1:234/5 "));
+    assert_ne!(
+        echo.kludges[0].split_whitespace().last(),
+        net.kludges[0].split_whitespace().last()
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn message_bored_wraps_lists_edits_and_saves_the_draft() {
+    use max_store::messages;
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nMsgArea LOCAL\n Style Public\nEnd MsgArea\n\
+             Menu MAIN\n Msg_Enter \"\" \"E Enter\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    send_line(&mut client, "e").await;
+    read_until(&mut client, "To (Enter cancels)").await;
+    send_line(&mut client, "All").await;
+    read_until(&mut client, "Subject (Enter cancels)").await;
+    send_line(&mut client, "Test editing").await;
+    read_until(&mut client, "1: ").await;
+    let first = "x".repeat(72);
+    send_line(&mut client, &format!("{first} original word")).await;
+    read_until(&mut client, "3: ").await;
+    send_line(&mut client, "delete me").await;
+    send_line(&mut client, "delete me too").await;
+    send_line(&mut client, "").await;
+    read_until(&mut client, "Edit command: ").await;
+    send_line(&mut client, "l").await;
+    let listed = read_until(&mut client, "Edit command: ").await;
+    assert!(listed.contains("Subject: Test editing"));
+    assert!(listed.contains("2: original word"));
+
+    for (prompt, answer) in [
+        ("Line number", "2"),
+        ("Find text", "ORIGINAL"),
+        ("Line text", "updated"),
+    ] {
+        if prompt == "Line number" {
+            send_line(&mut client, "e").await;
+        }
+        read_until(&mut client, prompt).await;
+        send_line(&mut client, answer).await;
+    }
+    read_until(&mut client, "Edit command: ").await;
+    send_line(&mut client, "d").await;
+    read_until(&mut client, "Line number").await;
+    send_line(&mut client, "3").await;
+    read_until(&mut client, "Last line").await;
+    send_line(&mut client, "4").await;
+    read_until(&mut client, "Edit command: ").await;
+    send_line(&mut client, "?").await;
+    assert!(
+        read_until(&mut client, "Edit command: ")
+            .await
+            .contains("Delete takes a range")
+    );
+    assert!(menu_command(&mut client, "s").await.contains("Saved."));
+    let body = daemon
+        .database()
+        .read_async(|db| {
+            let area = messages::area_by_tag(db, "LOCAL")?.unwrap();
+            Ok(messages::by_number(db, area.id, 1)?.unwrap().data.body)
+        })
+        .await
+        .unwrap();
+    assert_eq!(body, format!("{first}\rupdated word"));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the same live session exercises a reply chain and its subsequent mutation"
+)]
+async fn message_actions_preserve_threads_and_enforce_ownership() {
+    use max_store::messages::{self, Attributes, MessageData};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Access Normal
+  Level 0
+End Access
+Access Sysop
+  Level 100
+End Access
+MsgArea LOCAL
+  Style Public
+End MsgArea
+MsgArea OTHER
+  Style Public
+End MsgArea
+MsgArea SECRET
+  ACS Sysop
+  Style Public
+End MsgArea
+Menu MAIN
+  Read_Individual "" "J Jump"
+  Msg_Reply "" "Y Reply"
+  Msg_Reply_Area . "" "R Reply elsewhere"
+  Msg_Forward "" "F Forward"
+  Msg_Change "" "C Change"
+  Msg_Kill "" "K Kill"
+  Msg_Hurl "" "H Move"
+  Msg_Unreceive "" "U Unreceive"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    let (area, source, impostor) = daemon
+        .database()
+        .write_async(move |db| {
+            let area = messages::ensure_area(db, "LOCAL")?;
+            messages::ensure_area(db, "OTHER")?;
+            let other = User::new(
+                "Grace Hopper",
+                PasswordHash::hash("test password").unwrap(),
+                "2026-01-01T00:00:00".parse().unwrap(),
+            );
+            let other_id = users::insert(db, &other)?;
+            let source = messages::append(
+                db,
+                area,
+                &MessageData {
+                    author_id: Some(other_id),
+                    from_name: other.name,
+                    to_name: "Ada Lovelace".into(),
+                    subject: "Original subject".into(),
+                    body: "Original body".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            let impostor = messages::append(
+                db,
+                area,
+                &MessageData {
+                    author_id: Some(other_id),
+                    from_name: "Ada Lovelace".into(),
+                    to_name: "All".into(),
+                    subject: "A displayed name is not ownership".into(),
+                    body: "Other body".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            Ok((area, source, impostor))
+        })
+        .await
+        .unwrap();
+
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    assert!(
+        jump_to_message(&mut client, "2")
+            .await
+            .contains("Other body")
+    );
+    for command in ["c", "k", "u"] {
+        assert!(
+            menu_command(&mut client, command)
+                .await
+                .contains("You do not have access")
+        );
+    }
+    assert!(
+        jump_to_message(&mut client, "1")
+            .await
+            .contains("Original body")
+    );
+    assert!(menu_command(&mut client, "u").await.contains("Saved."));
+    let current = daemon
+        .database()
+        .read_async(move |db| Ok(messages::by_uid(db, area, source.uid)?.unwrap()))
+        .await
+        .unwrap();
+    assert!(!current.data.attributes.contains(Attributes::RECEIVED));
+
+    send_line(&mut client, "y").await;
+    read_until(&mut client, "Enter message text").await;
+    send_line(&mut client, "A reply").await;
+    send_line(&mut client, ".").await;
+    read_until(&mut client, "Edit command: ").await;
+    send_line(&mut client, "q").await;
+    read_until(&mut client, "Edit command: ").await;
+    assert!(menu_command(&mut client, "s").await.contains("Saved."));
+    let reply = daemon
+        .database()
+        .read_async(move |db| {
+            let original = messages::by_uid(db, area, source.uid)?.unwrap();
+            assert_eq!(original.data.replies.len(), 1);
+            Ok(messages::by_uid(db, area, original.data.replies[0])?.unwrap())
+        })
+        .await
+        .unwrap();
+    assert_eq!(reply.data.reply_to_uid, Some(source.uid));
+    assert_eq!(reply.data.to_name, "Grace Hopper");
+    assert_eq!(reply.data.body, "A reply\rGH> Original body");
+
+    assert!(
+        menu_dialog(&mut client, "r", &[("Destination area", "SECRET")])
+            .await
+            .contains("You do not have access")
+    );
+    assert!(
+        menu_dialog(
+            &mut client,
+            "r",
+            &[
+                ("Destination area", "OTHER"),
+                ("Enter message text", "A cross-area reply"),
+                ("2: ", "."),
+                ("Edit command: ", "s"),
+            ]
+        )
+        .await
+        .contains("Saved.")
+    );
+    assert!(
+        menu_dialog(
+            &mut client,
+            "f",
+            &[
+                ("To (Enter cancels)", "Another user"),
+                ("Enter message text", "."),
+                ("Edit command: ", "s"),
+            ]
+        )
+        .await
+        .contains("Saved.")
+    );
+
+    assert!(
+        jump_to_message(&mut client, &reply.number.to_string())
+            .await
+            .contains("A reply")
+    );
+    assert!(
+        menu_dialog(
+            &mut client,
+            "c",
+            &[
+                ("Enter message text", "Added through change"),
+                ("4: ", "."),
+                ("Edit command: ", "s"),
+            ]
+        )
+        .await
+        .contains("Saved.")
+    );
+    let reply_uid = reply.uid;
+    let edited = daemon
+        .database()
+        .read_async(move |db| Ok(messages::by_uid(db, area, reply_uid)?.unwrap().data))
+        .await
+        .unwrap();
+    assert_eq!(edited.author_id, Some(id));
+    assert_eq!(edited.reply_to_uid, Some(source.uid));
+    assert!(edited.body.ends_with("\rAdded through change"));
+
+    jump_to_message(&mut client, "1").await;
+    assert!(
+        menu_dialog(&mut client, "h", &[("Destination area", "OTHER")])
+            .await
+            .contains("Saved.")
+    );
+    daemon
+        .database()
+        .read_async(move |db| {
+            assert!(messages::by_uid(db, area, source.uid)?.is_none());
+            assert!(messages::by_uid(db, area, impostor.uid)?.is_some());
+            assert!(
+                messages::by_uid(db, area, reply_uid)?
+                    .unwrap()
+                    .data
+                    .reply_to_uid
+                    .is_none()
+            );
+            let other = messages::area_by_tag(db, "OTHER")?.unwrap().id;
+            let cross = messages::by_number(db, other, 1)?.unwrap().data;
+            assert_eq!(cross.body, "A cross-area reply");
+            assert_eq!(cross.reply_to_uid, None);
+            let moved = messages::by_number(db, other, 2)?.unwrap().data;
+            assert_eq!(moved.body, "Original body");
+            assert_eq!(moved.replies, [] as [u32; 0]);
+            let forwarded = messages::by_number(db, area, 4)?.unwrap().data;
+            assert!(
+                forwarded.body.contains("Forwarded message")
+                    && forwarded.body.ends_with("Original body")
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    jump_to_message(&mut client, &reply.number.to_string()).await;
+    assert!(
+        menu_dialog(&mut client, "k", &[("Delete this message", "y")])
+            .await
+            .contains("Saved.")
+    );
+    assert!(
+        daemon
+            .database()
+            .read_async(move |db| messages::by_uid(db, area, reply_uid))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let private = daemon
+        .database()
+        .write_async(move |db| {
+            messages::append(
+                db,
+                area,
+                &MessageData {
+                    to_name: "Ada Lovelace".into(),
+                    from_name: "Grace Hopper".into(),
+                    subject: "Private source".into(),
+                    body: "Private text".into(),
+                    attributes: Attributes::PRIVATE,
+                    ..MessageData::default()
+                },
+            )
+        })
+        .await
+        .unwrap();
+    jump_to_message(&mut client, &private.number.to_string()).await;
+    assert!(
+        menu_command(&mut client, "f")
+            .await
+            .contains("You do not have access")
+    );
+    assert!(
+        menu_command(&mut client, "y")
+            .await
+            .contains("You do not have access")
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
 #[tokio::test]
@@ -1740,7 +2538,7 @@ Menu Lobby
     NoDsp Key_Poke c "" "K chain"
     NoDsp MenuPath Alt "" "P use alternate definitions"
     NoDsp Display_Menu REMOTE "" "P open alternate menu"
-    Msg_Enter "" "Unavailable"
+    Msg_Upload_QWK "" "Unavailable"
     Return "" "Quit"
 End Menu
 Menu SUB

@@ -38,6 +38,40 @@ fn add_user(db: &Database, name: &str) -> max_store::Result<i64> {
 }
 
 #[test]
+fn native_attachment_follows_message_move_and_is_deleted_with_it() -> TestResult {
+    let (dir, db) = open()?;
+    let data = msg("Author", "Recipient", "Attached file");
+    let attachment = messages::Attachment {
+        filename: "example.bin".into(),
+        content: vec![0, 13, 10, 255],
+        modified: Some(1_700_000_000),
+    };
+    let (from, to, source, target) = db.write(|tx| {
+        let from = messages::ensure_area(tx, "original")?;
+        let to = messages::ensure_area(tx, "destination")?;
+        let source = messages::append(tx, from, &data)?;
+        messages::add_attachment(tx, source.id, &attachment)?;
+        let target = messages::append(tx, to, &data)?;
+        messages::move_attachment(tx, source.id, target.id)?;
+        assert!(messages::kill(tx, from, source.number)?);
+        Ok((from, to, source, target))
+    })?;
+    drop(db);
+    let db = Database::open(dir.path().join("max.db"))?;
+    db.read(|conn| {
+        assert!(messages::by_uid(conn, from, source.uid)?.is_none());
+        assert_eq!(messages::attachment(conn, target.id)?, Some(attachment));
+        Ok(())
+    })?;
+    assert!(db.write(|tx| messages::kill(tx, to, target.number))?);
+    assert!(
+        db.read(|conn| messages::attachment(conn, target.id))?
+            .is_none()
+    );
+    Ok(())
+}
+
+#[test]
 fn attribute_bits_match_msgapi() {
     let expected = [
         (Attributes::PRIVATE, 0x1),
@@ -81,6 +115,7 @@ fn append_and_read_round_trip() -> TestResult {
 
     let data = MessageData {
         from_name: "Kim Sysop".into(),
+        author_id: None,
         to_name: "All".into(),
         subject: "Hello".into(),
         orig: Some(FtnAddress::parse("1:234/56.7")?),

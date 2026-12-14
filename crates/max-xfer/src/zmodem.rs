@@ -1,0 +1,483 @@
+//! Drivers for Zmodem over a binary-clean session stream.
+
+use std::{
+    io,
+    path::Path,
+    time::{Duration, UNIX_EPOCH},
+};
+
+use tokio::{
+    fs::File,
+    io::{
+        AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt,
+        BufReader,
+    },
+    time,
+};
+use zmodem2::{Action, Event, FileInfo, Receiver, Sender};
+
+const RETRY: Duration = Duration::from_secs(3);
+
+/// A checked local path and the name advertised to the remote peer.
+pub struct SendFile<'a> {
+    /// Trusted local path, not derived from the peer's protocol input.
+    pub path: &'a Path,
+    /// Portable basename to send on the wire.
+    pub name: &'a str,
+}
+
+/// Reason a transfer did not complete.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The stream or local file failed.
+    #[error("Zmodem I/O: {0}")]
+    Io(#[from] io::Error),
+    /// An invalid transfer state or wire packet.
+    #[error("Zmodem protocol: {0}")]
+    Protocol(#[from] zmodem2::Error),
+    /// Invalid filename or size.
+    #[error("invalid Zmodem file name or size")]
+    Metadata,
+    /// The sender offered more than one file to a single-file operation.
+    #[error("expected exactly one Zmodem file")]
+    FileCount,
+    /// The remote peer cancelled the transfer.
+    #[error("Zmodem transfer cancelled")]
+    Cancelled,
+    /// The transfer exceeded the caller's deadline.
+    #[error("Zmodem transfer timed out")]
+    Timeout,
+}
+
+/// Checks a filename without normalizing it into a different name.
+#[must_use]
+pub fn safe_name(name: &str) -> bool {
+    if name.is_empty()
+        || name.len() > 240
+        || name.starts_with('.')
+        || name.ends_with(['.', ' '])
+        || name
+            .chars()
+            .any(|ch| ch.is_control() || r#"\/:*?"<>|"#.contains(ch))
+    {
+        return false;
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    !matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) && !["COM", "LPT"].iter().any(|prefix| {
+        stem.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    })
+}
+
+trait FileReader: tokio::io::AsyncRead + tokio::io::AsyncSeek {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncSeek> FileReader for T {}
+
+enum Source<'a> {
+    Disk(&'a SendFile<'a>),
+    Memory(&'a str, &'a [u8], Option<u32>),
+}
+
+struct OpenSource<'a> {
+    reader: Box<dyn FileReader + Send + Unpin + 'a>,
+    position: u64,
+}
+
+async fn offer<'a>(sender: &mut Sender, entry: Source<'a>) -> Result<OpenSource<'a>, Error> {
+    let name = match entry {
+        Source::Disk(file) => file.name,
+        Source::Memory(name, ..) => name,
+    };
+    if !safe_name(name) {
+        return Err(Error::Metadata);
+    }
+    let reader: Box<dyn FileReader + Send + Unpin>;
+    let (size, modified) = match entry {
+        Source::Disk(entry) => {
+            let file = File::open(entry.path).await?;
+            let meta = file.metadata().await?;
+            if !meta.is_file() {
+                return Err(Error::Metadata);
+            }
+            reader = Box::new(BufReader::new(file));
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
+                .and_then(|value| u32::try_from(value.as_secs()).ok());
+            (meta.len(), modified)
+        }
+        Source::Memory(_, bytes, modified) => {
+            reader = Box::new(io::Cursor::new(bytes));
+            (bytes.len() as u64, modified)
+        }
+    };
+    let size = u32::try_from(size).map_err(|_| Error::Metadata)?;
+    let mut info = FileInfo::new(name.as_bytes(), Some(size.into())).with_mode(0o100_644);
+    if let Some(seconds) = modified {
+        info = info.with_modified(seconds);
+    }
+    sender.start_file(info)?;
+    Ok(OpenSource {
+        reader,
+        position: 0,
+    })
+}
+
+/// Sends one or more files in a single Zmodem session. The peer may skip an
+/// offered file; completion is a protocol result, not a download receipt.
+///
+/// # Errors
+///
+/// The files and transport must be readable, the writer must remain connected,
+/// and the peer must finish the session within `limit`.
+pub async fn send<R, W>(
+    input: &mut R,
+    output: &mut W,
+    files: &[SendFile<'_>],
+    limit: Duration,
+) -> Result<(), Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    send_sources(input, output, files.iter().map(Source::Disk), limit).await
+}
+
+/// Sends an in-memory file without creating a local scratch file.
+///
+/// # Errors
+///
+/// Returns the same metadata, transport, and protocol errors as [`send`].
+pub async fn send_bytes<R, W>(
+    input: &mut R,
+    output: &mut W,
+    name: &str,
+    bytes: &[u8],
+    modified: Option<u32>,
+    limit: Duration,
+) -> Result<(), Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    send_sources(
+        input,
+        output,
+        std::iter::once(Source::Memory(name, bytes, modified)),
+        limit,
+    )
+    .await
+}
+
+async fn send_sources<'a, R, W>(
+    input: &mut R,
+    output: &mut W,
+    files: impl Iterator<Item = Source<'a>>,
+    limit: Duration,
+) -> Result<(), Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut sender = Sender::new()?;
+    sender.set_streaming_window(64);
+    let result = time::timeout(limit, send_session(&mut sender, input, output, files))
+        .await
+        .unwrap_or(Err(Error::Timeout));
+    if result.is_err() && !matches!(result, Err(Error::Cancelled)) {
+        sender.abort();
+        if let Action::WriteWire(bytes) = sender.poll() {
+            best_effort_cancel(output, bytes).await;
+        }
+    }
+    result
+}
+
+async fn best_effort_cancel<W: AsyncWrite + Unpin>(output: &mut W, bytes: &[u8]) {
+    let _ = time::timeout(Duration::from_secs(1), write_wire(output, bytes)).await;
+}
+
+async fn write_wire<W: AsyncWrite + Unpin>(output: &mut W, bytes: &[u8]) -> io::Result<()> {
+    output.write_all(bytes).await?;
+    output.flush().await
+}
+
+async fn fill<R: AsyncBufRead + Unpin>(input: &mut R) -> Result<Option<&[u8]>, Error> {
+    match time::timeout(RETRY, input.fill_buf()).await {
+        Ok(Ok([])) => Err(io::Error::from(io::ErrorKind::UnexpectedEof).into()),
+        Ok(result) => Ok(Some(result?)),
+        Err(_) => Ok(None),
+    }
+}
+
+async fn finish_header<R: AsyncBufRead + Unpin>(input: &mut R) -> Result<(), Error> {
+    // The codec emits the ZFIN event after the CRC, before the ZHEX newline.
+    if input.read_u8().await? != b'\r' || input.read_u8().await? & 0x7f != b'\n' {
+        return Err(zmodem2::Error::MalformedHeader.into());
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct WireInput {
+    cancels: usize,
+}
+
+impl WireInput {
+    async fn read<R: AsyncBufRead + Unpin>(
+        &mut self,
+        input: &mut R,
+        submit: impl FnOnce(&[u8]) -> Result<usize, zmodem2::Error>,
+    ) -> Result<bool, Error> {
+        const CAN: u8 = 0x18;
+        let Some(bytes) = fill(input).await? else {
+            return Ok(false);
+        };
+        // Five raw CAN bytes are a cancel, not escaped payload.
+        let cancel = bytes
+            .iter()
+            .scan(self.cancels, |run, byte| {
+                *run = if *byte == CAN { *run + 1 } else { 0 };
+                Some(*run)
+            })
+            .position(|run| run == 5);
+        let prefix = &bytes[..cancel.unwrap_or(bytes.len())];
+        let result = if prefix.is_empty() {
+            Ok(0)
+        } else {
+            submit(prefix)
+        };
+        if let Some(end) = cancel
+            && (result.is_err() || result == Ok(prefix.len()))
+        {
+            input.consume(end + 1);
+            let _ = time::timeout(Duration::from_millis(200), async {
+                for (byte, limit) in [(CAN, 5), (0x08, 10)] {
+                    for _ in 0..limit {
+                        if input.fill_buf().await?.first() != Some(&byte) {
+                            break;
+                        }
+                        input.consume(1);
+                    }
+                }
+                Ok::<(), io::Error>(())
+            })
+            .await;
+            return Err(Error::Cancelled);
+        }
+        let consumed = result?;
+        if consumed == 0 {
+            return Err(zmodem2::Error::InvalidState.into());
+        }
+        let tail = prefix[..consumed]
+            .iter()
+            .rev()
+            .take_while(|&&byte| byte == CAN)
+            .count();
+        self.cancels = if tail == consumed {
+            self.cancels + tail
+        } else {
+            tail
+        };
+        input.consume(consumed);
+        Ok(true)
+    }
+}
+
+async fn send_session<'a, R, W>(
+    sender: &mut Sender,
+    input: &mut R,
+    output: &mut W,
+    mut files: impl Iterator<Item = Source<'a>>,
+) -> Result<(), Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut file = offer(sender, files.next().ok_or(Error::Metadata)?).await?;
+    let mut complete = false;
+    let mut block = Vec::new();
+    let mut wire = WireInput::default();
+    loop {
+        match sender.poll() {
+            Action::WriteWire(bytes) => {
+                let len = bytes.len();
+                write_wire(output, bytes).await?;
+                sender.wire_written(len);
+            }
+            Action::ReadFile { offset, max_len } => {
+                let offset = u64::from(offset.get());
+                if offset != file.position {
+                    file.reader.seek(io::SeekFrom::Start(offset)).await?;
+                }
+                block.resize(max_len, 0);
+                file.reader.read_exact(&mut block).await?;
+                file.position = offset + max_len as u64;
+                sender.submit_file(&block)?;
+            }
+            Action::Event(Event::FileCompleted) => {
+                if let Some(next) = files.next() {
+                    file = offer(sender, next).await?;
+                } else {
+                    sender.finish()?;
+                }
+            }
+            Action::Event(Event::SessionCompleted) => complete = true,
+            Action::Event(Event::Aborted) => return Err(Error::Cancelled),
+            Action::Idle if complete => return finish_header(input).await,
+            Action::Idle => {
+                if !wire.read(input, |bytes| sender.submit_wire(bytes)).await? {
+                    sender.timeout()?;
+                }
+            }
+            _ => return Err(zmodem2::Error::InvalidState.into()),
+        }
+    }
+}
+
+/// A completed single-file receive, never written to a peer-supplied path.
+#[derive(Debug)]
+pub struct ReceivedFile {
+    /// Validated portable basename.
+    pub name: String,
+    /// Entire file, including any trusted prefix supplied by the caller.
+    pub bytes: Vec<u8>,
+    /// Reported modification time in seconds since the Unix epoch.
+    pub modified: Option<u32>,
+}
+
+/// Receives exactly one file into memory, within `max_bytes` and `limit`.
+///
+/// The optional `(name, bytes)` prefix must already belong to the same file;
+/// the driver only verifies that the name and advertised length agree.
+///
+/// # Errors
+///
+/// Returns an error on invalid metadata, excess bytes, protocol or stream
+/// failure, cancellation, timeout, or an offer of more than one file.
+pub async fn receive<R, W>(
+    input: &mut R,
+    output: &mut W,
+    max_bytes: usize,
+    limit: Duration,
+    prefix: Option<(&str, &[u8])>,
+) -> Result<ReceivedFile, Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut receiver = Receiver::with_flow_control(0, true)?;
+    receiver.set_manual_file_accept(true);
+    let result = time::timeout(
+        limit,
+        receive_session(&mut receiver, input, output, max_bytes, prefix),
+    )
+    .await
+    .unwrap_or(Err(Error::Timeout));
+    if result.is_err() && !matches!(result, Err(Error::Cancelled)) {
+        let _ = receiver.abort();
+        if let Action::WriteWire(bytes) = receiver.poll() {
+            best_effort_cancel(output, bytes).await;
+        }
+    }
+    result
+}
+
+async fn receive_session<R, W>(
+    receiver: &mut Receiver,
+    input: &mut R,
+    output: &mut W,
+    max_bytes: usize,
+    prefix: Option<(&str, &[u8])>,
+) -> Result<ReceivedFile, Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut file = None;
+    let mut size = 0;
+    let mut pending = None;
+    let mut file_complete = false;
+    let mut session_complete = false;
+    let mut wire = WireInput::default();
+    loop {
+        match receiver.poll() {
+            Action::WriteWire(bytes) => {
+                let len = bytes.len();
+                write_wire(output, bytes).await?;
+                receiver.wire_written(len);
+            }
+            Action::Event(Event::FileStarted(info)) => {
+                if file.is_some() {
+                    return Err(Error::FileCount);
+                }
+                let name = std::str::from_utf8(info.name)
+                    .ok()
+                    .filter(|name| safe_name(name))
+                    .ok_or(Error::Metadata)?;
+                size = info.size.ok_or(Error::Metadata)?.get() as usize;
+                if size > max_bytes {
+                    return Err(Error::Metadata);
+                }
+                let bytes = prefix
+                    .filter(|(previous, bytes)| *previous == name && bytes.len() <= size)
+                    .map_or_else(Vec::new, |(_, bytes)| bytes.to_vec());
+                pending = Some(u32::try_from(bytes.len()).map_err(|_| Error::Metadata)?);
+                file = Some(ReceivedFile {
+                    name: name.to_owned(),
+                    bytes,
+                    modified: info.modified,
+                });
+            }
+            Action::WriteFile(bytes) => {
+                let file = file.as_mut().ok_or(zmodem2::Error::InvalidState)?;
+                let len = bytes.len();
+                if len > size.saturating_sub(file.bytes.len()) {
+                    return Err(Error::Metadata);
+                }
+                file.bytes.extend_from_slice(bytes);
+                receiver.file_written(len)?;
+            }
+            Action::Event(Event::FileCompleted) => {
+                if file.as_ref().is_none_or(|file| file.bytes.len() != size) {
+                    return Err(Error::Metadata);
+                }
+                file_complete = true;
+            }
+            Action::Event(Event::SessionCompleted) => session_complete = true,
+            Action::Event(Event::Aborted) => return Err(Error::Cancelled),
+            Action::Idle if session_complete => {
+                finish_header(input).await?;
+                let mut finish = [0; 2];
+                input.read_exact(&mut finish).await?;
+                if &finish != b"OO" {
+                    return Err(zmodem2::Error::MalformedHeader.into());
+                }
+                return file.filter(|_| file_complete).ok_or(Error::FileCount);
+            }
+            Action::Idle => {
+                if let Some(offset) = pending.take() {
+                    receiver.accept_file_at(offset)?;
+                } else if !wire
+                    .read(input, |bytes| receiver.submit_wire(bytes))
+                    .await?
+                {
+                    receiver.timeout()?;
+                }
+            }
+            _ => return Err(zmodem2::Error::InvalidState.into()),
+        }
+    }
+}

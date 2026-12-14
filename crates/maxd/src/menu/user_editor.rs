@@ -180,7 +180,10 @@ impl Session<'_> {
                     let Some(message) = message else {
                         return Ok(None);
                     };
-                    users::find_by_login(db, &message.data.from_name)
+                    match message.data.author_id {
+                        Some(author) => users::get(db, author),
+                        None => users::find_by_login(db, &message.data.from_name),
+                    }
                 })
                 .await?
         } else {

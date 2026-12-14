@@ -366,6 +366,7 @@ pub(crate) struct LoginIo<R, W> {
     pub(crate) detected: Capabilities,
     pub(crate) charset: OutputCharset,
     pub(crate) language: u8,
+    pub(crate) control: Option<max_net::Control>,
 }
 
 impl<R, W> LoginIo<R, W>

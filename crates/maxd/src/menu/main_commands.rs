@@ -190,6 +190,7 @@ impl Session<'_> {
                 &user.name
             }
             .clone(),
+            author_id: Some(user.id),
             to_name: self.system.main.sysop.clone(),
             subject,
             body: lines.join("\r"),

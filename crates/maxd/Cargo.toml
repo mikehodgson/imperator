@@ -22,12 +22,14 @@ max-net.workspace = true
 max-paths.workspace = true
 max-store.workspace = true
 max-term.workspace = true
+max-xfer.workspace = true
 russh.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tracing.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+max-term = { workspace = true, features = ["test-harness"] }
 tempfile.workspace = true
 
 [lints]
