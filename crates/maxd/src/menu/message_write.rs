@@ -21,6 +21,7 @@ use crate::login::{Login, LoginIo};
 use super::{
     Session,
     change::saved,
+    message_actions::{Purpose, can_copy, editable, locked, same_access, same_source},
     message_reader::{safe_line, visible},
 };
 
@@ -180,9 +181,9 @@ impl Settings {
         area: &MessageArea,
         data: &mut MessageData,
     ) -> Option<u32> {
-        privacy(area, &mut data.attributes);
         data.attributes |= Attributes::LOCAL;
         if !style(area, Style::Netmail) {
+            privacy(area, &mut data.attributes);
             return Some(0);
         }
         for ((_, bit), gate) in NETWORK_FLAGS.iter().zip(&self.attr_gates) {
@@ -201,11 +202,25 @@ fn permitted(user: &User, level: Option<u16>) -> bool {
     level.is_some_and(|level| user.priv_level >= level)
 }
 
+fn debit(user: &mut User, cost: u32) -> bool {
+    if cost == 0 {
+        return true;
+    }
+    let Some(amount) = user.stats.netmail_debit.checked_add(cost) else {
+        return false;
+    };
+    if amount > user.stats.netmail_credit {
+        return false;
+    }
+    user.stats.netmail_debit = amount;
+    true
+}
+
 pub(super) fn style(area: &MessageArea, flag: Style) -> bool {
     area.style.flags.contains(&flag)
 }
 
-fn privacy(area: &MessageArea, attributes: &mut Attributes) {
+pub(super) fn privacy(area: &MessageArea, attributes: &mut Attributes) {
     match (style(area, Style::Public), style(area, Style::Private)) {
         (false, true) => *attributes |= Attributes::PRIVATE,
         (true, false) => *attributes = attributes.without(Attributes::PRIVATE),
@@ -228,6 +243,14 @@ pub(super) struct Draft {
     pub(super) data: MessageData,
     pub(super) lines: Vec<String>,
     pub(super) original: Option<Message>,
+    pub(super) purpose: Purpose,
+    pub(super) quoted: bool,
+}
+
+struct PreparedDraft {
+    data: MessageData,
+    cost: u32,
+    source: Option<(String, Message)>,
 }
 
 pub(super) const MAX_DRAFT_LINES: usize = 1024;
@@ -365,7 +388,10 @@ impl Session<'_> {
         if !self.system.writer.may_write(&actor, area) {
             return Notice::Denied.show(login, io).await;
         }
-        let Some(mut draft) = self.new_draft(login, io, &actor, area).await? else {
+        let Some(mut draft) = self
+            .new_draft(login, io, &actor, area, MessageData::default())
+            .await?
+        else {
             return Ok(());
         };
         draft.original = self.selected_original(login, &actor, area).await?;
@@ -402,12 +428,16 @@ impl Session<'_> {
         io: &mut LoginIo<R, W>,
         user: &User,
         area: &MessageArea,
+        data: MessageData,
     ) -> Result<Option<Draft>>
     where
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        let mut draft = Draft::default();
+        let mut draft = Draft {
+            data,
+            ..Draft::default()
+        };
         draft.data.from_name = default_sender(user, area, login.aliases);
         draft.data.author_id = Some(user.id);
         if style(area, Style::Anonymous)
@@ -425,24 +455,35 @@ impl Session<'_> {
         {
             draft.data.from_name = name;
         }
-        if !self.recipient(login, io, area, &mut draft.data).await? {
-            return Ok(None);
+        if draft.data.to_name.is_empty() {
+            if !self.recipient(login, io, area, &mut draft.data).await? {
+                return Ok(None);
+            }
+        } else if style(area, Style::Netmail) && draft.data.dest.is_none() {
+            draft.data.dest = self.destination(login, io, area).await?;
+            if draft.data.dest.is_none() {
+                return Ok(None);
+            }
         }
-        let Some(subject) = field(
-            login,
-            io,
-            StringId::WriteSubject,
-            &[],
-            b"Subject (Enter cancels): ",
-            72,
-        )
-        .await?
-        else {
-            return Ok(None);
-        };
-        draft.data.subject = subject;
-        self.handling(login, io, user, area, &mut draft.data)
-            .await?;
+        if draft.data.subject.is_empty() {
+            let Some(subject) = field(
+                login,
+                io,
+                StringId::WriteSubject,
+                &[],
+                b"Subject (Enter cancels): ",
+                72,
+            )
+            .await?
+            else {
+                return Ok(None);
+            };
+            draft.data.subject = subject;
+        }
+        if !draft.data.attributes.contains(Attributes::PRIVATE) {
+            self.handling(login, io, user, area, &mut draft.data)
+                .await?;
+        }
         Ok(Some(draft))
     }
 
@@ -470,46 +511,62 @@ impl Session<'_> {
             return Ok(false);
         };
         if style(area, Style::Netmail) {
-            let Some(orig) = self
-                .system
-                .writer
-                .address(area.origin.as_ref().map(|origin| &origin.primary))?
-            else {
-                Notice::NoOrigin.show(login, io).await?;
+            let Some(dest) = self.destination(login, io, area).await? else {
                 return Ok(false);
             };
-            let Some(address) = field(
-                login,
-                io,
-                StringId::WriteAddress,
-                &[],
-                b"FTN destination (Enter cancels): ",
-                80,
-            )
-            .await?
-            else {
-                return Ok(false);
-            };
-            let mut baseline = orig.clone();
-            if !address.starts_with('.') {
-                baseline.point = 0;
-            }
-            let Ok(dest) = FtnAddress::parse_relative(&address, &baseline) else {
-                Notice::Invalid.show(login, io).await?;
-                return Ok(false);
-            };
-            if dest.domain.as_ref().is_some_and(|domain| {
-                !domain
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
-            }) {
-                Notice::Invalid.show(login, io).await?;
-                return Ok(false);
-            }
             data.dest = Some(dest);
         }
         data.to_name = name;
         Ok(true)
+    }
+
+    async fn destination<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        area: &MessageArea,
+    ) -> Result<Option<FtnAddress>>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let Some(orig) = self
+            .system
+            .writer
+            .address(area.origin.as_ref().map(|origin| &origin.primary))?
+        else {
+            Notice::NoOrigin.show(login, io).await?;
+            return Ok(None);
+        };
+        let Some(address) = field(
+            login,
+            io,
+            StringId::WriteAddress,
+            &[],
+            b"FTN destination (Enter cancels): ",
+            80,
+        )
+        .await?
+        else {
+            return Ok(None);
+        };
+        let mut baseline = orig.clone();
+        if !address.starts_with('.') {
+            baseline.point = 0;
+        }
+        let Ok(dest) = FtnAddress::parse_relative(&address, &baseline) else {
+            Notice::Invalid.show(login, io).await?;
+            return Ok(None);
+        };
+        if dest.domain.as_ref().is_some_and(|domain| {
+            !domain
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+        }) {
+            Notice::Invalid.show(login, io).await?;
+            return Ok(None);
+        }
+        Ok(Some(dest))
     }
 
     pub(super) async fn handling<R, W>(
@@ -576,82 +633,158 @@ impl Session<'_> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        if draft.lines.iter().all(|line| line.trim().is_empty()) {
-            Notice::Empty.show(login, io).await?;
-            return Ok(false);
-        }
         let id = user.id;
         let caller = login
             .database
             .read_async(move |db| users::get_active(db, id))
             .await?;
-        if !self
-            .admissible_areas(&caller)
-            .iter()
-            .any(|entry| entry.name == area.name)
-            || !self.system.writer.may_write(&caller, area)
-        {
-            Notice::Denied.show(login, io).await?;
-            return Ok(false);
-        }
-        let mut data = draft.data.clone();
-        let Some(cost) = self.system.writer.finish_header(&caller, area, &mut data) else {
-            Notice::Denied.show(login, io).await?;
-            return Ok(false);
+        let PreparedDraft {
+            mut data,
+            cost,
+            source,
+        } = match self.prepare_draft(&caller, area, draft)? {
+            Ok(post) => post,
+            Err(notice) => {
+                notice.show(login, io).await?;
+                return Ok(false);
+            }
         };
-        data.body = draft.lines.join("\r");
-        if !self.decorate(area, &mut data)? {
-            Notice::NoOrigin.show(login, io).await?;
-            return Ok(false);
-        }
+        let may_see = self.moderate(&caller);
+        let any = self.change_any(&caller);
+        let purpose = draft.purpose;
+        let editing = matches!(purpose, Purpose::Change { .. });
         let tag = area.name.clone();
         let node = self.node;
         let result = login
             .database
             .write_async(move |db| {
                 let mut current = users::get_active(db, id)?;
-                if (caller.priv_level, caller.keys, &caller.name, &caller.alias)
-                    != (
-                        current.priv_level,
-                        current.keys,
-                        &current.name,
-                        &current.alias,
-                    )
-                {
+                if !same_access(&current, &caller) {
                     return Ok(Err(Notice::Denied));
                 }
-                if cost > 0 {
-                    let Some(debit) = current.stats.netmail_debit.checked_add(cost) else {
-                        return Ok(Err(Notice::NoCredit));
-                    };
-                    if debit > current.stats.netmail_credit {
-                        return Ok(Err(Notice::NoCredit));
+                let mut parent = None;
+                if let Some((source_tag, original)) = &source {
+                    if messages::area_by_tag(db, source_tag)?
+                        .is_none_or(|area| area.id != original.area_id)
+                    {
+                        return Ok(Err(Notice::Denied));
                     }
-                    current.stats.netmail_debit = debit;
+                    let Some(live) = messages::by_uid(db, original.area_id, original.uid)? else {
+                        return Ok(Err(Notice::Denied));
+                    };
+                    if !same_source(original, &live) || !visible(&current, may_see, &live) {
+                        return Ok(Err(Notice::Denied));
+                    }
+                    if let Purpose::Change { confirmed } = purpose {
+                        if source_tag != &tag
+                            || !editable(&current, any, &live)
+                            || live.data != original.data
+                            || (locked(&live, messages::high_water(db, live.area_id)?)
+                                && !(any && confirmed))
+                        {
+                            return Ok(Err(Notice::Denied));
+                        }
+                    } else if !can_copy(&current, any, &live, purpose, &data) {
+                        return Ok(Err(Notice::Denied));
+                    }
+                    parent = Some(live);
                 }
-                if let Some(orig) = &data.orig {
+                if !debit(&mut current, cost) {
+                    return Ok(Err(Notice::NoCredit));
+                }
+                if let Some(orig) = &data.orig
+                    && !editing
+                {
                     let serial = messages::next_msgid_serial(db)?;
                     data.kludges.push(format!("MSGID: {orig} {serial:08x}"));
                 }
-                let area = messages::ensure_area(db, &tag)?;
-                messages::append(db, area, &data)?;
-                current.stats.msgs_posted = current.stats.msgs_posted.saturating_add(1);
+                if editing {
+                    let Some(target) = parent else {
+                        return Ok(Err(Notice::Denied));
+                    };
+                    messages::update(db, target.area_id, target.uid, &data)?;
+                } else {
+                    let area = messages::ensure_area(db, &tag)?;
+                    if purpose == Purpose::Reply
+                        && let Some(parent) = parent.filter(|parent| parent.area_id == area)
+                    {
+                        data.reply_to_uid = Some(parent.uid);
+                    }
+                    let new = messages::append(db, area, &data)?;
+                    if let Some(parent_uid) = data.reply_to_uid {
+                        messages::add_reply(db, area, parent_uid, new.uid)?;
+                    }
+                    current.stats.msgs_posted = current.stats.msgs_posted.saturating_add(1);
+                    callers::add_activity(db, node, 1, 0, 0)?;
+                }
                 users::update(db, &current)?;
-                callers::add_activity(db, node, 1, 0, 0)?;
                 Ok(Ok(current.stats))
             })
             .await?;
-        match result {
+        user.stats = match result {
+            Ok(stats) => stats,
             Err(notice) => {
                 notice.show(login, io).await?;
-                Ok(false)
+                return Ok(false);
             }
-            Ok(stats) => {
-                user.stats = stats;
-                saved(&login.displays, io).await?;
-                Ok(true)
-            }
+        };
+        saved(&login.displays, io).await?;
+        Ok(true)
+    }
+
+    fn prepare_draft(
+        &self,
+        caller: &User,
+        area: &MessageArea,
+        draft: &Draft,
+    ) -> Result<std::result::Result<PreparedDraft, Notice>> {
+        if draft.lines.iter().all(|line| line.trim().is_empty()) {
+            return Ok(Err(Notice::Empty));
         }
+        if !self
+            .admissible_areas(caller)
+            .iter()
+            .any(|entry| entry.name == area.name)
+            || !self.system.writer.may_write(caller, area)
+        {
+            return Ok(Err(Notice::Denied));
+        }
+        let mut data = draft.data.clone();
+        let explicit_privacy = draft.purpose != Purpose::New
+            && draft.data.attributes.contains(Attributes::PRIVATE)
+            && (!style(area, Style::Public) || style(area, Style::Private));
+        let Some(mut cost) = self.system.writer.finish_header(caller, area, &mut data) else {
+            return Ok(Err(Notice::Denied));
+        };
+        if explicit_privacy {
+            data.attributes |= Attributes::PRIVATE;
+        }
+        let mut source = None;
+        let editing = matches!(draft.purpose, Purpose::Change { .. });
+        if draft.purpose != Purpose::New || draft.quoted {
+            let (Some(original), Some(source_area)) =
+                (&draft.original, self.accessible_area(caller))
+            else {
+                return Ok(Err(Notice::Denied));
+            };
+            if editing && data.dest == original.data.dest {
+                cost = 0;
+            }
+            source = Some((source_area.name.clone(), original.clone()));
+        }
+        data.body = draft.lines.join("\r");
+        let arrived = data.arrived_at;
+        if editing {
+            data.seen_by.clear();
+            data.fts_date = None;
+        }
+        if !self.decorate(area, &mut data)? {
+            return Ok(Err(Notice::NoOrigin));
+        }
+        if editing {
+            data.arrived_at = arrived;
+        }
+        Ok(Ok(PreparedDraft { data, cost, source }))
     }
 
     fn decorate(&self, area: &MessageArea, data: &mut MessageData) -> Result<bool> {
@@ -662,11 +795,14 @@ impl Session<'_> {
         if !style(area, Style::Netmail) && !style(area, Style::EchoMail) {
             return Ok(true);
         }
-        let Some(address) = self
-            .system
-            .writer
-            .address(area.origin.as_ref().map(|origin| &origin.primary))?
-        else {
+        let address = match &data.orig {
+            Some(address) => Some(address.clone()),
+            None => self
+                .system
+                .writer
+                .address(area.origin.as_ref().map(|origin| &origin.primary))?,
+        };
+        let Some(address) = address else {
             return Ok(false);
         };
         let text = area

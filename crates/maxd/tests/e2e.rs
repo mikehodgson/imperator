@@ -1073,6 +1073,280 @@ async fn message_bored_wraps_lists_edits_and_saves_the_draft() {
 #[tokio::test]
 #[expect(
     clippy::too_many_lines,
+    reason = "the same live session exercises a reply chain and its subsequent mutation"
+)]
+async fn message_actions_preserve_threads_and_enforce_ownership() {
+    use max_store::messages::{self, Attributes, MessageData};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Access Normal
+  Level 0
+End Access
+Access Sysop
+  Level 100
+End Access
+MsgArea LOCAL
+  Style Public
+End MsgArea
+MsgArea OTHER
+  Style Public
+End MsgArea
+MsgArea SECRET
+  ACS Sysop
+  Style Public
+End MsgArea
+Menu MAIN
+  Read_Individual "" "J Jump"
+  Msg_Reply "" "Y Reply"
+  Msg_Reply_Area . "" "R Reply elsewhere"
+  Msg_Forward "" "F Forward"
+  Msg_Change "" "C Change"
+  Msg_Kill "" "K Kill"
+  Msg_Hurl "" "H Move"
+  Msg_Unreceive "" "U Unreceive"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    let (area, source, impostor) = daemon
+        .database()
+        .write_async(move |db| {
+            let area = messages::ensure_area(db, "LOCAL")?;
+            messages::ensure_area(db, "OTHER")?;
+            let other = User::new(
+                "Grace Hopper",
+                PasswordHash::hash("test password").unwrap(),
+                "2026-01-01T00:00:00".parse().unwrap(),
+            );
+            let other_id = users::insert(db, &other)?;
+            let source = messages::append(
+                db,
+                area,
+                &MessageData {
+                    author_id: Some(other_id),
+                    from_name: other.name,
+                    to_name: "Ada Lovelace".into(),
+                    subject: "Original subject".into(),
+                    body: "Original body".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            let impostor = messages::append(
+                db,
+                area,
+                &MessageData {
+                    author_id: Some(other_id),
+                    from_name: "Ada Lovelace".into(),
+                    to_name: "All".into(),
+                    subject: "A displayed name is not ownership".into(),
+                    body: "Other body".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            Ok((area, source, impostor))
+        })
+        .await
+        .unwrap();
+
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    assert!(
+        jump_to_message(&mut client, "2")
+            .await
+            .contains("Other body")
+    );
+    for command in ["c", "k", "u"] {
+        assert!(
+            menu_command(&mut client, command)
+                .await
+                .contains("You do not have access")
+        );
+    }
+    assert!(
+        jump_to_message(&mut client, "1")
+            .await
+            .contains("Original body")
+    );
+    assert!(menu_command(&mut client, "u").await.contains("Saved."));
+    let current = daemon
+        .database()
+        .read_async(move |db| Ok(messages::by_uid(db, area, source.uid)?.unwrap()))
+        .await
+        .unwrap();
+    assert!(!current.data.attributes.contains(Attributes::RECEIVED));
+
+    send_line(&mut client, "y").await;
+    read_until(&mut client, "Enter message text").await;
+    send_line(&mut client, "A reply").await;
+    send_line(&mut client, ".").await;
+    read_until(&mut client, "Edit command: ").await;
+    send_line(&mut client, "q").await;
+    read_until(&mut client, "Edit command: ").await;
+    assert!(menu_command(&mut client, "s").await.contains("Saved."));
+    let reply = daemon
+        .database()
+        .read_async(move |db| {
+            let original = messages::by_uid(db, area, source.uid)?.unwrap();
+            assert_eq!(original.data.replies.len(), 1);
+            Ok(messages::by_uid(db, area, original.data.replies[0])?.unwrap())
+        })
+        .await
+        .unwrap();
+    assert_eq!(reply.data.reply_to_uid, Some(source.uid));
+    assert_eq!(reply.data.to_name, "Grace Hopper");
+    assert_eq!(reply.data.body, "A reply\rGH> Original body");
+
+    assert!(
+        menu_dialog(&mut client, "r", &[("Destination area", "SECRET")])
+            .await
+            .contains("You do not have access")
+    );
+    assert!(
+        menu_dialog(
+            &mut client,
+            "r",
+            &[
+                ("Destination area", "OTHER"),
+                ("Enter message text", "A cross-area reply"),
+                ("2: ", "."),
+                ("Edit command: ", "s"),
+            ]
+        )
+        .await
+        .contains("Saved.")
+    );
+    assert!(
+        menu_dialog(
+            &mut client,
+            "f",
+            &[
+                ("To (Enter cancels)", "Another user"),
+                ("Enter message text", "."),
+                ("Edit command: ", "s"),
+            ]
+        )
+        .await
+        .contains("Saved.")
+    );
+
+    assert!(
+        jump_to_message(&mut client, &reply.number.to_string())
+            .await
+            .contains("A reply")
+    );
+    assert!(
+        menu_dialog(
+            &mut client,
+            "c",
+            &[
+                ("Enter message text", "Added through change"),
+                ("4: ", "."),
+                ("Edit command: ", "s"),
+            ]
+        )
+        .await
+        .contains("Saved.")
+    );
+    let reply_uid = reply.uid;
+    let edited = daemon
+        .database()
+        .read_async(move |db| Ok(messages::by_uid(db, area, reply_uid)?.unwrap().data))
+        .await
+        .unwrap();
+    assert_eq!(edited.author_id, Some(id));
+    assert_eq!(edited.reply_to_uid, Some(source.uid));
+    assert!(edited.body.ends_with("\rAdded through change"));
+
+    jump_to_message(&mut client, "1").await;
+    assert!(
+        menu_dialog(&mut client, "h", &[("Destination area", "OTHER")])
+            .await
+            .contains("Saved.")
+    );
+    daemon
+        .database()
+        .read_async(move |db| {
+            assert!(messages::by_uid(db, area, source.uid)?.is_none());
+            assert!(messages::by_uid(db, area, impostor.uid)?.is_some());
+            assert!(
+                messages::by_uid(db, area, reply_uid)?
+                    .unwrap()
+                    .data
+                    .reply_to_uid
+                    .is_none()
+            );
+            let other = messages::area_by_tag(db, "OTHER")?.unwrap().id;
+            let cross = messages::by_number(db, other, 1)?.unwrap().data;
+            assert_eq!(cross.body, "A cross-area reply");
+            assert_eq!(cross.reply_to_uid, None);
+            let moved = messages::by_number(db, other, 2)?.unwrap().data;
+            assert_eq!(moved.body, "Original body");
+            assert_eq!(moved.replies, [] as [u32; 0]);
+            let forwarded = messages::by_number(db, area, 4)?.unwrap().data;
+            assert!(
+                forwarded.body.contains("Forwarded message")
+                    && forwarded.body.ends_with("Original body")
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    jump_to_message(&mut client, &reply.number.to_string()).await;
+    assert!(
+        menu_dialog(&mut client, "k", &[("Delete this message", "y")])
+            .await
+            .contains("Saved.")
+    );
+    assert!(
+        daemon
+            .database()
+            .read_async(move |db| messages::by_uid(db, area, reply_uid))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let private = daemon
+        .database()
+        .write_async(move |db| {
+            messages::append(
+                db,
+                area,
+                &MessageData {
+                    to_name: "Ada Lovelace".into(),
+                    from_name: "Grace Hopper".into(),
+                    subject: "Private source".into(),
+                    body: "Private text".into(),
+                    attributes: Attributes::PRIVATE,
+                    ..MessageData::default()
+                },
+            )
+        })
+        .await
+        .unwrap();
+    jump_to_message(&mut client, &private.number.to_string()).await;
+    assert!(
+        menu_command(&mut client, "f")
+            .await
+            .contains("You do not have access")
+    );
+    assert!(
+        menu_command(&mut client, "y")
+            .await
+            .contains("You do not have access")
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
     reason = "tests the browse scopes and options on a shared multi-area fixture"
 )]
 async fn message_browse_filters_lists_reads_and_tags_50_areas() {
@@ -1968,7 +2242,7 @@ Menu Lobby
     NoDsp Key_Poke c "" "K chain"
     NoDsp MenuPath Alt "" "P use alternate definitions"
     NoDsp Display_Menu REMOTE "" "P open alternate menu"
-    Msg_Reply "" "Unavailable"
+    Msg_Upload "" "Unavailable"
     Return "" "Quit"
 End Menu
 Menu SUB

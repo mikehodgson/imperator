@@ -1493,3 +1493,7 @@ v4_maxed_insert = "MaxEd INS ^K? Help";
 v4_maxed_overwrite = "MaxEd OVR ^K? Help";
 v4_maxed_help = "^KS Save  ^KQ Abort  ^KH Edit menu\r\n^KR Quote window  ^KC Copy quote page\r\n";
 v4_maxed_resume = "\r\nPress any key to return.\r\n";
+v4_write_area = "Destination area (Enter cancels): ";
+v4_write_change_locked = "Change this received or exported message [y/N]: ";
+v4_write_kill = "Delete this message [y/N]: ";
+v4_write_forward_header = "Forwarded message\r\nFrom: %s\r\nTo: %s\r\nSubject: %s\r\n";

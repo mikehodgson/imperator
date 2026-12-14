@@ -222,6 +222,14 @@ pub enum StringId {
     MaxedHelp = 0xf053,
     /// Prompt to return to `MaxEd` after help.
     MaxedResume = 0xf054,
+    /// Area for a reply or move.
+    WriteArea = 0xf055,
+    /// Confirmation for changing a received or exported message.
+    WriteChangeLocked = 0xf056,
+    /// Confirmation for deleting the selected message.
+    WriteKill = 0xf057,
+    /// Headers included in a forwarded draft.
+    WriteForwardHeader = 0xf058,
 }
 
 impl StringId {
@@ -336,6 +344,10 @@ impl StringId {
             Self::MaxedOverwrite => "v4_maxed_overwrite",
             Self::MaxedHelp => "v4_maxed_help",
             Self::MaxedResume => "v4_maxed_resume",
+            Self::WriteArea => "v4_write_area",
+            Self::WriteChangeLocked => "v4_write_change_locked",
+            Self::WriteKill => "v4_write_kill",
+            Self::WriteForwardHeader => "v4_write_forward_header",
         }
     }
 

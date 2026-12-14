@@ -46,3 +46,29 @@ charge. The post stores the caller's ID separately from its display name,
 so pseudonyms and subsequent name changes do not grant another caller
 access to a private message. A sysop can insert a `.txt` file from the
 confined `MsgText` directory with `Read_DiskFile`.
+
+## Replying and managing existing messages
+
+References: v3 `max/m_reply.c`, `max/med_quot.c`, `max/m_for.c`,
+`max/m_change.c`, `max/m_kill.c`, `max/m_hurl.c`, and `max/m_misc.c`.
+
+- Reply defaults to the original sender, subject, and (for netmail) the
+  original's FTN address. Quote prefixes each text line with the sender's
+  initials and `>`, excluding network routing metadata. Forward selects
+  a recipient and includes the original headers and text in a new draft.
+- A reply in the same area records both links atomically. Like v3,
+  reply-area does not put a foreign area UID in the local reply chain.
+  Network drafts use an FTN `REPLY` kludge when the source has a `MSGID`.
+- Change requires the author or message-attribute override privilege.
+  Received, sent, scanned, and exported messages also require
+  confirmation by an operator. v4 keeps the original UID, reply
+  links, and export status; editing does not send the message again.
+- Kill and hurl require sender, recipient, or moderation access. Hurl
+  moves content into an accessible, writable area and removes the old
+  area-local links. v4 limits moves to areas with the same mail type so
+  moving a stored message cannot silently reroute it. Unreceive clears
+  the global received bit for the recipient or moderator; it does not
+  reset anyone's last-read pointer.
+- v4 does not forward another caller's private mail unless the caller
+  can moderate it. Replies and quotes from a private source cannot be
+  published to a public-only area.

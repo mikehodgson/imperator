@@ -32,6 +32,13 @@ Menu MESSAGE
     Msg_Tag "" "T Tag message areas"
     Msg_Restrict "" "D Set browse date filter"
     Msg_Enter "" "E Enter a message"
+    Msg_Reply "" "Y Reply to the selected message"
+    Msg_Reply_Area . "" "$ Reply in another area"
+    Msg_Forward "" "F Forward the selected message"
+    Msg_Change "" "H Change the selected message"
+    Msg_Kill "" "X Delete the selected message"
+    Msg_Hurl Sysop "W Move the selected message"
+    Msg_Unreceive Sysop "U Mark the message unreceived"
     Leave_Comment "" "C Leave a private comment"
     Return "" "B Back to lobby"
 End Menu

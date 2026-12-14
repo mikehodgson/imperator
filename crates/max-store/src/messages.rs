@@ -13,7 +13,7 @@ use std::str::FromStr;
 use jiff::civil::DateTime;
 use max_core::ftn_address::FtnAddress;
 use rusqlite::types::{Type, Value};
-use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params, params_from_iter};
 
 use crate::error::{Error, Result};
 use crate::sql;
@@ -628,17 +628,31 @@ pub fn add_reply(conn: &Connection, area_id: AreaId, uid: u32, reply_uid: u32) -
     Ok(())
 }
 
-/// Deletes the message with `number`. Returns whether it existed. Numbers above it keep their
-/// values until [`renumber`].
+/// Deletes the message with `number` and unlinks its area-local replies. Returns whether it
+/// existed. Numbers above it keep their values until [`renumber`].
 ///
 /// # Errors
 ///
 /// Returns [`Error::Sqlite`].
-pub fn kill(conn: &Connection, area_id: AreaId, number: u32) -> Result<bool> {
-    Ok(conn.execute(
-        "DELETE FROM messages WHERE area_id = ?1 AND number = ?2",
-        params![area_id, number],
-    )? > 0)
+pub fn kill(tx: &Transaction<'_>, area_id: AreaId, number: u32) -> Result<bool> {
+    let uid = tx
+        .query_row(
+            "DELETE FROM messages WHERE area_id = ?1 AND number = ?2 RETURNING uid",
+            params![area_id, number],
+            |row| row.get::<_, u32>(0),
+        )
+        .optional()?;
+    let Some(uid) = uid else { return Ok(false) };
+    tx.execute(
+        "UPDATE messages SET reply_to_uid = NULL WHERE area_id = ?1 AND reply_to_uid = ?2",
+        params![area_id, uid],
+    )?;
+    tx.execute(
+        "DELETE FROM message_replies WHERE reply_uid = ?2 AND message_id IN
+        (SELECT id FROM messages WHERE area_id = ?1)",
+        params![area_id, uid],
+    )?;
+    Ok(true)
 }
 
 /// Packs the area's numbers to `1..=n` in their current order. uids are unchanged. Returns

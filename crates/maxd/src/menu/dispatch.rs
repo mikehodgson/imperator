@@ -39,6 +39,7 @@ pub(super) enum Handler {
     TagAreas,
     RestrictBrowse,
     EnterMessage,
+    MessageAction(MenuCommand),
     EditCommand,
     Unavailable,
 }
@@ -71,18 +72,11 @@ impl From<MenuCommand> for Handler {
             | C::XternChain
             | C::XternConcur
             | C::Climax
-            | C::MsgReply
-            | C::MsgKill
-            | C::MsgHurl
-            | C::MsgForward
             | C::MsgUpload
             | C::MsgXport
-            | C::MsgChange
             | C::MsgUploadQwk
-            | C::MsgUnreceive
             | C::MsgTrack
             | C::MsgDownloadAttach
-            | C::MsgReplyArea
             | C::FileLocate
             | C::FileTitles
             | C::FileView
@@ -146,6 +140,13 @@ impl From<MenuCommand> for Handler {
             C::MsgTag => Self::TagAreas,
             C::MsgRestrict => Self::RestrictBrowse,
             C::MsgEnter => Self::EnterMessage,
+            C::MsgReply
+            | C::MsgReplyArea
+            | C::MsgForward
+            | C::MsgChange
+            | C::MsgKill
+            | C::MsgHurl
+            | C::MsgUnreceive => Self::MessageAction(command),
             C::EditSave
             | C::EditAbort
             | C::EditList
@@ -282,6 +283,9 @@ impl Session<'_> {
             Handler::TagAreas => self.tag_message_areas(login, io, user).await?,
             Handler::RestrictBrowse => self.restrict_browse(login, io, user).await?,
             Handler::EnterMessage => self.enter_message(login, io, user).await?,
+            Handler::MessageAction(command) => {
+                self.message_action(login, io, user, command, arg).await?;
+            }
             Handler::EditCommand => super::message_write::Notice::Denied.show(login, io).await?,
             Handler::Unavailable => unavailable(login, io, option.command).await?,
         }

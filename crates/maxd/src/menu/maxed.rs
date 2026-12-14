@@ -3,7 +3,7 @@ use std::ops::Range;
 use anyhow::Result;
 use max_config::DisplayFileKeyword;
 use max_display::language::StringId;
-use max_store::users::User;
+use max_store::{messages::Message, users::User};
 use max_term::{Key, TerminalEncoder, VideoMode};
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -39,6 +39,7 @@ struct Editor {
     prefix: Option<u8>,
     quote: Vec<String>,
     quote_top: Option<usize>,
+    copied: bool,
 }
 
 impl Editor {
@@ -54,6 +55,7 @@ impl Editor {
             prefix: None,
             quote,
             quote_top: None,
+            copied: false,
         }
     }
 
@@ -150,10 +152,12 @@ impl Editor {
                 let mut excerpt =
                     self.quote[top..(top + self.quote_height()).min(self.quote.len())].join("\n");
                 excerpt.push('\n');
-                return self.replace(
+                let action = self.replace(
                     self.cursor..self.cursor,
                     &excerpt.chars().collect::<Vec<_>>(),
                 );
+                self.copied |= matches!(action, Action::Continue);
+                return action;
             }
             (b'Q', 'S') => self.cursor = row.start,
             (b'Q', 'D') => self.cursor = row.end,
@@ -285,7 +289,7 @@ pub(super) async fn edit<R, W>(
     io: &mut LoginIo<R, W>,
     user: &User,
     draft: &mut Draft,
-    can_quote: bool,
+    source: Option<&Message>,
 ) -> Result<Exit>
 where
     R: AsyncRead + Unpin + Send,
@@ -299,17 +303,13 @@ where
     };
     let width = usize::from(geometry.width.clamp(10, max_dimension) - 1);
     let height = usize::from(geometry.length.clamp(6, max_dimension));
-    let original = draft
-        .original
-        .as_ref()
-        .filter(|_| can_quote)
-        .map_or_else(Vec::new, |message| {
-            let text: Vec<_> = quote(message).join("\n").chars().collect();
-            visual_rows(&text, width)
-                .into_iter()
-                .map(|row| text[row].iter().collect())
-                .collect()
-        });
+    let original = source.map_or_else(Vec::new, |message| {
+        let text: Vec<_> = quote(message).join("\n").chars().collect();
+        visual_rows(&text, width)
+            .into_iter()
+            .map(|row| text[row].iter().collect())
+            .collect()
+    });
     let mut editor = Editor::new(&draft.lines, original, width, height);
     let encoder = TerminalEncoder::new(io.caps.video_mode(), io.charset);
     loop {
@@ -353,6 +353,7 @@ where
                         io.write(b"\x07").await?;
                         continue;
                     }
+                    draft.quoted |= editor.copied;
                 }
                 io.write(&encoder.clear_screen()).await?;
                 return Ok(exit);
@@ -442,7 +443,8 @@ mod tests {
             ..Draft::default()
         };
         let session = async {
-            let exit = edit(&displays, &mut io, &user, &mut draft, true).await?;
+            let source = draft.original.clone();
+            let exit = edit(&displays, &mut io, &user, &mut draft, source.as_ref()).await?;
             anyhow::Ok((exit, draft.lines))
         };
         let input = async {

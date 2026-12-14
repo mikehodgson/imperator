@@ -20,7 +20,8 @@ use crate::login::{Login, LoginIo};
 use super::{
     Caller, Help, Session, encoder, generated, matches_key,
     maxed::{self, Exit},
-    message_reader::{safe_line, screen_settings, visible},
+    message_actions::content_lines,
+    message_reader::{safe_line, screen_settings},
     message_write::{Draft, Notice, field, prompt, style},
     show_file,
 };
@@ -70,11 +71,10 @@ impl Session<'_> {
             if resume {
                 resume = false;
                 if !actor.flags.line_editor && io.caps.video_mode() != VideoMode::Tty {
-                    let can_quote = draft
-                        .original
-                        .as_ref()
-                        .is_some_and(|message| visible(&actor, self.sysop(&actor), message));
-                    match maxed::edit(&login.displays, io, &actor, &mut draft, can_quote).await? {
+                    let original = self.current_quote(login, &actor, area, &draft).await?;
+                    match maxed::edit(&login.displays, io, &actor, &mut draft, original.as_ref())
+                        .await?
+                    {
                         Exit::Abort => return Ok(()),
                         Exit::Save if self.save_draft(login, io, user, area, &draft).await? => {
                             return Ok(());
@@ -262,15 +262,16 @@ impl Session<'_> {
                     .await?;
             }
             C::EditQuote => {
-                let Some(original) = &draft.original else {
+                if draft.original.is_none() {
                     return Notice::Invalid.show(login, io).await;
-                };
-                if !visible(user, self.sysop(user), original) {
-                    return Notice::Denied.show(login, io).await;
                 }
-                if !draft.append(quote(original)) {
+                let Some(original) = self.current_quote(login, user, area, draft).await? else {
+                    return Notice::Denied.show(login, io).await;
+                };
+                if !draft.append(quote(&original)) {
                     return Notice::TooLong.show(login, io).await;
                 }
+                draft.quoted = true;
             }
             C::ReadDiskFile => return self.insert_text(login, io, user, draft).await,
             _ => unreachable!("not a draft action"),
@@ -368,13 +369,17 @@ pub(super) fn text_lines(text: &str) -> Vec<String> {
 }
 
 pub(super) fn quote(original: &max_store::messages::Message) -> Vec<String> {
-    original
+    let initials: String = original
         .data
-        .body
-        .replace("\r\n", "\n")
-        .split_terminator(['\r', '\n'])
-        .filter(|line| !line.starts_with('\x01'))
-        .map(|line| format!("> {}", safe_line(line)))
+        .from_name
+        .split_whitespace()
+        .filter_map(|part| part.chars().find(|ch| ch.is_alphanumeric()))
+        .take(8)
+        .flat_map(char::to_uppercase)
+        .collect();
+    content_lines(original)
+        .into_iter()
+        .map(|line| format!("{initials}> {line}"))
         .collect()
 }
 
