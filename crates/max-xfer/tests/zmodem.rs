@@ -7,9 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use max_xfer::zmodem::{SendFile, send};
+use max_xfer::zmodem::{Error, SendFile, receive, send};
 use tokio::{
-    io::{BufReader, copy_bidirectional, join},
+    io::{AsyncReadExt, AsyncWriteExt, BufReader, copy_bidirectional, join},
     net::{TcpListener, TcpStream},
     process::Command,
 };
@@ -23,6 +23,81 @@ fn peer(name: &str) -> Command {
         .stdout(Stdio::piped())
         .kill_on_drop(true);
     command
+}
+
+#[tokio::test]
+#[ignore = "requires independent lrzsz sz; see docs/v3-reference/zmodem.md"]
+async fn zmodem_receives_from_lrzsz_with_resume_and_rejects_paths() {
+    let directory = tempfile::tempdir().unwrap();
+    let data: Vec<_> = (0..=255).cycle().take(32_768).collect();
+    std::fs::write(directory.path().join("data.bin"), &data).unwrap();
+    let nested = directory.path().join("nested");
+    std::fs::create_dir(&nested).unwrap();
+
+    for (cwd, name, valid) in [
+        (directory.path(), "data.bin", true),
+        (nested.as_path(), "../data.bin", false),
+    ] {
+        let mut child = peer("sz")
+            .args(["-b", "-q", "-f", name])
+            .current_dir(cwd)
+            .spawn()
+            .unwrap();
+        let mut reader = BufReader::new(child.stdout.take().unwrap());
+        let mut writer = child.stdin.take().unwrap();
+        let result = receive(
+            &mut reader,
+            &mut writer,
+            data.len(),
+            Duration::from_secs(10),
+            Some(("data.bin", &data[..4096])),
+        )
+        .await;
+        if valid {
+            let file = result.unwrap();
+            assert_eq!(file.name, "data.bin");
+            assert_eq!(file.bytes, data);
+            assert!(file.modified.is_some());
+            assert!(child.wait().await.unwrap().success());
+        } else {
+            assert!(matches!(result, Err(Error::Metadata)), "{result:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn zmodem_finishes_at_the_boundary_of_the_next_command() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("data.bin");
+    let bytes: Vec<_> = (0..=255).collect();
+    std::fs::write(&path, &bytes).unwrap();
+    let (sender, receiver) = tokio::io::duplex(4096);
+    let (reader, mut writer) = tokio::io::split(sender);
+    let (rx, mut tx) = tokio::io::split(receiver);
+    let limit = Duration::from_secs(5);
+    let sending = async {
+        send(
+            &mut BufReader::new(reader),
+            &mut writer,
+            &[SendFile {
+                path: &path,
+                name: "data.bin",
+            }],
+            limit,
+        )
+        .await
+        .unwrap();
+        writer.write_all(b"next").await.unwrap();
+    };
+    let receiving = async {
+        let mut rx = BufReader::new(rx);
+        let file = receive(&mut rx, &mut tx, 256, limit, None).await.unwrap();
+        assert_eq!(file.bytes, bytes);
+        let mut next = [0; 4];
+        rx.read_exact(&mut next).await.unwrap();
+        assert_eq!(&next, b"next");
+    };
+    tokio::join!(sending, receiving);
 }
 
 #[tokio::test]
