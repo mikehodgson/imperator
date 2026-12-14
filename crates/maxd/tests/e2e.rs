@@ -50,6 +50,7 @@ Session Section
 End Session Section
 Access Caller
  Level 0
+ FileLimit 200
  FileCountLimit 1
 End Access
 Access Sysop
@@ -1448,6 +1449,90 @@ async fn assert_sftp_guest_denied(ssh: SocketAddr) {
     let mut channel = guest.channel_open_session().await.unwrap();
     channel.request_subsystem(true, "sftp").await.unwrap();
     assert!(matches!(channel.wait().await, Some(ChannelMsg::Failure)));
+}
+
+#[tokio::test]
+async fn sftp_lists_and_charges_only_completed_catalogue_downloads() {
+    use max_store::files;
+
+    let (root, daemon, caller) = file_desk_fixture().await;
+    std::fs::write(
+        root.path().join("Public").join("manual.zip"),
+        vec![b'x'; 128 * 1024],
+    )
+    .unwrap();
+    let (_client, sftp) = qwk_sftp(
+        daemon.address(Transport::Ssh).unwrap(),
+        "Ada Lovelace",
+        "analytical-engine",
+    )
+    .await;
+    let names: Vec<_> = sftp
+        .read_dir("/")
+        .await
+        .unwrap()
+        .map(|entry| entry.file_name())
+        .collect();
+    for name in ["PUBLIC", "EXTRA", "qwk"] {
+        assert!(names.iter().any(|entry| entry.as_str() == name));
+    }
+    assert!(!names.iter().any(|entry| entry.as_str() == "STAFF"));
+    let public = sftp
+        .read_dir("/PUBLIC")
+        .await
+        .unwrap()
+        .map(|entry| entry.file_name())
+        .collect::<Vec<_>>();
+    assert!(public.iter().any(|entry| entry.as_str() == "manual.zip"));
+    assert!(
+        !public
+            .iter()
+            .any(|entry| matches!(entry.as_str(), "disk-only.txt" | "guarded.zip"))
+    );
+    for path in ["/STAFF", "/PUBLIC/../STAFF", r"/EXTRA\SECOND"] {
+        assert!(sftp.read_dir(path).await.is_err(), "{path}");
+    }
+    assert!(sftp.write("/PUBLIC/never.txt", b"denied").await.is_err());
+    let path = "/extra/second/notes.txt";
+    let mut partial = sftp.open("/PUBLIC/manual.zip").await.unwrap();
+    let mut byte = [0];
+    partial.read_exact(&mut byte).await.unwrap();
+    partial.close().await.unwrap();
+    assert_eq!(sftp.read(path).await.unwrap(), b"A file in the second area");
+    assert!(
+        sftp.open("/PUBLIC/manual.zip")
+            .await
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("Download limit reached")
+    );
+    sftp.close().await.unwrap();
+    let database = daemon.database().clone();
+    daemon
+        .shutdown("test shutdown", Duration::from_secs(2))
+        .await;
+
+    database
+        .read_async(move |db| {
+            let user = users::get_active(db, caller)?;
+            assert_eq!(
+                (
+                    user.stats.files_downloaded_today,
+                    user.stats.kb_downloaded_today
+                ),
+                (1, 1)
+            );
+            let last = callers::for_user(db, caller, 1)?.remove(0).data;
+            assert_eq!((last.files_down, last.kb_down), (1, 1));
+            assert!(last.flags.contains(CallerFlags::DL_LIMIT));
+            let area = files::area_by_tag(db, "EXTRA.SECOND")?.unwrap();
+            let entry = files::find(db, area.id, "notes.txt")?.unwrap();
+            assert_eq!(entry.data.as_file().unwrap().download_count, 1);
+            Ok(())
+        })
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

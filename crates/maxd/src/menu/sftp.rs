@@ -1,4 +1,7 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{Arc, atomic::AtomicU16},
+};
 
 use anyhow::Result;
 use max_net::{RemoteUser, Session as NetworkSession, SessionEvent, SshMethod};
@@ -16,10 +19,14 @@ use russh_sftp::{
 };
 use tokio::{
     io,
+    sync::oneshot,
     time::{self, Instant},
 };
 
-use super::{Login, message_actions::same_access, message_browse::QwkPacket};
+mod catalogue;
+
+use self::catalogue::{Download, Entry, components};
+use super::{Login, Session, message_actions::same_access, message_browse::QwkPacket};
 use crate::call::Boundary;
 
 pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Result<()> {
@@ -46,12 +53,15 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
         .await?;
     session.gate.record_success(connection.info.peer.ip());
     let (sftp_stream, mut bridge) = io::duplex(64 * 1024);
+    let (done_tx, done) = oneshot::channel();
     server::run(
         sftp_stream,
         OfflineFiles {
             login: Arc::clone(&login),
             caller: call.user.clone(),
             node,
+            flags: call.caller_flags(),
+            _done: done_tx,
             packet: None,
             handles: HashMap::new(),
             next: 0,
@@ -78,26 +88,36 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
         () = time::sleep_until(deadline) => true,
     };
     drop(bridge);
+    let _ = done.await;
+    let stats = login
+        .database
+        .read_async(move |db| Ok(users::get(db, account)?.map(|user| user.stats)))
+        .await;
+    if let Ok(Some(stats)) = &stats {
+        call.user.stats = stats.clone();
+    }
     if reached_boundary
         && boundary == Boundary::Subscription
         && let Err(error) = call.expire(&login.database).await
     {
         tracing::error!(%error, user = account, "could not apply expiry to SFTP caller");
     }
-    call.finish(&login.database, CallerFlags::NONE).await
+    call.finish(&login.database, CallerFlags::NONE).await?;
+    stats?;
+    Ok(())
 }
 
-#[derive(Clone, Copy)]
-enum Location {
-    Root,
-    Directory,
+enum Location<'a> {
+    Catalogue(&'a str),
+    QwkDirectory,
     Packet,
     Reply,
 }
 
 enum Open {
-    Directory { root: bool, listed: bool },
+    Directory(VecDeque<File>),
     Download { packet: QwkPacket, prefix: usize },
+    Catalogue(Download),
     Upload { bytes: Vec<u8>, failed: bool },
 }
 
@@ -105,6 +125,8 @@ struct OfflineFiles {
     login: Arc<Login>,
     caller: User,
     node: u16,
+    flags: Arc<AtomicU16>,
+    _done: oneshot::Sender<()>,
     packet: Option<QwkPacket>,
     handles: HashMap<SftpHandle, Open>,
     next: u64,
@@ -115,16 +137,18 @@ impl OfflineFiles {
         format!("{}.{ext}", self.login.menus.preferences.packet_id())
     }
 
-    fn location(&self, path: &SftpString) -> Result<Location, StatusReply> {
-        let mut parts = path.split('/').filter(|part| !matches!(*part, "" | "."));
-        let Some(dir) = parts.next() else {
-            return Ok(Location::Root);
-        };
-        if dir != "qwk" {
-            return Err(StatusCode::NoSuchFile.into());
+    fn location<'a>(&self, path: &'a SftpString) -> Result<Location<'a>, StatusReply> {
+        let path = path.as_str();
+        let parts = components(path)?;
+        let mut parts = parts.into_iter();
+        if !parts
+            .next()
+            .is_some_and(|dir| dir.eq_ignore_ascii_case("qwk"))
+        {
+            return Ok(Location::Catalogue(path));
         }
         let Some(file) = parts.next() else {
-            return Ok(Location::Directory);
+            return Ok(Location::QwkDirectory);
         };
         if parts.next().is_some() {
             return Err(StatusCode::NoSuchFile.into());
@@ -138,7 +162,18 @@ impl OfflineFiles {
         }
     }
 
-    async fn load_packet(&mut self) -> Result<(), StatusReply> {
+    fn menu(&self) -> Result<Session<'_>, StatusReply> {
+        let mut menu = self
+            .login
+            .menus
+            .session(&self.caller)
+            .ok_or(StatusCode::PermissionDenied)?;
+        menu.set_node(self.node);
+        menu.set_caller_flags(Arc::clone(&self.flags));
+        Ok(menu)
+    }
+
+    async fn refresh_caller(&mut self) -> Result<(), StatusReply> {
         let id = self.caller.id;
         let user = self
             .login
@@ -148,33 +183,40 @@ impl OfflineFiles {
             .map_err(failed)?;
         if !same_access(&user, &self.caller) {
             self.packet = None;
-            self.caller = user;
         }
+        self.caller = user;
+        Ok(())
+    }
+
+    async fn load_packet(&mut self) -> Result<(), StatusReply> {
         if self.packet.is_none() {
-            let Some(menu) = self.login.menus.session(&self.caller) else {
-                return Err(StatusCode::PermissionDenied.into());
-            };
-            self.packet = menu
+            let packet = self
+                .menu()?
                 .tagged_qwk(&self.login, &self.caller)
                 .await
                 .map_err(failed)?;
+            self.packet = packet;
         }
         Ok(())
     }
 
-    fn handle(&mut self, id: u32, open: Open) -> Result<Handle, StatusReply> {
+    fn check_handles(&self) -> Result<(), StatusReply> {
         if self.handles.len() >= 4 {
-            return Err(StatusCode::Failure.with_message("Too many open offline files"));
+            return Err(StatusCode::Failure.with_message("Too many open handles"));
         }
+        Ok(())
+    }
+
+    fn handle(&mut self, id: u32, open: Open) -> Handle {
         self.next += 1;
         let handle = SftpHandle::from(self.next.to_be_bytes().to_vec());
         self.handles.insert(handle.clone(), open);
-        Ok(Handle { id, handle })
+        Handle { id, handle }
     }
 }
 
 fn failed(error: impl std::fmt::Display) -> StatusReply {
-    tracing::warn!(%error, "SFTP offline operation failed");
+    tracing::warn!(%error, "SSH file operation failed");
     StatusCode::Failure.into()
 }
 
@@ -185,9 +227,9 @@ fn dir_attributes() -> FileAttributes {
     }
 }
 
-fn file_attributes(size: usize, writable: bool) -> FileAttributes {
+fn file_attributes(size: u64, writable: bool) -> FileAttributes {
     FileAttributes {
-        size: Some(size as u64),
+        size: Some(size),
         permissions: Some(if writable { 0o100_200 } else { 0o100_400 }),
         ..FileAttributes::default()
     }
@@ -211,9 +253,10 @@ impl Handler for OfflineFiles {
     }
 
     async fn realpath(&mut self, id: u32, path: SftpString) -> Result<Name, Self::Error> {
+        self.refresh_caller().await?;
         let name = match self.location(&path)? {
-            Location::Root => "/".into(),
-            Location::Directory => "/qwk".into(),
+            Location::Catalogue(path) => self.catalogue(path)?.0,
+            Location::QwkDirectory => "/qwk".into(),
             Location::Packet => format!("/qwk/{}", self.filename("QWK")),
             Location::Reply => format!("/qwk/{}", self.filename("REP")),
         };
@@ -224,12 +267,19 @@ impl Handler for OfflineFiles {
     }
 
     async fn stat(&mut self, id: u32, path: SftpString) -> Result<Attrs, Self::Error> {
+        self.refresh_caller().await?;
         let attrs = match self.location(&path)? {
-            Location::Root | Location::Directory => dir_attributes(),
+            Location::Catalogue(path) => match self.catalogue(path)?.1 {
+                Entry::Directory(_) | Entry::Area(_) => dir_attributes(),
+                Entry::File(area, name) => {
+                    file_attributes(self.lookup_file(area, name).await?.size, false)
+                }
+            },
+            Location::QwkDirectory => dir_attributes(),
             Location::Packet => {
                 self.load_packet().await?;
                 let packet = self.packet.as_ref().ok_or(StatusCode::NoSuchFile)?;
-                file_attributes(packet.bytes.len(), false)
+                file_attributes(packet.bytes.len() as u64, false)
             }
             Location::Reply => return Err(StatusCode::NoSuchFile.into()),
         };
@@ -241,42 +291,38 @@ impl Handler for OfflineFiles {
     }
 
     async fn opendir(&mut self, id: u32, path: SftpString) -> Result<Handle, Self::Error> {
-        let root = match self.location(&path)? {
-            Location::Root => true,
-            Location::Directory => false,
+        self.check_handles()?;
+        self.refresh_caller().await?;
+        let entries = match self.location(&path)? {
+            Location::Catalogue(path) => self.list_catalogue(&self.catalogue(path)?.0).await?,
+            Location::QwkDirectory => {
+                self.load_packet().await?;
+                self.packet
+                    .as_ref()
+                    .map(|packet| {
+                        File::new(
+                            self.filename("QWK"),
+                            file_attributes(packet.bytes.len() as u64, false),
+                        )
+                    })
+                    .into_iter()
+                    .collect()
+            }
             _ => return Err(StatusCode::NoSuchFile.into()),
         };
-        self.handle(
-            id,
-            Open::Directory {
-                root,
-                listed: false,
-            },
-        )
+        Ok(self.handle(id, Open::Directory(entries.into())))
     }
 
     async fn readdir(&mut self, id: u32, handle: SftpHandle) -> Result<Name, Self::Error> {
-        let Some(Open::Directory { root, listed }) = self.handles.get_mut(&handle) else {
+        let Some(Open::Directory(entries)) = self.handles.get_mut(&handle) else {
             return Err(StatusCode::Failure.into());
         };
-        if *listed {
+        if entries.is_empty() {
             return Err(StatusCode::Eof.into());
         }
-        *listed = true;
-        if *root {
-            return Ok(Name {
-                id,
-                files: vec![File::new("qwk", dir_attributes())],
-            });
-        }
-        self.load_packet().await?;
-        let packet = self.packet.as_ref().ok_or(StatusCode::Eof)?;
         Ok(Name {
             id,
-            files: vec![File::new(
-                self.filename("QWK"),
-                file_attributes(packet.bytes.len(), false),
-            )],
+            files: entries.drain(..entries.len().min(128)).collect(),
         })
     }
 
@@ -287,7 +333,20 @@ impl Handler for OfflineFiles {
         flags: OpenFlags,
         _: FileAttributes,
     ) -> Result<Handle, Self::Error> {
+        self.check_handles()?;
+        self.refresh_caller().await?;
         let state = match self.location(&path)? {
+            Location::Catalogue(path) if flags.bits() == OpenFlags::READ.bits() => {
+                if self
+                    .handles
+                    .values()
+                    .any(|value| matches!(value, Open::Catalogue(_)))
+                {
+                    return Err(StatusCode::Failure
+                        .with_message("Close the active catalogue download first"));
+                }
+                Open::Catalogue(self.open_catalogue(path).await?)
+            }
             Location::Packet
                 if flags.bits() == OpenFlags::READ.bits()
                     && !self
@@ -314,14 +373,15 @@ impl Handler for OfflineFiles {
             }
             _ => return Err(StatusCode::PermissionDenied.into()),
         };
-        self.handle(id, state)
+        Ok(self.handle(id, state))
     }
 
     async fn fstat(&mut self, id: u32, handle: SftpHandle) -> Result<Attrs, Self::Error> {
         let attrs = match self.handles.get(&handle).ok_or(StatusCode::Failure)? {
-            Open::Directory { .. } => dir_attributes(),
-            Open::Download { packet, .. } => file_attributes(packet.bytes.len(), false),
-            Open::Upload { bytes, .. } => file_attributes(bytes.len(), true),
+            Open::Directory(_) => dir_attributes(),
+            Open::Catalogue(file) => file_attributes(file.size(), false),
+            Open::Download { packet, .. } => file_attributes(packet.bytes.len() as u64, false),
+            Open::Upload { bytes, .. } => file_attributes(bytes.len() as u64, true),
         };
         Ok(Attrs { id, attrs })
     }
@@ -333,21 +393,22 @@ impl Handler for OfflineFiles {
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
-        let Some(Open::Download { packet, prefix }) = self.handles.get_mut(&handle) else {
-            return Err(StatusCode::PermissionDenied.into());
+        let data = match self.handles.get_mut(&handle) {
+            Some(Open::Catalogue(download)) => download.read(offset, len).await?,
+            Some(Open::Download { packet, prefix }) => {
+                let start = usize::try_from(offset).map_err(|_| StatusCode::Eof)?;
+                if start >= packet.bytes.len() {
+                    return Err(StatusCode::Eof.into());
+                }
+                let end = (start + len.min(64 * 1024) as usize).min(packet.bytes.len());
+                if start <= *prefix {
+                    *prefix = (*prefix).max(end);
+                }
+                packet.bytes[start..end].to_vec()
+            }
+            _ => return Err(StatusCode::PermissionDenied.into()),
         };
-        let start = usize::try_from(offset).map_err(|_| StatusCode::Eof)?;
-        if start >= packet.bytes.len() {
-            return Err(StatusCode::Eof.into());
-        }
-        let end = (start + len.min(64 * 1024) as usize).min(packet.bytes.len());
-        if start <= *prefix {
-            *prefix = (*prefix).max(end);
-        }
-        Ok(Data {
-            id,
-            data: packet.bytes[start..end].to_vec(),
-        })
+        Ok(Data { id, data })
     }
 
     async fn write(
@@ -372,6 +433,11 @@ impl Handler for OfflineFiles {
 
     async fn close(&mut self, id: u32, handle: SftpHandle) -> Result<Status, Self::Error> {
         match self.handles.remove(&handle).ok_or(StatusCode::Failure)? {
+            Open::Catalogue(download) => {
+                if let Some(file) = download.finish() {
+                    self.record_download(file, "sftp").await?;
+                }
+            }
             Open::Download { packet, prefix } if prefix == packet.bytes.len() => {
                 packet
                     .delivered(&self.login.database)
@@ -415,5 +481,26 @@ impl Handler for OfflineFiles {
             _ => {}
         }
         Ok(success(id, String::new()))
+    }
+}
+
+impl OfflineFiles {
+    async fn record_download(
+        &mut self,
+        file: super::file_desk::AvailableFile,
+        protocol: &str,
+    ) -> Result<(), StatusReply> {
+        let mut user = self.caller.clone();
+        self.menu()?
+            .record_downloads(
+                &self.login,
+                &mut user,
+                std::slice::from_ref(&file),
+                protocol,
+            )
+            .await
+            .map_err(failed)?;
+        self.caller = user;
+        Ok(())
     }
 }

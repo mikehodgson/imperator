@@ -102,10 +102,25 @@ prove possession of its private key at SSH authentication.
 **Session.** The first session channel that requests a shell becomes the
 caller's connection. Its PTY terminal type (or a `TERM` environment
 variable), its `COLORTERM` variable, and its window size are reported like
-the other transports, and `window-change` requests update the size. Exec
-and subsystem requests are refused; SFTP and SCP are added separately. A
-caller has 60 seconds to authenticate and start a shell. When the session
-ends, the channel is closed and the client is disconnected.
+the other transports, and `window-change` requests update the size. A
+caller has 60 seconds to authenticate and start a shell or file session.
+When the session ends, the channel is closed and the client is disconnected.
+Arbitrary exec requests and unknown subsystems are refused.
+
+**SFTP.** Password- and key-authenticated BBS accounts can use the `sftp`
+subsystem; guests cannot. The root lists accessible file divisions and
+areas. For example, a file in `EXTRA.SECOND` is under `/EXTRA/SECOND/`,
+and a top-level area such as `PUBLIC` is under `/PUBLIC/`. Hidden and
+barricaded areas are not exposed. The catalogue does not expose raw host
+directories or unindexed files; area, division, and filename lookup is
+case-insensitive. `/qwk` retains the account's [QWK and REP workflow](v3-reference/qwk.md),
+and `/upload` is reserved for upload destinations.
+
+The catalogue is read-only. Download one catalogue file at a time,
+starting at byte zero; resuming from a later offset is not supported.
+The BBS checks daily file and byte limits and the upload/download ratio
+before opening a file. A complete read followed by a successful close
+updates the file counter, user totals, caller record, and system log.
 
 ## Nodes, limits, and bans (REQ-NET-04, REQ-NET-07)
 

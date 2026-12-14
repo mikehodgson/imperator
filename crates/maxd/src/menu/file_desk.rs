@@ -36,11 +36,11 @@ use super::{
 
 type AreaEntryRef<'a> = &'a AreaEntry<FileArea>;
 
-struct AvailableFile {
+pub(super) struct AvailableFile {
     id: FileId,
-    name: String,
-    path: PathBuf,
-    size: u64,
+    pub(super) name: String,
+    pub(super) path: PathBuf,
+    pub(super) size: u64,
     free_bytes: bool,
 }
 
@@ -135,12 +135,7 @@ impl Session<'_> {
             out: &mut Vec<AreaEntryRef<'a>>,
         ) {
             for entry in entries {
-                let acs = match entry {
-                    AreaEntry::Area(area) if area.barricades.is_empty() => area.access.as_deref(),
-                    AreaEntry::Area(_) => continue,
-                    AreaEntry::Division(group) => Some(group.access.as_str()),
-                };
-                if allowed(access, user, acs) {
+                if entry_allowed(access, user, entry) {
                     out.push(entry);
                     if let AreaEntry::Division(group) = entry {
                         collect(&group.children, access, user, out);
@@ -349,17 +344,7 @@ impl Session<'_> {
         let Some(protocol) = self.download_protocol(login, io, user).await? else {
             return unavailable(login, io).await;
         };
-        let Some(class) = self
-            .system
-            .access_classes
-            .iter()
-            .filter(|class| class.level <= user.priv_level)
-            .max_by_key(|class| class.level)
-        else {
-            return unavailable(login, io).await;
-        };
-        if !download_limits_allow(class, user, &selected) {
-            self.record_caller_flag(CallerFlags::DL_LIMIT);
+        if !self.allow_downloads(user, &selected) {
             return unavailable(login, io).await;
         }
         let Some(protocol_name) = transfer_protocol_name(protocol) else {
@@ -487,7 +472,18 @@ impl Session<'_> {
         }))
     }
 
-    async fn record_downloads(
+    pub(super) fn allow_downloads(&self, user: &User, files: &[AvailableFile]) -> bool {
+        let Some(class) = self.system.file_access_class(user) else {
+            return false;
+        };
+        let allowed = download_limits_allow(class, user, files);
+        if !allowed {
+            self.record_caller_flag(CallerFlags::DL_LIMIT);
+        }
+        allowed
+    }
+
+    pub(super) async fn record_downloads(
         &mut self,
         login: &Login,
         user: &mut User,
@@ -733,7 +729,13 @@ impl Session<'_> {
         Ok((count, rows))
     }
 
-    async fn available_file(
+    pub(super) fn file_downloadable(&self, user: &User, file: &FileData) -> bool {
+        self.file_visible(user, file)
+            && !file.flags.contains(FileFlags::OFFLINE)
+            && file.password.as_deref().is_none_or(str::is_empty)
+    }
+
+    pub(super) async fn available_file(
         &self,
         database: &Database,
         user: &User,
@@ -764,11 +766,7 @@ impl Session<'_> {
                 }))
             })
             .await?;
-        let Some((id, file)) = file.filter(|(_, file)| {
-            self.file_visible(user, file)
-                && !file.flags.contains(FileFlags::OFFLINE)
-                && file.password.as_deref().is_none_or(str::is_empty)
-        }) else {
+        let Some((id, file)) = file.filter(|(_, file)| self.file_downloadable(user, file)) else {
             return Ok(None);
         };
         let free_bytes =
@@ -803,6 +801,28 @@ impl Session<'_> {
         })
         .await?
     }
+}
+
+impl super::Menus {
+    pub(super) fn file_access_class(&self, user: &User) -> Option<&AccessClass> {
+        self.access_classes
+            .iter()
+            .filter(|class| class.level <= user.priv_level)
+            .max_by_key(|class| class.level)
+    }
+}
+
+pub(super) fn entry_allowed(
+    access: &max_core::access::AccessEvaluator,
+    caller: &AccessContext,
+    entry: &AreaEntry<FileArea>,
+) -> bool {
+    let acs = match entry {
+        AreaEntry::Area(area) if area.barricades.is_empty() => area.access.as_deref(),
+        AreaEntry::Area(_) => return false,
+        AreaEntry::Division(group) => Some(group.access.as_str()),
+    };
+    allowed(access, caller, acs)
 }
 
 fn allowed(
