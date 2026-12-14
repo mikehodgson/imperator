@@ -76,11 +76,6 @@ impl From<MenuCommand> for Handler {
             | C::XternConcur
             | C::Climax
             | C::MsgTrack
-            | C::FileUpload
-            | C::FileDownload
-            | C::FileKill
-            | C::FileHurl
-            | C::FileOverride
             | C::WhoIsOn
             | C::ChatPage
             | C::ChatCb
@@ -124,7 +119,12 @@ impl From<MenuCommand> for Handler {
             | C::FileContents
             | C::FileLocate
             | C::FileTag
-            | C::FileView => Self::FileDesk(command),
+            | C::FileKill
+            | C::FileHurl
+            | C::FileOverride
+            | C::FileView
+            | C::FileUpload
+            | C::FileDownload => Self::FileDesk(command),
             C::SameDirection
             | C::ReadNext
             | C::ReadPrevious
@@ -278,7 +278,7 @@ impl Session<'_> {
                     .await?;
             }
             Handler::FileDesk(command) => {
-                self.file_desk(login, io, user, command, option.hotkey())
+                self.file_desk(login, io, user, command, option.hotkey(), arg)
                     .await?;
             }
             Handler::ReadMessage(command) => self.read_message(login, io, user, command).await?,

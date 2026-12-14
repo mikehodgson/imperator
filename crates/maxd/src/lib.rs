@@ -389,6 +389,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     let mut io = LoginIo {
         keys,
         writer,
+        rip_assets_sent: std::collections::HashSet::new(),
         detected: capabilities.clone(),
         caps: capabilities,
         charset,
@@ -596,6 +597,7 @@ where
     let mut menu = login.menus.session(&call.user);
     if let Some(menu) = &mut menu {
         menu.set_node(node);
+        menu.set_caller_flags(call.caller_flags());
     }
     if let Ok(result) = time::timeout_at(deadline, welcome(login, io, &call.user)).await {
         result?;

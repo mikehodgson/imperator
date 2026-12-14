@@ -15,7 +15,23 @@ pub(crate) struct Transfer<'a, R, W> {
     _binary: Option<BinaryMode>,
 }
 
-impl<R, W> Transfer<'_, R, W> {
+impl<'a, R, W> Transfer<'a, R, W> {
+    pub(crate) fn new(
+        input: &'a mut BufReader<R>,
+        output: &'a mut W,
+        protocol: &'static str,
+        binary: Option<BinaryMode>,
+    ) -> Self {
+        tracing::info!(protocol, "session transfer started");
+        Self {
+            input: Meter::new(input, protocol, "input"),
+            output: Meter::new(output, protocol, "output"),
+            protocol,
+            complete: false,
+            _binary: binary,
+        }
+    }
+
     pub(crate) fn finish<T, E>(
         mut self,
         result: std::result::Result<T, E>,
@@ -60,13 +76,11 @@ where
     ) -> Result<Transfer<'_, R, W>> {
         let binary = self.control.as_ref().map(Control::binary_mode);
         self.prompt(displays, id, params, fallback).await?;
-        tracing::info!(protocol, "session transfer started");
-        Ok(Transfer {
-            input: Meter::new(self.keys.raw_input(), protocol, "input"),
-            output: Meter::new(&mut self.writer, protocol, "output"),
+        Ok(Transfer::new(
+            self.keys.raw_input(),
+            &mut self.writer,
             protocol,
-            complete: false,
-            _binary: binary,
-        })
+            binary,
+        ))
     }
 }

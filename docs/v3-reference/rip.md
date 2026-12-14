@@ -89,6 +89,31 @@ no special code.
 RIPscrip 2.x and 3.0 add commands, but they use the same framing. The
 BBS passes them through unchanged; only the four commands above change
 its state.
+
+## Icon and scene delivery
+
+In v3, explicit MECCA commands queued icons or scenes from `RIP Path`
+for the current RIP caller. The BBS sent the mode-02 file query
+`!|1F020000<filename>`. The client replied `0` for a cache miss or
+`1.<decimal byte count>` for a hit, terminated by CR (SyncTERM uses
+CRLF). A different size counted as a miss. v3 sent the missing files
+in one Zmodem batch using RIP block mode; it did not charge the caller's
+file download quota. See `v3/max/max_rip.c` and `v3/max/disp_max.c`.
+
+v4 automatically checks `|1I` (load icon) and `|1R` (play scene)
+references in raw RIP artwork and in the displayed text of compiled
+artwork. Configure `RIP Path <directory>` in the `Session` section.
+The server looks for portable basenames directly in that directory.
+It handles at most 32 assets per batch, up to 8 MiB per file and 32 MiB
+total. It sends confirmed misses and stale files in a single Zmodem
+batch before outputting the references. A verified hit or a completed
+batch is remembered by filename for the rest of that connection.
+If the terminal does not answer or sends an invalid reply, the server
+logs the problem and continues with the artwork without starting a
+transfer on an unconfirmed reply. This does not inspect the contents
+of a cached scene recursively or execute v3's explicit MECCA
+send, playback, or RIP-path override commands.
+
 ## Pre-login session
 
 With `Check RIP` in the `Session` section, `maxd` sends a bounded

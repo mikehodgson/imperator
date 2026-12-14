@@ -1,5 +1,6 @@
 //! Account lookup and the caller-facing login dialogue.
 
+use std::collections::HashSet;
 use std::io::{self, Read as _};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -362,6 +363,7 @@ pub(crate) fn has_setting(
 pub(crate) struct LoginIo<R, W> {
     pub(crate) keys: KeyReader<R>,
     pub(crate) writer: W,
+    pub(crate) rip_assets_sent: HashSet<String>,
     pub(crate) caps: Capabilities,
     pub(crate) detected: Capabilities,
     pub(crate) charset: OutputCharset,
@@ -463,17 +465,7 @@ where
         kind: DisplayFileKeyword,
         user: Option<&User>,
     ) -> bool {
-        match displays
-            .show(
-                kind,
-                &mut self.keys,
-                &mut self.writer,
-                &self.caps,
-                self.charset,
-                user,
-            )
-            .await
-        {
+        match displays.show(kind, self, user).await {
             Ok(shown) => shown,
             Err(error) => {
                 tracing::warn!(?kind, %error, "could not show session display");

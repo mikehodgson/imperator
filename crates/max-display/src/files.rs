@@ -1,8 +1,10 @@
 //! Confined display lookup and rendering of non-MECCA formats.
 
+use std::collections::HashSet;
 use std::io::{self, Read as _};
 use std::path::PathBuf;
 
+use max_legacy::mecca::{Decoder, Token};
 use max_paths::{PathError, SysPath};
 use max_term::avatar::{AvatarOp, AvatarTranslator};
 use max_term::{Extensions, VideoMode};
@@ -133,6 +135,130 @@ pub fn resolve(paths: &SysPath, name: &str, variant: Variant<'_>) -> Result<Sour
         }
     }
     Err(PathError::NotFound(PathBuf::from(name)))
+}
+
+/// Extracts icon and scene basenames referenced by RIP command lines.
+#[must_use]
+pub fn rip_asset_references(document: &Document) -> Vec<String> {
+    let bytes = crate::sauce::split(&document.bytes).0;
+    let mut filter = max_term::rip::RipFilter::new();
+    let mut segments = Vec::new();
+    match document.format {
+        Format::Rip => filter.feed(&String::from_utf8_lossy(bytes), &mut segments),
+        Format::Compiled => {
+            for item in Decoder::new(bytes) {
+                match item.map(|item| item.token) {
+                    Ok(Token::Text(text)) => {
+                        filter.feed(&String::from_utf8_lossy(text), &mut segments);
+                    }
+                    Ok(Token::End) | Err(_) => break,
+                    Ok(_) => {
+                        // A RIP command cannot contain a MECCA operand.
+                        filter.finish(&mut segments);
+                        filter = max_term::rip::RipFilter::new();
+                    }
+                }
+            }
+        }
+        _ => return Vec::new(),
+    }
+    filter.finish(&mut segments);
+
+    let mut seen = HashSet::new();
+    let mut names = Vec::new();
+    for segment in segments {
+        let max_term::rip::RipSegment::Command(line) = segment else {
+            continue;
+        };
+        extract_rip_assets(&line, &mut seen, &mut names);
+    }
+    names
+}
+
+fn extract_rip_assets(line: &str, seen: &mut HashSet<String>, names: &mut Vec<String>) {
+    let bytes = line.as_bytes();
+    let mut cursor = if matches!(bytes.get(..2), Some(b"!|" | b"\x01|" | b"\x02|")) {
+        2
+    } else {
+        return;
+    };
+    while cursor < bytes.len() {
+        let start = cursor;
+        while cursor < bytes.len() {
+            match bytes[cursor] {
+                b'\\' => {
+                    if bytes.get(cursor + 1) == Some(&b'\r')
+                        && bytes.get(cursor + 2) == Some(&b'\n')
+                    {
+                        cursor += 3;
+                    } else {
+                        cursor = (cursor + 2).min(bytes.len());
+                    }
+                }
+                b'|' | b'\r' | b'\n' => break,
+                _ => cursor += 1,
+            }
+        }
+        if let Some(name) = rip_asset_name(&bytes[start..cursor]) {
+            let key = name.to_ascii_lowercase();
+            if seen.insert(key) {
+                names.push(name);
+            }
+        }
+        if bytes.get(cursor) != Some(&b'|') {
+            break;
+        }
+        cursor += 1;
+    }
+}
+
+fn rip_asset_name(command: &[u8]) -> Option<String> {
+    let [b'1', code, rest @ ..] = command else {
+        return None;
+    };
+    let fixed = match code {
+        b'I' => 9,
+        b'R' => 8,
+        _ => return None,
+    };
+    let name = std::str::from_utf8(rest.get(fixed..)?).ok()?;
+    let name = unescape_rip_name(name.trim())?;
+    if name.is_empty()
+        || name.len() > 255
+        || name.contains("..")
+        || !name.bytes().all(|byte| {
+            byte.is_ascii_graphic()
+                && !matches!(
+                    byte,
+                    b'\\' | b'/' | b':' | b'*' | b'?' | b'|' | b'"' | b'<' | b'>'
+                )
+        })
+    {
+        return None;
+    }
+    Some(name)
+}
+
+fn unescape_rip_name(name: &str) -> Option<String> {
+    let mut output = String::with_capacity(name.len());
+    let mut characters = name.chars();
+    while let Some(character) = characters.next() {
+        if character == '\\' {
+            match characters.next()? {
+                '\r' => {
+                    if characters.as_str().starts_with('\n') {
+                        characters.next();
+                    }
+                }
+                '\n' => {}
+                '!' => output.push('!'),
+                _ => return None,
+            }
+        } else {
+            output.push(character);
+        }
+    }
+    Some(output)
 }
 
 fn format_for(extension: &str) -> Format {
@@ -308,13 +434,41 @@ fn escape_len(bytes: &[u8]) -> usize {
                 if byte == 7 {
                     return index + 1;
                 }
+
                 if byte == 0x1b && bytes.get(index + 1) == Some(&b'\\') {
                     return index + 2;
                 }
             }
+
             bytes.len()
         }
+
         Some(_) => 2,
         None => 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Document, Format, rip_asset_references};
+
+    #[test]
+    fn rip_assets_extract_icons_and_scenes_once_and_ignore_other_commands() {
+        let document = Document {
+            format: Format::Rip,
+            bytes: b"!|1I000000000ICON.ICO|1R00000000SCENE.RIP|1I000000000icon.ico\r\n\
+                !|1I000000000DIR\\SECRET.ICO|1T00000000Text \\|1I000000000HIDDEN.ICO\r\n"
+                .to_vec(),
+        };
+        assert_eq!(rip_asset_references(&document), ["ICON.ICO", "SCENE.RIP"]);
+    }
+
+    #[test]
+    fn compiled_rip_assets_accept_control_leadins_and_continued_commands() {
+        let document = Document {
+            format: Format::Compiled,
+            bytes: b"\x01|1R00000000SCENE\\\r\n.RIP\r\n\x1a!|1R00000000IGNORED.RIP\r\n".to_vec(),
+        };
+        assert_eq!(rip_asset_references(&document), ["SCENE.RIP"]);
     }
 }

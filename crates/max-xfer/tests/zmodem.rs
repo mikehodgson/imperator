@@ -9,7 +9,8 @@ use std::{
 
 use max_paths::SysPath;
 use max_xfer::zmodem::{
-    Error, SendFile, receive, receive_to_area, safe_name, send, send_bytes_with_receipt,
+    Error, ReceivedFile, SendFile, receive, receive_batch, receive_to_area, safe_name, send,
+    send_bytes_with_receipt, send_with_receipts, stage_received_to_area,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, copy_bidirectional, join},
@@ -110,6 +111,33 @@ fn zmodem_accepts_only_portable_upload_basenames() {
 }
 
 #[tokio::test]
+#[allow(clippy::unwrap_used)]
+async fn staged_upload_can_be_kept_for_quarantine() {
+    let directory = tempfile::tempdir().unwrap();
+    let upload = directory.path().join("uploads");
+    std::fs::create_dir(&upload).unwrap();
+    let paths = SysPath::new(directory.path()).unwrap();
+    let staged = stage_received_to_area(
+        ReceivedFile {
+            name: "blocked.zip".into(),
+            bytes: b"blocked payload".to_vec(),
+            modified: None,
+        },
+        &paths,
+        "uploads",
+    )
+    .await
+    .unwrap();
+
+    let quarantine = staged.quarantine();
+    assert!(quarantine.starts_with(upload.canonicalize().unwrap()));
+    assert_eq!(
+        std::fs::read(quarantine.join("payload")).unwrap(),
+        b"blocked payload"
+    );
+}
+
+#[tokio::test]
 async fn zmodem_cancel_discards_staging_and_keeps_following_session_bytes() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::create_dir(directory.path().join("uploads")).unwrap();
@@ -186,9 +214,7 @@ async fn zmodem_finishes_at_the_boundary_of_the_next_command() {
 }
 
 #[tokio::test]
-async fn zmodem_receipt_distinguishes_complete_resumed_and_skipped_sends() {
-    use zmodem2::{Action, Event, Receiver};
-
+async fn zmodem_receipt_requires_all_bytes_of_a_single_file() {
     let bytes = b"offline packet data";
     let limit = Duration::from_secs(5);
     for resume in [None, Some(("TEST.QWK", &bytes[..8]))] {
@@ -204,11 +230,46 @@ async fn zmodem_receipt_distinguishes_complete_resumed_and_skipped_sends() {
         assert_eq!(receipt.unwrap(), resume.is_none());
         assert_eq!(file.unwrap().bytes, bytes);
     }
+}
 
+#[tokio::test]
+async fn zmodem_receive_batch_rejects_excess_files_or_total_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("payload.bin");
+    std::fs::write(&path, b"data").unwrap();
+    let files = ["one.bin", "two.bin"].map(|name| SendFile { path: &path, name });
+    let limit = Duration::from_secs(5);
+    for (max_files, max_bytes, expected) in [(1, 8, Error::FileCount), (2, 7, Error::Metadata)] {
+        let (sender, receiver) = tokio::io::duplex(4096);
+        let (input, mut output) = tokio::io::split(sender);
+        let (read, mut write) = tokio::io::split(receiver);
+        let mut input = BufReader::new(input);
+        let mut read = BufReader::new(read);
+        let (sent, result) = tokio::join!(
+            send(&mut input, &mut output, &files, limit),
+            receive_batch(&mut read, &mut write, max_files, max_bytes, limit),
+        );
+        assert!(matches!(sent, Err(Error::Cancelled)), "{sent:?}");
+        assert_eq!(
+            std::mem::discriminant(&result.unwrap_err()),
+            std::mem::discriminant(&expected)
+        );
+    }
+}
+
+#[tokio::test]
+async fn zmodem_batch_receipts_distinguish_skips_from_acknowledged_files() {
+    use zmodem2::{Action, Event, Receiver};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("payload.bin");
+    std::fs::write(&path, b"payload").unwrap();
+    let files = ["skip1.bin", "keep.bin", "skip2.bin"].map(|name| SendFile { path: &path, name });
+    let limit = Duration::from_secs(5);
     let (sender, receiver) = tokio::io::duplex(4096);
     let (reader, mut writer) = tokio::io::split(sender);
     let (rx, mut tx) = tokio::io::split(receiver);
-    let skip = async {
+    let receive_selectively = async {
         let mut receiver = Receiver::new().unwrap();
         receiver.set_manual_file_accept(true);
         let mut rx = BufReader::new(rx);
@@ -220,7 +281,15 @@ async fn zmodem_receipt_distinguishes_complete_resumed_and_skipped_sends() {
                     tx.write_all(bytes).await.unwrap();
                     receiver.wire_written(len);
                 }
+                Action::Event(Event::FileStarted(info)) if info.name == b"keep.bin" => {
+                    receiver.accept_file_at(0).unwrap();
+                }
                 Action::Event(Event::FileStarted(_)) => receiver.skip_file().unwrap(),
+                Action::WriteFile(bytes) => {
+                    let len = bytes.len();
+                    receiver.file_written(len).unwrap();
+                }
+                Action::Event(Event::FileCompleted) => {}
                 Action::Event(Event::SessionCompleted) => finished = true,
                 Action::Idle if finished => {
                     let mut footer = [0; 4];
@@ -239,15 +308,15 @@ async fn zmodem_receipt_distinguishes_complete_resumed_and_skipped_sends() {
         }
     };
     let mut reader = BufReader::new(reader);
-    let (receipt, ()) = tokio::time::timeout(limit, async {
+    let (receipts, ()) = tokio::time::timeout(limit, async {
         tokio::join!(
-            send_bytes_with_receipt(&mut reader, &mut writer, "TEST.QWK", bytes, limit),
-            skip,
+            send_with_receipts(&mut reader, &mut writer, &files, limit),
+            receive_selectively,
         )
     })
     .await
     .unwrap();
-    assert!(!receipt.unwrap());
+    assert_eq!(receipts.unwrap(), [false, true, false]);
 }
 
 #[tokio::test]

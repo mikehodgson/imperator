@@ -349,16 +349,7 @@ where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
-    displays
-        .show(
-            help,
-            &mut io.keys,
-            &mut io.writer,
-            &io.caps,
-            io.charset,
-            Some(user),
-        )
-        .await
+    displays.show(help, io, Some(user)).await
 }
 
 pub(super) fn text_lines(text: &str) -> Vec<String> {

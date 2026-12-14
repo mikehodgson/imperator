@@ -55,7 +55,7 @@ The status column uses these values:
 | Language strings | `Lang\` | RENDERED | M4-E01-S05 | Checked IDs, default fallback, RIP variants and formatted AVATAR text |
 | `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED. ANSI files may also use v4 256-colour and 24-bit SGR, downsampled per session; SAUCE records are honoured and never shown ([ADR-0011](decisions/0011-extended-colour-and-rip.md)). | M4-E01-S03, M4-E01-S06 | RENDERED |
 | RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | Login detection and opt-in, `.rbs`/`.rip`, language alternates, ordinary button input, and reset at logoff ([rip.md](v3-reference/rip.md)). Menu dispatch and remote icon transfers are separate from login. | M3-E01-S08, M4-E01-S07 | RENDERED at login |
-| RIP icons and scenes | `Path RIP` | RENDERED: sent to RIP callers whose cache lacks them, as in v3 | M7-E03-S04 | TODO |
+| RIP icons and scenes | `RIP Path` | RENDERED: [cache-aware Zmodem delivery](v3-reference/rip.md#icon-and-scene-delivery) before the artwork displays | M7-E03-S04 | IMPLEMENTED |
 | MEX `*.vm` | `M\` | RENDERED (VM) | M9-E01..E02 | TODO |
 | MEX `*.mex`, `max.mh` | `M\` | Compiled by `max-tools mex` | M9-E03 | TODO |
 | `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | REPLACED by the in-process ChatHub | M8-E01-S01 | TODO |
@@ -147,9 +147,9 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | `file_area`, `file_titles`, `file_raw`, `file_newfiles`, `file_contents` | M7-E01-S01 | IMPLEMENTED | Division and ACS navigation, paged catalogue and directory listings, new-file scan, and ZIP contents |
 | `file_locate`, `file_view`, `file_type` | M7-E01-S02 | IMPLEMENTED | ACS-scoped search and paged text or archive inspection |
 | `file_tag` | M7-E01-S03 | IMPLEMENTED | Session queue across areas, with add, list, remove/clear, and size and time estimates |
-| `file_download` | M7-E03-S01 | TODO |
-| `file_upload` | M7-E03-S02 | TODO |
-| `file_kill`, `file_hurl`, `file_override` | M7-E03-S03 | TODO |
+| `file_download` | M7-E03-S01 | IMPLEMENTED | Prompts for files or downloads the session queue; honours the caller's protocol, daily KB and optional file-count limits, ratios, and free-byte flags. Zmodem files skipped by the client are not charged. |
+| `file_upload` | M7-E03-S02 | IMPLEMENTED | Receives built-in Xmodem, Ymodem, or Zmodem uploads into the active area's staging directory; rejects catalogue duplicates, imports ZIP `FILE_ID.DIZ` (or uses a configured archiver), runs `Upload Check Virus` when set, quarantines hook failures, and records upload/reward accounting. |
+| `file_kill`, `file_hurl`, `file_override` | M7-E03-S03 | IMPLEMENTED | Sysop-only catalogue and filesystem operations; paths are confined through `SysPath` and each successful change is audited. |
 
 ### Change block
 

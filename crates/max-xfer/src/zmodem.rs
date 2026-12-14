@@ -164,6 +164,33 @@ where
         .map(|_| ())
 }
 
+/// Sends a batch and reports whether the peer acknowledged each file.
+///
+/// An acknowledged resume counts as delivered; a peer skip does not.
+/// Results follow the order of `files`.
+///
+/// # Errors
+///
+/// Returns metadata, transport, and protocol errors as in [`send`].
+pub async fn send_with_receipts<R, W>(
+    input: &mut R,
+    output: &mut W,
+    files: &[SendFile<'_>],
+    limit: Duration,
+) -> Result<Vec<bool>, Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    Ok(
+        send_sources(input, output, files.iter().map(Source::Disk), limit, true)
+            .await?
+            .into_iter()
+            .map(|(acknowledged, _)| acknowledged)
+            .collect(),
+    )
+}
+
 /// Sends an in-memory file without creating a local scratch file.
 ///
 /// # Errors
@@ -209,14 +236,16 @@ where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    send_sources(
+    Ok(send_sources(
         input,
         output,
         std::iter::once(Source::Memory(name, bytes, None)),
         limit,
         true,
     )
-    .await
+    .await?
+    .first()
+    .is_some_and(|&(acknowledged, full)| acknowledged && full))
 }
 
 async fn send_sources<'a, R, W>(
@@ -225,7 +254,7 @@ async fn send_sources<'a, R, W>(
     files: impl Iterator<Item = Source<'a>>,
     limit: Duration,
     receipt: bool,
-) -> Result<bool, Error>
+) -> Result<Vec<(bool, bool)>, Error>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -344,7 +373,7 @@ async fn send_session<'a, R, W>(
     output: &mut W,
     mut files: impl Iterator<Item = Source<'a>>,
     receipt: bool,
-) -> Result<bool, Error>
+) -> Result<Vec<(bool, bool)>, Error>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -355,7 +384,7 @@ where
     let mut wire = WireInput::default();
     let mut response = ResponseHeader::default();
     let mut prefix = 0;
-    let mut delivered = false;
+    let mut receipts = Vec::new();
     loop {
         match sender.poll() {
             Action::WriteWire(bytes) => {
@@ -371,15 +400,18 @@ where
                 block.resize(max_len, 0);
                 file.reader.read_exact(&mut block).await?;
                 file.position = offset + max_len as u64;
-                if offset <= prefix {
+                if receipt && offset <= prefix {
                     prefix = prefix.max(file.position);
                 }
                 sender.submit_file(&block)?;
             }
             Action::Event(Event::FileCompleted) => {
-                delivered = response.receiver_init && prefix == u64::from(file.size);
+                if receipt {
+                    receipts.push((response.receiver_init, prefix == u64::from(file.size)));
+                }
                 if let Some(next) = files.next() {
                     file = offer(sender, next).await?;
+                    prefix = 0;
                 } else {
                     sender.finish()?;
                 }
@@ -388,7 +420,7 @@ where
             Action::Event(Event::Aborted) => return Err(Error::Cancelled),
             Action::Idle if complete => {
                 finish_header(input).await?;
-                return Ok(delivered);
+                return Ok(receipts);
             }
             Action::Idle => {
                 if !wire
@@ -463,7 +495,7 @@ impl ResponseHeader {
     }
 }
 
-/// A completed single-file receive, never written to a peer-supplied path.
+/// A completed file receive, never written to a peer-supplied path.
 #[derive(Debug)]
 pub struct ReceivedFile {
     /// Validated portable basename.
@@ -484,7 +516,7 @@ pub struct StagedFile {
     /// Reported modification time in seconds since the Unix epoch, if present.
     pub modified: Option<u32>,
     path: PathBuf,
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
 }
 
 impl StagedFile {
@@ -492,6 +524,12 @@ impl StagedFile {
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Keeps the staged directory in place for manual inspection after validation fails.
+    #[must_use]
+    pub fn quarantine(self) -> PathBuf {
+        self.directory.keep()
     }
 }
 
@@ -517,9 +555,33 @@ where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
+    let directory = staging_directory(paths, upload).await?;
+    let file = receive(input, output, max_bytes, limit, prefix).await?;
+    tokio::task::spawn_blocking(move || stage(file, directory))
+        .await
+        .map_err(io::Error::other)?
+}
+
+/// Stages a received file inside a configured upload area for validation.
+///
+/// # Errors
+///
+/// Returns an unsafe or missing area path, or a staging I/O error.
+pub async fn stage_received_to_area(
+    file: ReceivedFile,
+    paths: &SysPath,
+    upload: &str,
+) -> Result<StagedFile, Error> {
+    let directory = staging_directory(paths, upload).await?;
+    tokio::task::spawn_blocking(move || stage(file, directory))
+        .await
+        .map_err(io::Error::other)?
+}
+
+async fn staging_directory(paths: &SysPath, upload: &str) -> Result<tempfile::TempDir, Error> {
     let paths = paths.clone();
     let upload = upload.to_owned();
-    let directory = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let root = paths.resolve_existing(&upload)?;
         Ok::<_, Error>(
             tempfile::Builder::new()
@@ -528,11 +590,7 @@ where
         )
     })
     .await
-    .map_err(io::Error::other)??;
-    let file = receive(input, output, max_bytes, limit, prefix).await?;
-    tokio::task::spawn_blocking(move || stage(file, directory))
-        .await
-        .map_err(io::Error::other)?
+    .map_err(io::Error::other)?
 }
 
 fn stage(file: ReceivedFile, directory: tempfile::TempDir) -> Result<StagedFile, Error> {
@@ -553,7 +611,7 @@ fn stage(file: ReceivedFile, directory: tempfile::TempDir) -> Result<StagedFile,
         size: file.bytes.len() as u64,
         modified: file.modified,
         path,
-        _directory: directory,
+        directory,
     })
 }
 
@@ -577,11 +635,49 @@ where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
+    receive_files(input, output, 1, max_bytes, limit, prefix)
+        .await?
+        .pop()
+        .ok_or(Error::FileCount)
+}
+
+/// Receives a nonempty Zmodem batch into memory without publishing files.
+///
+/// # Errors
+///
+/// Returns an error if a transfer fails or exceeds the file count or total
+/// byte limit, or if any filename or declared size is invalid.
+pub async fn receive_batch<R, W>(
+    input: &mut R,
+    output: &mut W,
+    max_files: usize,
+    max_bytes: usize,
+    limit: Duration,
+) -> Result<Vec<ReceivedFile>, Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    receive_files(input, output, max_files, max_bytes, limit, None).await
+}
+
+async fn receive_files<R, W>(
+    input: &mut R,
+    output: &mut W,
+    max_files: usize,
+    max_bytes: usize,
+    limit: Duration,
+    prefix: Option<(&str, &[u8])>,
+) -> Result<Vec<ReceivedFile>, Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
     let mut receiver = Receiver::with_flow_control(0, true)?;
     receiver.set_manual_file_accept(true);
     let result = time::timeout(
         limit,
-        receive_session(&mut receiver, input, output, max_bytes, prefix),
+        receive_session(&mut receiver, input, output, max_files, max_bytes, prefix),
     )
     .await
     .unwrap_or(Err(Error::Timeout));
@@ -598,17 +694,18 @@ async fn receive_session<R, W>(
     receiver: &mut Receiver,
     input: &mut R,
     output: &mut W,
-    max_bytes: usize,
+    max_files: usize,
+    mut bytes_left: usize,
     prefix: Option<(&str, &[u8])>,
-) -> Result<ReceivedFile, Error>
+) -> Result<Vec<ReceivedFile>, Error>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
     let mut file = None;
+    let mut completed = Vec::new();
     let mut size = 0;
     let mut pending = None;
-    let mut file_complete = false;
     let mut session_complete = false;
     let mut wire = WireInput::default();
     loop {
@@ -619,7 +716,7 @@ where
                 receiver.wire_written(len);
             }
             Action::Event(Event::FileStarted(info)) => {
-                if file.is_some() {
+                if file.is_some() || completed.len() == max_files {
                     return Err(Error::FileCount);
                 }
                 let name = std::str::from_utf8(info.name)
@@ -627,9 +724,7 @@ where
                     .filter(|name| safe_name(name))
                     .ok_or(Error::Metadata)?;
                 size = info.size.ok_or(Error::Metadata)?.get() as usize;
-                if size > max_bytes {
-                    return Err(Error::Metadata);
-                }
+                bytes_left = bytes_left.checked_sub(size).ok_or(Error::Metadata)?;
                 let bytes = prefix
                     .filter(|(previous, bytes)| *previous == name && bytes.len() <= size)
                     .map_or_else(Vec::new, |(_, bytes)| bytes.to_vec());
@@ -650,10 +745,11 @@ where
                 receiver.file_written(len)?;
             }
             Action::Event(Event::FileCompleted) => {
-                if file.as_ref().is_none_or(|file| file.bytes.len() != size) {
-                    return Err(Error::Metadata);
-                }
-                file_complete = true;
+                let finished = file
+                    .take()
+                    .filter(|file| file.bytes.len() == size)
+                    .ok_or(Error::Metadata)?;
+                completed.push(finished);
             }
             Action::Event(Event::SessionCompleted) => session_complete = true,
             Action::Event(Event::Aborted) => return Err(Error::Cancelled),
@@ -664,7 +760,11 @@ where
                 if &finish != b"OO" {
                     return Err(zmodem2::Error::MalformedHeader.into());
                 }
-                return file.filter(|_| file_complete).ok_or(Error::FileCount);
+                return if file.is_none() && !completed.is_empty() {
+                    Ok(completed)
+                } else {
+                    Err(Error::FileCount)
+                };
             }
             Action::Idle => {
                 if let Some(offset) = pending.take() {

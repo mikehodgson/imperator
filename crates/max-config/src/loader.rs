@@ -419,7 +419,7 @@ fn is_known(section: Option<SectionKind>, keyword: &str) -> bool {
         Some(Reader) => "app application archivers max packet phone work",
         Some(Language) => "app application language",
         Some(Access) => {
-            "alias app application calls cume desc description file filelimit fileratio flags free key level loginfile logon logonbaud mail mailflags oldpriv ratiofree reward time uploadreward user userflags xfer xferbaud"
+            "alias app application calls cume desc description file filecountlimit filelimit fileratio flags free key level loginfile logon logonbaud mail mailflags oldpriv ratiofree reward time uploadreward user userflags xfer xferbaud"
         }
         Some(MsgArea) => {
             "acs app application attach barricade desc description division kill menuname origin override owner path renum style tag type"

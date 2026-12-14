@@ -70,7 +70,37 @@ References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
   listing, and estimates time at an illustrative 3,840 bytes/s (v3's
   local-mode baseline), not the current network speed. Missing or newly
   restricted entries remain removable but do not contribute to the total.
-  Tagging does not transfer files or affect download accounting.
+  `File_Download` prompts for one or more names, accepts names in its menu
+  argument, or accepts `queue` to send the available tagged files across
+  accessible areas. The caller's selected Xmodem, Ymodem, or Zmodem protocol
+  is used (when no preference is set, the caller is prompted). The daily
+  `FileLimit` (KB), optional v4 `FileCountLimit`, and download ratio are checked
+  before transfer. As in v3, `RatioFree` is a floor for the allowed lifetime
+  downloads, not an amount added on top of the uploaded KB times `FileRatio`.
+  `FreeSize` areas and `FF_NOBYTES` files bypass the byte limits, but still
+  count as files. Successful transfers update per-file download counts
+  and the caller's lifetime and daily KB/file counters.
+
+- `File_Upload` receives one Xmodem file, a Ymodem batch, or one Zmodem file
+  into a private staging directory under the active area's configured upload
+  path. A catalogue duplicate in any area is rejected before publication.
+  ZIP uploads use a bounded in-memory `FILE_ID.DIZ` description; other archive
+  formats may use the configured `Extract` command, and files without a usable
+  description prompt the caller. `Upload Check Virus <command>` runs against
+  the staged payload before it is published. A missing, timed-out, or
+  unsuccessful hook preserves the hidden staging directory for manual review.
+  Successful uploads update the catalogue, caller upload counters, and the
+  configured upload time reward.
+
+- `File_Kill`, `File_Hurl`, and `File_Override` are sysop-only. Each operation
+  rechecks the active account's sysop privilege before changing data. `File_Kill`
+  removes the catalogue entry and its on-disk file; `File_Hurl` moves a catalogue
+  entry and, when present, its file to another accessible area's download
+  directory without overwriting an existing file; `File_Override` changes the
+  catalogue entry's explicit directory after verifying that the named file
+  exists there. All paths are resolved through `SysPath`. Each successful
+  operation records an audit entry in the same transaction as its catalogue
+  change.
 
 ## Generated files
 

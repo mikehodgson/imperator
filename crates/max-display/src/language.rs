@@ -282,6 +282,30 @@ pub enum StringId {
     FileTagFull = 0xf072,
     /// Total bytes, estimated seconds, and estimate rate.
     FileTagTotal = 0xf073,
+    /// Ask which transfer protocol to use for a file download.
+    FileProtocolPrompt = 0xf074,
+    /// Begin a file transfer using the selected protocol.
+    FileTransferStart = 0xf075,
+    /// System log entry for completed file downloads.
+    LogFileDownload = 0xf076,
+    /// Ask for the filename of an Xmodem upload.
+    FileUploadName = 0xf077,
+    /// Begin a file upload using the selected protocol.
+    FileUploadStart = 0xf078,
+    /// Ask for an uploaded file's description.
+    FileUploadDescription = 0xf079,
+    /// An upload failed its validation hook.
+    FileUploadRejected = 0xf07a,
+    /// Number of uploaded files.
+    FileUploadComplete = 0xf07b,
+    /// Ask for the destination area when moving a file.
+    FileHurlAreaPrompt = 0xf07f,
+    /// Ask for the override directory for a file.
+    FileOverridePathPrompt = 0xf080,
+    /// Confirm completion of a sysop file operation.
+    FileOperationComplete = 0xf081,
+    /// System log entry for completed file uploads.
+    LogFileUpload = 0xf07c,
 }
 
 impl StringId {
@@ -426,6 +450,18 @@ impl StringId {
             Self::FileTagDuplicate => "v4_file_tag_duplicate",
             Self::FileTagFull => "v4_file_tag_full",
             Self::FileTagTotal => "v4_file_tag_total",
+            Self::FileProtocolPrompt => "v4_file_protocol_prompt",
+            Self::FileTransferStart => "v4_file_transfer_start",
+            Self::LogFileDownload => "v4_log_file_download",
+            Self::FileUploadName => "v4_file_upload_name",
+            Self::FileUploadStart => "v4_file_upload_start",
+            Self::FileUploadDescription => "v4_file_upload_description",
+            Self::FileUploadRejected => "v4_file_upload_rejected",
+            Self::FileUploadComplete => "v4_file_upload_complete",
+            Self::FileHurlAreaPrompt => "v4_file_hurl_area_prompt",
+            Self::FileOverridePathPrompt => "v4_file_override_path_prompt",
+            Self::FileOperationComplete => "v4_file_operation_complete",
+            Self::LogFileUpload => "v4_log_file_upload",
         }
     }
 

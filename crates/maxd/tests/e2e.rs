@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::unused_async_trait_impl)]
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Cursor, Write as _};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -50,12 +50,14 @@ Session Section
 End Session Section
 Access Caller
  Level 0
+ FileCountLimit 1
 End Access
 Access Sysop
  Level 100
 End Access
 FileArea PUBLIC
  Download Public
+ Upload Public
  Type DateAuto
 End FileArea
 FileDivisionBegin EXTRA Caller unused Extra downloads
@@ -80,6 +82,11 @@ Menu MAIN
  File_Locate "" "L Locate"
  File_Type "" "V View"
  File_Tag "" "G Download queue"
+ File_Download "" "D Download"
+ File_Upload "" "U Upload"
+ File_Kill "" "K Kill"
+ File_Hurl "" "H Hurl"
+ File_Override "" "O Override"
 End Menu
 "#
         ),
@@ -99,6 +106,7 @@ End Menu
                 ("EXTRA.SECOND", "binary.dat", "Binary document"),
                 ("EXTRA.SECOND", "legacy.mock", "Configured archive"),
                 ("PUBLIC", "guarded.zip", "Sensitive equipment"),
+                ("PUBLIC", "override.zip", "Override location"),
             ] {
                 let area = files::ensure_area(db, tag)?;
                 files::append(
@@ -132,6 +140,7 @@ fn write_file_desk_fixtures(root: &Path) {
     )]))
     .unwrap();
     std::fs::write(root.join("Public").join("manual.zip"), packet).unwrap();
+    std::fs::write(root.join("Public").join("override.zip"), b"original").unwrap();
     std::fs::write(
         root.join("Second").join("notes.txt"),
         b"A file in the second area",
@@ -153,6 +162,48 @@ fn write_file_desk_fixtures(root: &Path) {
         b"FILE.SCR in configured archive",
     )
     .unwrap();
+    std::fs::write(root.join("Second").join("override.zip"), b"override").unwrap();
+}
+
+fn upload_archive(description: &[u8]) -> Vec<u8> {
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    archive
+        .start_file("FILE_ID.DIZ", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    archive.write_all(description).unwrap();
+    archive.finish().unwrap().into_inner()
+}
+
+async fn upload_zmodem_file(daemon: &Daemon, name: &str, bytes: &[u8]) -> String {
+    let socket = telnet_logo(daemon.address(Transport::Telnet).unwrap())
+        .await
+        .0;
+    let (rx, mut tx) = tokio::io::split(telnet_data(socket));
+    let mut rx = tokio::io::BufReader::new(rx);
+    tx.write_all(b"Ada Lovelace\r").await.unwrap();
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Password: ", "analytical-engine\r"),
+            ("Select an option: ", "u\r"),
+            ("Start a Zmodem upload now.\r\n", ""),
+        ],
+    )
+    .await;
+    max_xfer::zmodem::send_bytes(&mut rx, &mut tx, name, bytes, None, Duration::from_secs(10))
+        .await
+        .unwrap();
+    let output = read_until(&mut rx, "Select an option: ").await;
+    drop((rx, tx));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while daemon.server().nodes().in_use() != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    output
 }
 
 async fn file_desk_login(daemon: &Daemon) -> TcpStream {
@@ -211,6 +262,360 @@ async fn file_desk_lists_and_scans_accessible_areas_and_persists_selection() {
     let titles = menu_dialog(&mut client, "t", &[]).await;
     assert!(titles.contains("notes.txt"));
     drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_operations_require_sysop_access() {
+    let (root, daemon, _) = file_desk_fixture().await;
+    let mut client = file_desk_login(&daemon).await;
+    for command in ["k", "h", "o"] {
+        send_line(&mut client, command).await;
+        let output = read_until(&mut client, "Select an option: ").await;
+        assert!(
+            output.contains("That file or file area is not available."),
+            "{output}"
+        );
+    }
+    assert!(root.path().join("Public").join("manual.zip").exists());
+    let catalogued = daemon
+        .database()
+        .read_async(|db| {
+            let area = max_store::files::area_by_tag(db, "PUBLIC")?.unwrap();
+            Ok(max_store::files::find(db, area.id, "manual.zip")?.is_some())
+        })
+        .await
+        .unwrap();
+    assert!(catalogued);
+    let audit = daemon
+        .database()
+        .read_async(|db| max_store::security::audit_entries(db, None, 10))
+        .await
+        .unwrap();
+    assert_eq!(audit.len(), 0);
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn sysop_file_operations_update_disk_catalogue_and_audit() {
+    let (root, daemon, id) = file_desk_fixture().await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.priv_level = 100;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let mut client = file_desk_login(&daemon).await;
+
+    let moved = menu_dialog(
+        &mut client,
+        "a",
+        &[("File area name or number", "EXTRA.SECOND")],
+    )
+    .await;
+    assert!(moved.contains("EXTRA.SECOND"), "{moved}");
+    let hurl = menu_dialog(
+        &mut client,
+        "h",
+        &[
+            ("Filename or mask", "notes.txt"),
+            ("Target file area", "PUBLIC"),
+        ],
+    )
+    .await;
+    assert!(
+        hurl.contains("File operation completed for notes.txt."),
+        "{hurl}"
+    );
+    assert!(!root.path().join("Second").join("notes.txt").exists());
+    assert!(root.path().join("Public").join("notes.txt").exists());
+
+    menu_dialog(&mut client, "a", &[("File area name or number", "PUBLIC")]).await;
+    let overridden = menu_dialog(
+        &mut client,
+        "o",
+        &[
+            ("Filename or mask", "override.zip"),
+            ("Override directory", "Second"),
+        ],
+    )
+    .await;
+    assert!(
+        overridden.contains("File operation completed for override.zip."),
+        "{overridden}"
+    );
+    let killed = menu_dialog(&mut client, "k", &[("Filename or mask", "manual.zip")]).await;
+    assert!(
+        killed.contains("File operation completed for manual.zip."),
+        "{killed}"
+    );
+    assert!(!root.path().join("Public").join("manual.zip").exists());
+
+    let audit = daemon
+        .database()
+        .read_async(|db| {
+            let actions = max_store::security::audit_entries(db, None, 10)?
+                .into_iter()
+                .map(|(_, entry)| entry.action)
+                .collect::<Vec<_>>();
+            let public = max_store::files::area_by_tag(db, "PUBLIC")?.unwrap();
+            let second = max_store::files::area_by_tag(db, "EXTRA.SECOND")?.unwrap();
+            let hurl = max_store::files::find(db, public.id, "notes.txt")?.is_some()
+                && max_store::files::find(db, second.id, "notes.txt")?.is_none();
+            let killed = max_store::files::find(db, public.id, "manual.zip")?.is_none();
+            let override_path = max_store::files::find(db, public.id, "override.zip")?
+                .and_then(|entry| entry.data.as_file().cloned())
+                .and_then(|file| file.path);
+            Ok((actions, hurl, killed, override_path))
+        })
+        .await
+        .unwrap();
+    assert!(audit.0.contains(&"file.kill".to_owned()));
+    assert!(audit.0.contains(&"file.hurl".to_owned()));
+    assert!(audit.0.contains(&"file.override".to_owned()));
+    assert!(audit.1);
+    assert!(audit.2);
+    assert_eq!(audit.3.as_deref(), Some("Second"));
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_download_sends_the_selected_file_and_updates_accounting() {
+    use max_store::files;
+
+    let (root, daemon, id) = file_desk_fixture().await;
+    std::fs::write(
+        root.path().join("max.ctl"),
+        std::fs::read_to_string(root.path().join("max.ctl"))
+            .unwrap()
+            .replace(
+                "End System Section",
+                "Log File transfer.log\nEnd System Section",
+            ),
+    )
+    .unwrap();
+    daemon.shutdown("restart", Duration::from_secs(1)).await;
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.settings.default_protocol = -6;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let socket = telnet_logo(daemon.address(Transport::Telnet).unwrap())
+        .await
+        .0;
+    let (rx, mut tx) = tokio::io::split(telnet_data(socket));
+    let mut rx = tokio::io::BufReader::new(rx);
+    tx.write_all(b"Ada Lovelace\r").await.unwrap();
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("Password: ", "analytical-engine\r"),
+            ("Select an option: ", "d\r"),
+            ("Filename or mask", "manual.zip\r"),
+            ("Start a Zmodem download now.\r\n", ""),
+        ],
+    )
+    .await;
+    let received =
+        max_xfer::zmodem::receive(&mut rx, &mut tx, 65_536, Duration::from_secs(10), None)
+            .await
+            .unwrap();
+    assert_eq!(received.name, "manual.zip");
+    assert_eq!(qwk_member(&received.bytes, "CONTENTS.TXT"), b"Fixture");
+    let menu = read_until(&mut rx, "Select an option: ").await;
+    assert!(!menu.contains("The file transfer did not complete."));
+    tx.write_all(b"d\r").await.unwrap();
+    transfer_menu(&mut rx, &mut tx, &[("Filename or mask", "manual.zip\r")]).await;
+    let refusal = read_until(&mut rx, "Select an option: ").await;
+    assert!(!refusal.contains("Start a Zmodem download"), "{refusal}");
+    drop((rx, tx));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while daemon.server().nodes().in_use() != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    daemon
+        .database()
+        .read_async(move |db| {
+            let user = users::get_active(db, id)?;
+            assert_eq!(user.stats.kb_downloaded, 1);
+            assert_eq!(user.stats.kb_downloaded_today, 1);
+            assert_eq!(user.stats.files_downloaded, 1);
+            assert_eq!(user.stats.files_downloaded_today, 1);
+            let area = files::area_by_tag(db, "PUBLIC")?.unwrap();
+            let file = files::find(db, area.id, "manual.zip")?.unwrap();
+            assert_eq!(file.data.as_file().unwrap().download_count, 1);
+            let caller = callers::for_user(db, id, 1)?.remove(0).data;
+            assert_eq!(caller.files_down, 1);
+            assert_eq!(caller.kb_down, 1);
+            assert!(caller.flags.contains(CallerFlags::DL_LIMIT));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let log = std::fs::read_to_string(root.path().join("transfer.log")).unwrap();
+    assert!(log.contains("File download manual.zip (1 KB) by Ada Lovelace"));
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_upload_extracts_diz_and_updates_accounting() {
+    use max_store::files;
+
+    let (root, daemon, id) = file_desk_fixture().await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.settings.default_protocol = -6;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let bytes = upload_archive(b"Uploaded through the file desk\r\nsecond line\r\n");
+    let output = upload_zmodem_file(&daemon, "new-upload.zip", &bytes).await;
+    assert!(output.contains("Uploaded 1 file(s)."), "{output}");
+
+    daemon
+        .database()
+        .read_async(move |db| {
+            let user = users::get_active(db, id)?;
+            assert_eq!(user.stats.kb_uploaded, 1);
+            assert_eq!(user.stats.files_uploaded, 1);
+            let area = files::area_by_tag(db, "PUBLIC")?.unwrap();
+            let file = files::find(db, area.id, "new-upload.zip")?.unwrap();
+            assert_eq!(
+                file.data.as_file().unwrap().description,
+                ["Uploaded through the file desk", "second line"]
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(root.path().join("Public").join("new-upload.zip")).unwrap(),
+        bytes
+    );
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_upload_rejects_a_duplicate_in_another_area() {
+    use max_store::files::{self, EntryData, FileData};
+
+    let (root, daemon, id) = file_desk_fixture().await;
+    daemon
+        .database()
+        .write_async(|db| {
+            let area = files::area_by_tag(db, "EXTRA.SECOND")?.unwrap();
+            files::append(
+                db,
+                area.id,
+                &EntryData::File(FileData {
+                    name: "duplicate.zip".into(),
+                    ..FileData::default()
+                }),
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.settings.default_protocol = -6;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let bytes = upload_archive(b"Duplicate file description\r\n");
+    let output = upload_zmodem_file(&daemon, "duplicate.zip", &bytes).await;
+    assert!(
+        output.contains("That file or file area is not available."),
+        "{output}"
+    );
+    assert!(!root.path().join("Public").join("duplicate.zip").exists());
+    daemon
+        .database()
+        .read_async(move |db| {
+            let user = users::get_active(db, id)?;
+            assert_eq!(user.stats.files_uploaded, 0);
+            let matches = files::locate(db, "duplicate.zip")?;
+            assert_eq!(matches.len(), 1);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_upload_scan_failure_quarantines_the_staged_file() {
+    let (root, daemon, id) = file_desk_fixture().await;
+    let max_ctl = std::fs::read_to_string(root.path().join("max.ctl")).unwrap();
+    std::fs::write(
+        root.path().join("max.ctl"),
+        max_ctl.replace(
+            "Uses Filename_Format FileHelp",
+            "Uses Filename_Format FileHelp\n Upload Check Virus missing-scan-hook",
+        ),
+    )
+    .unwrap();
+    daemon.shutdown("restart", Duration::from_secs(1)).await;
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.settings.default_protocol = -6;
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let bytes = upload_archive(b"Quarantined file description\r\n");
+    let output = upload_zmodem_file(&daemon, "quarantine.zip", &bytes).await;
+    assert!(
+        output.contains("could not be verified and was quarantined"),
+        "{output}"
+    );
+    let quarantined = std::fs::read_dir(root.path().join("Public"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".max-upload-")
+        })
+        .expect("failed scan keeps a hidden upload staging directory");
+    assert_eq!(
+        std::fs::read(quarantined.path().join("payload")).unwrap(),
+        bytes
+    );
+    daemon
+        .database()
+        .read_async(move |db| {
+            let user = users::get_active(db, id)?;
+            assert_eq!(user.stats.files_uploaded, 0);
+            Ok(())
+        })
+        .await
+        .unwrap();
     daemon.shutdown("done", Duration::from_secs(1)).await;
 }
 
@@ -988,7 +1393,7 @@ End Menu
 
 fn qwk_member(bytes: &[u8], name: &str) -> Vec<u8> {
     use std::io::Read as _;
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut file = zip.by_name(name).unwrap();
     let mut data = Vec::new();
     file.read_to_end(&mut data).unwrap();
@@ -1721,7 +2126,13 @@ End Menu
     .await;
     upload_text_and_attach(&mut rx, &mut tx).await;
     drop((rx, tx));
-
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while daemon.server().nodes().in_use() != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
     daemon
         .database()
         .read_async(move |db| {
@@ -3259,7 +3670,7 @@ End Menu
     assert!(!conditional.contains("Should not appear"));
     client.write_all(b"u\r").await.unwrap();
     let unavailable = read_until(&mut client, "Select an option: ").await;
-    assert!(unavailable.contains("This command is not available yet."));
+    assert!(unavailable.contains("That file or file area is not available."));
     client.write_all(b"p\r").await.unwrap();
     let alternate = read_until(&mut client, "Select an option: ").await;
     assert!(alternate.contains("Alternate desk"));
@@ -3482,6 +3893,85 @@ async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
         assert!(!read_until(&mut plain, "Goodbye!").await.contains("!|"));
     }
 
+    daemon
+        .shutdown("test complete", Duration::from_secs(2))
+        .await;
+}
+
+#[tokio::test]
+async fn rip_client_receives_only_missing_or_stale_assets_before_display() {
+    const ART: &str = "!|1I000000000CACHED.ICO|1I000000000NEW.ICO|1R00000000SCENE.RIP";
+    const ICON: &[u8] = b"\0\xff\r\n\x18icon";
+    const SCENE: &[u8] = b"!|T0000Scene contents\r\n";
+
+    let system = system();
+    let root = system.path();
+    std::fs::write(
+        root.join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nSession Section\n Check RIP\n RIP Path Rip\n Uses Logo logo\n\
+             End Session Section\nMenu MAIN\n HeaderFile logo\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir(root.join("Rip")).unwrap();
+    std::fs::write(root.join("Rip").join("cached.ico"), b"cached").unwrap();
+    std::fs::write(root.join("Rip").join("new.ico"), ICON).unwrap();
+    std::fs::write(root.join("Rip").join("scene.rip"), SCENE).unwrap();
+    std::fs::write(root.join("logo.rip"), format!("{ART}\r\n")).unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    add_account(&daemon).await;
+
+    let mut socket = TcpStream::connect(daemon.address(Transport::Telnet).unwrap())
+        .await
+        .unwrap();
+    socket.write_all(&[255, 251, 0, 255, 253, 0]).await.unwrap();
+    let (reader, mut writer) = tokio::io::split(telnet_data(socket));
+    let mut reader = tokio::io::BufReader::new(reader);
+    transfer_menu(
+        &mut reader,
+        &mut writer,
+        &[
+            ("\x1b[c", "RIPSCRIP015400\x1b[?1;2cy"),
+            ("!|1F020000CACHED.ICO\r\n", "1.6\r\n"),
+            ("!|1F020000NEW.ICO\r\n", "0\r\n"),
+            ("!|1F020000SCENE.RIP\r\n", "1.1\r\n"),
+            ("!|0\x1b07040000<>\r\n", ""),
+        ],
+    )
+    .await;
+    let assets = max_xfer::zmodem::receive_batch(
+        &mut reader,
+        &mut writer,
+        2,
+        ICON.len() + SCENE.len(),
+        Duration::from_secs(10),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        assets
+            .iter()
+            .map(|asset| (asset.name.as_str(), asset.bytes.as_slice()))
+            .collect::<Vec<_>>(),
+        [("NEW.ICO", ICON), ("SCENE.RIP", SCENE)]
+    );
+    let logo = read_until(&mut reader, "Name: ").await;
+    assert!(logo.contains(ART), "{logo}");
+    writer.write_all(b"Ada Lovelace\r").await.unwrap();
+    transfer_menu(
+        &mut reader,
+        &mut writer,
+        &[("Password: ", "analytical-engine\r")],
+    )
+    .await;
+    let menu = read_until(&mut reader, "Select an option: ").await;
+    assert!(menu.contains(ART), "{menu}");
+    assert!(
+        !menu.contains("!|1F") && !menu.contains("!|0\x1b"),
+        "{menu}"
+    );
+    drop((reader, writer));
     daemon
         .shutdown("test complete", Duration::from_secs(2))
         .await;

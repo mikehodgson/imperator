@@ -138,6 +138,10 @@ given, and rejects names or text that would be corrupted in the legacy
 format. Keep SQLite backups: `FILES.BBS` does not preserve access rules,
 passwords, upload history, or dates. See [ADR-0013](decisions/0013-file-catalog-authority.md).
 
+In an `Access` block, `FileLimit` caps download KB per day. Add
+`FileCountLimit 20`, for example, to cap the class at 20 downloads per
+day, including free-size files. Omit it to leave the file count unlimited.
+
 ## Run a local transfer
 
 `max-tools transfer` runs the built-in protocols with a local peer connected
