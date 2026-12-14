@@ -14,7 +14,7 @@ use max_display::language::{Param, StringId};
 use max_paths::{PathError, SysPath};
 use max_store::{
     Database,
-    files::{self, Entry, EntryData, FileData, FileFlags},
+    files::{self, Entry, EntryData, FileData, FileFlags, FileId},
     users::{self, User},
 };
 use max_term::{Echo, Flow, PagedOutput, Terminal};
@@ -29,6 +29,13 @@ use super::{
 };
 
 type AreaEntryRef<'a> = &'a AreaEntry<FileArea>;
+
+struct AvailableFile {
+    id: FileId,
+    name: String,
+    path: PathBuf,
+    size: u64,
+}
 
 #[derive(Clone, Copy)]
 struct Titles {
@@ -89,6 +96,7 @@ impl Session<'_> {
             MenuCommand::FileArea => self.select_file_area(login, io, &mut active, hotkey).await,
             MenuCommand::FileNewFiles => self.new_files(login, io, &mut active).await,
             MenuCommand::FileLocate => self.locate_files(login, io, &active).await,
+            MenuCommand::FileTag => self.tag_downloads(login, io, &active).await,
             _ => self.current_file_command(login, io, &active, command).await,
         };
         user.file_area = active.file_area;
@@ -473,13 +481,13 @@ impl Session<'_> {
         Ok((count, rows))
     }
 
-    async fn catalogued_path(
+    async fn available_file(
         &self,
         database: &Database,
         user: &User,
         area: &FileArea,
         name: &str,
-    ) -> Result<Option<PathBuf>> {
+    ) -> Result<Option<AvailableFile>> {
         if !filename(name) || name.contains(['*', '?']) {
             return Ok(None);
         }
@@ -499,12 +507,12 @@ impl Session<'_> {
                 };
                 let entry = files::find(db, area.id, &name)?;
                 Ok(entry.and_then(|entry| match entry.data {
-                    EntryData::File(file) => Some(file),
+                    EntryData::File(file) => Some((entry.id, file)),
                     EntryData::Comment { .. } => None,
                 }))
             })
             .await?;
-        let Some(file) = file.filter(|file| {
+        let Some((id, file)) = file.filter(|(_, file)| {
             self.file_visible(user, file)
                 && !file.flags.contains(FileFlags::OFFLINE)
                 && file.password.as_deref().is_none_or(str::is_empty)
@@ -524,9 +532,16 @@ impl Session<'_> {
         tokio::task::spawn_blocking(move || match paths.resolve_existing(&path) {
             Ok(resolved) => {
                 let directory = paths.resolve_existing(&directory)?;
-                Ok((resolved.parent() == Some(directory.as_path())
-                    && fs::metadata(&resolved)?.is_file())
-                .then_some(resolved))
+                let metadata = fs::metadata(&resolved)?;
+                Ok(
+                    (resolved.parent() == Some(directory.as_path()) && metadata.is_file())
+                        .then_some(AvailableFile {
+                            id,
+                            name: file.name,
+                            path: resolved,
+                            size: metadata.len(),
+                        }),
+                )
             }
             Err(PathError::NotFound(_)) => Ok(None),
             Err(error) => Err(error.into()),
@@ -734,8 +749,10 @@ fn title_row(
     format!("{prefix}{}\n", desc.trim_end())
 }
 
+mod queue;
 #[cfg(test)]
 mod tests;
+pub(super) use queue::DownloadTag;
 mod view;
 
 fn raw_rows(

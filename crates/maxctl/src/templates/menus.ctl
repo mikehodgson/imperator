@@ -60,6 +60,7 @@ Menu FILE
     File_Contents "" "C List archive contents"
     File_Locate "" "L Locate files"
     File_View "" "V View text or archive"
+    File_Tag "" "G Download queue"
     Return "" "B Back to lobby"
 End Menu
 

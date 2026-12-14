@@ -60,6 +60,15 @@ References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
   an alias for `File_View`. Text is paged as UTF-8 or CP437 with terminal
   commands disabled. Archive listings use built-in ZIP or a configured
   `View` command with a private staged copy and bounded output.
+- v3 `File_Tag` keeps a queue across area changes during the call. See
+  `max/f_tag.c`, `max/f_queue.c`, and `max/f_intrin.c`. Callers can add,
+  list, delete by number or range, and clear the queue. v3 estimates
+  transfer time using the connection baud rate and selected protocol.
+  v4 keeps up to 100 entries per session, checks availability again when
+  listing, and estimates time at an illustrative 3,840 bytes/s (v3's
+  local-mode baseline), not the current network speed. Missing or newly
+  restricted entries remain removable but do not contribute to the total.
+  Tagging does not transfer files or affect download accounting.
 
 ## Generated files
 

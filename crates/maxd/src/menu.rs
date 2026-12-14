@@ -202,6 +202,7 @@ impl Menus {
             admitted_area: None,
             reader: message_reader::Reader::default(),
             browse_since: None,
+            downloads: Vec::new(),
         })
     }
 }
@@ -266,6 +267,7 @@ pub(crate) struct Session<'a> {
     admitted_area: Option<(String, String)>,
     reader: message_reader::Reader,
     browse_since: Option<jiff::civil::Date>,
+    downloads: Vec<file_desk::DownloadTag>,
 }
 
 fn access_context(user: &User) -> AccessContext {

@@ -145,7 +145,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 |---|---|---|
 | `file_area`, `file_titles`, `file_raw`, `file_newfiles`, `file_contents` | M7-E01-S01 | IMPLEMENTED | Division and ACS navigation, paged catalogue and directory listings, new-file scan, and ZIP contents |
 | `file_locate`, `file_view`, `file_type` | M7-E01-S02 | IMPLEMENTED | ACS-scoped search and paged text or archive inspection |
-| `file_tag` | M7-E01-S03 | TODO |
+| `file_tag` | M7-E01-S03 | IMPLEMENTED | Session queue across areas, with add, list, remove/clear, and size and time estimates |
 | `file_download` | M7-E03-S01 | TODO |
 | `file_upload` | M7-E03-S02 | TODO |
 | `file_kill`, `file_hurl`, `file_override` | M7-E03-S03 | TODO |

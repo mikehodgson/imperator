@@ -270,6 +270,18 @@ pub enum StringId {
     FileLocatePrompt = 0xf06c,
     /// Binary file cannot be displayed as text.
     FileBinary = 0xf06d,
+    /// Download queue action prompt.
+    FileTagPrompt = 0xf06e,
+    /// Remove one or more numbered queue entries.
+    FileTagRemove = 0xf06f,
+    /// A file was added to the download queue.
+    FileTagged = 0xf070,
+    /// The file is already in the download queue.
+    FileTagDuplicate = 0xf071,
+    /// The queue cannot accept more entries.
+    FileTagFull = 0xf072,
+    /// Total bytes, estimated seconds, and estimate rate.
+    FileTagTotal = 0xf073,
 }
 
 impl StringId {
@@ -408,6 +420,12 @@ impl StringId {
             Self::FileReadError => "v4_file_read_error",
             Self::FileLocatePrompt => "v4_file_locate_prompt",
             Self::FileBinary => "v4_file_binary",
+            Self::FileTagPrompt => "v4_file_tag_prompt",
+            Self::FileTagRemove => "v4_file_tag_remove",
+            Self::FileTagged => "v4_file_tagged",
+            Self::FileTagDuplicate => "v4_file_tag_duplicate",
+            Self::FileTagFull => "v4_file_tag_full",
+            Self::FileTagTotal => "v4_file_tag_total",
         }
     }
 

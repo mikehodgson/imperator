@@ -81,7 +81,6 @@ impl From<MenuCommand> for Handler {
             | C::FileKill
             | C::FileHurl
             | C::FileOverride
-            | C::FileTag
             | C::WhoIsOn
             | C::ChatPage
             | C::ChatCb
@@ -124,6 +123,7 @@ impl From<MenuCommand> for Handler {
             | C::FileNewFiles
             | C::FileContents
             | C::FileLocate
+            | C::FileTag
             | C::FileView => Self::FileDesk(command),
             C::SameDirection
             | C::ReadNext

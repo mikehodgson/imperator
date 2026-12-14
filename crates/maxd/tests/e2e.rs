@@ -79,6 +79,7 @@ Menu MAIN
  File_Contents "" "C Contents"
  File_Locate "" "L Locate"
  File_Type "" "V View"
+ File_Tag "" "G Download queue"
 End Menu
 "#
         ),
@@ -260,6 +261,96 @@ async fn file_desk_locate_and_view_respect_area_and_file_access() {
     assert!(path.contains("That file or file area is not available."));
     drop(client);
     daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_desk_queue_keeps_order_and_totals_across_areas_but_not_calls() {
+    const QUEUE: &str = "Download queue: [A]dd [L]ist [D]elete [C]lear [Q]uit: ";
+    let (root, daemon, _) = file_desk_fixture().await;
+    let second = root.path().join("Second").join("notes.txt");
+    std::fs::write(&second, vec![b'a'; 3841]).unwrap();
+    let mut client = file_desk_login(&daemon).await;
+    let added = queue_dialog(
+        &mut client,
+        &[
+            (QUEUE, "a"),
+            ("Filename or mask", "manual.zip"),
+            (QUEUE, "a"),
+            ("Filename or mask", "MANUAL.ZIP"),
+            (QUEUE, "a"),
+            ("Filename or mask", "guarded.zip"),
+            (QUEUE, "q"),
+        ],
+    )
+    .await;
+    assert!(added.contains("Added to the download queue."));
+    assert!(added.contains("Already in the download queue."));
+    assert!(added.contains("That file or file area is not available."));
+    menu_dialog(
+        &mut client,
+        "a",
+        &[("File area name or number", "EXTRA.SECOND")],
+    )
+    .await;
+    let list = queue_dialog(
+        &mut client,
+        &[
+            (QUEUE, "a"),
+            ("Filename or mask", "notes.txt"),
+            (QUEUE, "l"),
+            (QUEUE, "q"),
+        ],
+    )
+    .await;
+    let first_size = std::fs::metadata(root.path().join("Public").join("manual.zip"))
+        .unwrap()
+        .len();
+    assert!(list.contains("1  PUBLIC / manual.zip"), "{list}");
+    assert!(list.contains("2  EXTRA.SECOND / notes.txt  3841"), "{list}");
+    assert!(
+        list.contains(&format!(
+            "Queue: {} bytes, estimated 2 s at 3840 bytes/s.",
+            first_size + 3841
+        )),
+        "{list}"
+    );
+    std::fs::remove_file(second).unwrap();
+    let list = queue_dialog(
+        &mut client,
+        &[
+            (QUEUE, "l"),
+            (QUEUE, "d"),
+            ("Remove queue number", "1"),
+            (QUEUE, "l"),
+            (QUEUE, "q"),
+        ],
+    )
+    .await;
+    assert!(
+        list.contains("2  offline") && list.contains("1  offline"),
+        "{list}"
+    );
+    assert!(list.contains("Queue: 0 bytes, estimated 0 s"), "{list}");
+    drop(client);
+    let mut next = file_desk_login(&daemon).await;
+    let list = queue_dialog(&mut next, &[(QUEUE, "l"), (QUEUE, "q")]).await;
+    assert!(
+        list.contains("Queue: 0 bytes") && !list.contains("offline"),
+        "{list}"
+    );
+    drop(next);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+async fn queue_dialog(client: &mut TcpStream, answers: &[(&str, &str)]) -> String {
+    send_line(client, "g").await;
+    let mut output = String::new();
+    for (prompt, answer) in answers {
+        output.push_str(&read_until(client, prompt).await);
+        send_line(client, answer).await;
+    }
+    output.push_str(&read_until(client, "Select an option: ").await);
+    output
 }
 
 async fn read_until<R: AsyncRead + Unpin>(reader: &mut R, needle: &str) -> String {

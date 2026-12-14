@@ -118,15 +118,16 @@ impl Session<'_> {
         if name.is_empty() {
             return Ok(());
         }
-        let Some(path) = self
-            .catalogued_path(&login.database, user, area, &name)
+        let Some(file) = self
+            .available_file(&login.database, user, area, &name)
             .await?
         else {
             return unavailable(login, io).await;
         };
         let archivers = self.system.preferences.archivers.clone();
         let preview =
-            tokio::task::spawn_blocking(move || inspect(&path, &archivers, only_archive)).await??;
+            tokio::task::spawn_blocking(move || inspect(&file.path, &archivers, only_archive))
+                .await??;
         match preview {
             Preview::Archive(rows) => {
                 let count = rows.len();
