@@ -239,7 +239,7 @@ impl Session<'_> {
         Ok(())
     }
 
-    async fn action_source<R, W>(
+    pub(super) async fn action_source<R, W>(
         &self,
         login: &Login,
         io: &mut LoginIo<R, W>,
@@ -498,7 +498,8 @@ impl Session<'_> {
                     source.data.reply_to_uid = None;
                     source.data.replies.clear();
                     let target = messages::ensure_area(db, &tag)?;
-                    messages::append(db, target, &source.data)?;
+                    let moved = messages::append(db, target, &source.data)?;
+                    messages::move_attachment(db, source.id, moved.id)?;
                     if !messages::kill(db, area, source.number)? {
                         return Err(max_store::Error::NotFound("message to move"));
                     }
@@ -546,7 +547,7 @@ pub(super) fn content_lines(source: &Message) -> Vec<String> {
         .collect()
 }
 
-async fn confirm<R, W>(
+pub(super) async fn confirm<R, W>(
     login: &Login,
     io: &mut LoginIo<R, W>,
     id: StringId,

@@ -428,6 +428,7 @@ mod tests {
             caps,
             charset: OutputCharset::Utf8,
             language: 0,
+            control: None,
         };
         let mut draft = Draft {
             original: Some(Message {

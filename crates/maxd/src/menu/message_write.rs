@@ -46,6 +46,8 @@ pub(super) struct Settings {
     system_name: String,
     pub(super) editor_menu: String,
     pub(super) charset: Charset,
+    pub(super) upload_limit: usize,
+    local_attach: Option<u16>,
     mail_classes: Vec<(u16, MailFlags)>,
     attr_gates: Vec<Gate>,
     unlisted: Option<(Option<u16>, u32)>,
@@ -62,6 +64,8 @@ impl Settings {
             system_name: ctl.system.name.clone().unwrap_or_else(|| "Maximus".into()),
             editor_menu: "EDIT".into(),
             charset: ctl.v4.charset_default,
+            upload_limit: 8192,
+            local_attach: Some(0),
             mail_classes: access
                 .classes
                 .iter()
@@ -102,7 +106,12 @@ impl Settings {
                 (MatrixKeyword::Message, [verb, mode, flag, class, ..])
                     if verb.is_keyword("edit") =>
                 {
-                    if let Some(index) = NETWORK_FLAGS
+                    if flag.is_keyword("localattach") && mode.is_keyword("ask") {
+                        settings.local_attach = level(&class.text).unwrap_or_else(|error| {
+                            tracing::warn!(%error, "invalid Message Edit Ask LocalAttach class");
+                            None
+                        });
+                    } else if let Some(index) = NETWORK_FLAGS
                         .iter()
                         .position(|(name, _)| flag.is_keyword(name))
                     {
@@ -130,6 +139,16 @@ impl Settings {
             {
                 settings.editor_menu.clone_from(&name.text);
             }
+            if entry.keyword == SessionKeyword::MaxMessageSize {
+                match entry
+                    .arguments
+                    .first()
+                    .and_then(|token| token.text.parse::<usize>().ok())
+                {
+                    Some(limit) if limit > 0 => settings.upload_limit = limit.min(MAX_DRAFT_BYTES),
+                    _ => tracing::warn!("ignoring invalid MaxMsgSize"),
+                }
+            }
         }
         settings
     }
@@ -144,6 +163,13 @@ impl Settings {
 
     pub(super) fn may_write(&self, user: &User, area: &MessageArea) -> bool {
         !style(area, Style::ReadOnly) || self.mail_flags(user).contains(MailFlag::WriteReadOnly)
+    }
+
+    fn may_attach(&self, user: &User, area: &MessageArea) -> bool {
+        style(area, Style::Attach)
+            && !style(area, Style::Netmail)
+            && !style(area, Style::EchoMail)
+            && permitted(user, self.local_attach)
     }
 
     fn address(&self, origin: Option<&OriginAddress>) -> Result<Option<FtnAddress>> {
@@ -621,6 +647,10 @@ impl Session<'_> {
         Ok(())
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one atomic permission check and save"
+    )]
     pub(super) async fn save_draft<R, W>(
         &self,
         login: &Login,
@@ -653,6 +683,17 @@ impl Session<'_> {
         let any = self.change_any(&caller);
         let purpose = draft.purpose;
         let editing = matches!(purpose, Purpose::Change { .. });
+        let attachment = if !editing && self.system.writer.may_attach(&caller, area) {
+            match super::message_files::ask_attachment(login, io).await? {
+                Ok(attachment) => attachment,
+                Err(()) => return Ok(false),
+            }
+        } else {
+            None
+        };
+        if attachment.is_some() {
+            data.attributes |= Attributes::FILE_ATTACH;
+        }
         let tag = area.name.clone();
         let node = self.node;
         let result = login
@@ -711,6 +752,9 @@ impl Session<'_> {
                         data.reply_to_uid = Some(parent.uid);
                     }
                     let new = messages::append(db, area, &data)?;
+                    if let Some(attachment) = &attachment {
+                        messages::add_attachment(db, new.id, attachment)?;
+                    }
                     if let Some(parent_uid) = data.reply_to_uid {
                         messages::add_reply(db, area, parent_uid, new.uid)?;
                     }

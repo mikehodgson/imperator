@@ -39,6 +39,7 @@ The status column uses these values:
 | `LASTREAD.BBS` / Squish `.SQL` / SDM lastread | | Mapped through each user's last-read slot into `last_read` (uids, so pointers survive renumbering). | M2-E03-S03 | IMPORTED |
 | Squish bases `.SQD/.SQI/.SQL` | area paths | Messages keep their UMSGIDs as uids, with reply links, the high-water mark, and kludges/SEEN-BY/PATH; out-of-order ids are renumbered and reported. | M2-E02-S02, M2-E03-S03 | IMPORTED |
 | `*.MSG` (SDM) areas | area paths | The file number becomes the uid; reply links, the `1.MSG` high-water marker, and INTL/FMPT/TOPT addressing are kept. | M2-E02-S03, M2-E03-S03 | IMPORTED |
+| Legacy local file-attach index and archives | `Attach Base`, `AttachPath` / `Attach Path` | Not imported yet. The upgrade leaves the legacy files in place; v4 stores new local attachments in SQLite. | [#241](https://github.com/mikehodgson/maximus4/issues/241) | TODO |
 | `FILES.BBS` | area paths | IMPORTED in listing order, comments included; files missing from disk are marked offline and reported. `maxfb` keeps the index in sync (policy is ADR'd in M7-E01-S04). | M2-E02-S04, M2-E03-S04, M7-E01-S04 | IMPORTED |
 | `FILES.DAT/IDX/DMP` (FB index) | | Merged with `FILES.BBS`: download counters, uploader, dates, explicit paths, and access strings. A stale index is matched by name and reported. | M2-E02-S04, M2-E03-S04 | IMPORTED |
 | `CALLERS.BBS` | `File Callers` | One `callers` row per call, linked to the user by name or alias. | M2-E02-S05, M2-E03-S05 | IMPORTED |
@@ -133,7 +134,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | BORED line editor | M6-E02-S02 | IMPLEMENTED | Numbered input, wrapping, `EDIT` commands, and `Uses BoredHelp` |
 | MaxEd full-screen editor | M6-E02-S03 | IMPLEMENTED | ANSI and AVATAR, quote pane, control keys, and `Uses MaxedHelp` |
 | `msg_reply`, `msg_kill`, `msg_hurl`, `msg_forward`, `msg_change`, `msg_unreceive`, `msg_reply_area` | M6-E02-S04 | IMPLEMENTED | Reply chains, authenticated ownership, and same-mail-type moves |
-| `msg_upload`, `msg_xport`, `msg_download_attach` | M6-E02-S05 | TODO |
+| `msg_upload`, `msg_xport`, `msg_download_attach` | M6-E02-S05 | IMPLEMENTED | Native Zmodem message text and local attachments; sysop-only append export to `MsgText` |
 | `msg_edit_user` | M5-E02-S03 | IMPLEMENTED | Targets the selected message's author or asks for a number when no message is selected |
 | `msg_kludges` | M6-E01-S02 | IMPLEMENTED | Sysop only |
 | `msg_upload_qwk` | M6-E03-S03 | TODO |

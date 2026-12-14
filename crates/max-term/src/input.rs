@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use max_core::charset::{Charset, ControlMode};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
 
 use crate::encoder::{OutputCharset, TerminalError};
 
@@ -307,7 +307,7 @@ fn function_key(number: u16) -> Option<Key> {
 
 /// Reads keys from an asynchronous byte source with an escape timeout.
 pub struct KeyReader<R> {
-    source: R,
+    source: BufReader<R>,
     decoder: KeyDecoder,
     queue: std::collections::VecDeque<Key>,
     escape_timeout: Duration,
@@ -324,7 +324,7 @@ where
     #[must_use]
     pub fn new(source: R, decoder: KeyDecoder) -> Self {
         Self {
-            source,
+            source: BufReader::with_capacity(256, source),
             decoder,
             queue: std::collections::VecDeque::new(),
             escape_timeout: DEFAULT_ESCAPE_TIMEOUT,
@@ -351,6 +351,15 @@ where
         self.decoder.charset = charset;
     }
 
+    /// Borrows the undecoded stream for a binary operation. Pending decoded
+    /// keystrokes are discarded; unread bytes stay buffered across the borrow.
+    pub fn raw_input(&mut self) -> &mut BufReader<R> {
+        self.queue.clear();
+        self.decoder.state = State::Ground;
+        self.decoder.after_cr = false;
+        &mut self.source
+    }
+
     /// Returns the next key.
     ///
     /// # Errors
@@ -358,14 +367,14 @@ where
     /// Returns [`TerminalError::Disconnected`] at end of input, or an I/O
     /// error from the source.
     pub async fn read_key(&mut self) -> Result<Key, TerminalError> {
-        let mut buffer = [0_u8; 256];
+        let mut byte = [0];
         loop {
             if let Some(key) = self.queue.pop_front() {
                 return Ok(key);
             }
             let read = if self.decoder.is_pending() {
                 let waited =
-                    tokio::time::timeout(self.escape_timeout, self.source.read(&mut buffer)).await;
+                    tokio::time::timeout(self.escape_timeout, self.source.read(&mut byte)).await;
                 if let Ok(result) = waited {
                     result?
                 } else {
@@ -375,7 +384,7 @@ where
                     continue;
                 }
             } else {
-                self.source.read(&mut buffer).await?
+                self.source.read(&mut byte).await?
             };
             if read == 0 {
                 let mut keys = Vec::new();
@@ -387,20 +396,31 @@ where
                 continue;
             }
             let mut keys = Vec::new();
-            self.decoder.feed(&buffer[..read], &mut keys);
+            self.decoder.feed_byte(byte[0], &mut keys);
             self.queue.extend(keys);
         }
     }
 
-    /// Returns the underlying byte source.
+    /// Returns the underlying byte source, discarding buffered input.
     pub fn into_inner(self) -> R {
-        self.source
+        self.source.into_inner()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn raw_input_can_take_over_after_the_command_key() {
+        let mut reader =
+            KeyReader::new(&b"u\x00\xffnext"[..], KeyDecoder::new(OutputCharset::Utf8));
+        assert_eq!(reader.read_key().await.unwrap(), Key::Char('u'));
+        let mut protocol = [0; 2];
+        reader.raw_input().read_exact(&mut protocol).await.unwrap();
+        assert_eq!(protocol, [0, 255]);
+        assert_eq!(reader.read_key().await.unwrap(), Key::Char('n'));
+    }
 
     fn decode(bytes: &[u8]) -> Vec<Key> {
         let mut decoder = KeyDecoder::new(OutputCharset::Utf8);

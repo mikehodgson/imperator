@@ -230,6 +230,20 @@ pub enum StringId {
     WriteKill = 0xf057,
     /// Headers included in a forwarded draft.
     WriteForwardHeader = 0xf058,
+    /// Prompt to start a Zmodem receive on the terminal.
+    WriteSend = 0xf059,
+    /// Prompt to start a Zmodem send on the terminal.
+    WriteReceive = 0xf05a,
+    /// Offer to attach a local file to a new message.
+    WriteAttach = 0xf05b,
+    /// Operator's message export filename.
+    WriteExportPath = 0xf05c,
+    /// Error appending the message to the export.
+    WriteExportError = 0xf05d,
+    /// No native attachment for the selected message.
+    WriteNoAttachment = 0xf05e,
+    /// The file transfer failed.
+    WriteTransferError = 0xf05f,
 }
 
 impl StringId {
@@ -348,6 +362,13 @@ impl StringId {
             Self::WriteChangeLocked => "v4_write_change_locked",
             Self::WriteKill => "v4_write_kill",
             Self::WriteForwardHeader => "v4_write_forward_header",
+            Self::WriteSend => "v4_write_send",
+            Self::WriteReceive => "v4_write_receive",
+            Self::WriteAttach => "v4_write_attach",
+            Self::WriteExportPath => "v4_write_export_path",
+            Self::WriteExportError => "v4_write_export_error",
+            Self::WriteNoAttachment => "v4_write_no_attachment",
+            Self::WriteTransferError => "v4_write_transfer_error",
         }
     }
 

@@ -33,6 +33,7 @@ const DIRECTORIES: &[&str] = &[
     "Stage",
     "Olr",
     "Msg",
+    "MsgText",
     "File",
     "File/Uploads",
 ];

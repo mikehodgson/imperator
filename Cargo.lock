@@ -1167,6 +1167,7 @@ dependencies = [
  "max-paths",
  "max-store",
  "max-term",
+ "max-xfer",
  "russh",
  "tempfile",
  "tokio",

@@ -22,6 +22,7 @@ max-net = { path = "crates/max-net" }
 max-paths = { path = "crates/max-paths" }
 max-store = { path = "crates/max-store" }
 max-term = { path = "crates/max-term" }
+max-xfer = { path = "crates/max-xfer" }
 
 # Third-party crates. Keep versions here; member crates use `.workspace = true`.
 anyhow = "1.0.105"

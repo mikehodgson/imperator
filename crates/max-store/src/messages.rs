@@ -192,6 +192,73 @@ pub struct MessageKey {
     pub uid: u32,
 }
 
+/// Maximum size of a locally stored message attachment.
+pub const MAX_ATTACHMENT_BYTES: usize = 1024 * 1024;
+
+/// One native file attached to a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    /// Filename to offer to the recipient, not a local path.
+    pub filename: String,
+    /// Original file bytes.
+    pub content: Vec<u8>,
+    /// Modification time in seconds since the Unix epoch, if supplied.
+    pub modified: Option<u32>,
+}
+
+/// Stores a native attachment on an existing message with no attachment yet.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if a constraint or the write fails.
+pub fn add_attachment(conn: &Connection, message_id: i64, attachment: &Attachment) -> Result<()> {
+    conn.execute(
+        "INSERT INTO message_attachments (message_id, filename, content, modified)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![
+            message_id,
+            attachment.filename,
+            attachment.content,
+            attachment.modified
+        ],
+    )?;
+    Ok(())
+}
+
+/// Fetches the native attachment on a previously authorized message.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if the read fails.
+pub fn attachment(conn: &Connection, message_id: i64) -> Result<Option<Attachment>> {
+    Ok(conn
+        .query_row(
+            "SELECT filename, content, modified FROM message_attachments WHERE message_id = ?1",
+            [message_id],
+            |row| {
+                Ok(Attachment {
+                    filename: row.get(0)?,
+                    content: row.get(1)?,
+                    modified: row.get(2)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Moves a native attachment to another message in the same transaction.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if a constraint or the write fails.
+pub fn move_attachment(tx: &Transaction<'_>, from_id: i64, to_id: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE message_attachments SET message_id = ?2 WHERE message_id = ?1",
+        params![from_id, to_id],
+    )?;
+    Ok(())
+}
+
 /// Restricts [`next`] and [`prev`] to matching messages. The default matches everything.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filter {

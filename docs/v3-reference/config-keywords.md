@@ -104,7 +104,7 @@ directives instead.
 | `Charset` | `Chinese`, `Swedish`. |
 | `Input` | Input timeout. |
 | `Save` | `Directories`. |
-| `MaxMsgSize` | Message-size limit. |
+| `MaxMsgSize` | `Msg_Upload` wire byte limit (v4 default 8192; capped at the 65536-byte draft limit). |
 | `Use` | `UMSGIDs`. |
 | `Check` | `ANSI`, `RIP`. |
 

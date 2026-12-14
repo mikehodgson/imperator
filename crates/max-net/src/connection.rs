@@ -91,11 +91,19 @@ impl ConnectionInfo {
 }
 
 /// The session's handle on transport state.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Control {
     window: watch::Receiver<Option<(u16, u16)>>,
     activity: watch::Receiver<Instant>,
-    binary: watch::Sender<bool>,
+    binary: watch::Sender<(bool, Instant)>,
+}
+
+struct BinaryMode<'a>(&'a Control, bool);
+
+impl Drop for BinaryMode<'_> {
+    fn drop(&mut self) {
+        self.0.set_binary(self.1);
+    }
 }
 
 impl Control {
@@ -115,13 +123,27 @@ impl Control {
     /// input is passed through exactly as received; otherwise the Telnet
     /// end-of-line forms CR NUL and CR LF arrive as a single CR.
     pub fn set_binary(&self, binary: bool) {
-        self.binary.send_replace(binary);
+        self.binary.send_if_modified(|mode| {
+            if mode.0 == binary {
+                return false;
+            }
+            *mode = (binary, Instant::now());
+            true
+        });
+    }
+
+    /// Enables binary mode for the life of the returned guard.
+    #[must_use]
+    pub fn binary_mode(&self) -> impl Drop + '_ {
+        let previous = self.is_binary();
+        self.set_binary(true);
+        BinaryMode(self, previous)
     }
 
     /// Whether binary mode is on.
     #[must_use]
     pub fn is_binary(&self) -> bool {
-        *self.binary.borrow()
+        self.binary.borrow().0
     }
 
     /// When the caller last sent anything.
@@ -130,24 +152,21 @@ impl Control {
         *self.activity.borrow()
     }
 
-    /// Completes once the caller has sent nothing for `timeout`.
+    /// Completes after `timeout` without input, excluding binary transfers.
     pub async fn idle(&self, timeout: Duration) {
         let mut activity = self.activity.clone();
+        let mut binary = self.binary.subscribe();
+        let mut activity_open = true;
         loop {
-            let deadline = *activity.borrow_and_update() + timeout;
+            let (transfer, changed_at) = *binary.borrow_and_update();
+            let deadline = (*activity.borrow_and_update()).max(changed_at) + timeout;
             tokio::select! {
-                () = tokio::time::sleep_until(deadline) => {
-                    if *activity.borrow() + timeout <= Instant::now() {
-                        return;
-                    }
+                biased;
+                _ = binary.changed() => {}
+                changed = activity.changed(), if activity_open => {
+                    activity_open = changed.is_ok();
                 }
-                changed = activity.changed() => {
-                    if changed.is_err() {
-                        let last = *activity.borrow();
-                        tokio::time::sleep_until(last + timeout).await;
-                        return;
-                    }
-                }
+                () = tokio::time::sleep_until(deadline), if !transfer => return,
             }
         }
     }
@@ -158,14 +177,14 @@ impl Control {
 pub(crate) struct Link {
     pub(crate) window: watch::Sender<Option<(u16, u16)>>,
     pub(crate) activity: watch::Sender<Instant>,
-    pub(crate) binary: watch::Receiver<bool>,
+    pub(crate) binary: watch::Receiver<(bool, Instant)>,
 }
 
 /// Creates a connected [`Control`] and [`Link`].
 pub(crate) fn control(window: Option<(u16, u16)>) -> (Control, Link) {
     let (window_tx, window_rx) = watch::channel(window);
     let (activity_tx, activity_rx) = watch::channel(Instant::now());
-    let (binary_tx, binary_rx) = watch::channel(false);
+    let (binary_tx, binary_rx) = watch::channel((false, Instant::now()));
     (
         Control {
             window: window_rx,
@@ -272,7 +291,7 @@ where
                 Ok(count) => count,
             };
             output.clear();
-            decoder.decode(&buffer[..count], *binary.borrow(), &mut output);
+            decoder.decode(&buffer[..count], binary.borrow().0, &mut output);
             if !output.replies.is_empty()
                 && reply_tx
                     .send(std::mem::take(&mut output.replies))
@@ -365,6 +384,23 @@ mod tests {
         link.activity.send_replace(Instant::now());
         idle.await;
         assert!(Instant::now() - started >= Duration::from_secs(16));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_restarts_when_a_binary_guard_is_dropped() {
+        let (control, _link) = control(None);
+        let idle = control.idle(Duration::from_secs(5));
+        tokio::pin!(idle);
+        let transfer = control.binary_mode();
+        tokio::select! {
+            () = &mut idle => panic!("idled during transfer"),
+            () = tokio::time::sleep(Duration::from_secs(20)) => {}
+        }
+        drop(transfer);
+        assert!(!control.is_binary());
+        let ended = Instant::now();
+        idle.await;
+        assert_eq!(Instant::now() - ended, Duration::from_secs(5));
     }
 
     #[tokio::test]

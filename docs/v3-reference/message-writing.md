@@ -72,3 +72,30 @@ References: v3 `max/m_reply.c`, `max/med_quot.c`, `max/m_for.c`,
 - v4 does not forward another caller's private mail unless the caller
   can moderate it. Replies and quotes from a private source cannot be
   published to a public-only area.
+
+## Message files
+
+References: v3 `max/m_upload.c`, `max/m_xport.c`, `max/m_save.c`,
+`max/m_attach.c`, and `max/l_attach.c`.
+
+- Upload collects the header first, then receives a small text file instead
+  of opening an editor. v4 accepts a single Zmodem file, uses the configured
+  BBS charset and `MaxMsgSize` (bounded by the draft limit), and rejects
+  binary content. It uses the normal posting transaction, including netmail
+  charges. Failed or incomplete transfers never create a message.
+- Export selects a visible message and appends its area, number, date,
+  sender, recipient, subject, and body, with a separator between messages.
+  Netmail includes FTN addresses. v4 restricts this to sysops and to a
+  `.txt` basename in the operator's `MsgText` directory. Exports are UTF-8.
+  Fresh installs create this directory; create it in an upgraded system
+  before exporting.
+- v3 uses an LFA index for local attachments and a filename in the subject
+  for FTN file attaches. v4 stores a single bounded native attachment with
+  the message in SQLite. This lets posting, moving, and deleting a message
+  manage its attachment in the same transaction. Local `Style Attach` areas
+  can receive one file (up to 1 MiB) on save; `Message Edit Ask LocalAttach`
+  can restrict the privilege. Only the author, recipient, or sysop may
+  download it, and only when they can see the message. Zmodem transfers
+  preserve the file without unpacking or deleting it. Native attachments
+  do not write to `AttachPath`; legacy LFA import and FTN file-attach delivery
+  are separate compatibility work. A legacy subject is never a local path.

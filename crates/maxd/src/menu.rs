@@ -34,6 +34,7 @@ mod message_actions;
 mod message_areas;
 mod message_browse;
 mod message_editor;
+mod message_files;
 mod message_reader;
 mod message_write;
 mod user_editor;
