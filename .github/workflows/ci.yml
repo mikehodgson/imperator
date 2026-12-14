@@ -52,6 +52,9 @@ jobs:
       - name: Xmodem and Ymodem interoperability
         if: runner.os == 'Linux'
         run: cargo test --locked -p max-xfer --test block_modems -- --ignored
+      - name: Zmodem interoperability and resume
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p max-xfer --test zmodem -- --ignored
       - name: Docs
         run: cargo doc --workspace --no-deps --all-features --locked
         env:

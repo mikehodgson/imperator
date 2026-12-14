@@ -4,10 +4,13 @@ use std::{
     io,
     path::PathBuf,
     process::Stdio,
-    time::{Duration, Instant},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
-use max_xfer::zmodem::{Error, SendFile, receive, send, send_bytes_with_receipt};
+use max_paths::SysPath;
+use max_xfer::zmodem::{
+    Error, SendFile, receive, receive_to_area, safe_name, send, send_bytes_with_receipt,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, copy_bidirectional, join},
     net::{TcpListener, TcpStream},
@@ -33,6 +36,11 @@ async fn zmodem_receives_from_lrzsz_with_resume_and_rejects_paths() {
     std::fs::write(directory.path().join("data.bin"), &data).unwrap();
     let nested = directory.path().join("nested");
     std::fs::create_dir(&nested).unwrap();
+    let upload = directory.path().join("upload");
+    std::fs::create_dir(&upload).unwrap();
+    let existing = upload.join("data.bin");
+    std::fs::write(&existing, b"keep this").unwrap();
+    let paths = SysPath::new(directory.path()).unwrap();
 
     for (cwd, name, valid) in [
         (directory.path(), "data.bin", true),
@@ -45,9 +53,11 @@ async fn zmodem_receives_from_lrzsz_with_resume_and_rejects_paths() {
             .unwrap();
         let mut reader = BufReader::new(child.stdout.take().unwrap());
         let mut writer = child.stdin.take().unwrap();
-        let result = receive(
+        let result = receive_to_area(
             &mut reader,
             &mut writer,
+            &paths,
+            "UPLOAD",
             data.len(),
             Duration::from_secs(10),
             Some(("data.bin", &data[..4096])),
@@ -56,13 +66,88 @@ async fn zmodem_receives_from_lrzsz_with_resume_and_rejects_paths() {
         if valid {
             let file = result.unwrap();
             assert_eq!(file.name, "data.bin");
-            assert_eq!(file.bytes, data);
-            assert!(file.modified.is_some());
+            assert_eq!(file.size, data.len() as u64);
+            assert!(file.path().starts_with(upload.canonicalize().unwrap()));
+            assert_eq!(std::fs::read(file.path()).unwrap(), data);
+            let modified = std::fs::metadata(file.path())
+                .unwrap()
+                .modified()
+                .unwrap()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            assert_eq!(modified, u64::from(file.modified.unwrap()));
             assert!(child.wait().await.unwrap().success());
         } else {
             assert!(matches!(result, Err(Error::Metadata)), "{result:?}");
         }
+        assert_eq!(std::fs::read(&existing).unwrap(), b"keep this");
+        assert_eq!(std::fs::read_dir(&upload).unwrap().count(), 1);
     }
+}
+
+#[test]
+fn zmodem_accepts_only_portable_upload_basenames() {
+    for name in [
+        "",
+        "..",
+        "../notes.txt",
+        r"other\notes.txt",
+        r"C:notes.txt",
+        "/notes.txt",
+        "notes.txt:stream",
+        "notes.txt ",
+        "notes.",
+        "NUL.txt",
+        "com1",
+        "LPT\u{00b2}.txt",
+        ".hidden",
+        "two\rnames",
+    ] {
+        assert!(!safe_name(name), "accepted {name:?}");
+    }
+    assert!(safe_name("News 2026.zip"));
+}
+
+#[tokio::test]
+async fn zmodem_cancel_discards_staging_and_keeps_following_session_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::create_dir(directory.path().join("uploads")).unwrap();
+    let paths = SysPath::new(directory.path()).unwrap();
+    let (mut client, server) = tokio::io::duplex(128);
+    let (input, mut output) = tokio::io::split(server);
+    let mut input = BufReader::new(input);
+    let cancellation = async {
+        client.write_all(&[0x18; 10]).await.unwrap();
+        client.write_all(&[0x08; 10]).await.unwrap();
+        client.write_all(b"menu").await.unwrap();
+    };
+    let (result, ()) = tokio::join!(
+        receive_to_area(
+            &mut input,
+            &mut output,
+            &paths,
+            "uploads",
+            4096,
+            Duration::from_secs(5),
+            None
+        ),
+        cancellation
+    );
+    assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    assert_eq!(
+        std::fs::read_dir(directory.path().join("uploads"))
+            .unwrap()
+            .count(),
+        0
+    );
+    // At most the rest of the peer's cancellation sequence precedes the next command.
+    while matches!(input.fill_buf().await.unwrap().first(), Some(0x18 | 0x08)) {
+        input.consume(1);
+    }
+    let mut next = [0; 4];
+    input.read_exact(&mut next).await.unwrap();
+    assert_eq!(&next, b"menu");
 }
 
 #[tokio::test]
