@@ -18,7 +18,7 @@ max-config.workspace = true
 max-paths.workspace = true
 socket2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "time"] }
 zmodem2 = "0.7.3"
 
 [dev-dependencies]

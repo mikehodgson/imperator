@@ -24,3 +24,28 @@ References: v3 `prot/xmodem.h`, `max/max_prot.c`, and the independent
   transmitted padding (senders pad with `1a` hex); stripping it could
   corrupt a valid binary file. Packet retries and the whole transfer both
   have deadlines. EOF on the underlying stream is a failure, not `EOT`.
+
+## Ymodem
+
+- Each file starts with CRC packet 0: a NUL-terminated filename, then an
+  optional decimal length and octal Unix modification time separated by a
+  space. Zero time means unknown. Additional fields such as Unix mode
+  are not applied by v4. Metadata is zero-padded, using a long block when
+  it does not fit in 128 bytes. An empty name ends the batch.
+- Standard batch mode starts each header with a receiver `C`; a valid
+  header gets `ACK` followed by another `C` to start the contents. Data
+  packets start at 1 for each file. Receivers answer the first `EOT` with
+  `NAK` and the second with `ACK`, then request the next header. Senders
+  also accept a peer that acknowledges the first `EOT`.
+- Ymodem-G replaces the receiver's `C` with `G`. It does not acknowledge
+  metadata or data packets, but sends `G` after parsing a file header to
+  request data. It acknowledges the first `EOT` and aborts rather than
+  retrying on a corrupt or out-of-sequence packet.
+- Receivers keep exactly the declared length, or retain padding if no
+  length is on the wire. v4 bounds both total received bytes and file
+  count. Only portable basenames are accepted and the driver never
+  writes to a path derived from the wire name.
+
+The Linux CI runs both directions with `sx`/`rx` and `sb`/`rb`, including
+streaming from `sb`. Run `cargo test -p max-xfer --test block_modems --
+--ignored` with these tools on `PATH` or set `MAXIMUS_LRZSZ_DIR`.

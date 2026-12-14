@@ -34,6 +34,12 @@ pub enum Error {
     /// The receiver's configured size limit was reached.
     #[error("block transfer exceeds the receive limit")]
     Limit,
+    /// The peer reported invalid or inconsistent file metadata.
+    #[error("invalid block transfer file metadata")]
+    Metadata,
+    /// A streaming transfer received a bad or out-of-sequence packet.
+    #[error("invalid streaming block")]
+    Streaming,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,6 +76,12 @@ impl Check {
 pub(crate) struct Packet {
     pub number: u8,
     pub data: Vec<u8>,
+}
+
+pub(crate) enum Delivery {
+    Acknowledged,
+    StreamingHeader,
+    StreamingData,
 }
 
 pub(crate) struct Link<R, W> {
@@ -137,16 +149,38 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> Link<R, W> {
         number: u8,
         data: &[u8],
         check: Check,
-        streaming: bool,
+        delivery: Delivery,
     ) -> Result<(), Error> {
         let mut frame = Vec::with_capacity(data.len() + 5);
         frame.extend([if data.len() == 1024 { STX } else { SOH }, number, !number]);
         frame.extend(data);
         frame.extend(&check.stamp(data)[..check.len()]);
-        if streaming {
-            return self.write(&frame).await;
+        match delivery {
+            Delivery::Acknowledged => self.acknowledged(&frame).await,
+            Delivery::StreamingHeader => self.write(&frame).await,
+            Delivery::StreamingData => self.write_streaming(&frame).await,
         }
-        self.acknowledged(&frame).await
+    }
+
+    async fn write_streaming(&mut self, frame: &[u8]) -> Result<(), Error> {
+        let write = async {
+            self.output.write_all(frame).await?;
+            self.output.flush().await
+        };
+        let watch = async {
+            loop {
+                let byte = self.input.read_u8().await?;
+                if byte == CAN && self.can {
+                    return Err(Error::Cancelled);
+                }
+                self.can = byte == CAN;
+            }
+        };
+        tokio::select! {
+            biased;
+            result = watch => result,
+            result = write => Ok(result?),
+        }
     }
 
     pub(crate) async fn acknowledged(&mut self, bytes: &[u8]) -> Result<(), Error> {

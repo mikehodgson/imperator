@@ -8,7 +8,7 @@ use tokio::{
 };
 
 pub use crate::block::Error;
-use crate::block::{ACK, CRC, Check, EOT, Link, NAK, RETRIES, SOH, STX};
+use crate::block::{ACK, CRC, Check, Delivery, EOT, Link, NAK, RETRIES, SOH, STX};
 
 /// Xmodem modes as exposed to the caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +74,7 @@ async fn send_inner<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
         }
         let size = if used <= 128 { 128 } else { 1024 };
         data[used..size].fill(0x1a);
-        link.send_packet(number, &data[..size], check, false)
+        link.send_packet(number, &data[..size], check, Delivery::Acknowledged)
             .await?;
         count += used as u64;
         number = number.wrapping_add(1);

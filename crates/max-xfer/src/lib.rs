@@ -7,6 +7,7 @@ mod protocol_log;
 pub mod telnet;
 mod template;
 pub mod xmodem;
+pub mod ymodem;
 pub mod zmodem;
 
 pub use external::{CallerLink, ExternalTransfer, TransferError, TransferReport, command_line};

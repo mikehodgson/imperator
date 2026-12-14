@@ -3,7 +3,10 @@
 
 use std::{path::PathBuf, process::Stdio, time::Duration};
 
-use max_xfer::xmodem::{self, Error, Mode};
+use max_xfer::{
+    xmodem::{self, Error, Mode},
+    ymodem,
+};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _, duplex, split},
     process::Command,
@@ -144,5 +147,108 @@ async fn xmodem_interoperates_with_lrzsz_in_both_directions() {
     assert_eq!(
         std::fs::read(root.path().join("destination.bin")).unwrap(),
         data
+    );
+}
+
+#[tokio::test]
+async fn ymodem_batch_and_streaming_preserve_exact_lengths_after_block_wrap() {
+    let root = tempfile::tempdir().unwrap();
+    let data: Vec<_> = (0..=255).cycle().take(262_301).collect();
+    let first = root.path().join("first.bin");
+    let second = root.path().join("empty.txt");
+    std::fs::write(&first, &data).unwrap();
+    std::fs::write(&second, []).unwrap();
+    let name = format!("{}.bin", "a".repeat(145));
+    let files = [
+        ymodem::SendFile {
+            path: &first,
+            name: &name,
+        },
+        ymodem::SendFile {
+            path: &second,
+            name: "empty.txt",
+        },
+    ];
+    for mode in [ymodem::Mode::Batch, ymodem::Mode::Streaming] {
+        let (sender, receiver) = duplex(201);
+        let (mut sx, mut tx) = split(sender);
+        let (mut rx, mut replies) = split(receiver);
+        let (sending, receiving) = tokio::join!(
+            ymodem::send(&mut sx, &mut tx, &files, LIMIT),
+            ymodem::receive(&mut rx, &mut replies, mode, 2, data.len() as u64, LIMIT)
+        );
+        sending.unwrap();
+        let batch = receiving.unwrap();
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch[0].name, name);
+        assert_eq!(batch[0].size, Some(data.len() as u64));
+        assert_eq!(batch[0].bytes, data);
+        assert!(batch[0].modified.is_some());
+        assert_eq!(batch[1].name, "empty.txt");
+        assert_eq!(batch[1].bytes, [] as [u8; 0]);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires independent lrzsz sb and rb"]
+async fn ymodem_interoperates_with_lrzsz_batches_and_streaming_sender() {
+    let from = tempfile::tempdir().unwrap();
+    let into = tempfile::tempdir().unwrap();
+    let first = from.path().join("first.bin");
+    let second = from.path().join("second.bin");
+    let data: Vec<_> = (0..=255).cycle().take(7063).collect();
+    std::fs::write(&first, &data).unwrap();
+    std::fs::write(&second, [0x1a, 0x0d, 0x00, 0xff]).unwrap();
+    for mode in [ymodem::Mode::Batch, ymodem::Mode::Streaming] {
+        let mut sb = peer("sb")
+            .args(["-qb", "first.bin", "second.bin"])
+            .current_dir(from.path())
+            .spawn()
+            .unwrap();
+        let batch = ymodem::receive(
+            &mut sb.stdout.take().unwrap(),
+            &mut sb.stdin.take().unwrap(),
+            mode,
+            2,
+            8192,
+            LIMIT,
+        )
+        .await
+        .unwrap();
+        assert!(timeout(LIMIT, sb.wait()).await.unwrap().unwrap().success());
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch[0].name, "first.bin");
+        assert_eq!(batch[0].bytes, data);
+        assert!(batch[0].modified.is_some());
+        assert_eq!(batch[1].bytes, [0x1a, 0x0d, 0x00, 0xff]);
+    }
+
+    let mut rb = peer("rb")
+        .arg("-qb")
+        .current_dir(into.path())
+        .spawn()
+        .unwrap();
+    ymodem::send(
+        &mut rb.stdout.take().unwrap(),
+        &mut rb.stdin.take().unwrap(),
+        &[
+            ymodem::SendFile {
+                path: &first,
+                name: "first.bin",
+            },
+            ymodem::SendFile {
+                path: &second,
+                name: "second.bin",
+            },
+        ],
+        LIMIT,
+    )
+    .await
+    .unwrap();
+    assert!(timeout(LIMIT, rb.wait()).await.unwrap().unwrap().success());
+    assert_eq!(std::fs::read(into.path().join("first.bin")).unwrap(), data);
+    assert_eq!(
+        std::fs::read(into.path().join("second.bin")).unwrap(),
+        [0x1a, 0x0d, 0x00, 0xff]
     );
 }
