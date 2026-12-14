@@ -24,7 +24,53 @@ FILES.BBS is a CP437 text file. FB reads it one line at a time, using these rule
 - **Fields FB does not take from FILES.BBS.** The uploader is never read from FILES.BBS; it comes from upload records. `FF_OFFLINE` is set when the file is missing from disk, and size and dates also come from the disk.
 - **Not supported by v4.** v4 does not support the "list date" area style, where FB strips a size and date column from the description.
 
-FILES.BBS remains the editable source of truth. The binary files below are generated from it by the FB utility.
+In v3, FILES.BBS is the editable source of truth; the FB utility generates the
+binary files below from it. In v4, [SQLite is authoritative](../decisions/0013-file-catalog-authority.md).
+See [catalogue maintenance](../configuration.md#maintain-file-catalogues) for explicit import and export.
+
+## Caller file desk
+
+References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
+`max/f_locate.c`, `max/f_misc.c`, `max/max_fbbs.c`, and `max/f_con.c`.
+
+- The area list follows the configured divisions and applies area access
+  before presenting their entries. Hidden areas do not appear in ordinary
+  lists. A direct selection can still name a hidden area if access permits.
+- Titles follow catalogue order. Names occupy a 12-column field; the dated
+  layout adds a seven-column size, the file date, and a new-file marker.
+  An unavailable file shows `offline` instead of its size and date. A
+  stored counter (including an explicitly stored zero) precedes the
+  description in brackets. Descriptions wrap at screen width and continue
+  under the description column.
+- Raw mode lists the download directory rather than the catalogue and accepts
+  a filename mask (blank means `*.*`). It shows directories, sizes, and
+  modification dates separately from titles and retains the area boundary.
+- A new-file scan uses the upload date and skips areas marked `NoNew` or
+  excluded from global indexing. The account remembers the last scan time.
+  v4 updates it after a completed scan so cancelling does not lose results,
+  and uses the file date if no upload date is known.
+- `File_Contents` lists members without extracting the archive. In v3
+  `Uses Filename_Format` names the help display for the filename prompt
+  in the upload flow, not the format for catalogue rows. v4 also makes
+  this display available with `?` at file-desk filename and mask prompts.
+- v3 locate checks the filename and description across accessible indexed
+  areas. v4 accepts a case-insensitive substring or a DOS `*`/`?` mask
+  and suppresses hidden, non-indexed, or ACS-restricted results.
+- v3 type limits callers to the current area and refuses binary data.
+  v4 requires an available catalogue entry the caller can access; files
+  with a download password are not previewed. `File_Type` is accepted as
+  an alias for `File_View`. Text is paged as UTF-8 or CP437 with terminal
+  commands disabled. Archive listings use built-in ZIP or a configured
+  `View` command with a private staged copy and bounded output.
+- v3 `File_Tag` keeps a queue across area changes during the call. See
+  `max/f_tag.c`, `max/f_queue.c`, and `max/f_intrin.c`. Callers can add,
+  list, delete by number or range, and clear the queue. v3 estimates
+  transfer time using the connection baud rate and selected protocol.
+  v4 keeps up to 100 entries per session, checks availability again when
+  listing, and estimates time at an illustrative 3,840 bytes/s (v3's
+  local-mode baseline), not the current network speed. Missing or newly
+  restricted entries remain removable but do not contribute to the total.
+  Tagging does not transfer files or affect download accounting.
 
 ## Generated files
 
@@ -94,4 +140,4 @@ v4 keeps file listings in SQLite (`crates/max-store/migrations/0004_files.sql`, 
 | times_dl | `download_count` | |
 | flag | `flags` | `FileFlags` constants; unknown bits are preserved |
 | MAXFILES.IDX (locate) | `files_name` index | DOS `*`/`?` patterns become `LIKE` patterns; a literal prefix uses the index |
-| (none) | `file_queue` | v4 only: each user's queued downloads, in order |
+| (none) | `file_queue` | Storage API for per-account queues; `File_Tag` keeps its queue in memory for the current call |

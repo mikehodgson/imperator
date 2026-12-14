@@ -16,5 +16,6 @@ Each ADR records one decision. To supersede a decision, add a new ADR that refer
 | [ADR-0010](0010-fresh-install-default.md) | Fresh installation is the default; upgrading from v3 is optional | Accepted |
 | [ADR-0011](0011-extended-colour-and-rip.md) | Extended colour model and first-class RIPscrip | Accepted |
 | [ADR-0012](0012-local-message-attachments.md) | Store bounded local message attachments in SQLite | Accepted |
+| [ADR-0013](0013-file-catalog-authority.md) | Make SQLite authoritative for file catalogues | Accepted |
 
 Template: copy any ADR and set its fields: Status (Proposed, Accepted, or Superseded by ADR-xxxx), Context, Decision, and Consequences.

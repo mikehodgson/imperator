@@ -1172,9 +1172,14 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "jiff",
+ "max-config",
  "max-core",
  "max-display",
+ "max-legacy",
  "max-paths",
+ "max-store",
+ "tempfile",
  "tracing",
 ]
 

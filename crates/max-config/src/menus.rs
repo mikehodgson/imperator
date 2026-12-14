@@ -304,6 +304,7 @@ const COMMANDS: &[(&str, MenuCommand)] = &[
     ("file_locate", MenuCommand::FileLocate),
     ("file_titles", MenuCommand::FileTitles),
     ("file_view", MenuCommand::FileView),
+    ("file_type", MenuCommand::FileView),
     ("file_upload", MenuCommand::FileUpload),
     ("file_download", MenuCommand::FileDownload),
     ("file_raw", MenuCommand::FileRaw),

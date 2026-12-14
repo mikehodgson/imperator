@@ -252,6 +252,36 @@ pub enum StringId {
     QwkPackError = 0xf063,
     /// Packet skipped or incompletely received.
     QwkNotDelivered = 0xf064,
+    /// File area selection prompt.
+    FileAreaPrompt = 0xf065,
+    /// A file area or file is absent or inaccessible.
+    FileUnavailable = 0xf066,
+    /// Filename or mask prompt.
+    FileNamePrompt = 0xf067,
+    /// Last new-file scan date prompt.
+    FileSincePrompt = 0xf068,
+    /// Indexed file needs a disk rescan or has gone offline.
+    FileOffline = 0xf069,
+    /// Listing/scan result count.
+    FileMatches = 0xf06a,
+    /// File listing or view failed.
+    FileReadError = 0xf06b,
+    /// File locate prompt.
+    FileLocatePrompt = 0xf06c,
+    /// Binary file cannot be displayed as text.
+    FileBinary = 0xf06d,
+    /// Download queue action prompt.
+    FileTagPrompt = 0xf06e,
+    /// Remove one or more numbered queue entries.
+    FileTagRemove = 0xf06f,
+    /// A file was added to the download queue.
+    FileTagged = 0xf070,
+    /// The file is already in the download queue.
+    FileTagDuplicate = 0xf071,
+    /// The queue cannot accept more entries.
+    FileTagFull = 0xf072,
+    /// Total bytes, estimated seconds, and estimate rate.
+    FileTagTotal = 0xf073,
 }
 
 impl StringId {
@@ -381,6 +411,21 @@ impl StringId {
             Self::QwkSend => "v4_qwk_send",
             Self::QwkPackError => "v4_qwk_pack_error",
             Self::QwkNotDelivered => "v4_qwk_not_delivered",
+            Self::FileAreaPrompt => "v4_file_area_prompt",
+            Self::FileUnavailable => "v4_file_unavailable",
+            Self::FileNamePrompt => "v4_file_name_prompt",
+            Self::FileSincePrompt => "v4_file_since_prompt",
+            Self::FileOffline => "v4_file_offline",
+            Self::FileMatches => "v4_file_matches",
+            Self::FileReadError => "v4_file_read_error",
+            Self::FileLocatePrompt => "v4_file_locate_prompt",
+            Self::FileBinary => "v4_file_binary",
+            Self::FileTagPrompt => "v4_file_tag_prompt",
+            Self::FileTagRemove => "v4_file_tag_remove",
+            Self::FileTagged => "v4_file_tagged",
+            Self::FileTagDuplicate => "v4_file_tag_duplicate",
+            Self::FileTagFull => "v4_file_tag_full",
+            Self::FileTagTotal => "v4_file_tag_total",
         }
     }
 

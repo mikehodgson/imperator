@@ -47,11 +47,20 @@ Menu MESSAGE
     Return "" "B Back to lobby"
 End Menu
 
-; Add file browsing and transfers after their handlers land (M7).
 Menu FILE
     Title File desk
     OptionWidth 28
     Display_File Hlp\Files "" "I About file areas"
+    File_Area "" "A Choose a file area"
+    File_Area "" "] Next file area"
+    File_Area "" "[ Previous file area"
+    File_Titles "" "T List file titles"
+    File_Raw "" "R List directory"
+    File_NewFiles "" "N Scan for new files"
+    File_Contents "" "C List archive contents"
+    File_Locate "" "L Locate files"
+    File_View "" "V View text or archive"
+    File_Tag "" "G Download queue"
     Return "" "B Back to lobby"
 End Menu
 

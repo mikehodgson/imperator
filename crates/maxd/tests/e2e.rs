@@ -37,6 +37,322 @@ fn system() -> tempfile::TempDir {
     dir
 }
 
+async fn file_desk_fixture() -> (tempfile::TempDir, Daemon, i64) {
+    use max_store::files::{self, EntryData, FileData};
+
+    let root = system();
+    std::fs::write(
+        root.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Session Section
+ Uses Filename_Format FileHelp
+End Session Section
+Access Caller
+ Level 0
+End Access
+Access Sysop
+ Level 100
+End Access
+FileArea PUBLIC
+ Download Public
+ Type DateAuto
+End FileArea
+FileDivisionBegin EXTRA Caller unused Extra downloads
+FileArea SECOND
+ Download Second
+End FileArea
+FileDivisionEnd
+FileArea SKIP
+ Download Second
+ Type NoNew
+End FileArea
+FileArea STAFF
+ ACS Sysop
+ Download Second
+End FileArea
+Menu MAIN
+ File_Area "" "A Choose file area"
+ File_Titles "" "T Titles"
+ File_Raw "" "R Directory"
+ File_NewFiles "" "N New files"
+ File_Contents "" "C Contents"
+ File_Locate "" "L Locate"
+ File_Type "" "V View"
+ File_Tag "" "G Download queue"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    write_file_desk_fixtures(root.path());
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    let caller = add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(|db| {
+            for (tag, name, description) in [
+                ("PUBLIC", "manual.zip", "Equipment guide"),
+                ("EXTRA.SECOND", "notes.txt", "Equipment notes"),
+                ("SKIP", "skip.zip", "Omit this from new files"),
+                ("STAFF", "staff.zip", "Staff equipment"),
+                ("EXTRA.SECOND", "binary.dat", "Binary document"),
+                ("EXTRA.SECOND", "legacy.mock", "Configured archive"),
+                ("PUBLIC", "guarded.zip", "Sensitive equipment"),
+            ] {
+                let area = files::ensure_area(db, tag)?;
+                files::append(
+                    db,
+                    area,
+                    &EntryData::File(FileData {
+                        name: name.into(),
+                        size: Some(1024),
+                        file_date: Some("2026-01-02T00:00:00".parse().unwrap()),
+                        description: vec![description.into()],
+                        access: (name == "guarded.zip").then(|| "Sysop".into()),
+                        ..FileData::default()
+                    }),
+                )?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (root, daemon, caller)
+}
+
+fn write_file_desk_fixtures(root: &Path) {
+    std::fs::write(root.join("FileHelp.bbs"), b"Use a catalogue filename.").unwrap();
+    std::fs::create_dir(root.join("Public")).unwrap();
+    std::fs::create_dir(root.join("Second")).unwrap();
+    std::fs::write(root.join("Public").join("disk-only.txt"), b"Raw file").unwrap();
+    let packet = max_session::qwk::archive(&max_session::qwk::Files::from([(
+        "CONTENTS.TXT".into(),
+        b"Fixture".to_vec(),
+    )]))
+    .unwrap();
+    std::fs::write(root.join("Public").join("manual.zip"), packet).unwrap();
+    std::fs::write(
+        root.join("Second").join("notes.txt"),
+        b"A file in the second area",
+    )
+    .unwrap();
+    std::fs::write(root.join("Second").join("binary.dat"), b"text\0binary").unwrap();
+    let view = if cfg!(windows) {
+        "cmd.exe /d /c type %a"
+    } else {
+        "cat %a"
+    };
+    std::fs::write(
+        root.join("compress.cfg"),
+        format!("Archiver Mock\n Extension MOCK\n View {view}\nEnd\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Second").join("legacy.mock"),
+        b"FILE.SCR in configured archive",
+    )
+    .unwrap();
+}
+
+async fn file_desk_login(daemon: &Daemon) -> TcpStream {
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    client
+}
+
+#[tokio::test]
+async fn file_desk_lists_and_scans_accessible_areas_and_persists_selection() {
+    let (_root, daemon, id) = file_desk_fixture().await;
+    let mut client = file_desk_login(&daemon).await;
+    let titles = menu_dialog(&mut client, "t", &[]).await;
+    assert!(titles.contains("manual.zip"));
+    assert!(!titles.contains("disk-only.txt"));
+    let raw = menu_dialog(
+        &mut client,
+        "r",
+        &[
+            ("Filename or mask", "?"),
+            ("Use a catalogue filename.", "*.TXT"),
+        ],
+    )
+    .await;
+    assert!(raw.contains("disk-only.txt"));
+    assert!(!raw.contains("manual.zip"));
+    let archive = menu_dialog(&mut client, "c", &[("Filename or mask", "MANUAL.ZIP")]).await;
+    assert!(archive.contains("CONTENTS.TXT"));
+    let scan = menu_dialog(&mut client, "n", &[("New files since", "2026-01-01")]).await;
+    assert!(scan.contains("manual.zip"));
+    assert!(scan.contains("notes.txt"));
+    assert!(!scan.contains("skip.zip"));
+    assert!(!scan.contains("staff.zip"));
+    let again = menu_dialog(&mut client, "n", &[("New files since", "")]).await;
+    assert!(again.contains("0 file(s) found."));
+    let areas = menu_dialog(
+        &mut client,
+        "a",
+        &[
+            ("File area name or number", "EXTRA"),
+            ("File area name or number", "1"),
+        ],
+    )
+    .await;
+    assert!(!areas.contains("STAFF"));
+    let stored = daemon
+        .database()
+        .read_async(move |db| users::get_active(db, id))
+        .await
+        .unwrap();
+    assert_eq!(stored.file_area, "EXTRA.SECOND");
+    assert!(stored.new_files_since.is_some());
+    let titles = menu_dialog(&mut client, "t", &[]).await;
+    assert!(titles.contains("notes.txt"));
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_desk_locate_and_view_respect_area_and_file_access() {
+    let (_root, daemon, _) = file_desk_fixture().await;
+    let mut client = file_desk_login(&daemon).await;
+    let results = menu_dialog(
+        &mut client,
+        "l",
+        &[("Search by filename mask", "EQUIPMENT")],
+    )
+    .await;
+    assert!(
+        results.contains("manual.zip") && results.contains("notes.txt"),
+        "{results}"
+    );
+    assert!(
+        !results.contains("guarded.zip") && !results.contains("staff.zip"),
+        "{results}"
+    );
+    let results = menu_dialog(&mut client, "l", &[("Search by filename mask", "N?TES.*")]).await;
+    assert!(
+        results.contains("notes.txt") && results.contains("1 file(s) found."),
+        "{results}"
+    );
+    menu_dialog(
+        &mut client,
+        "a",
+        &[("File area name or number", "EXTRA.SECOND")],
+    )
+    .await;
+    let text = menu_dialog(&mut client, "v", &[("Filename or mask", "notes.txt")]).await;
+    assert!(text.contains("A file in the second area"));
+    let binary = menu_dialog(&mut client, "v", &[("Filename or mask", "binary.dat")]).await;
+    assert!(binary.contains("Binary files cannot be displayed as text."));
+    let archive = menu_dialog(&mut client, "v", &[("Filename or mask", "legacy.mock")]).await;
+    assert!(
+        archive.contains("FILE.SCR in configured archive"),
+        "{archive}"
+    );
+    let path = menu_dialog(
+        &mut client,
+        "v",
+        &[("Filename or mask", r"..\Public\disk-only.txt")],
+    )
+    .await;
+    assert!(path.contains("That file or file area is not available."));
+    drop(client);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_desk_queue_keeps_order_and_totals_across_areas_but_not_calls() {
+    const QUEUE: &str = "Download queue: [A]dd [L]ist [D]elete [C]lear [Q]uit: ";
+    let (root, daemon, _) = file_desk_fixture().await;
+    let second = root.path().join("Second").join("notes.txt");
+    std::fs::write(&second, vec![b'a'; 3841]).unwrap();
+    let mut client = file_desk_login(&daemon).await;
+    let added = queue_dialog(
+        &mut client,
+        &[
+            (QUEUE, "a"),
+            ("Filename or mask", "manual.zip"),
+            (QUEUE, "a"),
+            ("Filename or mask", "MANUAL.ZIP"),
+            (QUEUE, "a"),
+            ("Filename or mask", "guarded.zip"),
+            (QUEUE, "q"),
+        ],
+    )
+    .await;
+    assert!(added.contains("Added to the download queue."));
+    assert!(added.contains("Already in the download queue."));
+    assert!(added.contains("That file or file area is not available."));
+    menu_dialog(
+        &mut client,
+        "a",
+        &[("File area name or number", "EXTRA.SECOND")],
+    )
+    .await;
+    let list = queue_dialog(
+        &mut client,
+        &[
+            (QUEUE, "a"),
+            ("Filename or mask", "notes.txt"),
+            (QUEUE, "l"),
+            (QUEUE, "q"),
+        ],
+    )
+    .await;
+    let first_size = std::fs::metadata(root.path().join("Public").join("manual.zip"))
+        .unwrap()
+        .len();
+    assert!(list.contains("1  PUBLIC / manual.zip"), "{list}");
+    assert!(list.contains("2  EXTRA.SECOND / notes.txt  3841"), "{list}");
+    assert!(
+        list.contains(&format!(
+            "Queue: {} bytes, estimated 2 s at 3840 bytes/s.",
+            first_size + 3841
+        )),
+        "{list}"
+    );
+    std::fs::remove_file(second).unwrap();
+    let list = queue_dialog(
+        &mut client,
+        &[
+            (QUEUE, "l"),
+            (QUEUE, "d"),
+            ("Remove queue number", "1"),
+            (QUEUE, "l"),
+            (QUEUE, "q"),
+        ],
+    )
+    .await;
+    assert!(
+        list.contains("2  offline") && list.contains("1  offline"),
+        "{list}"
+    );
+    assert!(list.contains("Queue: 0 bytes, estimated 0 s"), "{list}");
+    drop(client);
+    let mut next = file_desk_login(&daemon).await;
+    let list = queue_dialog(&mut next, &[(QUEUE, "l"), (QUEUE, "q")]).await;
+    assert!(
+        list.contains("Queue: 0 bytes") && !list.contains("offline"),
+        "{list}"
+    );
+    drop(next);
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+async fn queue_dialog(client: &mut TcpStream, answers: &[(&str, &str)]) -> String {
+    send_line(client, "g").await;
+    let mut output = String::new();
+    for (prompt, answer) in answers {
+        output.push_str(&read_until(client, prompt).await);
+        send_line(client, answer).await;
+    }
+    output.push_str(&read_until(client, "Select an option: ").await);
+    output
+}
+
 async fn read_until<R: AsyncRead + Unpin>(reader: &mut R, needle: &str) -> String {
     let mut text = Vec::new();
     let mut buffer = [0u8; 1024];

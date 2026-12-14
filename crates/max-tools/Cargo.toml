@@ -12,9 +12,14 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+jiff.workspace = true
+max-config.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
 max-display.workspace = true
+max-legacy.workspace = true
 max-paths.workspace = true
+max-store.workspace = true
+tempfile.workspace = true
 tracing.workspace = true
 
 [lints]
