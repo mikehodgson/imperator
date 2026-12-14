@@ -1,5 +1,9 @@
 mod operations;
 mod upload;
+pub(super) use upload::{
+    MAX_DIZ_BYTES, MAX_UPLOAD_BYTES, TRANSFER_LIMIT as UPLOAD_TIME_LIMIT, UploadOutcome,
+    clean_description,
+};
 
 use std::time::Duration;
 use std::{fmt::Write as _, fs, path::PathBuf};
@@ -81,7 +85,7 @@ impl FileDateStyle {
     }
 }
 
-impl Session<'_> {
+impl<'a> Session<'a> {
     pub(super) async fn file_desk<R, W>(
         &mut self,
         login: &Login,
@@ -127,7 +131,7 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn file_entries(&self, user: &User) -> Vec<AreaEntryRef<'_>> {
+    pub(super) fn file_entries(&self, user: &User) -> Vec<AreaEntryRef<'a>> {
         fn collect<'a>(
             entries: &'a [AreaEntry<FileArea>],
             access: &max_core::access::AccessEvaluator,

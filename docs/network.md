@@ -122,6 +122,19 @@ The BBS checks daily file and byte limits and the upload/download ratio
 before opening a file. A complete read followed by a successful close
 updates the file counter, user totals, caller record, and system log.
 
+Upload new files to `/upload/<area>/<filename>`, using the qualified area
+tag for a nested area (for example, `/upload/EXTRA.SECOND/file.zip`).
+`/upload` lists the areas that accept uploads; the area directories are
+write-only destinations, not another download catalogue. A successful
+close publishes a sequential upload of at most 64 MiB within 120 seconds.
+The terminal upload rules also apply here: duplicates and restricted
+file types are rejected, `FILE_ID.DIZ` supplies the description when
+available, and `Upload Check Virus` failures are quarantined. If there
+is no DIZ, the catalogue gets a `Description pending.` placeholder.
+The uploader can replace it once by putting a nonempty UTF-8 text file
+(up to 16 KiB) at `/upload/<area>/descriptions/<filename>`. Use the
+uploaded file's name, including its extension, for `<filename>`.
+
 ## Nodes, limits, and bans (REQ-NET-04, REQ-NET-07)
 
 Each caller who completes the transport handshake gets the lowest free

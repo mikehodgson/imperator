@@ -24,8 +24,10 @@ use tokio::{
 };
 
 mod catalogue;
+mod upload;
 
 use self::catalogue::{Download, Entry, components};
+use self::upload::Upload;
 use super::{Login, Session, message_actions::same_access, message_browse::QwkPacket};
 use crate::call::Boundary;
 
@@ -109,6 +111,13 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
 
 enum Location<'a> {
     Catalogue(&'a str),
+    UploadRoot,
+    UploadArea(&'a str),
+    UploadFile {
+        area: &'a str,
+        name: &'a str,
+        description: bool,
+    },
     QwkDirectory,
     Packet,
     Reply,
@@ -118,6 +127,7 @@ enum Open {
     Directory(VecDeque<File>),
     Download { packet: QwkPacket, prefix: usize },
     Catalogue(Download),
+    FileUpload(Upload),
     Upload { bytes: Vec<u8>, failed: bool },
 }
 
@@ -140,6 +150,25 @@ impl OfflineFiles {
     fn location<'a>(&self, path: &'a SftpString) -> Result<Location<'a>, StatusReply> {
         let path = path.as_str();
         let parts = components(path)?;
+        if let [root, rest @ ..] = parts.as_slice()
+            && root.eq_ignore_ascii_case("upload")
+        {
+            return match rest {
+                [] => Ok(Location::UploadRoot),
+                [area] => Ok(Location::UploadArea(area)),
+                [area, name] => Ok(Location::UploadFile {
+                    area,
+                    name,
+                    description: false,
+                }),
+                [area, "descriptions", name] => Ok(Location::UploadFile {
+                    area,
+                    name,
+                    description: true,
+                }),
+                _ => Err(StatusCode::NoSuchFile.into()),
+            };
+        }
         let mut parts = parts.into_iter();
         if !parts
             .next()
@@ -256,6 +285,16 @@ impl Handler for OfflineFiles {
         self.refresh_caller().await?;
         let name = match self.location(&path)? {
             Location::Catalogue(path) => self.catalogue(path)?.0,
+            Location::UploadRoot => "/upload".into(),
+            Location::UploadArea(area) => format!("/upload/{}", self.upload_area(area)?.name),
+            Location::UploadFile {
+                area,
+                name,
+                description,
+            } => {
+                let prefix = if description { "descriptions/" } else { "" };
+                format!("/upload/{}/{prefix}{name}", self.upload_area(area)?.name)
+            }
             Location::QwkDirectory => "/qwk".into(),
             Location::Packet => format!("/qwk/{}", self.filename("QWK")),
             Location::Reply => format!("/qwk/{}", self.filename("REP")),
@@ -275,13 +314,19 @@ impl Handler for OfflineFiles {
                     file_attributes(self.lookup_file(area, name).await?.size, false)
                 }
             },
-            Location::QwkDirectory => dir_attributes(),
+            Location::UploadRoot | Location::QwkDirectory => dir_attributes(),
+            Location::UploadArea(area) => {
+                self.upload_area(area)?;
+                dir_attributes()
+            }
             Location::Packet => {
                 self.load_packet().await?;
                 let packet = self.packet.as_ref().ok_or(StatusCode::NoSuchFile)?;
                 file_attributes(packet.bytes.len() as u64, false)
             }
-            Location::Reply => return Err(StatusCode::NoSuchFile.into()),
+            Location::Reply | Location::UploadFile { .. } => {
+                return Err(StatusCode::NoSuchFile.into());
+            }
         };
         Ok(Attrs { id, attrs })
     }
@@ -295,6 +340,11 @@ impl Handler for OfflineFiles {
         self.refresh_caller().await?;
         let entries = match self.location(&path)? {
             Location::Catalogue(path) => self.list_catalogue(&self.catalogue(path)?.0).await?,
+            Location::UploadRoot => self.list_uploads()?,
+            Location::UploadArea(area) => {
+                self.upload_area(area)?;
+                Vec::new()
+            }
             Location::QwkDirectory => {
                 self.load_packet().await?;
                 self.packet
@@ -347,6 +397,19 @@ impl Handler for OfflineFiles {
                 }
                 Open::Catalogue(self.open_catalogue(path).await?)
             }
+            Location::UploadFile {
+                area,
+                name,
+                description,
+            } if flags.contains(OpenFlags::WRITE | OpenFlags::CREATE)
+                && !flags.intersects(OpenFlags::READ | OpenFlags::APPEND)
+                && !self
+                    .handles
+                    .values()
+                    .any(|value| matches!(value, Open::FileUpload(_))) =>
+            {
+                Open::FileUpload(self.open_upload(area, name, description)?)
+            }
             Location::Packet
                 if flags.bits() == OpenFlags::READ.bits()
                     && !self
@@ -380,6 +443,7 @@ impl Handler for OfflineFiles {
         let attrs = match self.handles.get(&handle).ok_or(StatusCode::Failure)? {
             Open::Directory(_) => dir_attributes(),
             Open::Catalogue(file) => file_attributes(file.size(), false),
+            Open::FileUpload(upload) => file_attributes(upload.len(), true),
             Open::Download { packet, .. } => file_attributes(packet.bytes.len() as u64, false),
             Open::Upload { bytes, .. } => file_attributes(bytes.len() as u64, true),
         };
@@ -418,21 +482,27 @@ impl Handler for OfflineFiles {
         offset: u64,
         data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
-        let Some(Open::Upload { bytes, failed }) = self.handles.get_mut(&handle) else {
-            return Err(StatusCode::PermissionDenied.into());
-        };
-        if *failed || offset != bytes.len() as u64 || data.len() > MAX_PACKET_BYTES - bytes.len() {
-            *failed = true;
-            return Err(
-                StatusCode::Failure.with_message("REP writes must be sequential and at most 8 MiB")
-            );
+        match self.handles.get_mut(&handle) {
+            Some(Open::FileUpload(upload)) => upload.write(offset, &data)?,
+            Some(Open::Upload { bytes, failed }) => {
+                if *failed
+                    || offset != bytes.len() as u64
+                    || data.len() > MAX_PACKET_BYTES - bytes.len()
+                {
+                    *failed = true;
+                    return Err(StatusCode::Failure
+                        .with_message("REP writes must be sequential and at most 8 MiB"));
+                }
+                bytes.extend(data);
+            }
+            _ => return Err(StatusCode::PermissionDenied.into()),
         }
-        bytes.extend(data);
         Ok(success(id, String::new()))
     }
 
     async fn close(&mut self, id: u32, handle: SftpHandle) -> Result<Status, Self::Error> {
         match self.handles.remove(&handle).ok_or(StatusCode::Failure)? {
+            Open::FileUpload(upload) => self.finish_upload(upload).await?,
             Open::Catalogue(download) => {
                 if let Some(file) = download.finish() {
                     self.record_download(file, "sftp").await?;

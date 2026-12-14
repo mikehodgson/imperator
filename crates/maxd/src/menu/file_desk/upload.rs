@@ -1,6 +1,6 @@
 use std::{
     io::{self, Read as _},
-    path::Path,
+    path::{Path, PathBuf},
     pin::Pin,
     task::{Context, Poll},
     time::Duration,
@@ -27,14 +27,20 @@ use crate::login::{Login, LoginIo};
 
 use super::{super::Session as MenuSession, prompt_line, safe_line, unavailable};
 
-const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
+pub(in crate::menu) const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
 const MAX_UPLOAD_FILES: usize = 32;
-const MAX_DIZ_BYTES: u64 = 16 * 1024;
+pub(in crate::menu) const MAX_DIZ_BYTES: u64 = 16 * 1024;
 const MAX_DESCRIPTION_LINES: usize = 32;
-const TRANSFER_LIMIT: Duration = Duration::from_secs(120);
+pub(in crate::menu) const TRANSFER_LIMIT: Duration = Duration::from_secs(120);
+
+pub(in crate::menu) enum UploadOutcome {
+    Published,
+    Unavailable,
+    Quarantined,
+}
 
 struct UploadDetails {
-    description: Vec<String>,
+    description: Option<Vec<String>>,
     reward_percent: u16,
     elapsed: Duration,
 }
@@ -80,12 +86,27 @@ impl MenuSession<'_> {
         let mut uploaded = 0usize;
         let mut reward_elapsed = elapsed;
         for staged in received {
-            if self
-                .publish_upload(login, io, user, area, staged, reward_elapsed)
+            match self
+                .system
+                .publish_upload(login, user, area, staged, reward_elapsed, async || {
+                    upload_description_prompt(login, io).await.map(Some)
+                })
                 .await?
             {
-                uploaded += 1;
-                reward_elapsed = Duration::ZERO;
+                UploadOutcome::Published => {
+                    uploaded += 1;
+                    reward_elapsed = Duration::ZERO;
+                }
+                UploadOutcome::Quarantined => {
+                    io.prompt(
+                        &login.displays,
+                        StringId::FileUploadRejected,
+                        &[],
+                        b"\r\nThe upload could not be verified and was quarantined.\r\n",
+                    )
+                    .await?;
+                }
+                UploadOutcome::Unavailable => {}
             }
         }
         if uploaded == 0 {
@@ -141,28 +162,20 @@ impl MenuSession<'_> {
         }
         Ok(Some(staged))
     }
+}
 
-    async fn publish_upload<R, W>(
-        &mut self,
+impl super::super::Menus {
+    pub(in crate::menu) async fn publish_upload(
+        &self,
         login: &Login,
-        io: &mut LoginIo<R, W>,
         user: &mut User,
         area: &FileArea,
         staged: zmodem::StagedFile,
         transfer_elapsed: Duration,
-    ) -> Result<bool>
-    where
-        R: AsyncRead + Unpin + Send,
-        W: AsyncWrite + Unpin + Send,
-    {
-        let Some(class) = self
-            .system
-            .access_classes
-            .iter()
-            .filter(|class| class.level <= user.priv_level)
-            .max_by_key(|class| class.level)
-        else {
-            return Ok(false);
+        fallback_description: impl AsyncFnOnce() -> Result<Option<Vec<String>>>,
+    ) -> Result<UploadOutcome> {
+        let Some(class) = self.file_access_class(user) else {
+            return Ok(UploadOutcome::Unavailable);
         };
         let reward_percent = class.upload_reward_percent;
         if !class.access_flags.contains(AccessFlag::UploadAny)
@@ -172,45 +185,44 @@ impl MenuSession<'_> {
                     .is_some_and(|value| value.eq_ignore_ascii_case(extension))
             })
         {
-            return Ok(false);
+            return Ok(UploadOutcome::Unavailable);
         }
         if upload_duplicate(&login.database, &staged.name).await? {
-            return Ok(false);
+            return Ok(UploadOutcome::Unavailable);
         }
         let description = match self.upload_description(&staged).await {
-            Ok(Some(description)) => description,
-            Ok(None) => upload_description_prompt(login, io).await?,
+            Ok(Some(description)) => Some(description),
+            Ok(None) => fallback_description().await?,
             Err(error) => {
                 tracing::warn!(%error, "could not extract upload description");
-                upload_description_prompt(login, io).await?
+                fallback_description().await?
             }
         };
-        if let Some(command) = &self.system.upload_scan_command
-            && let Err(error) = run_upload_check(&self.system.paths, command, &staged).await
+        if let Some(command) = &self.upload_scan_command
+            && let Err(error) = run_upload_check(&self.paths, command, &staged).await
         {
             let quarantine = staged.quarantine();
             tracing::warn!(%error, path = %quarantine.display(), "upload scan failed; file quarantined");
-            io.prompt(
-                &login.displays,
-                StringId::FileUploadRejected,
-                &[],
-                b"\r\nThe upload could not be verified and was quarantined.\r\n",
+            return Ok(UploadOutcome::Quarantined);
+        }
+        let published = self
+            .insert_uploaded_file(
+                login,
+                user,
+                area,
+                &staged,
+                UploadDetails {
+                    description,
+                    reward_percent,
+                    elapsed: transfer_elapsed,
+                },
             )
             .await?;
-            return Ok(false);
-        }
-        self.insert_uploaded_file(
-            login,
-            user,
-            area,
-            &staged,
-            UploadDetails {
-                description,
-                reward_percent,
-                elapsed: transfer_elapsed,
-            },
-        )
-        .await
+        Ok(if published {
+            UploadOutcome::Published
+        } else {
+            UploadOutcome::Unavailable
+        })
     }
 
     async fn upload_description(&self, staged: &zmodem::StagedFile) -> Result<Option<Vec<String>>> {
@@ -229,7 +241,7 @@ impl MenuSession<'_> {
         else {
             return Ok(None);
         };
-        let Some(archiver) = self.system.preferences.archivers.iter().find(|archiver| {
+        let Some(archiver) = self.preferences.archivers.iter().find(|archiver| {
             archiver.extension.as_deref().is_some_and(|value| {
                 value
                     .trim_start_matches('.')
@@ -238,11 +250,11 @@ impl MenuSession<'_> {
         }) else {
             return Ok(None);
         };
-        extract_external_description(&self.system.paths, archiver, staged).await
+        extract_external_description(&self.paths, archiver, staged).await
     }
 
     async fn insert_uploaded_file(
-        &mut self,
+        &self,
         login: &Login,
         user: &mut User,
         area: &FileArea,
@@ -250,28 +262,26 @@ impl MenuSession<'_> {
         details: UploadDetails,
     ) -> Result<bool> {
         let upload = area.upload.as_deref().context("missing upload directory")?;
-        let paths = self.system.paths.clone();
-        let upload_path = paths.resolve_existing(upload)?;
-        let destination = paths.resolve(&format!(
-            "{}\\{}",
-            upload.trim_end_matches(['\\', '/']),
-            staged.name
-        ))?;
-        ensure!(destination.parent() == Some(upload_path.as_path()));
-        let source = staged.path().to_path_buf();
-        let target = destination.clone();
+        let destination = install_upload(&self.paths, upload, staged).await?;
         let size = staged.size;
-        tokio::task::spawn_blocking(move || copy_new_file(&source, &target)).await??;
         let name = staged.name.clone();
         let area_tag = area.name.clone();
         let uploader = user.name.clone();
         let snapshot = user.clone();
+        let pending = details.description.is_none();
         let file = FileData {
             name: name.clone(),
             size: Some(size),
             upload_date: Some(ZonedDateTime::now().datetime()),
             uploader: Some(uploader),
-            description: details.description,
+            path: area.upload.clone().filter(|upload| {
+                area.download
+                    .as_deref()
+                    .is_none_or(|download| !download.eq_ignore_ascii_case(upload))
+            }),
+            description: details
+                .description
+                .unwrap_or_else(|| vec![files::PENDING_DESCRIPTION.into()]),
             ..FileData::default()
         };
         let account_id = user.id;
@@ -296,7 +306,10 @@ impl MenuSession<'_> {
                 {
                     return Ok(None);
                 }
-                files::append(db, area.id, &EntryData::File(file))?;
+                let entry = files::append(db, area.id, &EntryData::File(file))?;
+                if pending {
+                    files::mark_description_pending(db, entry.id, account_id)?;
+                }
                 account.stats.kb_uploaded = account.stats.kb_uploaded.saturating_add(kilobytes);
                 account.stats.files_uploaded = account.stats.files_uploaded.saturating_add(1);
                 account.stats.minutes_added_today =
@@ -337,6 +350,26 @@ impl MenuSession<'_> {
         );
         Ok(true)
     }
+}
+
+async fn install_upload(
+    paths: &SysPath,
+    upload: &str,
+    staged: &zmodem::StagedFile,
+) -> Result<PathBuf> {
+    let paths = paths.clone();
+    let upload = upload.to_owned();
+    let source = staged.path().to_path_buf();
+    let name = staged.name.clone();
+    tokio::task::spawn_blocking(move || {
+        let upload_path = paths.resolve_existing(&upload)?;
+        let destination =
+            paths.resolve(&format!("{}\\{name}", upload.trim_end_matches(['\\', '/'])))?;
+        ensure!(destination.parent() == Some(upload_path.as_path()));
+        copy_new_file(&source, &destination)?;
+        Ok(destination)
+    })
+    .await?
 }
 
 async fn receive_xmodem<R, W>(
@@ -611,6 +644,10 @@ fn read_description_file(path: &Path) -> Result<Option<Vec<String>>> {
 
 fn description_lines(bytes: &[u8]) -> Option<Vec<String>> {
     let text = Charset::Cp437.decode(bytes, ControlMode::Text).ok()?;
+    clean_description(&text)
+}
+
+pub(in crate::menu) fn clean_description(text: &str) -> Option<Vec<String>> {
     let lines: Vec<_> = text
         .lines()
         .take(MAX_DESCRIPTION_LINES)

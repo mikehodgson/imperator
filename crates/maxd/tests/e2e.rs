@@ -52,6 +52,7 @@ Access Caller
  Level 0
  FileLimit 200
  FileCountLimit 1
+ UploadReward 6000
 End Access
 Access Sysop
  Level 100
@@ -1529,6 +1530,123 @@ async fn sftp_lists_and_charges_only_completed_catalogue_downloads() {
             let area = files::area_by_tag(db, "EXTRA.SECOND")?.unwrap();
             let entry = files::find(db, area.id, "notes.txt")?.unwrap();
             assert_eq!(entry.data.as_file().unwrap().download_count, 1);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "checks upload and description ownership in one live session"
+)]
+async fn sftp_put_uses_the_shared_upload_pipeline() {
+    use max_store::files;
+    use russh_sftp::protocol::OpenFlags;
+
+    let (root, daemon, caller) = file_desk_fixture().await;
+    let (_client, sftp) = qwk_sftp(
+        daemon.address(Transport::Ssh).unwrap(),
+        "Ada Lovelace",
+        "analytical-engine",
+    )
+    .await;
+    let areas: Vec<_> = sftp
+        .read_dir("/upload")
+        .await
+        .unwrap()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert_eq!(areas, ["PUBLIC"]);
+    for path in [
+        "/upload/EXTRA.SECOND/no.txt",
+        "/upload/PUBLIC/../no.txt",
+        "/upload/PUBLIC/notes.txt",
+        "/upload/PUBLIC/unsafe.rbs",
+    ] {
+        assert!(
+            sftp.write(path, b"must not publish").await.is_err(),
+            "{path}"
+        );
+    }
+
+    let bytes = upload_archive(b"SSH upload\r\nSecond line\r\n");
+    let flags = OpenFlags::WRITE | OpenFlags::CREATE;
+    let mut upload = sftp
+        .open_with_flags("/upload/PUBLIC/packet.zip", flags)
+        .await
+        .unwrap();
+    upload.write_all(&bytes).await.unwrap();
+    let directory = root.path().join("Public");
+    assert!(!directory.join("packet.zip").exists());
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    upload.close().await.unwrap();
+    assert_eq!(std::fs::read(directory.join("packet.zip")).unwrap(), bytes);
+    sftp.write("/upload/public/no-diz.txt", b"just text")
+        .await
+        .unwrap();
+    daemon
+        .database()
+        .write_async(|db| {
+            let other = User::new(
+                "Other Caller",
+                PasswordHash::hash("other password").unwrap(),
+                jiff::ZonedDateTime::now().datetime(),
+            );
+            users::insert(db, &other)
+        })
+        .await
+        .unwrap();
+    let (_other, other) = qwk_sftp(
+        daemon.address(Transport::Ssh).unwrap(),
+        "Other Caller",
+        "other password",
+    )
+    .await;
+    let description = "/upload/PUBLIC/descriptions/no-diz.txt";
+    assert!(other.write(description, b"Not my upload").await.is_err());
+    other.close().await.unwrap();
+    sftp.write(description, b"Updated description\r\n")
+        .await
+        .unwrap();
+    assert!(sftp.write(description, b"Already described").await.is_err());
+    assert!(
+        sftp.write(
+            "/upload/PUBLIC/descriptions/packet.zip",
+            b"Already has a DIZ"
+        )
+        .await
+        .is_err()
+    );
+    let mut interrupted = sftp
+        .open_with_flags("/upload/PUBLIC/incomplete.txt", flags)
+        .await
+        .unwrap();
+    interrupted.write_all(b"unfinished").await.unwrap();
+    sftp.close().await.unwrap();
+    drop(interrupted);
+    let database = daemon.database().clone();
+    daemon
+        .shutdown("test shutdown", Duration::from_secs(2))
+        .await;
+
+    assert!(!directory.join("incomplete.txt").exists());
+    database
+        .read_async(move |db| {
+            let user = users::get_active(db, caller)?;
+            assert_eq!((user.stats.files_uploaded, user.stats.kb_uploaded), (2, 2));
+            assert!(user.stats.minutes_added_today >= 1);
+            let last = callers::for_user(db, caller, 1)?.remove(0).data;
+            assert_eq!((last.files_up, last.kb_up), (2, 2));
+            let area = files::area_by_tag(db, "PUBLIC")?.unwrap();
+            for (name, description) in [
+                ("packet.zip", vec!["SSH upload", "Second line"]),
+                ("no-diz.txt", vec!["Updated description"]),
+            ] {
+                let file = files::find(db, area.id, name)?.unwrap();
+                assert_eq!(file.data.as_file().unwrap().description, description);
+            }
             Ok(())
         })
         .await

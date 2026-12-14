@@ -42,10 +42,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0010_qwk_conferences",
         include_str!("../migrations/0010_qwk_conferences.sql"),
     ),
+    (
+        "0011_upload_descriptions",
+        include_str!("../migrations/0011_upload_descriptions.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 10;
+pub const SCHEMA_VERSION: u32 = 11;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

@@ -143,6 +143,7 @@ impl OfflineFiles {
                 let mut files = Vec::new();
                 if path == "/" {
                     files.push(File::new("qwk", dir_attributes()));
+                    files.push(File::new("upload", dir_attributes()));
                 }
                 files.extend(
                     entries
