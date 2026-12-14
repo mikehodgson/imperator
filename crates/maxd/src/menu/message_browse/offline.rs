@@ -2,7 +2,6 @@ use std::time::Duration;
 
 use jiff::ZonedDateTime;
 use max_config::Archiver;
-use max_net::Control;
 use max_session::qwk::{self, Conference, packing};
 use max_store::{Database, users::UserId};
 use max_xfer::zmodem;
@@ -247,23 +246,24 @@ impl Session<'_> {
         };
         let name = format!("{}.QWK", self.system.preferences.packet_id());
         let result = {
-            let control = io.control.clone();
-            let _mode = control.as_ref().map(Control::binary_mode);
-            io.prompt(
-                &login.displays,
-                StringId::QwkSend,
-                &[Param::Text(&name), Param::Text(&packet.count.to_string())],
-                b"\r\nStart a Zmodem download for %s (%s message(s)) now.\r\n",
-            )
-            .await?;
-            zmodem::send_bytes_with_receipt(
-                io.keys.raw_input(),
-                &mut io.writer,
+            let mut transfer = io
+                .begin_transfer(
+                    &login.displays,
+                    "zmodem",
+                    StringId::QwkSend,
+                    &[Param::Text(&name), Param::Text(&packet.count.to_string())],
+                    b"\r\nStart a Zmodem download for %s (%s message(s)) now.\r\n",
+                )
+                .await?;
+            let result = zmodem::send_bytes_with_receipt(
+                &mut transfer.input,
+                &mut transfer.output,
                 &name,
                 &packet.bytes,
                 Duration::from_mins(2),
             )
-            .await
+            .await;
+            transfer.finish(result)
         };
         match result {
             Ok(true) => {

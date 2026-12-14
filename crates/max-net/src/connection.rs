@@ -101,9 +101,10 @@ pub struct Control {
     binary: watch::Sender<(bool, Instant)>,
 }
 
-struct BinaryMode<'a>(&'a Control, bool);
+/// Keeps the stream in binary mode and pauses the idle deadline until dropped.
+pub struct BinaryMode(Control, bool);
 
-impl Drop for BinaryMode<'_> {
+impl Drop for BinaryMode {
     fn drop(&mut self) {
         self.0.set_binary(self.1);
     }
@@ -137,10 +138,10 @@ impl Control {
 
     /// Enables binary mode for the life of the returned guard.
     #[must_use]
-    pub fn binary_mode(&self) -> impl Drop + '_ {
+    pub fn binary_mode(&self) -> BinaryMode {
         let previous = self.is_binary();
         self.set_binary(true);
-        BinaryMode(self, previous)
+        BinaryMode(self.clone(), previous)
     }
 
     /// Whether binary mode is on.

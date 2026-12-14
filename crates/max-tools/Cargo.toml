@@ -19,8 +19,13 @@ max-display.workspace = true
 max-legacy.workspace = true
 max-paths.workspace = true
 max-store.workspace = true
+max-xfer.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["io-std", "rt"] }
 tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["process"] }
 
 [lints]
 workspace = true

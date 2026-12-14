@@ -138,6 +138,28 @@ given, and rejects names or text that would be corrupted in the legacy
 format. Keep SQLite backups: `FILES.BBS` does not preserve access rules,
 passwords, upload history, or dates. See [ADR-0013](decisions/0013-file-catalog-authority.md).
 
+## Run a local transfer
+
+`max-tools transfer` runs the built-in protocols with a local peer connected
+to binary stdin/stdout. Pair those two streams with a terminal emulator or
+protocol program that supports a redirected connection. Do not pipe the
+bytes through a shell that converts text. Progress goes to stderr, not
+stdout.
+
+```text
+max-tools transfer --protocol zmodem send manual.zip
+max-tools transfer --protocol ymodem-g receive downloads
+max-tools transfer --protocol xmodem-crc receive downloads --name manual.zip
+```
+
+Protocol values are `xmodem`, `xmodem-crc`, `xmodem-1k`, `ymodem`, `ymodem-g`,
+and `zmodem`. The receiver requests the Ymodem variant. The output directory
+must already exist. Receives are capped at 64 MiB total; Ymodem accepts at
+most 100 files and Zmodem receives one file. Xmodem preserves padding because
+its wire format does not give the true length. No output file is overwritten,
+and each batch member is saved separately. This tool is for local transfers;
+it does not update BBS catalogues or caller statistics.
+
 ## Pre-login artwork and RIP
 
 ```text

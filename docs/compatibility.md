@@ -69,6 +69,7 @@ The status column uses these values:
 | `BBSDEV.DRP` (new in v4) | `BBSDEV_DRP` environment variable | Version 1.0 writer; socket mode carries decoded terminal bytes. | M10-E01-S01, M10-E01-S03 | TODO |
 | `DOORDROP.INI` (new in v4) | `DOORDROP_INI` environment variable or command-line path | Version 1.0 writer; supports both decoded `socket` and distinct Telnet-framed `telnet` mode. | M10-E01-S01, M10-E01-S03 | TODO |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | IMPLEMENTED: [QWK downloads and ZIP REP uploads](v3-reference/qwk.md) over Zmodem and authenticated SFTP |
+| Built-in transfer protocols | byte stream | [Xmodem and Ymodem](v3-reference/block-modems.md), and [Zmodem with resume](v3-reference/zmodem.md). File-desk commands and accounting remain in M7-E03. | M7-E02 | IMPLEMENTED |
 | Modem/FOSSIL settings, `Answer`, `Baud`, `Busy`, … | `max.ctl` | IGNORED with an informational diagnostic | M1-E02-S02 | IGNORED |
 | Errorlevel exits | events and menus | REPLACED by named actions (ADR) | M8-E03-S01, M10-E01-S04 | TODO |
 | OS/2 and DOS-only features (swap, DLL) | | UNSUPPORTED | — | TODO |

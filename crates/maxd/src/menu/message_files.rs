@@ -4,7 +4,6 @@ use anyhow::Result;
 use max_config::{MenuCommand as C, MessageArea};
 use max_core::charset::ControlMode;
 use max_display::language::StringId;
-use max_net::Control;
 use max_paths::SysPath;
 use max_store::{
     messages::{self, Attachment, Message, MessageData},
@@ -228,24 +227,25 @@ impl Session<'_> {
                 .await;
         };
         let result = {
-            let control = io.control.clone();
-            let _mode = control.as_ref().map(Control::binary_mode);
-            io.prompt(
-                &login.displays,
-                StringId::WriteSend,
-                &[],
-                b"\r\nStart a Zmodem download now.\r\n",
-            )
-            .await?;
-            zmodem::send_bytes(
-                io.keys.raw_input(),
-                &mut io.writer,
+            let mut transfer = io
+                .begin_transfer(
+                    &login.displays,
+                    "zmodem",
+                    StringId::WriteSend,
+                    &[],
+                    b"\r\nStart a Zmodem download now.\r\n",
+                )
+                .await?;
+            let result = zmodem::send_bytes(
+                &mut transfer.input,
+                &mut transfer.output,
                 &file.filename,
                 &file.content,
                 file.modified,
                 TRANSFER_LIMIT,
             )
-            .await
+            .await;
+            transfer.finish(result)
         };
         if let Err(error) = result {
             transfer_error(login, io, &error).await?;
@@ -310,23 +310,24 @@ where
     W: AsyncWrite + Unpin + Send,
 {
     let result = {
-        let control = io.control.clone();
-        let _mode = control.as_ref().map(Control::binary_mode);
-        io.prompt(
-            &login.displays,
-            StringId::WriteReceive,
-            &[],
-            b"\r\nStart a Zmodem upload now.\r\n",
-        )
-        .await?;
-        zmodem::receive(
-            io.keys.raw_input(),
-            &mut io.writer,
+        let mut transfer = io
+            .begin_transfer(
+                &login.displays,
+                "zmodem",
+                StringId::WriteReceive,
+                &[],
+                b"\r\nStart a Zmodem upload now.\r\n",
+            )
+            .await?;
+        let result = zmodem::receive(
+            &mut transfer.input,
+            &mut transfer.output,
             limit,
             TRANSFER_LIMIT,
             None,
         )
-        .await
+        .await;
+        transfer.finish(result)
     };
     match result {
         Ok(file) => Ok(Some(file)),

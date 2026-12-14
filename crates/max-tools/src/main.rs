@@ -1,4 +1,4 @@
-//! Maximus v4 utilities: `mecca`, `mex`, `maxfb`, and `maxtoss` subcommands.
+//! Maximus v4 utilities: display compilation, file maintenance, transfers, and mail tools.
 
 use std::path::{Path, PathBuf};
 
@@ -8,6 +8,7 @@ use max_display::compiler::{SourceKind, compile};
 use max_paths::SysPath;
 
 mod maxfb;
+mod transfer;
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -30,6 +31,8 @@ enum Command {
     Mex,
     /// Maintain file-area indexes (`FILES.BBS`).
     Maxfb(maxfb::Options),
+    /// Run a built-in file transfer over local binary stdin/stdout.
+    Transfer(transfer::Options),
     /// Toss and scan FidoNet mail.
     Maxtoss,
 }
@@ -41,6 +44,7 @@ fn main() -> Result<()> {
         Command::Mecca { source, output } => return mecca(&source, output.as_deref()),
         Command::Mex => "mex",
         Command::Maxfb(options) => return maxfb::run(&options),
+        Command::Transfer(options) => return transfer::run(&options),
         Command::Maxtoss => "maxtoss",
     };
     bail!("`max-tools {name}` is not implemented yet")

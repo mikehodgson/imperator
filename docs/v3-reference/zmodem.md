@@ -23,5 +23,17 @@ name, bytes, and timestamp. It never uses the name as a filesystem path.
 The caller can supply a trusted prefix of that file to resume it. The `sz`
 test exercises resume and rejection of a parent-directory name. The driver
 consumes the final `OO` but leaves any following session input buffered.
-During transfer the session suspends the idle timer and restores text mode
-after success, failure, or cancellation. The call deadline remains in force.
+
+For file-area uploads, `receive_to_area` resolves the sysop's configured
+upload directory under `SysPath` and receives into bounded memory. After
+the wire session completes, it writes the result and reported modification
+time to a private, randomly named staging directory inside that upload
+directory. The sender's basename is metadata only. An abort leaves no
+staged file, and dropping the staged result removes it. Publishing and
+accounting happen after the separate upload-flow checks, not in the protocol.
+
+The session transfer boundary uses transparent Telnet data with IAC doubling,
+or raw SSH channel data. It suspends the idle timer and restores text mode
+after success, failure, or cancellation. The call deadline remains in force
+and EOF while transferring is a carrier loss. Progress is reported to the
+operator log, not injected into the protocol stream.

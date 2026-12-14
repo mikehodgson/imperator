@@ -1,11 +1,13 @@
 //! Drivers for Zmodem over a binary-clean session stream.
 
 use std::{
-    io,
-    path::Path,
+    fs::{FileTimes, OpenOptions},
+    io::{self, Write as _},
+    path::{Path, PathBuf},
     time::{Duration, UNIX_EPOCH},
 };
 
+use max_paths::SysPath;
 use tokio::{
     fs::File,
     io::{
@@ -47,6 +49,9 @@ pub enum Error {
     /// The transfer exceeded the caller's deadline.
     #[error("Zmodem transfer timed out")]
     Timeout,
+    /// The configured upload area could not be resolved within the allowed roots.
+    #[error("Zmodem upload area: {0}")]
+    UploadArea(#[from] max_paths::PathError),
 }
 
 /// Checks a filename without normalizing it into a different name.
@@ -467,6 +472,89 @@ pub struct ReceivedFile {
     pub bytes: Vec<u8>,
     /// Reported modification time in seconds since the Unix epoch.
     pub modified: Option<u32>,
+}
+
+/// A completed upload staged for validation, not published under its wire name.
+#[derive(Debug)]
+pub struct StagedFile {
+    /// Validated portable basename advertised by the sender.
+    pub name: String,
+    /// Actual, verified byte length.
+    pub size: u64,
+    /// Reported modification time in seconds since the Unix epoch, if present.
+    pub modified: Option<u32>,
+    path: PathBuf,
+    _directory: tempfile::TempDir,
+}
+
+impl StagedFile {
+    /// Path to the payload, valid until the staged result is dropped.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// Receive a single bounded file into staging inside a configured upload area.
+///
+/// The caller supplies the trusted area path, not a path from the wire. The
+/// receiver never overwrites an existing file or publishes the uploaded name.
+/// A previously verified prefix may be provided for resumption.
+///
+/// # Errors
+///
+/// Returns any [`receive`] error, an unsafe or missing area path, or a staging I/O error.
+pub async fn receive_to_area<R, W>(
+    input: &mut R,
+    output: &mut W,
+    paths: &SysPath,
+    upload: &str,
+    max_bytes: usize,
+    limit: Duration,
+    prefix: Option<(&str, &[u8])>,
+) -> Result<StagedFile, Error>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let paths = paths.clone();
+    let upload = upload.to_owned();
+    let directory = tokio::task::spawn_blocking(move || {
+        let root = paths.resolve_existing(&upload)?;
+        Ok::<_, Error>(
+            tempfile::Builder::new()
+                .prefix(".max-upload-")
+                .tempdir_in(root)?,
+        )
+    })
+    .await
+    .map_err(io::Error::other)??;
+    let file = receive(input, output, max_bytes, limit, prefix).await?;
+    tokio::task::spawn_blocking(move || stage(file, directory))
+        .await
+        .map_err(io::Error::other)?
+}
+
+fn stage(file: ReceivedFile, directory: tempfile::TempDir) -> Result<StagedFile, Error> {
+    let path = directory.path().join("payload");
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    output.write_all(&file.bytes)?;
+    if let Some(seconds) = file.modified {
+        output.set_times(
+            FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(u64::from(seconds))),
+        )?;
+    }
+    output.sync_all()?;
+    Ok(StagedFile {
+        name: file.name,
+        size: file.bytes.len() as u64,
+        modified: file.modified,
+        path,
+        _directory: directory,
+    })
 }
 
 /// Receives exactly one file into memory, within `max_bytes` and `limit`.
