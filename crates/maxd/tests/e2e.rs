@@ -513,23 +513,31 @@ End Menu
 }
 
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "validates the full QWK-to-REP transaction")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "validates the full QWK-to-REP transaction"
+)]
 async fn qwk_rep_import_replies_to_exported_uid_and_reports_rejects() {
-    use max_session::qwk::{self, Conference, Control};
     use max_store::messages::{self, Attributes, MessageData};
 
     let system = system();
+    std::fs::create_dir(system.path().join("Olr")).unwrap();
+    std::fs::write(system.path().join("Olr").join("hello"), b"Packet welcome").unwrap();
     std::fs::write(
         system.path().join("max.ctl"),
         format!(
             r#"{MAX_CTL}
 Reader Section
   Packet Name reader
+  Work Directory Olr
+  Phone Number 555-0100
+  Max Messages 1
 End Reader Section
 MsgArea LOCAL
   Style Private
 End MsgArea
 Menu MAIN
+  Msg_Browse "" "V Browse"
   Msg_Upload_QWK "" "U Upload replies"
 End Menu
 "#
@@ -538,7 +546,7 @@ End Menu
     .unwrap();
     let daemon = Daemon::start(system.path()).await.unwrap();
     let caller = add_account(&daemon).await;
-    let (area, conference, original) = daemon
+    let (area, original_uid) = daemon
         .database()
         .write_async(move |db| {
             let area = messages::ensure_area(db, "LOCAL")?;
@@ -554,48 +562,22 @@ End Menu
                     ..MessageData::default()
                 },
             )?;
-            let conference = max_store::qwk::conference_for(db, caller, area)?;
-            let original = messages::by_uid(db, area, original.uid)?.unwrap();
-            Ok((area, conference, original))
+            messages::append(
+                db,
+                area,
+                &MessageData {
+                    from_name: "Grace Hopper".into(),
+                    to_name: "Ada Lovelace".into(),
+                    subject: "Unpacked by limit".into(),
+                    body: "Second message".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            messages::tag_area(db, caller, area)?;
+            Ok((area, original.uid))
         })
         .await
         .unwrap();
-    let original_uid = original.uid;
-    let control = Control {
-        id: "READER",
-        bbs: "Test BBS",
-        city: "",
-        phone: "",
-        sysop: "Operator",
-        caller: "Ada Lovelace",
-        created: jiff::ZonedDateTime::now().datetime(),
-    };
-    let packet = qwk::build(
-        &control,
-        &[Conference {
-            number: conference,
-            name: "LOCAL",
-            messages: &[(original, true)],
-        }],
-        qwk::Files::new(),
-        1,
-    )
-    .unwrap();
-    let mut rep = vec![b' '; 128];
-    rep[..6].copy_from_slice(b"READER");
-    let header = &packet["MESSAGES.DAT"][128..256];
-    let mut reply = header.to_vec();
-    reply[21..46].copy_from_slice(&header[46..71]);
-    reply[46..71].copy_from_slice(b"Forged Sender            ");
-    // The offline reader places the packet's immutable message number in the reply field.
-    reply[108..115].copy_from_slice(&header[1..8]);
-    reply.extend_from_slice(b"An offline reply.\xe3Second line.");
-    reply.resize(256, b' ');
-    rep.extend_from_slice(&reply);
-    reply[123..125].copy_from_slice(&250_u16.to_le_bytes());
-    rep.extend_from_slice(&reply);
-    let bytes = qwk::archive(&qwk::Files::from([("READER.MSG".into(), rep)])).unwrap();
-
     let (socket, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
     let (rx, mut tx) = tokio::io::split(telnet_data(socket));
     let mut rx = tokio::io::BufReader::new(rx);
@@ -605,6 +587,39 @@ End Menu
         &mut tx,
         &[
             ("Password: ", "analytical-engine\r"),
+            ("Select an option: ", "v\r"),
+            ("(Enter exits): ", "t\r"),
+            ("Q quits): ", "\r"),
+            ("(Enter exits): ", "q\r"),
+            (
+                "Start a Zmodem download for READER.QWK (1 message(s)) now.\r\n",
+                "",
+            ),
+        ],
+    )
+    .await;
+    let packet = max_xfer::zmodem::receive(&mut rx, &mut tx, 65_536, Duration::from_secs(10), None)
+        .await
+        .unwrap();
+    assert_eq!(packet.name, "READER.QWK");
+    assert_eq!(qwk_member(&packet.bytes, "HELLO"), b"Packet welcome");
+    assert!(
+        String::from_utf8(qwk_member(&packet.bytes, "CONTROL.DAT"))
+            .unwrap()
+            .contains("555-0100")
+    );
+    let data = qwk_member(&packet.bytes, "MESSAGES.DAT");
+    assert_eq!(
+        data.len(),
+        384,
+        "Max Messages must leave the second message for later"
+    );
+    let bytes = test_rep("READER", &data[128..256], true);
+
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
             ("Select an option: ", "u\r"),
             ("Start a Zmodem upload now.\r\n", ""),
         ],
@@ -641,6 +656,10 @@ End Menu
             assert_eq!(stored.data.to_name, "Grace Hopper");
             assert_eq!(stored.data.body, "An offline reply.\rSecond line.");
             assert!(stored.data.attributes.contains(Attributes::PRIVATE));
+            assert_eq!(
+                messages::last_read(db, caller, area)?.last_read_uid,
+                original_uid
+            );
             Ok(())
         })
         .await
@@ -648,6 +667,168 @@ End Menu
     drop((rx, tx));
     daemon
         .shutdown("test shutdown", Duration::from_secs(1))
+        .await;
+}
+
+fn qwk_member(bytes: &[u8], name: &str) -> Vec<u8> {
+    use std::io::Read as _;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut file = zip.by_name(name).unwrap();
+    let mut data = Vec::new();
+    file.read_to_end(&mut data).unwrap();
+    data
+}
+
+fn test_rep(id: &str, header: &[u8], include_reject: bool) -> Vec<u8> {
+    use max_session::qwk::{self, Files};
+    let mut rep = vec![b' '; 128];
+    rep[..id.len()].copy_from_slice(id.as_bytes());
+    let mut reply = header.to_vec();
+    reply[0] = b' ';
+    reply[21..46].copy_from_slice(&header[46..71]);
+    reply[46..71].copy_from_slice(b"Forged Sender            ");
+    // The reader uses the packet's immutable message number as the reply reference.
+    reply[108..115].copy_from_slice(&header[1..8]);
+    reply[116..122].copy_from_slice(b"2     ");
+    reply.extend_from_slice(b"An offline reply.\xe3Second line.");
+    reply.resize(256, b' ');
+    rep.extend_from_slice(&reply);
+    if include_reject {
+        reply[123..125].copy_from_slice(&250_u16.to_le_bytes());
+        rep.extend_from_slice(&reply);
+    }
+    qwk::archive(&Files::from([(format!("{id}.MSG"), rep)])).unwrap()
+}
+
+async fn qwk_sftp(
+    address: SocketAddr,
+    user: &str,
+    password: &str,
+) -> (client::Handle<Client>, russh_sftp::client::SftpSession) {
+    let mut client = ssh_connect(address).await;
+    assert!(
+        client
+            .authenticate_password(user, password)
+            .await
+            .unwrap()
+            .success()
+    );
+    let channel = client.channel_open_session().await.unwrap();
+    channel.request_subsystem(true, "sftp").await.unwrap();
+    let sftp = russh_sftp::client::SftpSession::new(channel.into_stream())
+        .await
+        .unwrap();
+    (client, sftp)
+}
+
+async fn assert_sftp_guest_denied(ssh: SocketAddr) {
+    let mut guest = ssh_connect(ssh).await;
+    assert!(guest.authenticate_none("guest").await.unwrap().success());
+    let mut channel = guest.channel_open_session().await.unwrap();
+    channel.request_subsystem(true, "sftp").await.unwrap();
+    assert!(matches!(channel.wait().await, Some(ChannelMsg::Failure)));
+}
+
+#[tokio::test]
+async fn qwk_sftp_commits_complete_downloads_and_keeps_replies_account_local() {
+    use max_store::messages::{self, Attributes, MessageData};
+
+    let system = system();
+    std::fs::write(system.path().join("max.ctl"), format!(
+        "{MAX_CTL}\nMsgArea LOCAL\nStyle Private\nEnd MsgArea\nMenu MAIN\nReturn \"\" \"Quit\"\nEnd Menu\n"
+    )).unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let caller = add_account(&daemon).await;
+    let (area, uid) = daemon
+        .database()
+        .write_async(move |db| {
+            let stranger = User::new(
+                "Test Stranger",
+                PasswordHash::hash("sftp test password").unwrap(),
+                jiff::ZonedDateTime::now().datetime(),
+            );
+            let stranger = users::insert(db, &stranger)?;
+            let area = messages::ensure_area(db, "LOCAL")?;
+            messages::tag_area(db, caller, area)?;
+            messages::tag_area(db, stranger, area)?;
+            let original = messages::append(
+                db,
+                area,
+                &MessageData {
+                    from_name: "Grace Hopper".into(),
+                    to_name: "Ada Lovelace".into(),
+                    subject: "Private in the packet".into(),
+                    body: "Only the recipient may download this message.".into(),
+                    attributes: Attributes::PRIVATE,
+                    ..MessageData::default()
+                },
+            )?;
+            Ok((area, original.uid))
+        })
+        .await
+        .unwrap();
+
+    let ssh = daemon.address(Transport::Ssh).unwrap();
+    assert_sftp_guest_denied(ssh).await;
+
+    let (_caller, sftp) = qwk_sftp(ssh, "Ada Lovelace", "analytical-engine").await;
+    let qwk = "/qwk/MAXIMUS.QWK";
+    let rep = "/qwk/MAXIMUS.REP";
+    assert!(sftp.try_exists(qwk).await.unwrap());
+    let never_read = sftp.open(qwk).await.unwrap();
+    never_read.close().await.unwrap();
+    assert_eq!(
+        daemon
+            .database()
+            .read_async(move |db| messages::last_read(db, caller, area))
+            .await
+            .unwrap()
+            .last_read_uid,
+        0
+    );
+    let packet = sftp.read(qwk).await.unwrap();
+    let data = qwk_member(&packet, "MESSAGES.DAT");
+    assert_eq!(&data[199..220], b"Private in the packet");
+    assert_eq!(
+        daemon
+            .database()
+            .read_async(move |db| messages::last_read(db, caller, area))
+            .await
+            .unwrap()
+            .last_read_uid,
+        uid
+    );
+    let reply = test_rep("MAXIMUS", &data[128..256], false);
+
+    let (_stranger, other) = qwk_sftp(ssh, "Test Stranger", "sftp test password").await;
+    assert!(!other.try_exists(qwk).await.unwrap());
+    assert!(other.write(qwk, &reply).await.is_err());
+    assert!(other.write("/qwk/../MAXIMUS.REP", &reply).await.is_err());
+    assert!(
+        other
+            .write(rep, &reply)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("0 posted, 1 rejected")
+    );
+    sftp.write(rep, &reply).await.unwrap();
+    daemon
+        .database()
+        .read_async(move |db| {
+            let parent = messages::by_uid(db, area, uid)?.unwrap();
+            assert_eq!(parent.data.replies.len(), 1);
+            let message = messages::by_uid(db, area, parent.data.replies[0])?.unwrap();
+            assert_eq!(message.data.author_id, Some(caller));
+            assert_eq!(message.data.reply_to_uid, Some(uid));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    sftp.close().await.unwrap();
+    other.close().await.unwrap();
+    daemon
+        .shutdown("test shutdown", Duration::from_secs(2))
         .await;
 }
 
@@ -732,17 +913,7 @@ async fn message_browse_applies_and_clears_the_date_restriction() {
             .await
             .contains("Enter a valid date")
     );
-    let qwk = menu_dialog(
-        &mut client,
-        "v",
-        &[
-            ("Browse areas", "c"),
-            ("Messages [N]", "a"),
-            ("Output [L]", "q"),
-        ],
-    )
-    .await;
-    assert!(qwk.contains("QWK selected 2 message(s)"));
+    cancel_qwk_download(&mut client, "a", 2).await;
     assert!(
         menu_dialog(&mut client, "d", &[("Earliest browse date", "2024-03-01")])
             .await
@@ -979,6 +1150,31 @@ async fn menu_dialog(client: &mut TcpStream, command: &str, answers: &[(&str, &s
         send_line(client, answer).await;
     }
     read_until(client, "Select an option: ").await
+}
+
+async fn cancel_qwk_download(client: &mut TcpStream, criteria: &str, count: usize) {
+    send_line(client, "v").await;
+    for (prompt, answer) in [
+        ("Browse areas", "c"),
+        ("Messages [N]", criteria),
+        ("Output [L]", "q"),
+    ] {
+        read_until(client, prompt).await;
+        send_line(client, answer).await;
+    }
+    read_until(
+        client,
+        &format!("Start a Zmodem download for MAXIMUS.QWK ({count} message(s)) now."),
+    )
+    .await;
+    let mut cancel = vec![0x18; 10];
+    cancel.extend([0x08; 10]);
+    client.write_all(&cancel).await.unwrap();
+    let menu = read_until(client, "Select an option: ").await;
+    assert!(
+        menu.contains("The file transfer did not complete."),
+        "{menu}"
+    );
 }
 
 async fn transfer_menu<R, W>(reader: &mut R, writer: &mut W, answers: &[(&str, &str)])
@@ -1956,17 +2152,7 @@ End Menu
     )
     .await;
     assert!(private.contains("No matching message."));
-    let qwk = menu_dialog(
-        &mut client,
-        "v",
-        &[
-            ("Browse areas", "c"),
-            ("Messages [N]", "y"),
-            ("Output [L]", "q"),
-        ],
-    )
-    .await;
-    assert!(qwk.contains("QWK selected 1 message(s). Packet creation is not available yet."));
+    cancel_qwk_download(&mut client, "y", 1).await;
     let scan = menu_command(&mut client, "s").await;
     assert!(scan.contains("Unread personal") && !scan.contains("Already received"));
     assert!(!scan.contains("Skip area message") && !scan.contains("Full body"));

@@ -337,7 +337,7 @@ where
     }
 }
 
-async fn transfer_error<R, W>(
+pub(super) async fn transfer_error<R, W>(
     login: &Login,
     io: &mut LoginIo<R, W>,
     error: &zmodem::Error,

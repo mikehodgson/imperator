@@ -33,6 +33,7 @@ Menu MESSAGE
     Msg_Restrict "" "D Set browse date filter"
     Msg_Enter "" "E Enter a message"
     Msg_Upload "" "O Upload message text"
+    Msg_Upload_QWK "" "Q Upload offline replies"
     Msg_Download_Attach "" "J Download attachment"
     Msg_Xport Sysop "Z Export message to a text file"
     Msg_Reply "" "Y Reply to the selected message"

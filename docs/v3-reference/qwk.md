@@ -59,3 +59,36 @@ external extractors against them. Netmail replies supply a first body line
 of `To: <FTN address>`; the address and credit are checked as in online
 posting. Other body lines remain message text, not FTN control records.
 Posts with a parent UID require a visible original in the mapped area.
+
+## Using offline mail in v4
+
+- **Terminal:** use `Msg_Tag` to tag the areas you want, then choose
+  `Tagged`, `New`, and `QWK` in `Msg_Browse`. Start a Zmodem receive in
+  your terminal. Send a ZIP `<BBSID>.REP` with `Msg_Upload_QWK`.
+- **SFTP:** connect to the SSH listener with your BBS password or
+  registered public key, not the guest account. Use a separate
+  connection after signing out of the terminal session. Download
+  `/qwk/<BBSID>.QWK` for new messages in your tagged areas. Upload a
+  ZIP `<BBSID>.REP` to `/qwk/<BBSID>.REP`. The upload is processed
+  on close; a failed close may include a count of replies already
+  posted, so check that count before retrying. This virtual directory
+  does not expose general file areas or host files.
+
+The default ID is `MAXIMUS`. `Packet Name` changes it; use up to eight
+ASCII letters, digits, or underscores in a portable filename. ZIP is
+built in. If the selected entry from `compress.cfg` is available, its
+`Add` command runs from a private per-packet scratch directory under
+`Work Directory` (or the system root if unset). Configure your offline
+reader to create ZIP replies even if you download a different archive
+format. Packets and replies have an 8 MiB byte limit.
+
+After importing users from v3, reselect the archiver in v4: the imported
+preference retains the v3 one-based index, while v4 uses zero-based
+indices. Download a new v4 packet before composing replies; v3
+conference mappings are not imported.
+
+Conference numbers persist per caller and are not reassigned when an
+area is untagged or removed. Last-read pointers advance only for complete
+downloads of contiguous new or all-message selections. Date, search,
+personal, and starting-number filters do not advance pointers. A
+skipped or incomplete transfer leaves the pointers unchanged.

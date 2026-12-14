@@ -38,7 +38,7 @@ pub enum Error {
 
 /// Current BBS and caller information written into CONTROL.DAT.
 pub struct Control<'a> {
-    /// Stable packet identity (one to eight ASCII letters or digits).
+    /// Stable packet identity (one to eight ASCII letters, digits, or underscores).
     pub id: &'a str,
     /// System title.
     pub bbs: &'a str,

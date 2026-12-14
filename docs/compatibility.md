@@ -27,8 +27,8 @@ The status column uses these values:
 | `language.ctl`, `*.mad` | `Lang\` | `language.ctl` is parsed into the ordered language list (first = default). `.mad` sources, including `#include`d `.lh`/`.mh` headers, are compiled into the same string numbering, heaps, and RIP alternates as v3 MAID (NT platform lines by default); see [language files](v3-reference/language-files.md). Fresh installs include an original English source preserving the v3 symbol/parameter ABI and adding v4 prompts. | M1-E04-S03, M4-E03-S01 | PARSED |
 | `*.ltf` compiled language | `Lang\` | Read with bounds checks into the same string table as the `.mad` compiler; the shipped `english.ltf` matches `english.mad` exactly. Used as the fallback when no `.mad` exists ([layout](v3-reference/language-files.md#compiled-language-table-ltf)). | M1-E04-S04 | PARSED |
 | `protocol.ctl` | | Parsed into typed external protocol definitions; unusable definitions warn. `max-xfer` runs them with v3's control files, logs, and `DSZLOG`. Commands using `%P`/`%p` get a Telnet-framed socket handle, and others get 8-bit stdio pipes, so socket drivers such as SEXYZ work over Telnet, RLogin, and SSH. Offering them in the file menus is M10-E01-S05 ([reference](v3-reference/transfer-config.md#protocolctl)). | M1-E04-S05, M10-E01-S05 | PARSED |
-| `compress.cfg` | | Parsed with v3 `DOS`/`OS2`/`NT` line prefixes (NT by default) into archivers with add/extract/view templates and signature detection; used for bundles, QWK, and archive listings ([reference](v3-reference/transfer-config.md#compresscfg)). | M1-E04-S05 | PARSED |
-| `reader.ctl` | | Parsed into QWK settings: archiver file, packet name (8 characters), work directory, phone, and max messages ([reference](v3-reference/transfer-config.md#readerctl)). | M1-E04-S05 | PARSED |
+| `compress.cfg` | | Parsed with v3 `DOS`/`OS2`/`NT` line prefixes (NT by default) into archivers with add/extract/view templates and signature detection. QWK downloads can use a configured `Add` command ([reference](v3-reference/transfer-config.md#compresscfg)). | M1-E04-S05, M6-E03 | IMPLEMENTED |
+| `reader.ctl` | | QWK uses the configured archiver file, packet name (8 characters), work directory, phone, and max messages ([reference](v3-reference/transfer-config.md#readerctl)). | M1-E04-S05, M6-E03 | IMPLEMENTED |
 | `colors.ctl` | | Parsed into PC text attributes for the 18 status, pop-up, and WFC slots, with v3 colour names, `on` backgrounds, and `blink`; obsolete v3.0 statements warn ([reference](v3-reference/events.md#colorsctl)). | M1-E04-S06 | PARSED |
 | Events files (`events*.bbs`) | `events%02x.bbs` per task | Parsed into ordered events (days, start/end, `exit`, `bells`, `maxyell`, `tune`) with v3 matching semantics ([reference](v3-reference/events.md)). The binary `.dat` cache is not read; `exit=` becomes a named action in M8-E03-S01. | M1-E04-S06, M8-E03-S01 | PARSED |
 | `*.prm` (SILT output) | | IGNORED. v4 reads the `.ctl` sources. | M1-E02-S01 | TODO |
@@ -68,7 +68,7 @@ The status column uses these values:
 | `DOOR32.SYS` | `door32.sys` on case-sensitive systems | Revision 1 writer and socket handoff with Telnet framing. | M10-E01-S01, M10-E01-S03 | TODO |
 | `BBSDEV.DRP` (new in v4) | `BBSDEV_DRP` environment variable | Version 1.0 writer; socket mode carries decoded terminal bytes. | M10-E01-S01, M10-E01-S03 | TODO |
 | `DOORDROP.INI` (new in v4) | `DOORDROP_INI` environment variable or command-line path | Version 1.0 writer; supports both decoded `socket` and distinct Telnet-framed `telnet` mode. | M10-E01-S01, M10-E01-S03 | TODO |
-| QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | TODO |
+| QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | IMPLEMENTED: [QWK downloads and ZIP REP uploads](v3-reference/qwk.md) over Zmodem and authenticated SFTP |
 | Modem/FOSSIL settings, `Answer`, `Baud`, `Busy`, … | `max.ctl` | IGNORED with an informational diagnostic | M1-E02-S02 | IGNORED |
 | Errorlevel exits | events and menus | REPLACED by named actions (ADR) | M8-E03-S01, M10-E01-S04 | TODO |
 | OS/2 and DOS-only features (swap, DLL) | | UNSUPPORTED | — | TODO |
@@ -127,7 +127,8 @@ use a localized unavailable handler if selected. A test checks every keyword and
 |---|---|---|
 | `msg_area` | M6-E01-S01 | IMPLEMENTED | Division navigation, direct names, next/previous, and barricades |
 | `same_direction`, `read_next`, `read_previous`, `read_nonstop`, `read_original`, `read_reply`, `read_individual`, `msg_current` | M6-E01-S02 | IMPLEMENTED |
-| `msg_list`, `msg_scan`, `msg_inquire`, `msg_checkmail`, `msg_tag`, `msg_browse` | M6-E01-S03 | IMPLEMENTED | QWK selection only; packet generation is M6-E03-S01 |
+| `msg_list`, `msg_scan`, `msg_inquire`, `msg_checkmail`, `msg_tag`, `msg_browse` | M6-E01-S03, M6-E03-S03 | IMPLEMENTED | Browse pack mode generates and sends QWK packets |
+| `msg_upload_qwk` | M6-E03-S02, M6-E03-S03 | IMPLEMENTED | Upload a ZIP REP over Zmodem; invalid replies are reported and not posted |
 | `msg_restrict` | M6-E01-S05 | IMPLEMENTED | Session-wide inclusive browse date filter |
 | `msg_track` | M6-E01-S05 | UNSUPPORTED | Recognized in menus; no tracker database or owner/status workflow |
 | `msg_enter` | M6-E02-S01 | IMPLEMENTED | Local, echomail, and netmail drafts |
@@ -137,7 +138,6 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | `msg_upload`, `msg_xport`, `msg_download_attach` | M6-E02-S05 | IMPLEMENTED | Native Zmodem message text and local attachments; sysop-only append export to `MsgText` |
 | `msg_edit_user` | M5-E02-S03 | IMPLEMENTED | Targets the selected message's author or asks for a number when no message is selected |
 | `msg_kludges` | M6-E01-S02 | IMPLEMENTED | Sysop only |
-| `msg_upload_qwk` | M6-E03-S03 | TODO |
 
 ### File block
 

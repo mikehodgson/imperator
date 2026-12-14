@@ -146,8 +146,6 @@ pub enum StringId {
     BrowseText = 0xf02d,
     /// Brief listing row (area, number, from, to, subject).
     BrowseRow = 0xf02e,
-    /// QWK selection result before a packet builder is available.
-    BrowseQwkPending = 0xf02f,
     /// Message area tag prompt.
     TagPrompt = 0xf030,
     /// Message area was tagged.
@@ -248,6 +246,12 @@ pub enum StringId {
     QwkRepInvalid = 0xf060,
     /// Counts of posted and rejected offline replies.
     QwkRepResult = 0xf061,
+    /// Start a QWK packet download.
+    QwkSend = 0xf062,
+    /// Data or archive error prevented packing an offline packet.
+    QwkPackError = 0xf063,
+    /// Packet skipped or incompletely received.
+    QwkNotDelivered = 0xf064,
 }
 
 impl StringId {
@@ -324,7 +328,6 @@ impl StringId {
             Self::BrowseField => "v4_browse_field",
             Self::BrowseText => "v4_browse_text",
             Self::BrowseRow => "v4_browse_row",
-            Self::BrowseQwkPending => "v4_browse_qwk_pending",
             Self::TagPrompt => "v4_tag_prompt",
             Self::TagAdded => "v4_tag_added",
             Self::TagRemoved => "v4_tag_removed",
@@ -375,6 +378,9 @@ impl StringId {
             Self::WriteTransferError => "v4_write_transfer_error",
             Self::QwkRepInvalid => "v4_qwk_rep_invalid",
             Self::QwkRepResult => "v4_qwk_rep_result",
+            Self::QwkSend => "v4_qwk_send",
+            Self::QwkPackError => "v4_qwk_pack_error",
+            Self::QwkNotDelivered => "v4_qwk_not_delivered",
         }
     }
 
