@@ -377,7 +377,7 @@ impl Session<'_> {
         let mode = DoorIo::LegacyCom {
             port: guest.port,
             rate: dosbox::RATE,
-            fossil: false,
+            fossil: guest.fossil.is_some(),
         };
         let drop = self
             .drop_file(login, io, user, profile, mode)
@@ -399,6 +399,7 @@ impl Session<'_> {
             .map(|arg| expand_door(arg, &values, Some(&path)))
             .collect::<Vec<_>>();
         let paths = self.system.paths.clone();
+        let temp = self.system.doors.temp.clone();
         let emulator = profile.program.clone();
         let guest = guest.clone();
         let (_drop, launch, emulator) = tokio::task::spawn_blocking(move || {
@@ -408,24 +409,46 @@ impl Session<'_> {
             let game = paths
                 .resolve_existing(&guest.directory)
                 .context("locate the DOS door's persistent data directory")?;
+            let temp = paths.resolve_existing(&temp)?;
+            ensure!(
+                !game.starts_with(&temp) && !temp.starts_with(&game),
+                "DOS door data must not overlap the node temporary directory"
+            );
             let directory = max_paths::SysPath::new(&game)?;
             let program = directory
                 .resolve_existing(&guest.program)
                 .context("locate the configured DOS guest program")?;
             ensure!(program.is_file(), "the DOS guest program is not a file");
+            let fossil = guest
+                .fossil
+                .as_deref()
+                .map(|path| paths.resolve_existing(path))
+                .transpose()
+                .context("locate the configured guest WWIVFOSS executable")?;
             let launch = dosbox::Launch::prepare(
-                &emulator,
-                &game,
+                dosbox::Guest {
+                    emulator: &emulator,
+                    game: &game,
+                    fossil: fossil.as_deref(),
+                    port: guest.port,
+                    program: &guest.program,
+                    args: &args,
+                },
                 &drop,
-                guest.port,
-                &guest.program,
-                &args,
             )?;
             Ok::<_, anyhow::Error>((drop, launch, emulator))
         })
         .await??;
         tracing::info!(door = %profile.name, program = %emulator.display(), "running DOSBox-X door");
-        door_outcome(&launch.run(deadline).await?, &emulator)
+        let limits = Limits {
+            deadline,
+            idle: Some(io.idle_timeout),
+        };
+        let _binary = io.control.as_ref().map(max_net::Control::binary_mode);
+        let outcome = launch
+            .run(io.keys.raw_input(), &mut io.writer, limits)
+            .await?;
+        door_outcome(&outcome, &emulator)
     }
 
     async fn drop_file<R, W>(

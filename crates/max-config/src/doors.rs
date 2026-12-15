@@ -42,6 +42,8 @@ pub struct DosboxDoor {
     pub port: NonZeroU8,
     /// DOS-relative executable or batch file under C:.
     pub program: String,
+    /// Optional host path to the compatible WWIVFOSS DOS executable.
+    pub fossil: Option<String>,
 }
 
 /// Door drop-file selection.
@@ -128,6 +130,7 @@ fn parse_mode<'a>(mode: &Token, args: &'a [Token]) -> Result<(DoorMode, &'a [Tok
                     directory: directory.text.clone(),
                     port,
                     program: guest.text.clone(),
+                    fossil: None,
                 }),
                 args,
             ));
@@ -135,6 +138,37 @@ fn parse_mode<'a>(mode: &Token, args: &'a [Token]) -> Result<(DoorMode, &'a [Tok
         _ => return Err(error(mode, "expected stdio, socket, telnet, or dosbox")),
     };
     Ok((native, args))
+}
+
+fn parse_drop(file: &Token, mode: &DoorMode) -> Result<DoorDrop, Diagnostic> {
+    let error = |message: &str| Diagnostic {
+        location: file.location.clone(),
+        severity: Severity::Error,
+        message: message.to_owned(),
+    };
+    let drop = match file.text.to_ascii_lowercase().as_str() {
+        "none" => DoorDrop::None,
+        "door.sys" => DoorDrop::DoorSys,
+        "dorinfo" => DoorDrop::Dorinfo,
+        "chain.txt" => DoorDrop::Chain,
+        "door32.sys" => DoorDrop::Door32,
+        "bbsdev.drp" => DoorDrop::Bbsdev,
+        "doordrop.ini" => DoorDrop::Ini,
+        "doordrop-utf8" => DoorDrop::IniUtf8,
+        _ => return Err(error("unknown drop file format")),
+    };
+    let supported = match (mode, drop) {
+        (DoorMode::Dosbox(_), DoorDrop::DoorSys | DoorDrop::Dorinfo | DoorDrop::Chain) => true,
+        (DoorMode::Dosbox(_), _) => false,
+        (mode, DoorDrop::Door32) => *mode == DoorMode::Telnet,
+        (mode, DoorDrop::Bbsdev) => *mode != DoorMode::Telnet,
+        (mode, DoorDrop::DoorSys | DoorDrop::Dorinfo | DoorDrop::Chain) => *mode == DoorMode::Stdio,
+        _ => true,
+    };
+    if !supported {
+        return Err(error("door mode is incompatible with drop file format"));
+    }
+    Ok(drop)
 }
 
 pub(crate) fn apply(
@@ -163,35 +197,7 @@ pub(crate) fn apply(
                 return Err(error(Some(name), "duplicate door profile name"));
             }
             let (mode, args) = parse_mode(mode, args)?;
-            let drop = match file.text.to_ascii_lowercase().as_str() {
-                "none" => DoorDrop::None,
-                "door.sys" => DoorDrop::DoorSys,
-                "dorinfo" => DoorDrop::Dorinfo,
-                "chain.txt" => DoorDrop::Chain,
-                "door32.sys" => DoorDrop::Door32,
-                "bbsdev.drp" => DoorDrop::Bbsdev,
-                "doordrop.ini" => DoorDrop::Ini,
-                "doordrop-utf8" => DoorDrop::IniUtf8,
-                _ => return Err(error(Some(file), "unknown drop file format")),
-            };
-            let supported = match (&mode, drop) {
-                (DoorMode::Dosbox(_), DoorDrop::DoorSys | DoorDrop::Dorinfo | DoorDrop::Chain) => {
-                    true
-                }
-                (DoorMode::Dosbox(_), _) => false,
-                (mode, DoorDrop::Door32) => *mode == DoorMode::Telnet,
-                (mode, DoorDrop::Bbsdev) => *mode != DoorMode::Telnet,
-                (mode, DoorDrop::DoorSys | DoorDrop::Dorinfo | DoorDrop::Chain) => {
-                    *mode == DoorMode::Stdio
-                }
-                _ => true,
-            };
-            if !supported {
-                return Err(error(
-                    Some(file),
-                    "door mode is incompatible with drop file format",
-                ));
-            }
+            let drop = parse_drop(file, &mode)?;
             if program.text.is_empty() {
                 return Err(error(Some(program), "empty door executable path"));
             }
@@ -223,12 +229,60 @@ pub(crate) fn apply(
                 }
             }
         }
+        [kind, name, program] if kind.is_keyword("fossil") => {
+            let profile = profiles
+                .iter_mut()
+                .find(|profile| profile.name.eq_ignore_ascii_case(&name.text))
+                .ok_or_else(|| {
+                    error(Some(name), "Door Fossil requires a preceding Door Profile")
+                })?;
+            let DoorMode::Dosbox(guest) = &mut profile.mode else {
+                return Err(error(Some(name), "Door Fossil requires a DOSBox profile"));
+            };
+            if program.text.is_empty() || guest.fossil.is_some() {
+                return Err(error(Some(program), "empty or duplicate Door Fossil path"));
+            }
+            guest.fossil = Some(program.text.clone());
+        }
         _ => {
             return Err(error(
                 None,
-                "expected Door Profile name mode format program [args], or Door Share name fields",
+                "expected Door Profile name mode format program [args], Door Share name fields, or Door Fossil name program",
             ));
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{MaxCtlSettings, SystemConfig};
+
+    #[test]
+    fn dosbox_door_rejects_incompatible_profiles_and_drivers() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = dir.path().join("max.ctl");
+        std::fs::write(&entry, "").unwrap();
+        for (contents, expected) in [
+            (
+                "Door Profile game dosbox door.sys dosbox-x Game 5 GAME.EXE\n",
+                "expected DOSBox COM port 1-4",
+            ),
+            (
+                "Door Profile game dosbox door32.sys dosbox-x Game 1 GAME.EXE\n",
+                "door mode is incompatible with drop file format",
+            ),
+            (
+                "Door Profile game socket none game\nDoor Fossil game wwivfoss.exe\n",
+                "Door Fossil requires a DOSBox profile",
+            ),
+        ] {
+            let (config, _) =
+                SystemConfig::load_with_contents(&entry, contents.as_bytes()).unwrap();
+            assert_eq!(
+                MaxCtlSettings::parse(&config).unwrap_err().message,
+                expected
+            );
+        }
+    }
 }

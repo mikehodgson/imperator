@@ -81,18 +81,69 @@ pub struct Limits {
 
 const REAP_GRACE: Duration = Duration::from_secs(2);
 const FLUSH_GRACE: Duration = Duration::from_millis(250);
+const SERIAL_STARTUP: Duration = Duration::from_secs(5);
+const CARRIER_GRACE: Duration = Duration::from_secs(1);
 
-pub(crate) async fn headless(command: Command, deadline: Instant) -> io::Result<Outcome> {
-    if Instant::now() >= deadline {
+enum SerialStartup {
+    Connected(TcpStream),
+    Finished(io::Result<Outcome>),
+}
+
+pub(crate) async fn serial(
+    command: Command,
+    listener: TcpListener,
+    caller_in: &mut (impl AsyncRead + Unpin),
+    caller_out: &mut (impl AsyncWrite + Unpin),
+    limits: Limits,
+) -> io::Result<Outcome> {
+    let started = Instant::now();
+    if started >= limits.deadline {
         return Ok(Outcome::Deadline);
     }
     let mut child = platform::headless(command)?;
-    if let Ok(status) = time::timeout_at(deadline, wait(&mut child)).await {
-        return status.map(Outcome::Exit);
+    let idle = limits.idle.map(|idle| started + idle);
+    let startup = tokio::select! {
+        biased;
+        () = time::sleep_until(limits.deadline) => SerialStartup::Finished(Ok(Outcome::Deadline)),
+        status = wait(&mut child) => SerialStartup::Finished(status.map(Outcome::Exit)),
+        socket = listener.accept() => match socket.and_then(|(socket, _)| {
+            socket.set_nodelay(true)?;
+            Ok(socket)
+        }) {
+            Ok(socket) => SerialStartup::Connected(socket),
+            Err(error) => SerialStartup::Finished(Err(error)),
+        },
+        () = time::sleep_until(started + SERIAL_STARTUP) => SerialStartup::Finished(Err(io::Error::new(
+            io::ErrorKind::TimedOut, "DOSBox-X did not connect to its virtual COM endpoint",
+        ))),
+        () = async {
+            match idle {
+                Some(until) => time::sleep_until(until).await,
+                None => std::future::pending().await,
+            }
+        } => SerialStartup::Finished(Ok(Outcome::Idle)),
+    };
+    drop(listener);
+    match startup {
+        SerialStartup::Connected(socket) => {
+            let (read, write) = socket.into_split();
+            supervise(
+                &mut child,
+                caller_in,
+                caller_out,
+                read,
+                write,
+                limits,
+                Wire::Serial,
+            )
+            .await
+        }
+        SerialStartup::Finished(outcome) => {
+            child.terminate()?;
+            reap(&mut child).await?;
+            outcome
+        }
     }
-    child.terminate()?;
-    reap(&mut child).await?;
-    Ok(Outcome::Deadline)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -100,6 +151,7 @@ enum Wire {
     Plain,
     Telnet,
     ConsoleCp437,
+    Serial,
 }
 
 /// Runs an executable attached to a Linux PTY or Windows `ConPTY`. Input and
@@ -237,32 +289,54 @@ where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    let mut out = Box::pin(drain(&mut child_out, caller_out, wire));
-    let inbound = feed(caller_in, &mut child_in, limits.idle, wire);
-    tokio::pin!(inbound);
-    let mut out_done = false;
-    let result = loop {
-        tokio::select! {
-            biased;
-            () = time::sleep_until(limits.deadline) => break Ok(Outcome::Deadline),
-            status = wait(child) => break status.map(Outcome::Exit),
-            outcome = &mut inbound => break outcome,
-            forwarded = &mut out, if !out_done => {
-                if let Err(error) = forwarded {
-                    break Err(error);
+    let (result, carrier_loss) = {
+        let mut out = Box::pin(drain(&mut child_out, caller_out, wire));
+        let inbound = feed(caller_in, &mut child_in, limits.idle, wire);
+        tokio::pin!(inbound);
+        let mut out_done = false;
+        let result = loop {
+            tokio::select! {
+                biased;
+                () = time::sleep_until(limits.deadline) => break Ok(Outcome::Deadline),
+                status = wait(child) => break status.map(Outcome::Exit),
+                outcome = &mut inbound => break outcome,
+                forwarded = &mut out, if !out_done => {
+                    if let Err(error) = forwarded {
+                        break Err(error);
+                    }
+                    out_done = true;
                 }
-                out_done = true;
             }
+        };
+        let carrier_loss = wire == Wire::Serial && matches!(result, Ok(Outcome::Hangup) | Err(_));
+        if !carrier_loss {
+            child.terminate()?;
         }
+        let result = if !out_done && matches!(result, Ok(Outcome::Exit(_))) {
+            // The child's exit can win before the final terminal bytes have been read.
+            match time::timeout(FLUSH_GRACE, &mut out).await {
+                Ok(Err(error)) => Err(error),
+                _ => result,
+            }
+        } else {
+            result
+        };
+        (result, carrier_loss)
     };
-    child.terminate()?;
-    if !out_done && matches!(result, Ok(Outcome::Exit(_))) {
-        // The child's exit can win before the final terminal bytes have been read.
-        // Only wait briefly: a disconnected or stalled caller cannot delay cleanup.
-        if let Ok(result) = time::timeout(FLUSH_GRACE, &mut out).await {
-            result?;
+    drop(child_in);
+    drop(child_out);
+    let result = if carrier_loss {
+        // Closing the TCP stream drops guest DCD. Give the door time to save.
+        let until = (Instant::now() + CARRIER_GRACE).min(limits.deadline);
+        let grace = time::timeout_at(until, wait(child)).await;
+        child.terminate()?;
+        match grace {
+            Ok(Err(error)) => Err(error),
+            _ => result,
         }
-    }
+    } else {
+        result
+    };
     reap(child).await?;
     result
 }
@@ -282,7 +356,7 @@ async fn drain(
     to: &mut (impl AsyncWrite + Unpin),
     wire: Wire,
 ) -> io::Result<()> {
-    if wire == Wire::Plain {
+    if matches!(wire, Wire::Plain | Wire::Serial) {
         tokio::io::copy(from, to).await?;
     } else if wire == Wire::Telnet {
         let mut decoder = Framing::new(true);
@@ -346,12 +420,12 @@ async fn feed(
                     .map_err(io::Error::other)?;
                 text.as_bytes()
             }
-            Wire::Plain => &buffer[..count],
+            Wire::Plain | Wire::Serial => &buffer[..count],
         };
         match with_idle(idle, to.write_all(data)).await {
             Ok(Some(())) => {}
             Ok(None) => return Ok(Outcome::Idle),
-            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {
+            Err(error) if error.kind() == io::ErrorKind::BrokenPipe && wire != Wire::Serial => {
                 return std::future::pending().await;
             }
             Err(error) => return Err(error),

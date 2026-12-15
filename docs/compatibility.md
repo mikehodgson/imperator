@@ -66,7 +66,7 @@ The status column uses these values:
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |
 | `DOOR.SYS`, `DORINFOx.DEF`, `CHAIN.TXT` | Per-node temporary directory; `D:` in DOSBox | [Legacy writers](v3-reference/door-files.md); DOSBox profiles advertise an emulated COM port. | M10-E01-S01, M10-E02-S02 | Writer and DOSBox launch verified |
 | `DOOR32.SYS` | `door32.sys` on case-sensitive systems | Revision 1 writer; type 2 receives a Telnet-framed socket even for a non-Telnet caller. | M10-E01-S01, M10-E01-S03 | Writer and handoff verified |
-| 16-bit DOS serial and FOSSIL doors | `Xtern_*` menu entry with DOSBox door configuration | External DOSBox-X on Windows and Linux; guest `C:` persists and `D:` holds a private legacy drop file. | M10-E02 | Launch verified; serial bridge planned |
+| 16-bit DOS serial and FOSSIL doors | `Xtern_*` menu entry with DOSBox door configuration | External DOSBox-X on Windows and Linux; guest `C:` persists, `D:` holds a private legacy drop file, and UART or `INT 14h` uses per-invocation loopback TCP. | M10-E02 | Launch and serial bridge verified |
 | `BBSDEV.DRP` (new in v4) | `BBSDEV_DRP` environment variable | Version 1.0 writer; socket mode carries decoded terminal bytes. | M10-E01-S01, M10-E01-S03 | Writer and handoff verified |
 | `DOORDROP.INI` (new in v4) | `DOORDROP_INI` environment variable or command-line path | Version 1.0 writer; distinguishes decoded `socket` and Telnet-framed `telnet` mode. | M10-E01-S01, M10-E01-S03 | Writer and handoff verified |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | IMPLEMENTED: [QWK downloads and ZIP REP uploads](v3-reference/qwk.md) over Zmodem and authenticated SFTP |

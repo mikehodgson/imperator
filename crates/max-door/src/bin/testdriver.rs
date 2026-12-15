@@ -53,6 +53,12 @@ fn main() -> io::Result<()> {
             println!("read {}", key[0]);
         }
         Some("socket") => socket_fixture::run(&mut args)?,
+        Some("-conf") => {
+            // Stand in for a live emulator stalled before connecting its serial port.
+            let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
+            std::fs::write("STALLED.PORT", listener.local_addr()?.port().to_string())?;
+            std::thread::sleep(Duration::from_secs(30));
+        }
         Some("menu-line") => {
             let args = args.collect::<Vec<_>>();
             println!("door argv: {args:?}");

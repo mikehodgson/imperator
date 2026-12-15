@@ -173,8 +173,11 @@ format and removes the file when the invocation ends.
 - **DOSBox** launches a configured external DOSBox-X process per invocation.
   The persistent game directory is `C:`; `D:` contains the invocation's
   drop file and temporary launch configuration. The selected virtual COM port
-  appears in the drop file instead of a host socket handle. The planned serial
-  bridge (M10-E02-S03) will forward decoded caller bytes to that port.
+  appears in the drop file instead of a host socket handle. DOSBox-X connects
+  to a single-use `127.0.0.1` listener in the runner. The caller exchanges
+  decoded terminal bytes with that COM port, either directly or via a guest
+  FOSSIL driver. On caller hangup, TCP closes before the emulator is reaped
+  so the guest can observe carrier loss.
 
 ## 9. FidoNet
 

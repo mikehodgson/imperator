@@ -2,19 +2,21 @@
 
 use std::fs;
 use std::io;
+use std::net::{Ipv4Addr, TcpListener};
 use std::num::{NonZeroU8, NonZeroU32};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use tokio::time::Instant;
+use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::dropfile::DropFile;
-use crate::runner::{self, Outcome};
+use crate::runner::{self, Limits, Outcome};
 
 /// Default virtual UART speed, also used by the supported guest FOSSIL driver.
 pub const RATE: NonZeroU32 = NonZeroU32::new(38_400).unwrap();
 const CONFIG: &str = "MAXDOOR.CONF";
 const DONE: &str = "MAXDONE.OK";
+const FOSSIL: &str = "MAXFOSS.EXE";
 
 /// Filename as seen through the guest's invocation-workspace drive.
 ///
@@ -34,6 +36,24 @@ pub fn guest_drop(file: &DropFile) -> io::Result<String> {
 pub struct Launch {
     command: Command,
     done: PathBuf,
+    listener: TcpListener,
+}
+
+/// Resolved host tools and guest command for one invocation.
+#[derive(Clone, Copy)]
+pub struct Guest<'a> {
+    /// Sysop-installed DOSBox-X executable.
+    pub emulator: &'a Path,
+    /// Persistent directory mounted as C:.
+    pub game: &'a Path,
+    /// WWIVFOSS executable to load, if this door needs FOSSIL.
+    pub fossil: Option<&'a Path>,
+    /// Virtual COM port, one-based.
+    pub port: NonZeroU8,
+    /// Relative guest program on C:.
+    pub program: &'a str,
+    /// Expanded guest arguments.
+    pub args: &'a [String],
 }
 
 impl Launch {
@@ -43,14 +63,15 @@ impl Launch {
     ///
     /// Returns an error for an invalid path, drive layout, or DOS command,
     /// or if the private configuration cannot be written.
-    pub fn prepare(
-        emulator: &Path,
-        game: &Path,
-        file: &DropFile,
-        port: NonZeroU8,
-        program: &str,
-        args: &[String],
-    ) -> io::Result<Self> {
+    pub fn prepare(guest: Guest<'_>, file: &DropFile) -> io::Result<Self> {
+        let Guest {
+            emulator,
+            game,
+            fossil,
+            port,
+            program,
+            args,
+        } = guest;
         let workspace = file
             .path()
             .parent()
@@ -68,14 +89,27 @@ impl Launch {
         let node_mount = mount_path(&workspace)?;
         let invocation = guest_command(program, args)?;
         let drop = guest_drop(file)?;
+        let driver = if let Some(fossil) = fossil {
+            if !fossil.is_file() {
+                return Err(invalid("WWIVFOSS path must be a DOS executable file"));
+            }
+            fs::copy(fossil, workspace.join(FOSSIL))?;
+            format!("D:\\{FOSSIL} -L -P{port} -E-\nif errorlevel 1 goto finished\n")
+        } else {
+            String::new()
+        };
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        listener.set_nonblocking(true)?;
+        let endpoint = listener.local_addr()?.port();
         let config = format!(
             "[sdl]\noutput=surface\n[dosbox]\nquit warning=false\n\
              [mixer]\nnosound=true\n[midi]\nmpu401=none\nmididevice=none\n\
              [serial]\nserial1=disabled\nserial2=disabled\nserial3=disabled\nserial4=disabled\n\
-             serial{port}=dummy\n[autoexec]\n@echo off\n\
+             serial{port}=nullmodem server:127.0.0.1 port:{endpoint} transparent:1 telnet:0\n\
+             [autoexec]\n@echo off\n\
              mount c \"{game_mount}\"\nmount d \"{node_mount}\"\n\
              if not exist {drop} goto finished\n\
-             c:\ncall {invocation}\nif errorlevel 1 goto finished\n\
+             c:\n{driver}call {invocation}\nif errorlevel 1 goto finished\n\
              echo OK>D:\\{DONE}\n:finished\nexit\n",
         );
         fs::write(workspace.join(CONFIG), config)?;
@@ -88,6 +122,7 @@ impl Launch {
         Ok(Self {
             command,
             done: workspace.join(DONE),
+            listener,
         })
     }
 
@@ -97,8 +132,14 @@ impl Launch {
     ///
     /// Returns an error if the emulator could not run, or if it exits cleanly
     /// without the guest command reaching its completion marker.
-    pub async fn run(self, deadline: Instant) -> io::Result<Outcome> {
-        let outcome = runner::headless(self.command, deadline).await?;
+    pub async fn run(
+        self,
+        caller_in: &mut (impl AsyncRead + Unpin),
+        caller_out: &mut (impl AsyncWrite + Unpin),
+        limits: Limits,
+    ) -> io::Result<Outcome> {
+        let listener = tokio::net::TcpListener::from_std(self.listener)?;
+        let outcome = runner::serial(self.command, listener, caller_in, caller_out, limits).await?;
         if matches!(outcome, Outcome::Exit(status) if status.success()) {
             let done = tokio::task::spawn_blocking(move || fs::read(self.done)).await?;
             if done.as_deref().is_ok_and(|bytes| bytes.starts_with(b"OK")) {
