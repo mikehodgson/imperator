@@ -12,7 +12,7 @@ use max_config::{
     AccessDefinitions, AreaDefinitions, AreaEntry, MadFile, SystemConfig, V3Platform, expand_rle,
 };
 use max_core::charset::{Charset, ControlMode};
-use max_mex::{Argument, HostCall, Intrinsics, Limits, Program, VmError};
+use max_mex::{Argument, HostCall, Intrinsics, Limits, Program, VmError, compiler};
 use max_paths::SysPath;
 use max_session::mex::{
     Instance, SessionGlobals,
@@ -249,7 +249,7 @@ fn prepare(root: &Path) {
         .unwrap();
 }
 
-fn fingerprint(script: &str, mut bytes: Vec<u8>) -> (usize, u64) {
+fn normalized(script: &str, mut bytes: Vec<u8>) -> Vec<u8> {
     if script == "dir" {
         let stamp = jiff::Timestamp::from_second(946_684_800)
             .unwrap()
@@ -263,97 +263,154 @@ fn fingerprint(script: &str, mut bytes: Vec<u8>) -> (usize, u64) {
             .unwrap();
         bytes.splice(position..position + stamp.len(), b"<STAMP>".iter().copied());
     }
-    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
+    bytes
+}
+
+fn fingerprint(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
         (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
-    (bytes.len(), hash)
+    })
+}
+
+#[derive(PartialEq, Eq)]
+struct Outcome {
+    exit: i16,
+    transcript: Vec<u8>,
+    user: User,
+    input: String,
+}
+
+async fn run(
+    script: &'static str,
+    source: &Path,
+    image: &[u8],
+) -> Result<Outcome, max_session::mex::Error> {
+    let root = tempfile::tempdir().unwrap();
+    prepare(root.path());
+    let settings = settings(root.path(), source);
+    let database = Database::open(root.path().join("corpus.db")).unwrap();
+    let now = "2000-01-01T00:00:00".parse().unwrap();
+    let mut user = User::new("Corpus Caller", PasswordHash::legacy_md5([0; 16]), now);
+    user.priv_level = 30;
+    user.city = "Test City".into();
+    user.msg_area = "GENERAL".into();
+    user.file_area = "UPLOADS".into();
+    user.password_changed_at = Some(now);
+    let user_id = database
+        .write(|tx| {
+            messages::ensure_area(tx, "GENERAL")?;
+            files::ensure_area(tx, "UPLOADS")?;
+            users::insert(tx, &user)
+        })
+        .unwrap();
+    let output = Arc::new(Mutex::new(Vec::new()));
+    let endpoint = Endpoint {
+        script,
+        output: output.clone(),
+        characters: Arc::new(Mutex::new(
+            if script == "card" {
+                vec![b'S', b'N']
+            } else {
+                vec![13; 10]
+            }
+            .into(),
+        )),
+    };
+    let mut state = SessionGlobals {
+        instance: Instance {
+            local: true,
+            node: 1,
+            ..Instance::default()
+        },
+        message_area: settings.message_areas.first().cloned(),
+        file_area: settings.file_areas.first().cloned(),
+        ..SessionGlobals::default()
+    };
+    let host = Host {
+        terminal: TerminalIntrinsics::new(endpoint.clone()),
+        misc: MiscIntrinsics::new(endpoint, StaticData::default()),
+        files: FileIntrinsics::new(SysPath::new(root.path()).unwrap()),
+        services: Services::new(database.clone(), user_id, settings),
+    };
+    let program = Arc::new(Program::parse(image).unwrap());
+    let exit = state
+        .run(&database, user_id, program, b" ", host, Limits::default())
+        .await?;
+    let transcript = output.lock().unwrap().clone();
+    Ok(Outcome {
+        exit,
+        transcript,
+        user: database.read(|db| users::get_active(db, user_id)).unwrap(),
+        input: state.input,
+    })
+}
+
+async fn compare(
+    source: &Path,
+    script: &'static str,
+    snapshot: (i16, usize, u64),
+) -> Result<(), String> {
+    let legacy = std::fs::read(source.join(format!("{script}.vm")))
+        .map_err(|error| format!("read legacy image: {error}"))?;
+    let modern = compiler::compile(
+        &source.join(format!("{script}.mex")),
+        source.parent().unwrap(),
+        compiler::Options::default(),
+    )
+    .map_err(|error| format!("v4 compile: {error}"))?;
+    let old = run(script, source, &legacy)
+        .await
+        .map_err(|error| format!("v3 image: {error}"))?;
+    let new = run(script, source, &modern)
+        .await
+        .map_err(|error| format!("v4 image: {error}"))?;
+    let baseline = normalized(script, old.transcript.clone());
+    let observed = (old.exit, baseline.len(), fingerprint(&baseline));
+    if observed != snapshot {
+        return Err(format!("legacy baseline changed: {observed:?}"));
+    }
+    if old != new {
+        let first = old
+            .transcript
+            .iter()
+            .zip(&new.transcript)
+            .position(|(a, b)| a != b)
+            .unwrap_or(old.transcript.len().min(new.transcript.len()));
+        return Err(format!(
+            "differential mismatch: exits {} vs {}, bytes {} vs {}, common prefix {first}, profile matches {}, input matches {}",
+            old.exit,
+            new.exit,
+            old.transcript.len(),
+            new.transcript.len(),
+            old.user == new.user,
+            old.input == new.input,
+        ));
+    }
+    println!(
+        "{script}: {} identical transcript bytes; images {} / {} bytes (v3/v4)",
+        old.transcript.len(),
+        legacy.len(),
+        modern.len()
+    );
+    Ok(())
 }
 
 #[test]
-#[ignore = "requires local v3 compiler outputs and English MAD; see docs/v3-reference/mex-corpus.md"]
+#[ignore = "requires local v3 sources, compiler outputs and English MAD; see docs/v3-reference/mex-corpus.md"]
 fn all_shipped_scripts_run_in_seeded_scripted_sessions() {
     let source = std::path::PathBuf::from(std::env::var_os("MAXIMUS_V3_MEX_DIR").unwrap());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
         .unwrap();
-    let mut failures = Vec::new();
-    for &(script, expected_exit, expected_length, expected_hash) in SNAPSHOTS {
-        let root = tempfile::tempdir().unwrap();
-        prepare(root.path());
-        let settings = settings(root.path(), &source);
-        let database = Database::open(root.path().join("corpus.db")).unwrap();
-        let now = "2000-01-01T00:00:00".parse().unwrap();
-        let mut user = User::new("Corpus Caller", PasswordHash::legacy_md5([0; 16]), now);
-        user.priv_level = 30;
-        user.city = "Test City".into();
-        user.msg_area = "GENERAL".into();
-        user.file_area = "UPLOADS".into();
-        user.password_changed_at = Some(now);
-        let user_id = database
-            .write(|tx| {
-                messages::ensure_area(tx, "GENERAL")?;
-                files::ensure_area(tx, "UPLOADS")?;
-                users::insert(tx, &user)
-            })
-            .unwrap();
-        let output = Arc::new(Mutex::new(Vec::new()));
-        let endpoint = Endpoint {
-            script,
-            output: output.clone(),
-            characters: Arc::new(Mutex::new(
-                if script == "card" {
-                    vec![b'S', b'N']
-                } else {
-                    vec![13; 10]
-                }
-                .into(),
-            )),
-        };
-        let mut state = SessionGlobals {
-            instance: Instance {
-                local: true,
-                node: 1,
-                ..Instance::default()
-            },
-            message_area: settings.message_areas.first().cloned(),
-            file_area: settings.file_areas.first().cloned(),
-            ..SessionGlobals::default()
-        };
-        let host = Host {
-            terminal: TerminalIntrinsics::new(endpoint.clone()),
-            misc: MiscIntrinsics::new(endpoint, StaticData::default()),
-            files: FileIntrinsics::new(SysPath::new(root.path()).unwrap()),
-            services: Services::new(database.clone(), user_id, settings),
-        };
-        let program = Arc::new(
-            Program::parse(&std::fs::read(source.join(format!("{script}.vm"))).unwrap()).unwrap(),
-        );
-        let result = runtime.block_on(state.run_with_host(
-            &database,
-            user_id,
-            program,
-            b" ",
-            host,
-            Limits::default(),
-        ));
-        let (length, hash) = fingerprint(script, output.lock().unwrap().clone());
-        println!(
-            "{script}: {} bytes, {hash:016x}, {:?}",
-            length,
-            result.as_ref().map(|(exit, _)| exit)
-        );
-        match result {
-            Err(error) => failures.push(format!("{script}: {error}")),
-            Ok((exit, _))
-                if (exit, length, hash) != (expected_exit, expected_length, expected_hash) =>
-            {
-                failures.push(format!(
-                    "{script}: snapshot differs: exit={exit}, bytes={length}, hash={hash:016x}"
-                ));
+    let failures = runtime.block_on(async {
+        let mut failures = Vec::new();
+        for &(script, exit, length, hash) in SNAPSHOTS {
+            if let Err(failure) = compare(&source, script, (exit, length, hash)).await {
+                failures.push(format!("{script}: {failure}"));
             }
-            Ok(_) => {}
         }
-    }
+        failures
+    });
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

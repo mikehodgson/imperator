@@ -1,0 +1,4 @@
+int count();
+long count() {
+  return 0L;
+}
