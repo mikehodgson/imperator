@@ -12,6 +12,8 @@ use max_store::{
 
 mod arguments;
 pub mod files;
+pub mod misc;
+pub mod registry;
 pub mod scalars;
 pub mod services;
 pub mod terminal;

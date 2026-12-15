@@ -69,6 +69,15 @@ pub fn try_invoke(
     call[0] = 29;
     let call_ip = u32::try_from(code.len()).unwrap();
     code.push(call);
+    for (form, register, target) in [(2, 4000_u32, 900_u32), (3, 6000, 904)] {
+        let mut capture = [0; 22];
+        capture[0] = 14;
+        capture[1] = form;
+        capture[4] = 2;
+        capture[6..10].copy_from_slice(&register.to_le_bytes());
+        capture[12..16].copy_from_slice(&(target + 2).to_le_bytes());
+        code.push(capture);
+    }
     let mut ret = [0; 22];
     ret[0] = 25;
     code.push(ret);

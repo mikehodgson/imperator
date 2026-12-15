@@ -488,6 +488,22 @@ fn invalid_references_and_real_database_faults_are_not_legacy_failures() {
     ));
 }
 
+#[test]
+fn registry_service_names_have_real_dispatchers() {
+    use max_session::mex::registry::{self, Binding};
+    let f = Fixture::new();
+    let mut host = f.host(false);
+    for (name, _) in registry::legacy().filter(|(_, group)| *group == Binding::Service) {
+        assert!(
+            !matches!(
+                try_invoke(name, &[], &mut host, |_| {}),
+                Err(VmError::Import(_))
+            ),
+            "unhandled service import {name}",
+        );
+    }
+}
+
 struct Refresh<'a>(&'a mut Services);
 impl Intrinsics for Refresh<'_> {
     fn invoke(&mut self, _: &str, call: &mut HostCall<'_, '_>) -> Result<(), VmError> {
