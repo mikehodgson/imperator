@@ -180,6 +180,38 @@ impl<'a> Vm<'a> {
             .ok_or_else(|| VmError::Global(name.to_owned()))
     }
 
+    /// Reads a string descriptor at a byte offset within a named global.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the field or its descriptor is invalid.
+    pub fn global_string(&self, name: &str, offset: usize) -> Result<&[u8], VmError> {
+        self.string_bytes(self.read(self.global_string_slot(name, offset)?, 6)?.field)
+    }
+
+    /// Stores a byte string in a named global's string field.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the field crosses the global boundary or the heap is full.
+    pub fn set_global_string(
+        &mut self,
+        name: &str,
+        offset: usize,
+        bytes: &[u8],
+    ) -> Result<(), VmError> {
+        self.set_string(self.global_string_slot(name, offset)?, bytes)
+    }
+
+    fn global_string_slot(&self, name: &str, offset: usize) -> Result<Field, VmError> {
+        let range = self.global_range(name)?;
+        if offset.checked_add(6).is_none_or(|end| end > range.len()) {
+            return Err(VmError::Global(name.to_owned()));
+        }
+        let start = u32::try_from(range.start + offset).map_err(|_| VmError::Address)?;
+        Ok(address(0, 0, start))
+    }
+
     /// Executes the next instruction.
     ///
     /// # Errors

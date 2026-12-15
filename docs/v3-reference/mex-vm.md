@@ -158,3 +158,41 @@ Verified with the shipped `regress.mex` compiled by Win32 MEX 3.01:
 all 28 checks passed in each of its 20 iterations with a test host for
 the three external print/substring imports. A separately authored probe
 also verified nested references, string return values, and host writes.
+
+## Session globals
+
+The globals advertised by `m/max.mh` are packed, little-endian, and
+contain no native pointers. Strings are six-byte VM descriptors. The
+table lists field offsets in decimal; sizes match Win32 MEX images.
+
+| Global (bytes) | Fields and offsets |
+| --- | --- |
+| `usr` (181) | String descriptors: name 0, city 6, alias 12, phone 18, pwd 26, dataphone 53, xkeys 100, msg 120, files 126, dob 133. Words: lastread_ptr 24, times 32, priv 51, time 59, credit 73, debit 75, xp_priv 77, time_added 163, call 179. Dwords: msgs_posted 63, msgs_read 67, xp_mins 85, up 108, down 112, downtoday 116, nup 151, ndown 155, ndowntoday 159, point_credit 165, point_debit 169. Six-byte dates: xp_date 79, ludate 94, date_1stcall 139, date_pwd_chg 145, date_newfile 173. Bytes: help/video/nulls 34–36, hotkeys/notavail/fsr/nerd/noulist/tabs/encrypted/rip/badlogon/ibmchars/bored/more/configured/cls 37–50, deleted/permanent 61–62, width/len 71–72, expdate/expmins/expdemote/expaxe/sex 89–93, lang/def_proto 106–107, compress 132. |
+| `marea` (42) | Descriptors 0–30 in order: name, description, path, echo tag, attachment path, barricade. Words: division 36, source format 38 (1 SDM, 2 Squish), attributes 40. |
+| `farea` (40) | Descriptors 0–30 in order: name, description, download path, upload path, file list, barricade. Words: division 36, attributes 38. |
+| `msg` (14) | Dwords: current message 0, high message 4, count 8. Word: forward direction 12. |
+| `id` (18) | Words: instant video 0, node 2, local 4, port 6; speed dword 8; alias system 12, ask real name 14, stable message IDs 16. |
+| `sys` (6) | Words: cursor row 0, cursor column 2, paging line count 4. |
+| `input` (6) | Descriptor of the pending input text. |
+
+Dates are day, month, year minus 1980, hour, minute, and a two-second
+tick. The DOB string is `YYYY.MM.DD`; access keys are printed in
+`1`–`8`, `A`–`X` order. v4 projects UTF-8 text to CP437, using `?` for
+unrepresentable characters; an unchanged projection is never saved back.
+Unknown dates use zeroes, wide counters saturate at the destination
+width, and the modem port and speed are zero for network sessions.
+
+On a successful run v4 accepts changed city, phone numbers, sex, date of
+birth, and terminal preferences (help, video/RIP, null padding, screen
+dimensions, hotkeys, chat availability, full-screen reader, tabs, IBM
+characters, line editor, paging and clear screen). It also takes changes
+to the current message position and direction, and to stacked input.
+Profile fields are validated and merged onto the latest user row in one
+transaction. An invalid edit or VM error leaves the profile and session
+state unchanged. Unlike v3, v4 never exports a password or digest and
+does not write back identity, privilege, keys, accounting, area selections,
+runtime terminal counters, or descriptive area metadata. Area selection
+needs normal authorization and is not a raw global write. Standalone
+scripts can omit globals; a declared global with a wrong size fails.
+
+References: v3 `m/max.mh`, `max/mex.c`, `max/max_u.h`, and `max/newarea.h`.

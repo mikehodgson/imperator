@@ -1382,6 +1382,7 @@ dependencies = [
  "jiff",
  "max-config",
  "max-core",
+ "max-mex",
  "max-paths",
  "max-store",
  "max-xfer",
