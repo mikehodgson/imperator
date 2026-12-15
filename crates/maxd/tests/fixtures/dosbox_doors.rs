@@ -74,7 +74,7 @@ fn first_invocation(root: &Path, node: &str) -> Option<std::path::PathBuf> {
         .map(|entry| entry.unwrap().path())
 }
 
-fn serial_game(root: &Path, name: &str, port: u8, fossil: bool) -> std::path::PathBuf {
+fn serial_game(root: &Path, name: &str, port: u8, fossil: bool) {
     let game = root.join(name);
     std::fs::create_dir(&game).unwrap();
     let com = format!("-DCOM={port}");
@@ -83,7 +83,6 @@ fn serial_game(root: &Path, name: &str, port: u8, fossil: bool) -> std::path::Pa
         defines.push("-DFOSSIL=1");
     }
     assemble("serial.asm", &game.join("SERIAL.COM"), &defines);
-    game
 }
 
 async fn serial_ready(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), choice: u8) {
@@ -183,13 +182,11 @@ End Menu
     daemon.shutdown("Done", Duration::from_secs(2)).await;
 }
 
-#[tokio::test]
-#[ignore = "requires DOSBox-X SDL2, NASM, and WWIVFOSS"]
-async fn dosbox_door_isolates_uart_and_fossil_and_signals_carrier_loss() {
+fn serial_system(settings: &str) -> tempfile::TempDir {
     let root = system();
     let emulator = install_emulator(root.path());
-    let uart = serial_game(root.path(), "Uart", 1, false);
-    let fossil = serial_game(root.path(), "Fossil", 2, true);
+    serial_game(root.path(), "Uart", 1, false);
+    serial_game(root.path(), "Fossil", 2, true);
     std::fs::copy(
         fixture_tool("MAXIMUS_TEST_FOSSIL"),
         root.path().join("wwivfoss.exe"),
@@ -199,6 +196,7 @@ async fn dosbox_door_isolates_uart_and_fossil_and_signals_carrier_loss() {
         root.path().join("max.ctl"),
         format!(
             r#"{MAX_CTL}
+{settings}
 Door Profile uart dosbox door.sys "{emulator}" Uart 1 SERIAL.COM
 Door Profile fossil dosbox door.sys "{emulator}" Fossil 2 SERIAL.COM
 Door Fossil fossil wwivfoss.exe
@@ -210,6 +208,13 @@ End Menu
         ),
     )
     .unwrap();
+    root
+}
+
+#[tokio::test]
+#[ignore = "requires DOSBox-X SDL2, NASM, and WWIVFOSS"]
+async fn dosbox_door_isolates_uart_and_fossil_and_signals_carrier_loss() {
+    let root = serial_system("");
     account(root.path(), "Ada Lovelace").await;
     account(root.path(), "Alan Turing").await;
     let daemon = Daemon::start(root.path()).await.unwrap();
@@ -239,11 +244,12 @@ End Menu
     );
     drop((first, second));
     wait_for_empty_workspaces(root.path(), 2).await;
-    assert!(uart.join("CARRIER.OK").is_file(), "UART missed DCD loss");
-    assert!(
-        fossil.join("CARRIER.OK").is_file(),
-        "FOSSIL missed DCD loss"
-    );
+    for mode in ["Uart", "Fossil"] {
+        assert!(
+            root.path().join(mode).join("CARRIER.OK").is_file(),
+            "{mode} missed DCD loss"
+        );
+    }
     daemon.shutdown("Done", Duration::from_secs(2)).await;
 }
 
@@ -323,5 +329,108 @@ End Menu
             .is_err()
     );
     empty_invocation_workspace(root.path(), "node-1");
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+async fn serial_return(stream: &mut (impl AsyncRead + AsyncWrite + Unpin)) {
+    stream.write_all(b"!").await.unwrap();
+    let menu = read_until(stream, "Select an option: ").await;
+    assert!(
+        !menu.contains("The external program could not complete."),
+        "{menu}"
+    );
+}
+
+async fn serial_round_trip(stream: &mut (impl AsyncRead + AsyncWrite + Unpin)) {
+    read_until(stream, "Select an option: ").await;
+    for &choice in b"uf" {
+        serial_ready(stream, choice).await;
+        serial_echo(stream, b"\x00\x82\xff\xff\r\n").await;
+        serial_return(stream).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires DOSBox-X SDL2, NASM, and WWIVFOSS"]
+async fn dosbox_door_returns_to_menu_on_telnet_rlogin_and_ssh() {
+    let root = serial_system("");
+    for name in ["Ada Lovelace", "Alan Turing", "Grace Hopper"] {
+        account(root.path(), name).await;
+    }
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    let address = |transport| daemon.address(transport).unwrap();
+    {
+        let mut telnet = telnet_data(
+            TcpStream::connect(address(Transport::Telnet))
+                .await
+                .unwrap(),
+        );
+        login(&mut telnet, "Ada Lovelace").await;
+        serial_round_trip(&mut telnet).await;
+    }
+    {
+        let mut rlogin = TcpStream::connect(address(Transport::RLogin))
+            .await
+            .unwrap();
+        rlogin
+            .write_all(b"\0client\0Alan Turing\0ansi/38400\0")
+            .await
+            .unwrap();
+        read_until(&mut rlogin, "Name: Alan Turing").await;
+        rlogin.write_all(b"\r").await.unwrap();
+        read_until(&mut rlogin, "Password: ").await;
+        rlogin.write_all(b"analytical-engine\r").await.unwrap();
+        serial_round_trip(&mut rlogin).await;
+    }
+    {
+        let mut client = ssh_connect(address(Transport::Ssh)).await;
+        assert!(
+            client
+                .authenticate_password("Grace Hopper", "analytical-engine")
+                .await
+                .unwrap()
+                .success()
+        );
+        let mut ssh = ssh_shell(&client).await.into_stream();
+        serial_round_trip(&mut ssh).await;
+    }
+    for node in root.path().join("Temp").read_dir().unwrap() {
+        assert!(node.unwrap().path().read_dir().unwrap().next().is_none());
+    }
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+#[ignore = "requires DOSBox-X SDL2, NASM, and WWIVFOSS and waits for a one-minute call deadline"]
+async fn dosbox_door_reaps_at_the_call_deadline_then_relaunches() {
+    let root = serial_system("Access Caller\n Level 0\n Time 1\n Cume 2\nEnd Access\n");
+    account(root.path(), "Ada Lovelace").await;
+    account(root.path(), "Alan Turing").await;
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let mut first = telnet_data(TcpStream::connect(address).await.unwrap());
+    login(&mut first, "Ada Lovelace").await;
+    read_until(&mut first, "Select an option: ").await;
+    serial_ready(&mut first, b'u').await;
+    let save = root.path().join("Uart").join("SAVE.DAT");
+    std::fs::write(&save, b"saved before the timeout").unwrap();
+    let mut tail = Vec::new();
+    tokio::time::timeout(Duration::from_secs(65), first.read_to_end(&mut tail))
+        .await
+        .unwrap()
+        .unwrap();
+    let tail = String::from_utf8_lossy(&tail);
+    assert!(
+        tail.contains("Your call time limit has been reached."),
+        "{tail}"
+    );
+    wait_for_empty_workspaces(root.path(), 1).await;
+    assert!(!root.path().join("Uart").join("CARRIER.OK").exists());
+    drop(first);
+
+    let mut next = telnet_data(TcpStream::connect(address).await.unwrap());
+    login(&mut next, "Alan Turing").await;
+    serial_round_trip(&mut next).await;
+    assert_eq!(std::fs::read(save).unwrap(), b"saved before the timeout");
     daemon.shutdown("Done", Duration::from_secs(2)).await;
 }

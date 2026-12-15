@@ -199,8 +199,8 @@ bytes pass unchanged between the session and UART over private loopback TCP.
 For a FOSSIL door, add `Door Fossil <profile> <wwivfoss.exe>` after its
 `Door Profile`. The path is resolved like the emulator's, and the driver is
 loaded in the guest on the configured port. Omit this setting for doors that
-use the UART directly. See the [serial reference](v3-reference/dosbox-serial.md)
-for the tested versions.
+use the UART directly. See the [DOSBox door guide](dosbox-doors.md) for
+tested versions, setup, permissions, and troubleshooting.
 
 ### External file transfers
 

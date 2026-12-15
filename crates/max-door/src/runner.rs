@@ -89,23 +89,49 @@ enum SerialStartup {
     Finished(io::Result<Outcome>),
 }
 
+struct SerialProcess(Option<(platform::Process, crate::dropfile::DropFile)>);
+
+impl Drop for SerialProcess {
+    fn drop(&mut self) {
+        if let Some((mut child, workspace)) = self.0.take() {
+            // The call's outer timeout can cancel this future while the child is
+            // still exiting. Windows cannot delete its working directory yet.
+            if let Err(error) = child.terminate() {
+                tracing::warn!(%error, "could not terminate DOSBox-X");
+            }
+            tokio::spawn(async move {
+                if let Err(error) = reap(&mut child).await {
+                    tracing::warn!(%error, "could not reap DOSBox-X after call cancellation");
+                }
+                drop(child);
+                drop(workspace);
+            });
+        }
+    }
+}
+
 pub(crate) async fn serial(
     command: Command,
     listener: TcpListener,
+    workspace: crate::dropfile::DropFile,
     caller_in: &mut (impl AsyncRead + Unpin),
     caller_out: &mut (impl AsyncWrite + Unpin),
     limits: Limits,
-) -> io::Result<Outcome> {
+) -> io::Result<(Outcome, crate::dropfile::DropFile)> {
     let started = Instant::now();
     if started >= limits.deadline {
-        return Ok(Outcome::Deadline);
+        return Ok((Outcome::Deadline, workspace));
     }
-    let mut child = platform::headless(command)?;
+    let mut process = SerialProcess(Some((platform::headless(command)?, workspace)));
+    let (child, _) = process
+        .0
+        .as_mut()
+        .ok_or_else(|| io::Error::other("missing active DOSBox-X process"))?;
     let idle = limits.idle.map(|idle| started + idle);
     let startup = tokio::select! {
         biased;
         () = time::sleep_until(limits.deadline) => SerialStartup::Finished(Ok(Outcome::Deadline)),
-        status = wait(&mut child) => SerialStartup::Finished(status.map(Outcome::Exit)),
+        status = wait(child) => SerialStartup::Finished(status.map(Outcome::Exit)),
         socket = listener.accept() => match socket.and_then(|(socket, _)| {
             socket.set_nodelay(true)?;
             Ok(socket)
@@ -124,11 +150,11 @@ pub(crate) async fn serial(
         } => SerialStartup::Finished(Ok(Outcome::Idle)),
     };
     drop(listener);
-    match startup {
+    let outcome = match startup {
         SerialStartup::Connected(socket) => {
             let (read, write) = socket.into_split();
-            supervise(
-                &mut child,
+            Ok(supervise(
+                child,
                 caller_in,
                 caller_out,
                 read,
@@ -136,14 +162,19 @@ pub(crate) async fn serial(
                 limits,
                 Wire::Serial,
             )
-            .await
+            .await?)
         }
         SerialStartup::Finished(outcome) => {
             child.terminate()?;
-            reap(&mut child).await?;
+            reap(child).await?;
             outcome
         }
-    }
+    };
+    let (_, workspace) = process
+        .0
+        .take()
+        .ok_or_else(|| io::Error::other("missing DOSBox-X workspace"))?;
+    outcome.map(|outcome| (outcome, workspace))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -4,8 +4,8 @@
 
 A from-scratch Rust re-creation of the **Maximus BBS** (v3.02), targeting 64-bit
 Windows and Linux. Callers connect over **Telnet, RLogin, and SSH**, not
-physical modems or FOSSIL drivers. M10 plans DOSBox support for 16-bit doors
-that expect a serial port or FOSSIL driver inside DOS.
+physical modems or host FOSSIL drivers. [16-bit DOS doors](docs/dosbox-doors.md)
+can use a virtual COM port or a guest FOSSIL driver under DOSBox-X.
 
 A **fresh installation** is the default. `maxctl init` creates a runnable
 system with original menus, MECCA screens and help, RIP art, English language
@@ -75,6 +75,7 @@ Tag publishing and platform installers are tracked in [M12](docs/roadmap.md#m12-
 | [docs/compatibility.md](docs/compatibility.md) | Every v3 artefact and how v4 treats it |
 | [docs/terminal.md](docs/terminal.md) | The terminal layer: video modes, colour, paging, capabilities, RIP, and extensions |
 | [docs/network.md](docs/network.md) | Network transports: Telnet, RLogin, SSH, nodes, bans, and `maxd` |
+| [docs/dosbox-doors.md](docs/dosbox-doors.md) | Install and troubleshoot DOSBox-X doors using virtual COM or FOSSIL |
 | [docs/admin-protocol.md](docs/admin-protocol.md) | Local admin endpoint, protocol framing, permissions, and `maxctl` commands |
 | [docs/migration-guide.md](docs/migration-guide.md) | Optional: guided upgrade with `maxctl init --upgrade` or manual import with `max-import` |
 | [docs/decisions/](docs/decisions/) | Architecture decision records (ADRs) |

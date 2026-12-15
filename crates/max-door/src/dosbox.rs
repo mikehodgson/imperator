@@ -37,6 +37,7 @@ pub struct Launch {
     command: Command,
     done: PathBuf,
     listener: TcpListener,
+    file: DropFile,
 }
 
 /// Resolved host tools and guest command for one invocation.
@@ -63,7 +64,7 @@ impl Launch {
     ///
     /// Returns an error for an invalid path, drive layout, or DOS command,
     /// or if the private configuration cannot be written.
-    pub fn prepare(guest: Guest<'_>, file: &DropFile) -> io::Result<Self> {
+    pub fn prepare(guest: Guest<'_>, file: DropFile) -> io::Result<Self> {
         let Guest {
             emulator,
             game,
@@ -88,7 +89,7 @@ impl Launch {
         let game_mount = mount_path(game)?;
         let node_mount = mount_path(&workspace)?;
         let invocation = guest_command(program, args)?;
-        let drop = guest_drop(file)?;
+        let drop = guest_drop(&file)?;
         let driver = if let Some(fossil) = fossil {
             if !fossil.is_file() {
                 return Err(invalid("WWIVFOSS path must be a DOS executable file"));
@@ -123,6 +124,7 @@ impl Launch {
             command,
             done: workspace.join(DONE),
             listener,
+            file,
         })
     }
 
@@ -139,7 +141,15 @@ impl Launch {
         limits: Limits,
     ) -> io::Result<Outcome> {
         let listener = tokio::net::TcpListener::from_std(self.listener)?;
-        let outcome = runner::serial(self.command, listener, caller_in, caller_out, limits).await?;
+        let (outcome, _file) = runner::serial(
+            self.command,
+            listener,
+            self.file,
+            caller_in,
+            caller_out,
+            limits,
+        )
+        .await?;
         if matches!(outcome, Outcome::Exit(status) if status.success()) {
             let done = tokio::task::spawn_blocking(move || fs::read(self.done)).await?;
             if done.as_deref().is_ok_and(|bytes| bytes.starts_with(b"OK")) {

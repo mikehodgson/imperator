@@ -402,7 +402,7 @@ impl Session<'_> {
         let temp = self.system.doors.temp.clone();
         let emulator = profile.program.clone();
         let guest = guest.clone();
-        let (_drop, launch, emulator) = tokio::task::spawn_blocking(move || {
+        let (launch, emulator) = tokio::task::spawn_blocking(move || {
             let emulator = paths
                 .resolve_existing(&emulator)
                 .context("locate the configured DOSBox-X executable")?;
@@ -434,9 +434,9 @@ impl Session<'_> {
                     program: &guest.program,
                     args: &args,
                 },
-                &drop,
+                drop,
             )?;
-            Ok::<_, anyhow::Error>((drop, launch, emulator))
+            Ok::<_, anyhow::Error>((launch, emulator))
         })
         .await??;
         tracing::info!(door = %profile.name, program = %emulator.display(), "running DOSBox-X door");
