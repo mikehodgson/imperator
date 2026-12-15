@@ -9,8 +9,10 @@ use std::io;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+mod config;
 mod transport;
 
+pub use config::configured_endpoint;
 pub use transport::{AdminListener, AdminStream, Endpoint, connect};
 
 /// Current wire-protocol version.
@@ -49,6 +51,8 @@ pub enum Command {
     Status,
     /// List currently allocated nodes.
     Nodes,
+    /// Get the most recent system log lines.
+    LogTail,
     /// Send a message to every active session.
     Broadcast {
         /// Message displayed to connected callers.
@@ -91,6 +95,8 @@ pub enum Reply {
     Status(Status),
     /// Current active nodes.
     Nodes(Vec<Node>),
+    /// Recent system log lines, oldest first; `None` when logging is disabled.
+    LogTail(Option<Vec<String>>),
     /// Operation was accepted.
     Accepted {
         /// Human-readable confirmation.
@@ -126,6 +132,18 @@ pub struct Node {
     pub peer: String,
     /// Seconds since the node was allocated.
     pub connected_seconds: u64,
+    /// Caller name (or system alias), when signed in.
+    #[serde(default)]
+    pub user: Option<String>,
+    /// Caller location.
+    #[serde(default)]
+    pub location: Option<String>,
+    /// Current activity.
+    #[serde(default)]
+    pub activity: Option<String>,
+    /// Remaining call time in seconds.
+    #[serde(default)]
+    pub remaining_seconds: Option<u64>,
 }
 
 /// An event sent after a client subscribes.

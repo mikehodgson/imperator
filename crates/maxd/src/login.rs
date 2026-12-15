@@ -33,7 +33,8 @@ pub(crate) struct Login {
     pub(crate) database: Database,
     pub(crate) time_limit: Duration,
     pub(crate) limits: CallLimits,
-    pub(crate) chat: crate::chat::ChatHub,
+    pub(crate) chat: Arc<crate::chat::ChatHub>,
+    pub(crate) log_path: Option<std::path::PathBuf>,
     pub(crate) menus: crate::menu::Menus,
     log: Option<Arc<SysLog>>,
     names: NamePolicy,
@@ -68,11 +69,14 @@ impl Login {
         };
         let log_name = settings.system.log_file.clone();
         let task = settings.system.task;
-        let (names, log, limits) = tokio::task::spawn_blocking(move || {
+        let (names, log, log_path, limits) = tokio::task::spawn_blocking(move || {
             let names = NamePolicy::load(&paths)?;
-            let log = log_name
-                .map(|name| -> Result<_> {
-                    let path = paths.resolve(&name).context("invalid Log File path")?;
+            let log_path = log_name
+                .map(|name| -> Result<_> { paths.resolve(&name).context("invalid Log File path") })
+                .transpose()?;
+            let log = log_path
+                .as_ref()
+                .map(|path| -> Result<_> {
                     Ok(Arc::new(SysLog::open(
                         path,
                         SysLogOptions {
@@ -83,7 +87,7 @@ impl Login {
                 })
                 .transpose()?;
             let limits = CallLimits::load(access, &paths, task)?;
-            Ok::<_, anyhow::Error>((names, log, limits))
+            Ok::<_, anyhow::Error>((names, log, log_path, limits))
         })
         .await??;
         Ok(Self {
@@ -91,7 +95,8 @@ impl Login {
             database,
             time_limit: Duration::from_secs(u64::from(settings.logon_time_limit_minutes) * 60),
             limits,
-            chat: crate::chat::ChatHub::default(),
+            chat: Arc::default(),
+            log_path,
             menus,
             log,
             names,

@@ -1040,6 +1040,7 @@ async fn chat_fixture(menus: &str) -> (tempfile::TempDir, Daemon) {
                     "2026-01-01T00:00:00".parse().unwrap(),
                 );
                 user.flags.hidden = hidden;
+                "Test City".clone_into(&mut user.city);
                 users::insert(db, &user)?;
             }
             Ok(())
@@ -1059,6 +1060,31 @@ async fn chat_caller(daemon: &Daemon, name: &str) -> TcpStream {
     client.write_all(b"chat-password\r").await.unwrap();
     read_until(&mut client, "Select an option: ").await;
     client
+}
+
+#[tokio::test]
+async fn admin_node_snapshot_includes_live_caller_and_activity() {
+    let (root, daemon) = chat_fixture(
+        "Menu MAIN\n File \"\" \"F File area\"\nEnd Menu\nMenu FILE\n Who_Is_On \"\" \"W Who is on\"\nEnd Menu",
+    ).await;
+    let mut caller = chat_caller(&daemon, "Ada Lovelace").await;
+    caller.write_all(b"f\r").await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    let max_admin::Reply::Nodes(nodes) =
+        admin_request(&mut admin, 1, max_admin::Command::Nodes).await
+    else {
+        panic!("expected nodes");
+    };
+    assert_eq!(nodes.len(), 1);
+    let node = &nodes[0];
+    assert_eq!(node.user.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(node.location.as_deref(), Some("Test City"));
+    assert_eq!(node.activity.as_deref(), Some("File area"));
+    assert!(node.remaining_seconds.is_some_and(|seconds| seconds > 0));
+    assert_eq!(node.transport, "Telnet");
+    daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
 #[tokio::test]
@@ -1256,8 +1282,18 @@ async fn chat_admin_request(
     id: u64,
     command: max_admin::Command,
 ) {
-    use max_admin::{Message, PROTOCOL_VERSION, Reply, Request, Response, read_frame, write_frame};
+    assert!(matches!(
+        admin_request(admin, id, command).await,
+        max_admin::Reply::Accepted { .. }
+    ));
+}
 
+async fn admin_request(
+    admin: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    id: u64,
+    command: max_admin::Command,
+) -> max_admin::Reply {
+    use max_admin::{Message, PROTOCOL_VERSION, Request, read_frame, write_frame};
     write_frame(
         admin,
         &Message::Request(Request {
@@ -1272,14 +1308,12 @@ async fn chat_admin_request(
         .await
         .unwrap()
         .unwrap();
-    assert!(matches!(
-        reply,
-        Some(Message::Response(Response {
-            version: PROTOCOL_VERSION,
-            id: reply_id,
-            result: Ok(Reply::Accepted { .. }),
-        })) if reply_id == id
-    ));
+    let Some(Message::Response(response)) = reply else {
+        panic!("expected a response: {reply:?}");
+    };
+    assert_eq!(response.version, PROTOCOL_VERSION);
+    assert_eq!(response.id, id);
+    response.result.unwrap()
 }
 
 #[tokio::test]

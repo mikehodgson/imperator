@@ -1,6 +1,8 @@
 //! Local administration endpoint and command dispatch.
 
+use std::io::{self, Read, Seek, SeekFrom};
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
@@ -25,7 +27,6 @@ pub struct ShutdownRequest {
 }
 
 /// Shared state used by admin request handlers.
-#[derive(Debug)]
 pub struct AdminState {
     server: Server,
     listeners: Vec<(Transport, SocketAddr)>,
@@ -33,6 +34,8 @@ pub struct AdminState {
     shutdown: watch::Sender<Option<ShutdownRequest>>,
     events: broadcast::Sender<EventMessage>,
     sequence: AtomicU64,
+    chat: Arc<crate::chat::ChatHub>,
+    log_path: Option<PathBuf>,
 }
 
 impl AdminState {
@@ -51,7 +54,19 @@ impl AdminState {
             shutdown,
             events,
             sequence: AtomicU64::new(0),
+            chat: Arc::default(),
+            log_path: None,
         }
+    }
+
+    pub(crate) fn with_console(
+        mut self,
+        chat: Arc<crate::chat::ChatHub>,
+        log_path: Option<PathBuf>,
+    ) -> Self {
+        self.chat = chat;
+        self.log_path = log_path;
+        self
     }
 
     fn publish(&self, event: Event) {
@@ -141,7 +156,7 @@ impl Drop for AdminService {
     }
 }
 
-async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> std::io::Result<()> {
+async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> io::Result<()> {
     let mut subscription: Option<broadcast::Receiver<EventMessage>> = None;
     let mut subscription_id = 0;
     loop {
@@ -151,7 +166,7 @@ async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> std::i
                     return Ok(());
                 };
                 let id = request.id;
-                let (result, shutdown) = dispatch(request, &state, &mut subscription);
+                let (result, shutdown) = dispatch(request, &state, &mut subscription).await;
                 if matches!(result, Ok(Reply::Subscribed)) {
                     subscription_id = id;
                 }
@@ -191,7 +206,7 @@ async fn receive_event(
     }
 }
 
-fn dispatch(
+async fn dispatch(
     request: Request,
     state: &AdminState,
     subscription: &mut Option<broadcast::Receiver<EventMessage>>,
@@ -209,6 +224,7 @@ fn dispatch(
     let result = match request.command {
         Command::Status => Ok(Reply::Status(status(state))),
         Command::Nodes => Ok(Reply::Nodes(nodes(state))),
+        Command::LogTail => log_tail(state.log_path.clone()).await.map(Reply::LogTail),
         Command::Broadcast { message } => {
             if message.trim().is_empty() {
                 Err("broadcast message cannot be empty".to_owned())
@@ -289,18 +305,67 @@ fn status(state: &AdminState) -> Status {
 
 fn nodes(state: &AdminState) -> Vec<Node> {
     let now = SystemTime::now();
+    let mut callers = state.chat.status();
     state
         .server
         .nodes()
         .online()
         .into_iter()
-        .map(|node| Node {
-            number: node.node,
-            transport: transport_name(node.transport).to_owned(),
-            peer: node.peer.to_string(),
-            connected_seconds: now.duration_since(node.since).unwrap_or_default().as_secs(),
+        .map(|node| {
+            let caller = callers.remove(&node.node);
+            let activity =
+                caller
+                    .as_ref()
+                    .map_or("Signing in", |(caller, _)| match caller.activity {
+                        crate::chat::Activity::Menu => "At a menu",
+                        crate::chat::Activity::Messages => "Message area",
+                        crate::chat::Activity::Files => "File area",
+                        crate::chat::Activity::Transfer => "SSH file transfer",
+                        crate::chat::Activity::Chat => "In chat",
+                    });
+            let (user, location, remaining_seconds) = caller
+                .map_or((None, None, None), |(caller, remaining)| {
+                    (Some(caller.name), Some(caller.location), Some(remaining))
+                });
+            Node {
+                number: node.node,
+                transport: transport_name(node.transport).to_owned(),
+                peer: node.peer.to_string(),
+                connected_seconds: now.duration_since(node.since).unwrap_or_default().as_secs(),
+                user,
+                location,
+                activity: Some(activity.to_owned()),
+                remaining_seconds,
+            }
         })
         .collect()
+}
+
+async fn log_tail(path: Option<PathBuf>) -> Result<Option<Vec<String>>, String> {
+    let Some(path) = path else { return Ok(None) };
+    tokio::task::spawn_blocking(move || read_tail(&path))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(Some)
+        .map_err(|error| format!("cannot read system log: {error}"))
+}
+
+fn read_tail(path: &Path) -> io::Result<Vec<String>> {
+    const LIMIT: u64 = 16 * 1024;
+    let mut log = std::fs::File::open(path)?;
+    let offset = log.metadata()?.len().saturating_sub(LIMIT);
+    log.seek(SeekFrom::Start(offset))?;
+    let mut bytes = Vec::new();
+    log.take(LIMIT).read_to_end(&mut bytes)?;
+    let text = String::from_utf8_lossy(&bytes);
+    let text = if offset == 0 {
+        &text
+    } else {
+        text.split_once('\n').map_or("", |(_, tail)| tail)
+    };
+    let mut tail: Vec<_> = text.lines().rev().take(40).map(str::to_owned).collect();
+    tail.reverse();
+    Ok(tail)
 }
 
 const fn transport_name(transport: Transport) -> &'static str {
@@ -328,8 +393,8 @@ mod tests {
         AdminState::new(server, Vec::new(), shutdown)
     }
 
-    #[test]
-    fn dispatch_rejects_unknown_protocol_versions() {
+    #[tokio::test]
+    async fn dispatch_rejects_unknown_protocol_versions() {
         let state = state();
         let mut subscription = None;
         let (result, shutdown) = dispatch(
@@ -340,7 +405,8 @@ mod tests {
             },
             &state,
             &mut subscription,
-        );
+        )
+        .await;
         assert!(
             result
                 .unwrap_err()

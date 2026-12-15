@@ -5,6 +5,7 @@ use std::{
 
 use max_store::users::User;
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
 const MAX_QUEUED_LINES: usize = 32;
 
@@ -23,6 +24,7 @@ pub(crate) struct Caller {
     pub(crate) name: String,
     pub(crate) activity: Activity,
     pub(crate) available: bool,
+    pub(crate) location: String,
     hidden: bool,
 }
 
@@ -37,6 +39,7 @@ impl Caller {
             node,
             name: name.clone(),
             activity,
+            location: user.city.clone(),
             available: !user.flags.chat_unavailable && !matches!(activity, Activity::Transfer),
             hidden: user.flags.hidden,
         }
@@ -68,6 +71,7 @@ struct Node {
     mode: Mode,
     signal: Arc<Notify>,
     lines: VecDeque<Arc<Line>>,
+    deadline: Instant,
 }
 
 impl Node {
@@ -113,6 +117,7 @@ impl ChatHub {
         user: &User,
         aliases: bool,
         activity: Activity,
+        deadline: Instant,
     ) -> Presence<'_> {
         let signal = Arc::new(Notify::new());
         self.nodes().insert(
@@ -122,6 +127,7 @@ impl ChatHub {
                 mode: Mode::Menu,
                 signal: Arc::clone(&signal),
                 lines: VecDeque::new(),
+                deadline,
             },
         );
         Presence {
@@ -137,6 +143,22 @@ impl ChatHub {
             .values()
             .filter(|node| !node.caller.hidden)
             .map(Node::status)
+            .collect()
+    }
+
+    pub(crate) fn status(&self) -> BTreeMap<u16, (Caller, u64)> {
+        let now = Instant::now();
+        self.nodes()
+            .iter()
+            .map(|(&id, node)| {
+                (
+                    id,
+                    (
+                        node.status(),
+                        node.deadline.saturating_duration_since(now).as_secs(),
+                    ),
+                )
+            })
             .collect()
     }
 
@@ -207,10 +229,11 @@ pub(crate) struct Presence<'a> {
 }
 
 impl Presence<'_> {
-    pub(crate) fn update(&self, user: &User, activity: Activity) {
+    pub(crate) fn update(&self, user: &User, activity: Activity, deadline: Instant) {
         let mut nodes = self.hub.nodes();
         if let Some(node) = nodes.get_mut(&self.node) {
             node.caller = Caller::new(self.node, user, self.aliases, activity);
+            node.deadline = deadline;
             if (!node.caller.available || node.caller.hidden)
                 && matches!(node.mode, Mode::Paged { .. })
             {

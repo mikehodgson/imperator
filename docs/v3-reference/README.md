@@ -39,3 +39,4 @@ Conventions: all integers are **little-endian**. v3 compiles every on-disk struc
 | [block-modems.md](block-modems.md) | Xmodem and Ymodem packet framing and handshakes |
 | [events.md](events.md) | Scheduled `events*.bbs` files and `colors.ctl` attributes |
 | [multinode.md](multinode.md) | Who's On, node status, chat, and the replacement for legacy IPC |
+| [sysop-console.md](sysop-console.md) | Local operator console and node management |

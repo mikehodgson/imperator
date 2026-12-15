@@ -1,0 +1,252 @@
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use max_admin::{
+    AdminStream, Command, Endpoint, Message, Node, PROTOCOL_VERSION, Reply, Request, Status,
+};
+use ratatui::{
+    Frame,
+    layout::{Constraint, Layout},
+    style::{Modifier, Style},
+    widgets::{Block, Paragraph, Row, Table},
+};
+use tokio::{sync::watch, time};
+
+const REFRESH: Duration = Duration::from_secs(1);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+
+pub(super) enum State {
+    Connecting,
+    Online {
+        status: Status,
+        nodes: Vec<Node>,
+        log: Vec<String>,
+    },
+    Disconnected(String),
+}
+
+pub(super) async fn watch(endpoint: Endpoint, updates: watch::Sender<State>) {
+    while !updates.is_closed() {
+        match session(&endpoint, &updates).await {
+            Ok(()) => return,
+            Err(error) => {
+                if updates
+                    .send(State::Disconnected(error.to_string()))
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        }
+        time::sleep(REFRESH).await;
+    }
+}
+
+async fn session(endpoint: &Endpoint, updates: &watch::Sender<State>) -> Result<()> {
+    let stream = time::timeout(REQUEST_TIMEOUT, max_admin::connect(endpoint))
+        .await?
+        .with_context(|| format!("Cannot connect to {}", endpoint.address()))?;
+    let mut client = Client { stream, id: 0 };
+    loop {
+        let state = time::timeout(REQUEST_TIMEOUT, snapshot(&mut client)).await??;
+        if updates.send(state).is_err() {
+            return Ok(());
+        }
+        time::sleep(REFRESH).await;
+    }
+}
+
+struct Client {
+    stream: AdminStream,
+    id: u64,
+}
+
+impl Client {
+    async fn request(&mut self, command: Command) -> Result<Result<Reply, String>> {
+        self.id += 1;
+        max_admin::write_frame(
+            &mut self.stream,
+            &Message::Request(Request {
+                version: PROTOCOL_VERSION,
+                id: self.id,
+                command,
+            }),
+        )
+        .await?;
+        match max_admin::read_frame(&mut self.stream).await? {
+            Some(Message::Response(response))
+                if response.version == PROTOCOL_VERSION && response.id == self.id =>
+            {
+                Ok(response.result)
+            }
+            None => bail!("maxd closed the admin connection"),
+            _ => bail!("unexpected admin response"),
+        }
+    }
+}
+
+async fn snapshot(client: &mut Client) -> Result<State> {
+    let Reply::Status(status) = client
+        .request(Command::Status)
+        .await?
+        .map_err(|error| anyhow!(error))?
+    else {
+        bail!("expected a server status snapshot");
+    };
+    let Reply::Nodes(nodes) = client
+        .request(Command::Nodes)
+        .await?
+        .map_err(|error| anyhow!(error))?
+    else {
+        bail!("expected a node snapshot");
+    };
+    let log = match client.request(Command::LogTail).await? {
+        Ok(Reply::LogTail(Some(lines))) => lines,
+        Ok(Reply::LogTail(None)) => vec!["No system log is configured.".to_owned()],
+        Ok(_) => bail!("expected a system log tail"),
+        Err(error) => vec![error],
+    };
+    Ok(State::Online { status, nodes, log })
+}
+
+pub(super) fn clean(value: &str) -> String {
+    value.chars().filter(|ch| !ch.is_control()).collect()
+}
+
+pub(super) fn draw(frame: &mut Frame<'_>, state: &State) {
+    let [header, table, log_panel, footer] = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Fill(2),
+        Constraint::Fill(1),
+        Constraint::Length(1),
+    ])
+    .areas(frame.area());
+    if let State::Online { status, nodes, log } = state {
+        frame.render_widget(
+            Paragraph::new(format!(
+                "Maximus {} | up {}s | {}/{} nodes | {}",
+                clean(&status.version),
+                status.uptime_seconds,
+                status.nodes_in_use,
+                status.node_capacity,
+                clean(&status.listeners.join(" / ")),
+            ))
+            .block(Block::bordered().title("System")),
+            header,
+        );
+        let rows = nodes.iter().map(|node| {
+            Row::new([
+                node.number.to_string(),
+                clean(node.user.as_deref().unwrap_or("-")),
+                clean(node.location.as_deref().unwrap_or("-")),
+                clean(node.activity.as_deref().unwrap_or("-")),
+                node.remaining_seconds.map_or_else(
+                    || "-".to_owned(),
+                    |left| format!("{}:{:02}", left / 60, left % 60),
+                ),
+                clean(&node.transport),
+                clean(&node.peer),
+            ])
+        });
+        frame.render_widget(
+            Table::new(
+                rows,
+                [
+                    Constraint::Length(4),
+                    Constraint::Fill(2),
+                    Constraint::Fill(2),
+                    Constraint::Fill(2),
+                    Constraint::Length(6),
+                    Constraint::Length(9),
+                    Constraint::Fill(3),
+                ],
+            )
+            .header(
+                Row::new([
+                    "Node",
+                    "Caller",
+                    "Location",
+                    "Activity",
+                    "Left",
+                    "Transport",
+                    "Peer",
+                ])
+                .style(Style::new().add_modifier(Modifier::BOLD)),
+            )
+            .block(Block::bordered().title("Nodes")),
+            table,
+        );
+        let shown = usize::from(log_panel.height.saturating_sub(2));
+        let recent: Vec<_> = log[log.len().saturating_sub(shown)..]
+            .iter()
+            .map(|line| clean(line))
+            .collect();
+        frame.render_widget(
+            Paragraph::new(recent.join("\n")).block(Block::bordered().title("System log")),
+            log_panel,
+        );
+    } else {
+        let message = match state {
+            State::Connecting => "Connecting to maxd...".to_owned(),
+            State::Disconnected(error) => format!("Disconnected: {}. Retrying...", clean(error)),
+            State::Online { .. } => unreachable!(),
+        };
+        frame.render_widget(Paragraph::new(message), header);
+    }
+    frame.render_widget(Paragraph::new("q Quit"), footer);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use max_admin::AdminListener;
+
+    async fn mock(listener: &mut AdminListener, uptime: u64) -> Result<()> {
+        let mut stream = listener.accept().await?;
+        for reply in [
+            Reply::Status(Status {
+                version: "test".into(),
+                uptime_seconds: uptime,
+                node_capacity: 32,
+                nodes_in_use: 0,
+                listeners: Vec::new(),
+            }),
+            Reply::Nodes(Vec::new()),
+            Reply::LogTail(Some(vec!["Log line".into()])),
+        ] {
+            let Some(Message::Request(request)) = max_admin::read_frame(&mut stream).await? else {
+                bail!("expected a request");
+            };
+            max_admin::write_frame(
+                &mut stream,
+                &Message::Response(max_admin::Response {
+                    version: PROTOCOL_VERSION,
+                    id: request.id,
+                    result: Ok(reply),
+                }),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn reconnects_and_replaces_snapshot_when_daemon_restarts() -> Result<()> {
+        time::timeout(Duration::from_secs(15), async {
+            let root = tempfile::tempdir()?;
+            let endpoint = Endpoint::for_system(root.path(), None)?;
+            let mut listener = AdminListener::bind(&endpoint)?;
+            let (updates, mut state) = watch::channel(State::Connecting);
+            let worker = tokio::spawn(watch(endpoint.clone(), updates));
+            mock(&mut listener, 99).await?;
+            state.wait_for(|state| matches!(state, State::Online { status, .. } if status.uptime_seconds == 99)).await?;
+            drop(listener);
+            state.wait_for(|state| matches!(state, State::Disconnected(_))).await?;
+            let mut listener = AdminListener::bind(&endpoint)?;
+            mock(&mut listener, 1).await?;
+            state.wait_for(|state| matches!(state, State::Online { status, .. } if status.uptime_seconds == 1)).await?;
+            worker.abort();
+            Ok(())
+        }).await?
+    }
+}

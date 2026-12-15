@@ -96,6 +96,7 @@ impl Daemon {
 
         let name: Arc<str> = settings.system.name.as_deref().unwrap_or("Maximus").into();
         let login = Arc::new(Login::new(&config, &settings, resolver, database.clone()).await?);
+        let console = (Arc::clone(&login.chat), login.log_path.clone());
         let ssh = ssh.map(|ssh| ssh.with_file_transfers(login.menus.is_enabled()));
         let server = Server::new(
             ServerSettings {
@@ -128,11 +129,10 @@ impl Daemon {
             bail!("no listeners are enabled; add a Listen line to max.ctl");
         }
         let (shutdown_tx, admin_shutdown) = watch::channel(None);
-        let admin_state = Arc::new(AdminState::new(
-            server.clone(),
-            listeners.clone(),
-            shutdown_tx,
-        ));
+        let admin_state = Arc::new(
+            AdminState::new(server.clone(), listeners.clone(), shutdown_tx)
+                .with_console(console.0, console.1),
+        );
         let admin = AdminService::start(admin_listener, &admin_endpoint, admin_state);
         Ok(Self {
             server,
@@ -578,9 +578,13 @@ where
         login.aliases,
     )
     .await?;
-    let presence = login
-        .chat
-        .join(online.node, &call.user, login.aliases, chat::Activity::Menu);
+    let presence = login.chat.join(
+        online.node,
+        &call.user,
+        login.aliases,
+        chat::Activity::Menu,
+        deadline,
+    );
     tracing::info!(user = call.user.id, "caller authenticated");
     tokio::select! {
         biased;
@@ -636,6 +640,7 @@ where
             &call.user,
             menu.as_ref()
                 .map_or(chat::Activity::Menu, menu::Session::chat_activity),
+            deadline,
         );
         let warning = deadline
             .checked_sub(Duration::from_mins(5))

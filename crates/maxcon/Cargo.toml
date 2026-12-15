@@ -12,8 +12,13 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
-max-core = { workspace = true, features = ["subscriber"] }
-tracing.workspace = true
+crossterm.workspace = true
+max-admin.workspace = true
+ratatui.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true
