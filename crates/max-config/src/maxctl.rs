@@ -137,7 +137,7 @@ impl Default for SystemSettings {
     }
 }
 
-/// A transport whose listener may be enabled in `max.ctl`.
+/// How a caller reaches the BBS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transport {
     /// Telnet.
@@ -146,6 +146,8 @@ pub enum Transport {
     RLogin,
     /// SSH.
     Ssh,
+    /// An interactive system console (not a `Listen` transport).
+    Local,
 }
 
 /// The SSH guest identity used for passwordless guest access.

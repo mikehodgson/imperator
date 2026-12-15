@@ -7,13 +7,7 @@ use max_config::{
 use max_core::access::{AccessContext, AccessEvaluator};
 use max_core::charset::{Charset, ControlMode};
 use max_term::{Attribute, Key, OutputCharset, TerminalEncoder, VideoMode};
-use std::{
-    collections::VecDeque,
-    sync::{
-        Arc,
-        atomic::{AtomicU16, Ordering},
-    },
-};
+use std::{collections::VecDeque, sync::Arc};
 
 use anyhow::Result;
 use max_config::{
@@ -239,7 +233,9 @@ impl Menus {
             reader: message_reader::Reader::default(),
             browse_since: None,
             downloads: Vec::new(),
-            caller_flags: None,
+            call_activity: None,
+            yells: 0,
+            operator_level: None,
         })
     }
 }
@@ -305,7 +301,9 @@ pub(crate) struct Session<'a> {
     reader: message_reader::Reader,
     browse_since: Option<jiff::civil::Date>,
     downloads: Vec<file_desk::DownloadTag>,
-    caller_flags: Option<Arc<AtomicU16>>,
+    call_activity: Option<Arc<crate::call::CallActivity>>,
+    yells: u32,
+    operator_level: Option<u16>,
 }
 
 fn access_context(user: &User) -> AccessContext {
@@ -394,14 +392,17 @@ impl Session<'_> {
     pub(crate) fn set_node(&mut self, node: u16) {
         self.node = node;
     }
-    pub(crate) fn set_caller_flags(&mut self, flags: Arc<AtomicU16>) {
-        self.caller_flags = Some(flags);
+    pub(crate) fn set_call_activity(&mut self, activity: Arc<crate::call::CallActivity>) {
+        self.call_activity = Some(activity);
     }
 
     pub(crate) fn record_caller_flag(&self, flag: CallerFlags) {
-        if let Some(flags) = &self.caller_flags {
-            flags.fetch_or(flag.bits(), Ordering::Relaxed);
+        if let Some(activity) = &self.call_activity {
+            activity.flag(flag);
         }
+    }
+    pub(crate) fn reset_yell_quota(&mut self) {
+        self.yells = 0;
     }
     pub(crate) fn queued(&self) -> Option<Key> {
         self.stacked.0.front().copied()
@@ -409,6 +410,11 @@ impl Session<'_> {
 
     pub(crate) fn refresh(&mut self) {
         self.redraw = true;
+    }
+
+    pub(crate) fn set_operator_level(&mut self, level: Option<u16>) {
+        self.operator_level = level;
+        self.refresh();
     }
 
     pub(crate) async fn show<R, W>(
@@ -482,7 +488,7 @@ impl Session<'_> {
             access: &self.system.access,
             context: &self.menu_access(user),
             area: self.section.area(self.system, user),
-            local: false,
+            local: io.local,
             rip,
         };
         let body = generated(menu, &title, &caller, self.help, columns, encoder(io))?;
@@ -521,7 +527,7 @@ impl Session<'_> {
             access: &self.system.access,
             context: &context,
             area: self.section.area(self.system, user),
-            local: false,
+            local: io.local,
             rip: io.caps.rip.is_some(),
         };
         let options: Vec<_> = self

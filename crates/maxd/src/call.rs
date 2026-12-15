@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::io;
 use std::sync::{
     Arc, Mutex, PoisonError,
-    atomic::{AtomicU16, Ordering},
+    atomic::{AtomicU16, AtomicU32, Ordering},
 };
 use std::time::Duration;
 
@@ -87,13 +87,23 @@ impl CallLimits {
             subscription: subscription_deadline(&user, &now)?,
             user,
             starting_stats,
-            caller_flags: Arc::default(),
+            activity: Arc::default(),
             login_at: now.datetime(),
             started: Instant::now(),
             record: None,
             expired: false,
+            operator_minutes: 0,
             lease,
         }))
+    }
+
+    pub(crate) fn yell_window(&self, now: &ZonedDateTime) -> Option<&Event> {
+        let weekday = now.date().weekday().to_sunday_zero_offset().unsigned_abs();
+        let minute =
+            u32::from(now.hour().unsigned_abs()) * 60 + u32::from(now.minute().unsigned_abs());
+        self.events
+            .iter()
+            .find(|event| event.is_yell() && event.is_active(weekday, minute))
     }
 
     fn reserve(&self, id: UserId) -> Option<CallLease<'_>> {
@@ -172,14 +182,31 @@ pub(crate) enum Boundary {
 pub(crate) struct Call<'a> {
     pub(crate) user: User,
     starting_stats: Stats,
-    caller_flags: Arc<AtomicU16>,
+    activity: Arc<CallActivity>,
     pub(crate) login_at: DateTime,
     pub(crate) started: Instant,
     expired: bool,
+    operator_minutes: i16,
     record: Option<CallerData>,
     event: Option<Duration>,
     subscription: Option<Duration>,
     lease: CallLease<'a>,
+}
+
+#[derive(Default)]
+pub(crate) struct CallActivity {
+    flags: AtomicU16,
+    pages: AtomicU32,
+}
+
+impl CallActivity {
+    pub(crate) fn flag(&self, flag: CallerFlags) {
+        self.flags.fetch_or(flag.bits(), Ordering::Relaxed);
+    }
+
+    pub(crate) fn page(&self) {
+        self.pages.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 impl Call<'_> {
@@ -200,7 +227,8 @@ impl Call<'_> {
         data.city.clone_from(&self.user.city);
         data.logon_priv = self.user.priv_level;
         data.logon_xkeys = self.user.keys;
-        data.remote_addr = Some(connection.peer.to_string());
+        data.remote_addr = (connection.transport != max_net::Transport::Local)
+            .then(|| connection.peer.to_string());
         data.transport = Some(crate::transport_name(connection.transport).to_ascii_lowercase());
         let session = Session {
             node,
@@ -218,10 +246,14 @@ impl Call<'_> {
     }
 
     pub(crate) fn boundary(&self) -> Result<(Instant, Boundary)> {
-        let mut limit = (
-            self.lease.limits.class_budget(&self.user, self.login_at)?,
-            Boundary::Time,
-        );
+        let allowance = self.lease.limits.class_budget(&self.user, self.login_at)?;
+        let adjustment = Duration::from_mins(u64::from(self.operator_minutes.unsigned_abs()));
+        let allowance = if self.operator_minutes < 0 {
+            allowance.saturating_sub(adjustment)
+        } else {
+            allowance.saturating_add(adjustment)
+        };
+        let mut limit = (allowance, Boundary::Time);
         if let Some(event) = self.event.filter(|event| *event <= limit.0) {
             limit = (event, Boundary::Event);
         }
@@ -231,12 +263,19 @@ impl Call<'_> {
         Ok((self.started + limit.0, limit.1))
     }
 
+    pub(crate) fn adjust_time(&mut self, minutes: i16) {
+        self.operator_minutes = self
+            .operator_minutes
+            .saturating_add(minutes)
+            .clamp(-1440, 1440);
+    }
+
     pub(crate) fn already_expired(&self) -> bool {
         self.subscription == Some(Duration::ZERO)
     }
 
-    pub(crate) fn caller_flags(&self) -> Arc<AtomicU16> {
-        Arc::clone(&self.caller_flags)
+    pub(crate) fn activity(&self) -> Arc<CallActivity> {
+        Arc::clone(&self.activity)
     }
 
     pub(crate) async fn expire(&mut self, db: &Database) -> Result<bool> {
@@ -295,7 +334,8 @@ impl Call<'_> {
         data.logoff_priv = self.user.priv_level;
         data.logoff_xkeys = self.user.keys;
         data.flags = CallerFlags::LOGON | flags;
-        data.flags |= CallerFlags(self.caller_flags.load(Ordering::Relaxed));
+        data.flags |= CallerFlags(self.activity.flags.load(Ordering::Relaxed));
+        data.paged = self.activity.pages.load(Ordering::Relaxed);
         data.files_up = self
             .user
             .stats
@@ -416,6 +456,34 @@ mod tests {
             next_exit(&file.events, &now).unwrap(),
             Some(Duration::from_secs(90))
         );
+    }
+
+    #[test]
+    fn yell_uses_the_first_active_window_with_an_exclusive_end() {
+        let file = EventFile::parse(
+            b"Event All 10:00 12:00 exit=2\n\
+              Event Sun 10:00 11:00 bells=1\n\
+              Event Sun 10:00 12:00 bells=2\n",
+            Path::new("events00.bbs"),
+        );
+        let limits = CallLimits {
+            access: AccessDefinitions::default(),
+            events: file.events,
+            active: Mutex::default(),
+        };
+        for (now, bells) in [
+            ("2026-07-12T09:59:59+00:00[UTC]", None),
+            ("2026-07-12T10:00:00+00:00[UTC]", Some(1)),
+            ("2026-07-12T11:00:00+00:00[UTC]", Some(2)),
+            ("2026-07-12T12:00:00+00:00[UTC]", None),
+            ("2026-07-13T10:00:00+00:00[UTC]", None),
+        ] {
+            let now = now.parse().unwrap();
+            assert_eq!(
+                limits.yell_window(&now).and_then(|event| event.bells),
+                bells
+            );
+        }
     }
 
     #[test]

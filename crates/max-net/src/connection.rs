@@ -7,7 +7,7 @@
 //! size, binary mode, and idle tracking. Protocol framing (Telnet commands,
 //! RLogin window messages, SSH packets) never reaches the session.
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{
     Arc,
     atomic::{AtomicU32, Ordering},
@@ -246,6 +246,22 @@ pub struct Connection {
 }
 
 impl Connection {
+    pub(crate) fn local(window_size: (u16, u16)) -> (Self, DuplexStream) {
+        let (terminal, bridge) = tokio::io::duplex(STREAM_BUFFER);
+        let (read, write) = tokio::io::split(bridge);
+        let (control, link) = control(Some(window_size));
+        let stream = spawn_pump(read, write, Vec::new(), LocalInput, copy_bytes, link);
+        let info = ConnectionInfo::new(Transport::Local, (Ipv4Addr::LOCALHOST, 0).into());
+        (
+            Self {
+                info,
+                stream,
+                control,
+            },
+            terminal,
+        )
+    }
+
     /// What the terminal layer's capability detection needs to know.
     #[must_use]
     pub fn connect_info(&self) -> max_term::ConnectInfo {
@@ -255,6 +271,18 @@ impl Connection {
             window_size: self.control.window_size(),
         }
     }
+}
+
+struct LocalInput;
+
+impl Decoder for LocalInput {
+    fn decode(&mut self, input: &[u8], _: bool, out: &mut Decoded) {
+        out.data.extend_from_slice(input);
+    }
+}
+
+fn copy_bytes(input: &[u8], output: &mut Vec<u8>) {
+    output.extend_from_slice(input);
 }
 
 /// The result of decoding one network read.

@@ -184,6 +184,9 @@ impl Menus {
 impl Session<'_> {
     pub(super) fn menu_access(&self, user: &User) -> AccessContext {
         let mut context = access_context(user);
+        if let Some(level) = self.operator_level {
+            context.privilege = level;
+        }
         if let Some((name, grant)) = &self.admitted_area
             && let Some(area) = super::find_area(&self.system.areas, name)
             && area.name.eq_ignore_ascii_case(&user.msg_area)

@@ -9,8 +9,10 @@ use std::io;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+mod config;
 mod transport;
 
+pub use config::configured_endpoint;
 pub use transport::{AdminListener, AdminStream, Endpoint, connect};
 
 /// Current wire-protocol version.
@@ -49,6 +51,41 @@ pub enum Command {
     Status,
     /// List currently allocated nodes.
     Nodes,
+    /// Get the most recent system log lines.
+    LogTail,
+    /// Stream one authenticated terminal session on this connection.
+    Snoop {
+        /// Target node number.
+        node: u16,
+    },
+    /// Change one live terminal call selected in snoop.
+    Operate {
+        /// Target node number.
+        node: u16,
+        /// Live call identity from the snoop subscription response.
+        session: u64,
+        /// Action to apply at a safe prompt.
+        action: NodeAction,
+    },
+    /// Open an operator chat connection.
+    OperatorChat {
+        /// Node to chat with.
+        node: u16,
+        /// Live call identity from the snoop subscription response.
+        session: u64,
+    },
+    /// Answer a pending sysop page on a dedicated operator chat connection.
+    AcceptPage {
+        /// Target node number.
+        node: u16,
+        /// Pending page identity from the node snapshot.
+        page: u64,
+    },
+    /// Submit a line on an operator chat connection.
+    ChatLine {
+        /// Line of text.
+        text: String,
+    },
     /// Send a message to every active session.
     Broadcast {
         /// Message displayed to connected callers.
@@ -91,6 +128,13 @@ pub enum Reply {
     Status(Status),
     /// Current active nodes.
     Nodes(Vec<Node>),
+    /// Recent system log lines, oldest first; `None` when logging is disabled.
+    LogTail(Option<Vec<String>>),
+    /// Snoop is attached to one specific call, not the next user of the node.
+    Snooping {
+        /// Live call identity.
+        session: u64,
+    },
     /// Operation was accepted.
     Accepted {
         /// Human-readable confirmation.
@@ -126,6 +170,21 @@ pub struct Node {
     pub peer: String,
     /// Seconds since the node was allocated.
     pub connected_seconds: u64,
+    /// Caller name (or system alias), when signed in.
+    #[serde(default)]
+    pub user: Option<String>,
+    /// Caller location.
+    #[serde(default)]
+    pub location: Option<String>,
+    /// Current activity.
+    #[serde(default)]
+    pub activity: Option<String>,
+    /// Remaining call time in seconds.
+    #[serde(default)]
+    pub remaining_seconds: Option<u64>,
+    /// Pending sysop page identity, if the caller is still waiting for an answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sysop_page: Option<u64>,
 }
 
 /// An event sent after a client subscribes.
@@ -145,6 +204,18 @@ pub struct EventMessage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
+    /// A caller's line on an operator chat connection.
+    OperatorLine {
+        /// Caller text.
+        text: String,
+    },
+    /// Terminal data from the node selected with `snoop`.
+    Snoop(SnoopData),
+    /// Frames were dropped because the console could not keep up.
+    SnoopLagged {
+        /// Number of dropped frames.
+        dropped: u64,
+    },
     /// A broadcast was sent.
     Broadcast {
         /// The broadcast text.
@@ -163,6 +234,46 @@ pub enum Event {
     Shutdown {
         /// Caller-facing shutdown message.
         message: String,
+    },
+}
+
+/// Operator controls scoped to one live call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum NodeAction {
+    /// Disconnect the active call.
+    Kick,
+    /// Disable the caller's account and disconnect the call.
+    Lockout,
+    /// Adjust the current call allowance without changing account credits.
+    Time {
+        /// Signed number of minutes to add.
+        minutes: i16,
+    },
+    /// Set a temporary menu privilege, or restore the account's level.
+    Privilege {
+        /// Temporary level.
+        level: Option<u16>,
+    },
+}
+
+/// One bounded piece of a snooped session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "direction", rename_all = "snake_case")]
+pub enum SnoopData {
+    /// Bytes written to the caller.
+    Output {
+        /// Terminal bytes.
+        bytes: Vec<u8>,
+        /// Whether the caller uses UTF-8 rather than CP437.
+        utf8: bool,
+        /// Whether the caller uses AVATAR control sequences.
+        avatar: bool,
+    },
+    /// A decoded key at a public prompt.
+    Key {
+        /// Readable key label; never a password key.
+        label: String,
     },
 }
 

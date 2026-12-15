@@ -1,7 +1,5 @@
 //! The Maximus v4 server: loads a system's configuration, opens its
-//! database, and serves callers over Telnet, RLogin, and SSH.
-//!
-//! Authenticated callers currently reach a placeholder until the menu engine is ready.
+//! database, and serves callers over Telnet, RLogin, SSH, or a local console.
 
 pub mod admin;
 mod application;
@@ -10,6 +8,8 @@ mod chat;
 mod login;
 mod login_display;
 mod menu;
+mod operator;
+mod snoop;
 mod ssh_auth;
 mod transfer;
 
@@ -35,8 +35,10 @@ use max_net::{
 use max_store::Database;
 use max_store::callers::{self, CallerFlags};
 use max_store::users::User;
-use max_term::{ColourDepth, Key, KeyDecoder, KeyReader, OutputCharset, ProbeOptions};
-use tokio::io::{AsyncRead, AsyncWrite};
+use max_term::{
+    Capabilities, ColourDepth, Detection, Key, KeyDecoder, KeyReader, OutputCharset, ProbeOptions,
+};
+use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -66,6 +68,26 @@ impl Daemon {
     /// Returns an error if the configuration is invalid, the database or
     /// SSH host key cannot be opened, or a listener cannot be bound.
     pub async fn start(system: &Path) -> Result<Self> {
+        Self::start_mode(system, false).await
+    }
+
+    /// Opens one console call using the system database and admin endpoint,
+    /// without binding any TCP listeners. `window_size` is (rows, columns).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the system or database cannot be opened, or
+    /// if the protected admin endpoint cannot be bound.
+    pub async fn start_local(
+        system: &Path,
+        window_size: (u16, u16),
+    ) -> Result<(Self, DuplexStream)> {
+        let daemon = Self::start_mode(system, true).await?;
+        let terminal = daemon.server.open_local(window_size);
+        Ok((daemon, terminal))
+    }
+
+    async fn start_mode(system: &Path, local: bool) -> Result<Self> {
         let (config, diagnostics) =
             SystemConfig::load(system).map_err(|error| diagnostic_error(&error))?;
         let settings = MaxCtlSettings::parse(&config).map_err(|error| diagnostic_error(&error))?;
@@ -92,14 +114,19 @@ impl Daemon {
             .write_async(|tx| callers::clear_sessions(tx))
             .await?;
 
-        let ssh = ssh_server(v4, &resolver, &database)?;
+        let ssh = if local {
+            None
+        } else {
+            ssh_server(v4, &resolver, &database)?
+        };
 
         let name: Arc<str> = settings.system.name.as_deref().unwrap_or("Maximus").into();
         let login = Arc::new(Login::new(&config, &settings, resolver, database.clone()).await?);
+        let console = (Arc::clone(&login.chat), login.log_path.clone());
         let ssh = ssh.map(|ssh| ssh.with_file_transfers(login.menus.is_enabled()));
         let server = Server::new(
             ServerSettings {
-                nodes: v4.nodes,
+                nodes: if local { 1 } else { v4.nodes },
                 idle_timeout: v4.idle_timeout,
                 gate: GateSettings::from_config(v4)
                     .context("invalid Ban Deny or Ban Allow entry")?,
@@ -111,7 +138,7 @@ impl Daemon {
 
         let mut listeners = Vec::new();
         let mut accept_tasks = Vec::new();
-        for &(transport, address) in &v4.listeners {
+        for &(transport, address) in v4.listeners.iter().filter(|_| !local) {
             let Some(address) = address else { continue };
             let listener = TcpListener::bind(address).await.with_context(|| {
                 format!(
@@ -124,15 +151,14 @@ impl Daemon {
             accept_tasks.push(server.serve(transport, listener)?);
             listeners.push((transport, address));
         }
-        if listeners.is_empty() {
+        if !local && listeners.is_empty() {
             bail!("no listeners are enabled; add a Listen line to max.ctl");
         }
         let (shutdown_tx, admin_shutdown) = watch::channel(None);
-        let admin_state = Arc::new(AdminState::new(
-            server.clone(),
-            listeners.clone(),
-            shutdown_tx,
-        ));
+        let admin_state = Arc::new(
+            AdminState::new(server.clone(), listeners.clone(), shutdown_tx)
+                .with_console(console.0, console.1),
+        );
         let admin = AdminService::start(admin_listener, &admin_endpoint, admin_state);
         Ok(Self {
             server,
@@ -318,6 +344,7 @@ pub const fn transport_name(transport: Transport) -> &'static str {
         Transport::Telnet => "Telnet",
         Transport::RLogin => "RLogin",
         Transport::Ssh => "SSH",
+        Transport::Local => "Local",
     }
 }
 
@@ -368,11 +395,26 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         rip: login.displays.check_rip,
         ..ProbeOptions::default()
     };
-    let detection = match max_term::detect(&mut reader, &mut writer, &info, &options).await {
-        Ok(detection) => detection,
-        Err(error) => {
-            tracing::debug!(%error, "terminal detection ended");
-            return;
+    let local = transport == Transport::Local;
+    let detection = if local {
+        Detection {
+            capabilities: Capabilities {
+                ansi: true,
+                utf8: Some(true),
+                colour_depth: ColourDepth::Classic16,
+                screen_size: info.window_size,
+                ..Capabilities::default()
+            },
+            replies: Vec::new(),
+            other_input: Vec::new(),
+        }
+    } else {
+        match max_term::detect(&mut reader, &mut writer, &info, &options).await {
+            Ok(detection) => detection,
+            Err(error) => {
+                tracing::debug!(%error, "terminal detection ended");
+                return;
+            }
         }
     };
     let capabilities = detection.capabilities;
@@ -388,16 +430,24 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     keys.push_front(pending);
     let peer = connection.info.peer.ip();
     let (broadcast_tx, broadcasts) = mpsc::channel(32);
+    let tap = Arc::new(snoop::Tap::default());
+    tap.format(charset, capabilities.video_mode());
     let mut io = LoginIo {
         keys,
-        writer,
+        writer: snoop::Writer {
+            inner: writer,
+            tap: Arc::clone(&tap),
+            control: connection.control.clone(),
+        },
         rip_assets_sent: std::collections::HashSet::new(),
         detected: capabilities.clone(),
         caps: capabilities,
         charset,
+        local,
         language: 0,
         control: Some(connection.control.clone()),
         broadcasts,
+        snoop: tap,
     };
     let start = async {
         if let Some(version) = io.caps.rip.take() {
@@ -578,16 +628,22 @@ where
         login.aliases,
     )
     .await?;
-    let presence = login
-        .chat
-        .join(online.node, &call.user, login.aliases, chat::Activity::Menu);
+    let presence = login.chat.join(
+        online.node,
+        &call.user,
+        login.aliases,
+        chat::Activity::Menu,
+        deadline,
+    );
     tracing::info!(user = call.user.id, "caller authenticated");
+    let (operator, mut commands) = operator::Handle::new();
+    presence.enable_console(Arc::clone(&io.snoop), operator);
     tokio::select! {
         biased;
         message = online.shutdown.wait() => Ok(Ending::Shutdown(message)),
         () = online.control.idle(online.idle_timeout) => Ok(Ending::Idle),
         ending = handle_admin(&mut online.events, &online.broadcast_tx) => Ok(ending),
-        ending = wait_online(login, io, call, deadline, online.node, &presence) => ending,
+        ending = wait_online(login, io, call, deadline, online.node, &presence, &mut commands) => ending,
     }
 }
 
@@ -608,6 +664,10 @@ async fn handle_admin(
     Ending::Hangup
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "single owner of the authenticated prompt and input"
+)]
 async fn wait_online<R, W>(
     login: &Login,
     io: &mut LoginIo<R, W>,
@@ -615,6 +675,7 @@ async fn wait_online<R, W>(
     deadline: time::Instant,
     node: u16,
     presence: &chat::Presence<'_>,
+    commands: &mut mpsc::Receiver<operator::Request>,
 ) -> Result<Ending>
 where
     R: AsyncRead + Unpin + Send,
@@ -623,7 +684,7 @@ where
     let mut menu = login.menus.session(&call.user);
     if let Some(menu) = &mut menu {
         menu.set_node(node);
-        menu.set_caller_flags(call.caller_flags());
+        menu.set_call_activity(call.activity());
     }
     if let Ok(result) = time::timeout_at(deadline, welcome(login, io, &call.user)).await {
         result?;
@@ -636,6 +697,7 @@ where
             &call.user,
             menu.as_ref()
                 .map_or(chat::Activity::Menu, menu::Session::chat_activity),
+            deadline,
         );
         let warning = deadline
             .checked_sub(Duration::from_mins(5))
@@ -672,6 +734,14 @@ where
                     result?;
                 }
             }
+            Some(request) = commands.recv() => {
+                if matches!(request.action, operator::Action::Control(max_admin::NodeAction::Time { .. })) {
+                    warned = false;
+                }
+                if let Some(ending) = apply_operator(login, io, call, presence, &mut menu, request).await? {
+                    return Ok(ending);
+                }
+            }
             caller = presence.page_notice(), if menu.is_some() => {
                 if let Ok(result) = time::timeout_at(deadline, menu::chat::page_notice(login, io, &caller)).await {
                     result?;
@@ -692,7 +762,7 @@ where
                     menu.refresh();
                 }
             }
-            read = next_online_key(menu.as_ref(), &mut io.keys) => {
+            read = next_online_key(menu.as_ref(), &mut io.keys, &io.snoop) => {
                 let key = match read {
                     Ok(key) => key,
                     Err(error) => {
@@ -715,6 +785,70 @@ where
             }
         }
     }
+}
+
+async fn apply_operator<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    call: &mut Call<'_>,
+    presence: &chat::Presence<'_>,
+    menu: &mut Option<menu::Session<'_>>,
+    request: operator::Request,
+) -> Result<Option<Ending>>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    use max_admin::NodeAction;
+    use operator::Action;
+    if request.response.is_closed() {
+        return Ok(None);
+    }
+    if matches!(
+        request.action,
+        Action::Control(NodeAction::Privilege { .. })
+    ) && menu.is_none()
+    {
+        let _ = request.response.send(Err("caller has no menu".into()));
+        return Ok(None);
+    }
+    let Some(request) = request
+        .authorize(&login.database, presence.node(), call.user.id)
+        .await
+    else {
+        return Ok(None);
+    };
+    match request.action {
+        Action::Control(NodeAction::Kick | NodeAction::Lockout) => {
+            let _ = request.response.send(Ok(()));
+            return Ok(Some(Ending::Kick));
+        }
+        Action::Control(NodeAction::Time { minutes }) => call.adjust_time(minutes),
+        Action::Control(NodeAction::Privilege { level }) => {
+            if let Some(menu) = menu {
+                menu.set_operator_level(level);
+            }
+        }
+        Action::Chat(peer) => {
+            let _ = request.response.send(Ok(()));
+            if let Some(menu) = menu {
+                menu.reset_yell_quota();
+            }
+            let (deadline, _) = call.boundary()?;
+            presence.update(&call.user, chat::Activity::Chat, deadline);
+            if let Ok(result) =
+                time::timeout_at(deadline, menu::chat::operator_chat(login, io, peer)).await
+            {
+                result?;
+            }
+            if let Some(menu) = menu {
+                menu.refresh();
+            }
+            return Ok(None);
+        }
+    }
+    let _ = request.response.send(Ok(()));
+    Ok(None)
 }
 
 async fn poll_logoff<R, W>(
@@ -741,11 +875,14 @@ where
 async fn next_online_key<R: AsyncRead + Unpin>(
     menu: Option<&menu::Session<'_>>,
     keys: &mut KeyReader<R>,
+    snoop: &snoop::Tap,
 ) -> std::result::Result<Key, max_term::TerminalError> {
     if let Some(key) = menu.and_then(menu::Session::queued) {
         Ok(key)
     } else {
-        keys.read_key().await
+        let key = keys.read_key().await?;
+        snoop.key(key);
+        Ok(key)
     }
 }
 
@@ -811,12 +948,7 @@ where
     Ok(())
 }
 
-fn logo(
-    name: &str,
-    node: u16,
-    transport: Transport,
-    capabilities: &max_term::Capabilities,
-) -> String {
+fn logo(name: &str, node: u16, transport: Transport, capabilities: &Capabilities) -> String {
     let (title, reset) = if capabilities.ansi {
         ("\x1b[0;1;36m", "\x1b[0m")
     } else {
@@ -849,7 +981,7 @@ mod tests {
 
     #[test]
     fn logo_names_the_node_and_transport() {
-        let capabilities = max_term::Capabilities::default();
+        let capabilities = Capabilities::default();
         let text = logo("Test BBS", 3, Transport::RLogin, &capabilities);
         assert!(text.contains("Test BBS"));
         assert!(text.contains("node 3, connected by RLogin"));

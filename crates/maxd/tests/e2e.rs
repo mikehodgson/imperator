@@ -1020,6 +1020,70 @@ async fn add_account(daemon: &Daemon) -> i64 {
         .unwrap()
 }
 
+#[tokio::test]
+async fn local_node_uses_bbs_login_and_menus_without_network_listeners() {
+    use max_admin::{Command, Reply};
+    use max_store::callers;
+
+    let root = system();
+    std::fs::write(
+        root.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Menu MAIN
+ UsrLocal Version "" "V Local version"
+ UsrRemote Version "" "R Remote version"
+ Goodbye "" "G Goodbye"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    let (daemon, mut client) = Daemon::start_local(root.path(), (24, 80)).await.unwrap();
+    assert_eq!(daemon.listeners(), []);
+    assert!(
+        !root.path().join("keys").exists(),
+        "no SSH key should be generated"
+    );
+    let user = add_account(&daemon).await;
+    let name = read_until(&mut client, "Name: ").await;
+    assert!(
+        name.contains("Local") && !name.contains("Enable RIP graphics?"),
+        "{name}"
+    );
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(
+        menu.contains("Local version") && !menu.contains("Remote version"),
+        "{menu}"
+    );
+    assert!(!menu.contains("analytical-engine"));
+
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    let Reply::Nodes(nodes) = admin_request(&mut admin, 1, Command::Nodes).await else {
+        panic!("expected a node snapshot");
+    };
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].transport, "Local");
+    assert_eq!(nodes[0].user.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(nodes[0].peer, "-");
+
+    client.write_all(b"v\r").await.unwrap();
+    read_until(&mut client, concat!("Maximus v", env!("CARGO_PKG_VERSION"))).await;
+    client.write_all(b"g\ry").await.unwrap();
+    read_until(&mut client, "Goodbye!").await;
+    let log = daemon
+        .database()
+        .read(|db| callers::for_user(db, user, 1))
+        .unwrap();
+    assert_eq!(log[0].data.transport.as_deref(), Some("local"));
+    assert_eq!(log[0].data.remote_addr, None);
+    assert_eq!(daemon.shutdown("Done", Duration::from_secs(2)).await, 0);
+}
+
 async fn chat_fixture(menus: &str) -> (tempfile::TempDir, Daemon) {
     let root = system();
     let config = MAX_CTL.replace("    Name Test BBS", "    Name Test BBS\n    Nodes 4");
@@ -1040,6 +1104,7 @@ async fn chat_fixture(menus: &str) -> (tempfile::TempDir, Daemon) {
                     "2026-01-01T00:00:00".parse().unwrap(),
                 );
                 user.flags.hidden = hidden;
+                "Test City".clone_into(&mut user.city);
                 users::insert(db, &user)?;
             }
             Ok(())
@@ -1059,6 +1124,262 @@ async fn chat_caller(daemon: &Daemon, name: &str) -> TcpStream {
     client.write_all(b"chat-password\r").await.unwrap();
     read_until(&mut client, "Select an option: ").await;
     client
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "exercise one live call through its operator workflow"
+)]
+async fn admin_operator_actions_are_scoped_to_the_live_call_and_audited() {
+    use max_admin::{Command as AdminCommand, Event, Message, NodeAction, Reply};
+
+    let (root, daemon) = chat_fixture(
+        r#"
+Access Normal
+ Level 0
+End Access
+Access Sysop
+ Level 100
+End Access
+Menu MAIN
+ Who_Is_On "" "W Who is on"
+ Version Sysop "V Privileged"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    let session = snoop_session(&endpoint, 1).await;
+    let grace_session = snoop_session(&endpoint, 2).await;
+    let mut chat = max_admin::connect(&endpoint).await.unwrap();
+    assert_eq!(
+        admin_request(
+            &mut chat,
+            1,
+            AdminCommand::OperatorChat { node: 1, session }
+        )
+        .await,
+        Reply::Subscribed
+    );
+    read_until(&mut ada, "The operator has joined.").await;
+    chat_admin_request(
+        &mut chat,
+        2,
+        AdminCommand::ChatLine {
+            text: "Hello from admin".into(),
+        },
+    )
+    .await;
+    read_until(&mut ada, "SysOp: Hello from admin").await;
+    ada.write_all(b"Hello from caller\r").await.unwrap();
+    let reply = tokio::time::timeout(Duration::from_secs(5), max_admin::read_frame(&mut chat))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(reply, Some(Message::Event(frame)) if frame.event == Event::OperatorLine { text: "Hello from caller".into() })
+    );
+    drop(chat);
+    read_until(&mut ada, "Select an option: ").await;
+    let before = remaining_time(&mut admin).await;
+    chat_admin_request(
+        &mut admin,
+        2,
+        AdminCommand::Operate {
+            node: 1,
+            session,
+            action: NodeAction::Time { minutes: 5 },
+        },
+    )
+    .await;
+    let increased = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let after = remaining_time(&mut admin).await;
+            if after > before + 270 {
+                break after;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    chat_admin_request(
+        &mut admin,
+        3,
+        AdminCommand::Operate {
+            node: 1,
+            session,
+            action: NodeAction::Time { minutes: -5 },
+        },
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if remaining_time(&mut admin).await + 270 < increased {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    chat_admin_request(
+        &mut admin,
+        4,
+        AdminCommand::Operate {
+            node: 1,
+            session,
+            action: NodeAction::Privilege { level: Some(100) },
+        },
+    )
+    .await;
+    let raised_menu = read_until(&mut ada, "Select an option: ").await;
+    assert!(raised_menu.contains("Privileged"), "{raised_menu}");
+    let user = daemon
+        .database()
+        .read(|db| users::find_by_name(db, "Ada Lovelace"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(user.priv_level, 0);
+    chat_admin_request(
+        &mut admin,
+        5,
+        AdminCommand::Operate {
+            node: 1,
+            session,
+            action: NodeAction::Lockout,
+        },
+    )
+    .await;
+    read_until(&mut ada, "You have been disconnected by the SysOp.").await;
+    chat_admin_request(
+        &mut admin,
+        6,
+        AdminCommand::Operate {
+            node: 2,
+            session: grace_session,
+            action: NodeAction::Kick,
+        },
+    )
+    .await;
+    read_until(&mut grace, "You have been disconnected by the SysOp.").await;
+    assert!(
+        daemon
+            .database()
+            .read(|db| users::get(db, user.id))
+            .unwrap()
+            .unwrap()
+            .is_deleted()
+    );
+    let audit = daemon
+        .database()
+        .read(|db| max_store::security::audit_entries(db, None, 50))
+        .unwrap();
+    for action in [
+        "node.chat",
+        "node.time",
+        "node.privilege",
+        "node.lockout",
+        "node.kick",
+    ] {
+        assert!(
+            audit.iter().any(|(_, entry)| entry.action == action),
+            "{audit:?}"
+        );
+    }
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn snoop_session(endpoint: &max_admin::Endpoint, node: u16) -> u64 {
+    let mut snoop = max_admin::connect(endpoint).await.unwrap();
+    let max_admin::Reply::Snooping { session } =
+        admin_request(&mut snoop, 1, max_admin::Command::Snoop { node }).await
+    else {
+        panic!("expected snoop subscription");
+    };
+    session
+}
+
+async fn remaining_time(admin: &mut max_admin::AdminStream) -> u64 {
+    let max_admin::Reply::Nodes(nodes) = admin_request(admin, 100, max_admin::Command::Nodes).await
+    else {
+        panic!("expected nodes");
+    };
+    nodes
+        .iter()
+        .find(|node| node.number == 1)
+        .unwrap()
+        .remaining_seconds
+        .unwrap()
+}
+
+#[tokio::test]
+async fn admin_snoop_streams_public_keys_and_terminal_output() {
+    use max_admin::{Event, Message, SnoopData};
+
+    let (root, daemon) = chat_fixture("Menu MAIN\n Who_Is_On \"\" \"W Who is on\"\nEnd Menu").await;
+    let mut caller = chat_caller(&daemon, "Ada Lovelace").await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    assert!(matches!(
+        admin_request(&mut admin, 1, max_admin::Command::Snoop { node: 1 }).await,
+        max_admin::Reply::Snooping { .. }
+    ));
+    caller.write_all(b"w\r").await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let mut output = Vec::new();
+        let mut key = false;
+        while !key || !String::from_utf8_lossy(&output).contains("Who's on") {
+            let Some(Message::Event(frame)) = max_admin::read_frame(&mut admin).await.unwrap()
+            else {
+                panic!("expected snoop event");
+            };
+            match frame.event {
+                Event::Snoop(SnoopData::Key { label }) => key |= label == "w",
+                Event::Snoop(SnoopData::Output { bytes, .. }) => output.extend(bytes),
+                event => panic!("unexpected snoop event {event:?}"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    drop(caller);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while max_admin::read_frame(&mut admin).await.unwrap().is_some() {}
+    })
+    .await
+    .unwrap();
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn admin_node_snapshot_includes_live_caller_and_activity() {
+    let (root, daemon) = chat_fixture(
+        "Menu MAIN\n File \"\" \"F File area\"\nEnd Menu\nMenu FILE\n Who_Is_On \"\" \"W Who is on\"\nEnd Menu",
+    ).await;
+    let mut caller = chat_caller(&daemon, "Ada Lovelace").await;
+    caller.write_all(b"f\r").await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    let max_admin::Reply::Nodes(nodes) =
+        admin_request(&mut admin, 1, max_admin::Command::Nodes).await
+    else {
+        panic!("expected nodes");
+    };
+    assert_eq!(nodes.len(), 1);
+    let node = &nodes[0];
+    assert_eq!(node.user.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(node.location.as_deref(), Some("Test City"));
+    assert_eq!(node.activity.as_deref(), Some("File area"));
+    assert!(node.remaining_seconds.is_some_and(|seconds| seconds > 0));
+    assert_eq!(node.transport, "Telnet");
+    daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
 #[tokio::test]
@@ -1256,8 +1577,26 @@ async fn chat_admin_request(
     id: u64,
     command: max_admin::Command,
 ) {
-    use max_admin::{Message, PROTOCOL_VERSION, Reply, Request, Response, read_frame, write_frame};
+    assert!(matches!(
+        admin_request(admin, id, command).await,
+        max_admin::Reply::Accepted { .. }
+    ));
+}
 
+async fn admin_request(
+    admin: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    id: u64,
+    command: max_admin::Command,
+) -> max_admin::Reply {
+    admin_result(admin, id, command).await.unwrap()
+}
+
+async fn admin_result(
+    admin: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    id: u64,
+    command: max_admin::Command,
+) -> Result<max_admin::Reply, String> {
+    use max_admin::{Message, PROTOCOL_VERSION, Request, read_frame, write_frame};
     write_frame(
         admin,
         &Message::Request(Request {
@@ -1272,14 +1611,12 @@ async fn chat_admin_request(
         .await
         .unwrap()
         .unwrap();
-    assert!(matches!(
-        reply,
-        Some(Message::Response(Response {
-            version: PROTOCOL_VERSION,
-            id: reply_id,
-            result: Ok(Reply::Accepted { .. }),
-        })) if reply_id == id
-    ));
+    let Some(Message::Response(response)) = reply else {
+        panic!("expected a response: {reply:?}");
+    };
+    assert_eq!(response.version, PROTOCOL_VERSION);
+    assert_eq!(response.id, id);
+    response.result
 }
 
 #[tokio::test]
@@ -1491,7 +1828,7 @@ End Menu
     )
     .unwrap();
     let daemon = Daemon::start(root).await.unwrap();
-    add_account(&daemon).await;
+    let caller_id = add_account(&daemon).await;
     daemon
         .database()
         .write_async(|db| {
@@ -1517,7 +1854,7 @@ End Menu
         ("l", "Visible Caller"),
         ("v", concat!("Maximus v", env!("CARGO_PKG_VERSION"))),
         ("s", "Calls: "),
-        ("y", "Your page request was logged."),
+        ("y", "The sysop is not available for paging."),
     ] {
         client
             .write_all(format!("{key}\r").as_bytes())
@@ -1562,7 +1899,164 @@ End Menu
     read_until(&mut client, "Log off now?").await;
     client.write_all(b"y").await.unwrap();
     read_until(&mut client, "Goodbye!").await;
+    assert_page_log(&daemon, caller_id, 1);
     daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn sysop_page_can_be_answered_but_expires_if_unanswered() {
+    use max_admin::{Command, Event, Message, Reply};
+
+    let (root, daemon, mut client, caller_id) = sysop_paging_fixture().await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    client.write_all(b"y\r").await.unwrap();
+    read_until(&mut client, "Paging the sysop.").await;
+    let first = page_id(&mut admin).await.unwrap();
+    let mut chat = max_admin::connect(&endpoint).await.unwrap();
+    assert_eq!(
+        admin_request(
+            &mut chat,
+            1,
+            Command::AcceptPage {
+                node: 1,
+                page: first
+            }
+        )
+        .await,
+        Reply::Subscribed
+    );
+    read_until(&mut client, "The operator has joined.").await;
+    assert_eq!(page_id(&mut admin).await, None);
+    chat_admin_request(
+        &mut chat,
+        2,
+        Command::ChatLine {
+            text: "Hello from admin".into(),
+        },
+    )
+    .await;
+    read_until(&mut client, "SysOp: Hello from admin").await;
+    client.write_all(b"Hello again\r").await.unwrap();
+    let reply = tokio::time::timeout(Duration::from_secs(5), max_admin::read_frame(&mut chat))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(reply, Some(Message::Event(frame)) if frame.event == Event::OperatorLine { text: "Hello again".into() })
+    );
+    drop(chat);
+    read_until(&mut client, "Select an option: ").await;
+
+    // Answering resets the quota. A stale page ID cannot answer the next page.
+    client.write_all(b"y\r").await.unwrap();
+    read_until(&mut client, "Paging the sysop.").await;
+    let second = page_id(&mut admin).await.unwrap();
+    let mut stale = max_admin::connect(&endpoint).await.unwrap();
+    assert!(
+        admin_result(
+            &mut stale,
+            1,
+            Command::AcceptPage {
+                node: 1,
+                page: first
+            }
+        )
+        .await
+        .is_err()
+    );
+    read_until(&mut client, "Please try again later.").await;
+    assert_eq!(page_id(&mut admin).await, None);
+    let mut expired = max_admin::connect(&endpoint).await.unwrap();
+    assert!(
+        admin_result(
+            &mut expired,
+            1,
+            Command::AcceptPage {
+                node: 1,
+                page: second
+            }
+        )
+        .await
+        .is_err()
+    );
+
+    // The unanswered attempt used the caller's quota, so the next request is not delivered.
+    client.write_all(b"y\r").await.unwrap();
+    read_until(&mut client, "The sysop is not available for paging.").await;
+    assert_eq!(page_id(&mut admin).await, None);
+    client.write_all(b"g\ry").await.unwrap();
+    read_until(&mut client, "Goodbye!").await;
+    assert_page_log(&daemon, caller_id, 3);
+    let audit = daemon
+        .database()
+        .read(|db| max_store::security::audit_entries(db, None, 10))
+        .unwrap();
+    assert_eq!(
+        audit
+            .iter()
+            .filter(|(_, entry)| entry.action == "node.chat")
+            .count(),
+        1
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn sysop_paging_fixture() -> (tempfile::TempDir, Daemon, TcpStream, i64) {
+    let root = system();
+    std::fs::write(
+        root.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Menu MAIN
+ Yell "" "Y Page"
+ Goodbye "" "G Goodbye"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("events00.bbs"),
+        "Event All 00:00 24:00 bells=1 maxyell=1\n",
+    )
+    .unwrap();
+    let misc = root.path().join("Misc");
+    std::fs::create_dir(&misc).unwrap();
+    std::fs::write(misc.join("NotIn.bbs"), b"\r\nPlease try again later.\r\n").unwrap();
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    let caller_id = add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    (root, daemon, client, caller_id)
+}
+
+fn assert_page_log(daemon: &Daemon, caller_id: i64, count: u32) {
+    let recent = daemon
+        .database()
+        .read(|db| callers::for_user(db, caller_id, 1))
+        .unwrap();
+    assert_eq!(recent[0].data.paged, count);
+    assert!(
+        recent[0]
+            .data
+            .flags
+            .contains(CallerFlags::PAGED_AFTER_HOURS)
+    );
+}
+
+async fn page_id(admin: &mut (impl AsyncRead + AsyncWrite + Unpin)) -> Option<u64> {
+    let max_admin::Reply::Nodes(nodes) = admin_request(admin, 1, max_admin::Command::Nodes).await
+    else {
+        panic!("expected nodes");
+    };
+    nodes
+        .iter()
+        .find(|node| node.number == 1)
+        .and_then(|node| node.sysop_page)
 }
 
 #[tokio::test]

@@ -129,7 +129,7 @@ impl Session<'_> {
             } else {
                 AreaTypes::LOCAL
             },
-            local: false,
+            local: io.local,
             rip: io.caps.rip.is_some(),
         };
         if let Some(menu) = menu {

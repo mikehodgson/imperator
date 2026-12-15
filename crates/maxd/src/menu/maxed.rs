@@ -422,6 +422,7 @@ mod tests {
             ..Capabilities::default()
         };
         let mut io = LoginIo {
+            local: false,
             keys: KeyReader::new(reader, KeyDecoder::new(OutputCharset::Utf8)),
             writer,
             rip_assets_sent: std::collections::HashSet::new(),
@@ -431,6 +432,7 @@ mod tests {
             language: 0,
             control: None,
             broadcasts: tokio::sync::mpsc::channel(1).1,
+            snoop: std::sync::Arc::default(),
         };
         let mut draft = Draft {
             original: Some(Message {

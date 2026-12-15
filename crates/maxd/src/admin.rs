@@ -1,6 +1,8 @@
 //! Local administration endpoint and command dispatch.
 
+use std::io::{self, Read, Seek, SeekFrom};
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
@@ -11,6 +13,7 @@ use max_admin::{
 };
 use max_config::Transport;
 use max_net::Server;
+use tokio::io::AsyncReadExt;
 use tokio::sync::{broadcast, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
@@ -25,7 +28,6 @@ pub struct ShutdownRequest {
 }
 
 /// Shared state used by admin request handlers.
-#[derive(Debug)]
 pub struct AdminState {
     server: Server,
     listeners: Vec<(Transport, SocketAddr)>,
@@ -33,6 +35,8 @@ pub struct AdminState {
     shutdown: watch::Sender<Option<ShutdownRequest>>,
     events: broadcast::Sender<EventMessage>,
     sequence: AtomicU64,
+    chat: Arc<crate::chat::ChatHub>,
+    log_path: Option<PathBuf>,
 }
 
 impl AdminState {
@@ -51,7 +55,19 @@ impl AdminState {
             shutdown,
             events,
             sequence: AtomicU64::new(0),
+            chat: Arc::default(),
+            log_path: None,
         }
+    }
+
+    pub(crate) fn with_console(
+        mut self,
+        chat: Arc<crate::chat::ChatHub>,
+        log_path: Option<PathBuf>,
+    ) -> Self {
+        self.chat = chat;
+        self.log_path = log_path;
+        self
     }
 
     fn publish(&self, event: Event) {
@@ -141,7 +157,7 @@ impl Drop for AdminService {
     }
 }
 
-async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> std::io::Result<()> {
+async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> io::Result<()> {
     let mut subscription: Option<broadcast::Receiver<EventMessage>> = None;
     let mut subscription_id = 0;
     loop {
@@ -150,8 +166,20 @@ async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> std::i
                 let Some(Message::Request(request)) = result? else {
                     return Ok(());
                 };
+                if request.version == PROTOCOL_VERSION {
+                    match request.command {
+                        Command::Snoop { node } => return stream_snoop(stream, &state, request.id, node).await,
+                        Command::OperatorChat { node, session } => {
+                            return stream_operator_chat(stream, &state, request.id, ChatTarget::Call { node, session }).await;
+                        }
+                        Command::AcceptPage { node, page } => {
+                            return stream_operator_chat(stream, &state, request.id, ChatTarget::Page { node, page }).await;
+                        }
+                        _ => {}
+                    }
+                }
                 let id = request.id;
-                let (result, shutdown) = dispatch(request, &state, &mut subscription);
+                let (result, shutdown) = dispatch(request, &state, &mut subscription).await;
                 if matches!(result, Ok(Reply::Subscribed)) {
                     subscription_id = id;
                 }
@@ -182,6 +210,167 @@ async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> std::i
     }
 }
 
+async fn stream_snoop(
+    mut stream: AdminStream,
+    state: &AdminState,
+    id: u64,
+    node: u16,
+) -> io::Result<()> {
+    let tap = state.chat.snoop(node);
+    write_frame(
+        &mut stream,
+        &Message::Response(Response {
+            version: PROTOCOL_VERSION,
+            id,
+            result: if let Some((session, _)) = &tap {
+                Ok(Reply::Snooping { session: *session })
+            } else {
+                Err(format!("node {node} has no signed-in terminal caller"))
+            },
+        }),
+    )
+    .await?;
+    let Some((_, mut tap)) = tap else {
+        return Ok(());
+    };
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    let mut input = [0];
+    let mut sequence = 0;
+    loop {
+        let event = tokio::select! {
+            read = reader.read(&mut input) => {
+                if read? == 0 { return Ok(()); }
+                return Err(io::Error::other("snoop streams do not accept requests"));
+            }
+            frame = tap.recv() => match frame {
+                Ok(frame) => Event::Snoop((*frame).clone()),
+                Err(broadcast::error::RecvError::Lagged(dropped)) => Event::SnoopLagged { dropped },
+                Err(broadcast::error::RecvError::Closed) => return Ok(()),
+            }
+        };
+        sequence += 1;
+        write_frame(
+            &mut writer,
+            &Message::Event(EventMessage {
+                version: PROTOCOL_VERSION,
+                subscription_id: id,
+                sequence,
+                event,
+            }),
+        )
+        .await?;
+    }
+}
+
+fn operator_handle(
+    state: &AdminState,
+    node: u16,
+    session: u64,
+) -> Result<crate::operator::Handle, String> {
+    state
+        .chat
+        .operator(node, session)
+        .ok_or_else(|| format!("the selected call on node {node} has ended"))
+}
+
+enum ChatTarget {
+    Call { node: u16, session: u64 },
+    Page { node: u16, page: u64 },
+}
+
+async fn stream_operator_chat(
+    mut stream: AdminStream,
+    state: &AdminState,
+    id: u64,
+    target: ChatTarget,
+) -> io::Result<()> {
+    use crate::operator::{Action, Peer, submit};
+
+    let (caller, mut admin) = Peer::pair();
+    let connect = async {
+        let action = Action::Chat(caller);
+        match target {
+            ChatTarget::Call { node, session } => {
+                operator_handle(state, node, session)?.request(action).await
+            }
+            ChatTarget::Page { node, page } => {
+                submit(action, |request| {
+                    state.chat.answer_sysop_page(node, page, request)
+                })
+                .await
+            }
+        }
+    };
+    let mut unexpected = [0];
+    let result = tokio::select! {
+        result = connect => result.map(|()| Reply::Subscribed),
+        read = stream.read(&mut unexpected) => {
+            if read? == 0 { return Ok(()); }
+            return Err(io::Error::other("wait for the chat response before sending chat lines"));
+        }
+    };
+    let connected = result.is_ok();
+    write_frame(
+        &mut stream,
+        &Message::Response(Response {
+            version: PROTOCOL_VERSION,
+            id,
+            result,
+        }),
+    )
+    .await?;
+    if !connected {
+        return Ok(());
+    }
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    let mut sequence = 0;
+    loop {
+        let request = read_frame(&mut reader);
+        tokio::pin!(request);
+        let message = loop {
+            tokio::select! {
+                result = &mut request => break result?,
+                line = admin.receive.recv() => {
+                    let Some(text) = line else { return Ok(()) };
+                    sequence += 1;
+                    write_frame(&mut writer, &Message::Event(EventMessage {
+                        version: PROTOCOL_VERSION, subscription_id: id, sequence, event: Event::OperatorLine { text },
+                    })).await?;
+                }
+            }
+        };
+        let Some(Message::Request(request)) = message else {
+            return Ok(());
+        };
+        let result = match request.command {
+            Command::ChatLine { text }
+                if request.version == PROTOCOL_VERSION
+                    && !text.trim().is_empty()
+                    && text.chars().count() <= 256
+                    && !text.chars().any(char::is_control) =>
+            {
+                admin
+                    .send
+                    .try_send(text)
+                    .map(|()| Reply::Accepted {
+                        message: "Line sent".into(),
+                    })
+                    .map_err(|error| error.to_string())
+            }
+            _ => Err("expected a non-empty chat line up to 256 characters".into()),
+        };
+        write_frame(
+            &mut writer,
+            &Message::Response(Response {
+                version: PROTOCOL_VERSION,
+                id: request.id,
+                result,
+            }),
+        )
+        .await?;
+    }
+}
+
 async fn receive_event(
     subscription: &mut Option<broadcast::Receiver<EventMessage>>,
 ) -> Result<EventMessage, broadcast::error::RecvError> {
@@ -191,7 +380,7 @@ async fn receive_event(
     }
 }
 
-fn dispatch(
+async fn dispatch(
     request: Request,
     state: &AdminState,
     subscription: &mut Option<broadcast::Receiver<EventMessage>>,
@@ -209,6 +398,24 @@ fn dispatch(
     let result = match request.command {
         Command::Status => Ok(Reply::Status(status(state))),
         Command::Nodes => Ok(Reply::Nodes(nodes(state))),
+        Command::LogTail => log_tail(state.log_path.clone()).await.map(Reply::LogTail),
+        Command::Snoop { .. }
+        | Command::OperatorChat { .. }
+        | Command::AcceptPage { .. }
+        | Command::ChatLine { .. } => Err("command requires a dedicated connection".to_owned()),
+        Command::Operate {
+            node,
+            session,
+            action,
+        } => match operator_handle(state, node, session) {
+            Ok(handle) => handle
+                .request(crate::operator::Action::Control(action))
+                .await
+                .map(|()| Reply::Accepted {
+                    message: format!("Action applied to node {node}"),
+                }),
+            Err(error) => Err(error),
+        },
         Command::Broadcast { message } => {
             if message.trim().is_empty() {
                 Err("broadcast message cannot be empty".to_owned())
@@ -282,33 +489,84 @@ fn status(state: &AdminState) -> Status {
         listeners: state
             .listeners
             .iter()
-            .map(|(transport, address)| format!("{} {address}", transport_name(*transport)))
+            .map(|(transport, address)| format!("{} {address}", crate::transport_name(*transport)))
             .collect(),
     }
 }
 
 fn nodes(state: &AdminState) -> Vec<Node> {
     let now = SystemTime::now();
+    let mut callers = state.chat.status();
     state
         .server
         .nodes()
         .online()
         .into_iter()
-        .map(|node| Node {
-            number: node.node,
-            transport: transport_name(node.transport).to_owned(),
-            peer: node.peer.to_string(),
-            connected_seconds: now.duration_since(node.since).unwrap_or_default().as_secs(),
+        .map(|node| {
+            let caller = callers.remove(&node.node);
+            let activity =
+                caller
+                    .as_ref()
+                    .map_or("Signing in", |(caller, _, _)| match caller.activity {
+                        crate::chat::Activity::Menu => "At a menu",
+                        crate::chat::Activity::Messages => "Message area",
+                        crate::chat::Activity::Files => "File area",
+                        crate::chat::Activity::Transfer => "SSH file transfer",
+                        crate::chat::Activity::Chat => "In chat",
+                    });
+            let (user, location, remaining_seconds, sysop_page) =
+                caller.map_or((None, None, None, None), |(caller, remaining, page)| {
+                    (
+                        Some(caller.name),
+                        Some(caller.location),
+                        Some(remaining),
+                        page,
+                    )
+                });
+            Node {
+                number: node.node,
+                transport: crate::transport_name(node.transport).to_owned(),
+                peer: if node.transport == Transport::Local {
+                    "-".into()
+                } else {
+                    node.peer.to_string()
+                },
+                connected_seconds: now.duration_since(node.since).unwrap_or_default().as_secs(),
+                user,
+                location,
+                activity: Some(activity.to_owned()),
+                remaining_seconds,
+                sysop_page,
+            }
         })
         .collect()
 }
 
-const fn transport_name(transport: Transport) -> &'static str {
-    match transport {
-        Transport::Telnet => "Telnet",
-        Transport::RLogin => "RLogin",
-        Transport::Ssh => "SSH",
-    }
+async fn log_tail(path: Option<PathBuf>) -> Result<Option<Vec<String>>, String> {
+    let Some(path) = path else { return Ok(None) };
+    tokio::task::spawn_blocking(move || read_tail(&path))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(Some)
+        .map_err(|error| format!("cannot read system log: {error}"))
+}
+
+fn read_tail(path: &Path) -> io::Result<Vec<String>> {
+    const LIMIT: u64 = 16 * 1024;
+    let mut log = std::fs::File::open(path)?;
+    let offset = log.metadata()?.len().saturating_sub(LIMIT);
+    log.seek(SeekFrom::Start(offset))?;
+    let mut bytes = Vec::new();
+    log.take(LIMIT).read_to_end(&mut bytes)?;
+    let text = String::from_utf8_lossy(&bytes);
+    let text = if offset == 0 {
+        &text
+    } else {
+        text.split_once('\n').map_or("", |(_, tail)| tail)
+    };
+    let mut tail: Vec<_> = text.lines().rev().take(40).map(str::to_owned).collect();
+    tail.reverse();
+    Ok(tail)
 }
 
 #[cfg(test)]
@@ -328,8 +586,8 @@ mod tests {
         AdminState::new(server, Vec::new(), shutdown)
     }
 
-    #[test]
-    fn dispatch_rejects_unknown_protocol_versions() {
+    #[tokio::test]
+    async fn dispatch_rejects_unknown_protocol_versions() {
         let state = state();
         let mut subscription = None;
         let (result, shutdown) = dispatch(
@@ -340,7 +598,8 @@ mod tests {
             },
             &state,
             &mut subscription,
-        );
+        )
+        .await;
         assert!(
             result
                 .unwrap_err()

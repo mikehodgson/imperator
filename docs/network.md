@@ -197,7 +197,7 @@ on Unix, Ctrl-Break on Windows) starts a shutdown: sessions are warned and
 get `--grace` seconds (default 30) to finish. Logging goes to standard
 error; set `MAX_LOG` (for example `MAX_LOG=debug`) to change the level.
 
-Until the login flow arrives (M4), every caller gets a placeholder
-session: `maxd` detects the terminal, shows the system name, node,
-transport, and terminal type, and disconnects on the next key, after
-`Idle Timeout`, or at shutdown. Every SSH caller is admitted as a guest.
+Alternatively, run `maxd --local --system <dir>` from an interactive
+ANSI/UTF-8 terminal with the regular daemon stopped. This starts one
+local caller node, with no Telnet, RLogin or SSH listeners. The protected
+admin endpoint is still available. See [Sysop console](v3-reference/sysop-console.md).
