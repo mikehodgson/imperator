@@ -294,8 +294,7 @@ impl Session<'_> {
                     if let Some(AreaEntry::Division(group)) = entry {
                         division = &group.qualified_name;
                         if !group.display_file.is_empty() {
-                            super::show_file(&login.displays, io, user, &group.display_file)
-                                .await?;
+                            super::show_file(login, io, user, &group.display_file).await?;
                         }
                     } else {
                         return self

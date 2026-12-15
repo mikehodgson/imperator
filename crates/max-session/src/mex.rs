@@ -117,16 +117,63 @@ impl SessionGlobals {
         user_id: UserId,
         program: Arc<Program>,
         argv: &[u8],
-        mut host: impl Intrinsics + Send + 'static,
+        host: impl Intrinsics + Send + 'static,
         limits: Limits,
     ) -> Result<i16, Error> {
+        self.run_with_host(database, user_id, program, argv, host, limits)
+            .await
+            .map(|(exit, _)| exit)
+    }
+
+    /// Runs a script and returns its host so callers can reconcile service state.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same validation, execution and database errors as [`Self::run`].
+    pub async fn run_with_host<H: Intrinsics + Send + 'static>(
+        &mut self,
+        database: &Database,
+        user_id: UserId,
+        program: Arc<Program>,
+        argv: &[u8],
+        host: H,
+        limits: Limits,
+    ) -> Result<(i16, H), Error> {
+        self.run_with_host_state(database, user_id, program, argv, host, limits, |_| None)
+            .await
+    }
+
+    /// Runs with final message bounds supplied by the trusted host, not VM memory.
+    ///
+    /// The callback returns the selected area's state after service calls. Returning
+    /// `None` retains the initial bounds, as [`Self::run_with_host`] does.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same validation, execution and database errors as [`Self::run`].
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the invocation boundary additionally needs a trusted host-state extractor"
+    )]
+    pub async fn run_with_host_state<H: Intrinsics + Send + 'static>(
+        &mut self,
+        database: &Database,
+        user_id: UserId,
+        program: Arc<Program>,
+        argv: &[u8],
+        mut host: H,
+        limits: Limits,
+        message_state: fn(&H) -> Option<MessageState>,
+    ) -> Result<(i16, H), Error> {
         let before = database
             .read_async(move |conn| users::get_active(conn, user_id))
             .await?;
         let argv = argv.to_vec();
         let state = self.clone();
-        let outcome = tokio::task::spawn_blocking(move || {
-            state.execute(&program, before, &argv, &mut host, limits)
+        let (outcome, host) = tokio::task::spawn_blocking(move || {
+            let outcome =
+                state.execute(&program, before, &argv, &mut host, limits, message_state)?;
+            Ok::<_, Error>((outcome, host))
         })
         .await??;
         if let Some(patch) = outcome.user {
@@ -140,16 +187,17 @@ impl SessionGlobals {
         }
         self.messages = outcome.messages;
         self.input = outcome.input;
-        Ok(outcome.exit_code)
+        Ok((outcome.exit_code, host))
     }
 
-    fn execute(
+    fn execute<H: Intrinsics>(
         mut self,
         program: &Program,
         before: User,
         argv: &[u8],
-        host: &mut impl Intrinsics,
+        host: &mut H,
         limits: Limits,
+        message_state: fn(&H) -> Option<MessageState>,
     ) -> Result<Outcome, Error> {
         let mut vm = Vm::new(program)?;
         if exists(&vm, "usr") {
@@ -162,6 +210,9 @@ impl SessionGlobals {
         } else {
             None
         };
+        if let Some(messages) = message_state(host) {
+            self.messages = messages;
+        }
         if exists(&vm, "msg") {
             let msg = vm.global("msg")?;
             let current = u32::from_le_bytes([msg[0], msg[1], msg[2], msg[3]]);

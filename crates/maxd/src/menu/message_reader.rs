@@ -26,6 +26,15 @@ pub(super) struct Reader {
 }
 
 impl Reader {
+    pub(super) fn mex_state(&self, tag: &str) -> (Option<u32>, bool) {
+        (self.current(tag), !self.previous)
+    }
+
+    pub(super) fn mex_select(&mut self, tag: &str, uid: u32, forward: bool) {
+        self.selection = (uid != 0).then(|| (tag.to_owned(), uid));
+        self.previous = !forward;
+    }
+
     pub(super) fn current(&self, tag: &str) -> Option<u32> {
         self.selection
             .as_ref()

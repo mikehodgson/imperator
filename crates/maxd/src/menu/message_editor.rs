@@ -72,9 +72,7 @@ impl Session<'_> {
                 resume = false;
                 if !actor.flags.line_editor && io.caps.video_mode() != VideoMode::Tty {
                     let original = self.current_quote(login, &actor, area, &draft).await?;
-                    match maxed::edit(&login.displays, io, &actor, &mut draft, original.as_ref())
-                        .await?
-                    {
+                    match maxed::edit(login, io, &actor, &mut draft, original.as_ref()).await? {
                         Exit::Abort => return Ok(()),
                         Exit::Save if self.save_draft(login, io, user, area, &draft).await? => {
                             return Ok(());
@@ -177,13 +175,13 @@ impl Session<'_> {
                 if option.command == C::DisplayFile
                     && let Some(path) = &option.argument
                 {
-                    show_file(&login.displays, io, user, path).await?;
+                    show_file(login, io, user, path).await?;
                     return Ok(None);
                 }
             }
         }
         if key == Key::Char('?') {
-            if !editor_help(&login.displays, io, user, DisplayFileKeyword::BoredHelp).await? {
+            if !editor_help(login, io, user, DisplayFileKeyword::BoredHelp).await? {
                 io.prompt(&login.displays, StringId::BoredHelp, &[],
                     b"\r\nUse Enter on an empty line to stop typing. Edit searches one line; Delete takes a range.\r\n").await?;
             }
@@ -340,7 +338,7 @@ impl Session<'_> {
 }
 
 pub(super) async fn editor_help<R, W>(
-    displays: &crate::login_display::LoginDisplays,
+    login: &Login,
     io: &mut LoginIo<R, W>,
     user: &User,
     help: DisplayFileKeyword,
@@ -349,7 +347,7 @@ where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
-    displays.show(help, io, Some(user)).await
+    login.displays.show(login, help, io, Some(user)).await
 }
 
 pub(super) fn text_lines(text: &str) -> Vec<String> {

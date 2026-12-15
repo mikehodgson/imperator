@@ -5,7 +5,7 @@ use std::sync::{
     Arc, Mutex, PoisonError,
     atomic::{AtomicU16, AtomicU32, Ordering},
 };
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use jiff::{ZonedDateTime, civil::DateTime};
@@ -49,6 +49,7 @@ impl CallLimits {
             return Ok(None);
         };
         let started = Instant::now();
+        let time = Arc::new(Mutex::new(CallTime::new(started)));
         let now = ZonedDateTime::now();
         let today = now.date();
         let Some(user) = db
@@ -82,6 +83,7 @@ impl CallLimits {
             activity: Arc::default(),
             login_at: now.datetime(),
             started,
+            time,
             record: None,
             expired: false,
             operator_minutes: 0,
@@ -162,12 +164,79 @@ pub(crate) enum Boundary {
     Subscription,
 }
 
+pub(crate) type SharedTime = Arc<Mutex<CallTime>>;
+
+#[derive(Clone)]
+pub(crate) struct CallTime {
+    started: Instant,
+    unix_started: u64,
+    ceiling: (Instant, Boundary),
+    adjusted: Option<Instant>,
+    credited: i64,
+    minutes_added: i32,
+    pub(crate) user_minutes: Option<(u32, u32)>,
+}
+
+impl CallTime {
+    fn new(started: Instant) -> Self {
+        Self {
+            started,
+            unix_started: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            ceiling: (started, Boundary::Time),
+            adjusted: None,
+            credited: 0,
+            minutes_added: 0,
+            user_minutes: None,
+        }
+    }
+
+    pub(crate) fn boundary(&self) -> (Instant, Boundary) {
+        self.adjusted
+            .filter(|at| *at < self.ceiling.0)
+            .map_or(self.ceiling, |at| (at, Boundary::Time))
+    }
+
+    pub(crate) fn adjust(&mut self, seconds: i32) -> (u32, i32) {
+        let before = self.boundary().0;
+        let duration = Duration::from_secs(u64::from(seconds.unsigned_abs()));
+        let after = if seconds < 0 {
+            before.checked_sub(duration).unwrap_or(self.started)
+        } else {
+            before + duration
+        }
+        .max(self.started)
+        .min(self.ceiling.0);
+        self.adjusted = Some(after);
+        let applied = if after >= before {
+            i32::try_from(after.duration_since(before).as_secs()).unwrap_or(i32::MAX)
+        } else {
+            -i32::try_from(before.duration_since(after).as_secs()).unwrap_or(i32::MAX)
+        };
+        let unix = self
+            .unix_started
+            .saturating_add(after.saturating_duration_since(self.started).as_secs());
+        (u32::try_from(unix).unwrap_or(u32::MAX), applied)
+    }
+
+    pub(crate) fn credit(&mut self, before: u32, after: u32, expiry: u32, minutes: i32) {
+        self.credited = self
+            .credited
+            .saturating_add(i64::from(after) - i64::from(before));
+        self.minutes_added = self.minutes_added.saturating_add(minutes);
+        self.user_minutes = Some((after, expiry));
+    }
+}
+
 pub(crate) struct Call<'a> {
     pub(crate) user: User,
     starting_stats: Stats,
     activity: Arc<CallActivity>,
     pub(crate) login_at: DateTime,
     pub(crate) started: Instant,
+    pub(crate) time: SharedTime,
     expired: bool,
     operator_minutes: i16,
     record: Option<CallerData>,
@@ -229,7 +298,18 @@ impl Call<'_> {
     }
 
     pub(crate) fn boundary(&self) -> Result<(Instant, Boundary)> {
-        let allowance = self.lease.limits.class_budget(&self.user, self.login_at)?;
+        let mut time = self.time.lock().unwrap_or_else(PoisonError::into_inner);
+        // Script credits affect accounting, not this call's security ceiling.
+        let mut policy_user = self.user.clone();
+        policy_user.stats.minutes_added_today = u32::try_from(
+            (i64::from(policy_user.stats.minutes_added_today) - time.credited)
+                .clamp(0, i64::from(u32::MAX)),
+        )
+        .unwrap_or_default();
+        let allowance = self
+            .lease
+            .limits
+            .class_budget(&policy_user, self.login_at)?;
         let adjustment = Duration::from_mins(u64::from(self.operator_minutes.unsigned_abs()));
         let allowance = if self.operator_minutes < 0 {
             allowance.saturating_sub(adjustment)
@@ -247,14 +327,27 @@ impl Call<'_> {
         if let Some(expiry) = self.subscription.filter(|expiry| *expiry <= limit.0) {
             limit = (expiry, Boundary::Subscription);
         }
-        Ok((self.started + limit.0, limit.1))
+        time.ceiling = (self.started + limit.0, limit.1);
+        Ok(time.boundary())
     }
 
     pub(crate) fn adjust_time(&mut self, minutes: i16) {
+        let before = self.operator_minutes;
         self.operator_minutes = self
             .operator_minutes
             .saturating_add(minutes)
             .clamp(-1440, 1440);
+        let seconds = (i32::from(self.operator_minutes) - i32::from(before)) * 60;
+        let mut time = self.time.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(adjusted) = &mut time.adjusted {
+            let duration = Duration::from_secs(u64::from(seconds.unsigned_abs()));
+            *adjusted = if seconds < 0 {
+                adjusted.checked_sub(duration).unwrap_or(self.started)
+            } else {
+                *adjusted + duration
+            }
+            .max(self.started);
+        }
     }
 
     pub(crate) fn already_expired(&self) -> bool {
@@ -323,6 +416,11 @@ impl Call<'_> {
         data.flags = CallerFlags::LOGON | flags;
         data.flags |= CallerFlags(self.activity.flags.load(Ordering::Relaxed));
         data.paged = self.activity.pages.load(Ordering::Relaxed);
+        data.minutes_added = self
+            .time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .minutes_added;
         data.files_up = self
             .user
             .stats
@@ -457,6 +555,72 @@ mod tests {
         assert_eq!(
             subscription_deadline(&user, &now).unwrap(),
             Some(Duration::ZERO)
+        );
+    }
+
+    #[test]
+    fn mex_adjustments_return_exact_seconds_and_unix_deadlines_without_waits() {
+        let started = Instant::now();
+        let mut time = CallTime::new(started);
+        time.unix_started = 1_700_000_000;
+        time.ceiling = (started + Duration::from_secs(600), Boundary::Time);
+        assert_eq!(time.adjust(0), (1_700_000_600, 0));
+        assert_eq!(time.adjust(-125), (1_700_000_475, -125));
+        assert_eq!(time.adjust(61), (1_700_000_536, 61));
+        assert_eq!(time.adjust(i32::MAX), (1_700_000_600, 64));
+        assert_eq!(time.adjust(1), (1_700_000_600, 0));
+        assert_eq!(time.adjust(i32::MIN), (1_700_000_000, -600));
+        assert_eq!(time.boundary(), (started, Boundary::Time));
+        for boundary in [Boundary::Event, Boundary::Subscription] {
+            time.adjusted = None;
+            time.ceiling = (started + Duration::from_secs(90), boundary);
+            assert_eq!(time.adjust(i32::MAX), (1_700_000_090, 0));
+            assert_eq!(time.boundary().1, boundary);
+            assert_eq!(time.adjust(-30), (1_700_000_060, -30));
+            assert_eq!(time.boundary().1, Boundary::Time);
+            assert_eq!(time.adjust(i32::MAX), (1_700_000_090, 30));
+            assert_eq!(time.boundary().1, boundary);
+        }
+    }
+
+    #[tokio::test]
+    async fn mex_credits_do_not_raise_daily_caps_and_operator_time_still_applies() {
+        let dir = tempfile::Builder::new()
+            .prefix("mex-time-")
+            .tempdir_in(env!("CARGO_MANIFEST_DIR"))
+            .unwrap();
+        let db = Database::open(dir.path().join("max.db")).unwrap();
+        let limits = CallLimits::new(AccessDefinitions::default(), Schedule::default());
+        let now = ZonedDateTime::now().datetime();
+        let mut user = User::new("Caller", PasswordHash::LegacyMd5([0; 16]), now);
+        user.last_call_at = Some(now);
+        user.stats.minutes_today = 58;
+        let id = db.write(|tx| users::insert(tx, &user)).unwrap();
+        let mut call = limits.begin(&db, id, None).await.unwrap().unwrap();
+        let original = call.boundary().unwrap().0;
+        assert_eq!(original, call.started + Duration::from_secs(120));
+        {
+            let mut time = call.time.lock().unwrap();
+            assert_eq!(time.adjust(-61).1, -61);
+            assert_eq!(time.adjust(60).1, 60);
+            time.credit(0, 1, 0, 1);
+        }
+        call.user.stats.minutes_added_today = 1;
+        assert_eq!(
+            call.boundary().unwrap().0,
+            original - Duration::from_secs(1)
+        );
+        assert_eq!(call.time.lock().unwrap().adjust(100).1, 1);
+        assert_eq!(call.boundary().unwrap().0, original);
+        call.adjust_time(2);
+        assert_eq!(
+            call.boundary().unwrap().0,
+            original + Duration::from_secs(120)
+        );
+        call.adjust_time(-1);
+        assert_eq!(
+            call.boundary().unwrap().0,
+            original + Duration::from_secs(60)
         );
     }
 

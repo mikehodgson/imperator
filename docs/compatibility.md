@@ -56,7 +56,7 @@ The status column uses these values:
 | `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED. ANSI files may also use v4 256-colour and 24-bit SGR, downsampled per session; SAUCE records are honoured and never shown ([ADR-0011](decisions/0011-extended-colour-and-rip.md)). | M4-E01-S03, M4-E01-S06 | RENDERED |
 | RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | Login detection and opt-in, `.rbs`/`.rip`, language alternates, ordinary button input, and reset at logoff ([rip.md](v3-reference/rip.md)). Menu dispatch and remote icon transfers are separate from login. | M3-E01-S08, M4-E01-S07 | RENDERED at login |
 | RIP icons and scenes | `RIP Path` | RENDERED: [cache-aware Zmodem delivery](v3-reference/rip.md#icon-and-scene-delivery) before the artwork displays | M7-E03-S04 | IMPLEMENTED |
-| MEX `*.vm` | `M\` | [Packed v3 images](v3-reference/mex-vm.md) disassemble with `max-tools mex --disasm` and run in the bounded VM with a supplied host. The session adapter marshals the v3 globals without exposing credentials. | M9-E01..E02 | VM implemented; BBS intrinsics and menu/login hooks pending |
+| MEX `*.vm` | `M\` | [Packed v3 images](v3-reference/mex-vm.md) execute through [menu, display and login hooks](v3-reference/mex-runtime.md), with credential-safe globals, authorized services and confined I/O. The optional [local corpus](v3-reference/mex-corpus.md) checks all 25 shipped scripts without redistributing legacy code or text. Disassembly remains available through `max-tools mex --disasm`. | M9-E01..E02 | IMPLEMENTED |
 | MEX `*.mex`, `max.mh` | `M\` | Compiled by `max-tools mex` | M9-E03 | TODO |
 | `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | Replaced by the in-process [ChatHub](v3-reference/multinode.md); legacy IPC files are not read or written. | M8-E01-S01 | REPLACED |
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
@@ -96,7 +96,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 | `if` | M5-E01-S02 | IMPLEMENTED | ACS condition for `Then` and `Else` options |
 | `menupath` | M5-E01-S02 | IMPLEMENTED | Alternate `menus.ctl`; does not load compiled `.mnu` |
 | `cls` | M5-E01-S02 | IMPLEMENTED | |
-| `mex` | M9-E02-S06 | TODO | |
+| `mex` | M9-E02-S06 | IMPLEMENTED | Confined VM worker with deadline-bound live terminal/services bridge; see [runtime](v3-reference/mex-runtime.md). |
 | `link_menu` | M5-E01-S02 | IMPLEMENTED | Seven nested links |
 | `return` | M5-E01-S02 | IMPLEMENTED | |
 
@@ -195,3 +195,5 @@ session adapter remains responsible for authorization and cooperative deadlines.
 
 The v4-only colour and capability imports are described separately in
 [MEX extensions](mex-extensions.md); they do not alter any v3 signature.
+Live time adjustments retain access/event/subscription caps; transfer estimates
+use v3's deterministic 38,400-baud fallback, not measured network speed.

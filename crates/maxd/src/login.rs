@@ -36,6 +36,7 @@ pub(crate) struct Login {
     pub(crate) chat: Arc<crate::chat::ChatHub>,
     pub(crate) log_path: Option<std::path::PathBuf>,
     pub(crate) menus: crate::menu::Menus,
+    pub(crate) mex_static: max_session::mex::misc::StaticData,
     log: Option<Arc<SysLog>>,
     names: NamePolicy,
     single: bool,
@@ -100,6 +101,7 @@ impl Login {
             chat: Arc::default(),
             log_path,
             menus,
+            mex_static: max_session::mex::misc::StaticData::default(),
             log,
             names,
             single: has_setting(settings, &SessionKeyword::Single, None),
@@ -236,8 +238,7 @@ impl Login {
             b"!No account for %s",
         )
         .await?;
-        io.show(&self.displays, DisplayFileKeyword::NotFound, None)
-            .await;
+        io.show(self, DisplayFileKeyword::NotFound, None).await;
         io.prompt(
             &self.displays,
             StringId::NoAccount,
@@ -318,7 +319,7 @@ impl Login {
             b"Password retry limit reached.\r\n",
         )
         .await?;
-        io.show(&self.displays, DisplayFileKeyword::BadLogon, Some(&user))
+        io.show(self, DisplayFileKeyword::BadLogon, Some(&user))
             .await;
         Ok(None)
     }
@@ -370,6 +371,7 @@ pub(crate) fn has_setting(
 }
 
 pub(crate) struct LoginIo<R, W> {
+    pub(crate) mex: crate::mex::State,
     pub(crate) local: bool,
     pub(crate) keys: KeyReader<R>,
     pub(crate) writer: W,
@@ -474,11 +476,11 @@ where
 
     pub(crate) async fn show(
         &mut self,
-        displays: &LoginDisplays,
+        login: &Login,
         kind: DisplayFileKeyword,
         user: Option<&User>,
     ) -> bool {
-        match displays.show(kind, self, user).await {
+        match login.displays.show(login, kind, self, user).await {
             Ok(shown) => shown,
             Err(error) => {
                 tracing::warn!(?kind, %error, "could not show session display");

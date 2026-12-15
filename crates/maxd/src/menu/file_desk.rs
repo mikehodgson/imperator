@@ -240,8 +240,7 @@ impl<'a> Session<'a> {
                     if let Some(AreaEntry::Division(group)) = found {
                         division = &group.qualified_name;
                         if !group.display_file.is_empty() {
-                            super::show_file(&login.displays, io, user, &group.display_file)
-                                .await?;
+                            super::show_file(login, io, user, &group.display_file).await?;
                         }
                     } else {
                         break found.and_then(area);
@@ -1228,10 +1227,10 @@ where
             return Ok(name);
         }
         let displays = &login.displays;
-        let shown = displays.show(help, io, Some(user)).await?;
+        let shown = displays.show(login, help, io, Some(user)).await?;
         if !shown && help != DisplayFileKeyword::FilenameFormat {
             displays
-                .show(DisplayFileKeyword::FilenameFormat, io, Some(user))
+                .show(login, DisplayFileKeyword::FilenameFormat, io, Some(user))
                 .await?;
         }
         io.write(b"").await?;

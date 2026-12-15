@@ -23,10 +23,7 @@ use tokio::{
     time::Instant,
 };
 
-use crate::{
-    login::{Login, LoginIo},
-    login_display::LoginDisplays,
-};
+use crate::login::{Login, LoginIo};
 
 mod change;
 pub(crate) mod chat;
@@ -41,6 +38,7 @@ mod message_editor;
 mod message_files;
 mod message_reader;
 mod message_write;
+mod mex;
 mod sftp;
 mod user_editor;
 
@@ -433,7 +431,7 @@ impl Session<'_> {
 
     pub(crate) async fn show<R, W>(
         &mut self,
-        displays: &LoginDisplays,
+        login: &Login,
         io: &mut LoginIo<R, W>,
         user: &User,
         deadline: Instant,
@@ -442,6 +440,7 @@ impl Session<'_> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
+        let displays = &login.displays;
         if !self.redraw || self.queued().is_some() {
             return Ok(());
         }
@@ -451,7 +450,7 @@ impl Session<'_> {
         if let Some(header) = &menu.header_file
             && applies(header.levels, self.help, rip)
         {
-            show_file(displays, io, user, &header.path).await?;
+            show_file(login, io, user, &header.path).await?;
         }
         if !menu.silent_header {
             let heading = match menu.header {
@@ -489,7 +488,7 @@ impl Session<'_> {
         .max(1);
         if let Some(custom) = &menu.menu_file
             && applies(custom.levels, self.help, rip)
-            && show_file(displays, io, user, &custom.path).await?
+            && show_file(login, io, user, &custom.path).await?
         {
             self.menu_lines = menu.menu_length;
             if let Some(colour) = menu.menu_colour {
@@ -586,6 +585,7 @@ impl Session<'_> {
             if self.dispatch(login, io, user, &option, &context).await? {
                 return Ok(true);
             }
+            crate::mex::reload(login, io, user).await?;
         }
         if previous_help != user.settings.help_level {
             self.help = user.settings.help_level.into();
@@ -655,7 +655,7 @@ impl Session<'_> {
 }
 
 async fn show_file<R, W>(
-    displays: &LoginDisplays,
+    login: &Login,
     io: &mut LoginIo<R, W>,
     user: &User,
     path: &str,
@@ -664,7 +664,7 @@ where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
-    match displays.show_named(path, io, Some(user)).await {
+    match login.displays.show_named(login, path, io, Some(user)).await {
         Ok(shown) => {
             io.write(b"").await?;
             Ok(shown)

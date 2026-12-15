@@ -71,10 +71,7 @@ impl Application {
     {
         let displays = &login.displays;
         let Some(level) = self.level else {
-            if !io
-                .show(displays, DisplayFileKeyword::Application, None)
-                .await
-            {
+            if !io.show(login, DisplayFileKeyword::Application, None).await {
                 io.prompt(
                     displays,
                     StringId::PrivateSystem,
@@ -105,8 +102,7 @@ impl Application {
         login
             .log(StringId::LogApplication, &[], b":New caller application")
             .await?;
-        io.show(displays, DisplayFileKeyword::Application, None)
-            .await;
+        io.show(login, DisplayFileKeyword::Application, None).await;
 
         let (name, alias) = if login.aliases && self.ask_real {
             io.prompt(displays, StringId::RealName, &[], b"Real name: ")
@@ -137,7 +133,7 @@ impl Application {
             .await?;
         let city = io.line(Echo::Normal).await?.trim().to_owned();
         let (voice, data) = self.phones(login, io).await?;
-        io.show(displays, DisplayFileKeyword::NewUser1, None).await;
+        io.show(login, DisplayFileKeyword::NewUser1, None).await;
         let hashed = new_password(&login.displays, io).await?;
         let mut user = User::new(name, hashed, ZonedDateTime::now().datetime());
         user.alias = alias;
@@ -165,7 +161,7 @@ impl Application {
             }
             Err(error) => return Err(error.into()),
         }
-        io.show(displays, DisplayFileKeyword::NewUser2, Some(&user))
+        io.show(login, DisplayFileKeyword::NewUser2, Some(&user))
             .await;
         Ok(Some(user))
     }

@@ -5,7 +5,8 @@ Status: VERIFIED against the independent VM tests.
 The calling convention is the packed ABI documented in `mex-vm.md`.
 Sources consulted for observable contracts: `max/mexint.c`,
 `max/mexrip.c`, `max/mexcall.c`, `max/mexstat.c`, `max/mexxtrn.c`,
-and declarations in `m/max.mh`. No implementation is copied.
+`max/mextime.c`, `max/max_misc.c`, `max/f_intrin.c`, protocol identifiers
+in `max/max_p.h`, and declarations in `m/max.mh`. No implementation is copied.
 
 * Terminal dimensions and detection report the active session, not a local
   video adapter. Text-size changes are validated by the session endpoint.
@@ -31,6 +32,22 @@ and declarations in `m/max.mh`. No implementation is copied.
   adjustment returns the new absolute Unix deadline; soft adjustment respects
   the call cap, returns actual seconds applied and updates minute credits.
   Scripts cannot disable security/event limits or VM execution budgets.
+  In the live adapter both adjustments are limited by the current access-class,
+  operator, event and subscription ceiling; positive adjustments can restore
+  previously removed time but cannot raise that ceiling. Soft adjustments add
+  the applied seconds divided by 60 (truncated toward zero) to the latest
+  user's daily minute credits and, when enabled, subscription minutes. The
+  signed minute delta is also recorded in the caller log. Those credits do not
+  themselves raise this call's security ceiling. Pre-login adjustments fail.
+* `xfertime` takes a signed protocol word followed by a signed byte-count
+  dword and returns estimated seconds. The v3 no-baud/local fallback is
+  38,400 bits/s, or 3,840 bytes/s; v4 uses that fallback for network sessions.
+  First truncate bytes / 3,840, then multiply by the protocol percentage and
+  truncate / 100: Xmodem (-2) 138, Ymodem (-3) and Xmodem1K (-4) 110,
+  Sealink (-5) 107, none (-1), Zmodem (-6), YmodemG (-7) 104, otherwise 111.
+  Zero bytes returns zero; negative byte counts are rejected rather than
+  producing a negative duration. This is a legacy estimate, not measured
+  network throughput.
 * Logging and protocol/compressor name queries go through session services.
 * Physical modem commands fail with -1; flow control is a logged no-op.
   Carrier reports network connectivity. The legacy DCD/time-check toggles

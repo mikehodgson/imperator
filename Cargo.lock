@@ -1522,6 +1522,7 @@ dependencies = [
  "max-core",
  "max-display",
  "max-legacy",
+ "max-mex",
  "max-net",
  "max-paths",
  "max-session",

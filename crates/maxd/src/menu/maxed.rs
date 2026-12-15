@@ -7,7 +7,7 @@ use max_store::{messages::Message, users::User};
 use max_term::{Key, TerminalEncoder, VideoMode};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::{login::LoginIo, login_display::LoginDisplays};
+use crate::login::{Login, LoginIo};
 
 use super::{
     message_editor::{editor_help, quote},
@@ -285,7 +285,7 @@ fn visual_rows(text: &[char], width: usize) -> Vec<Range<usize>> {
 }
 
 pub(super) async fn edit<R, W>(
-    displays: &LoginDisplays,
+    login: &Login,
     io: &mut LoginIo<R, W>,
     user: &User,
     draft: &mut Draft,
@@ -295,6 +295,7 @@ where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
+    let displays = &login.displays;
     let geometry = screen_settings(user, io.caps.screen_size);
     let max_dimension = if io.caps.video_mode() == VideoMode::Avatar {
         255
@@ -329,7 +330,7 @@ where
             Action::Bell => io.write(b"\x07").await?,
             Action::Help => {
                 io.write(&encoder.clear_screen()).await?;
-                if !editor_help(displays, io, user, DisplayFileKeyword::MaxedHelp).await? {
+                if !editor_help(login, io, user, DisplayFileKeyword::MaxedHelp).await? {
                     io.prompt(displays, StringId::MaxedHelp, &[],
                         b"^KS Save  ^KQ Abort  ^KH Edit menu\r\n^KR Quote window  ^KC Copy quote page\r\n").await?;
                 }
@@ -365,7 +366,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use max_config::{AccessDefinitions, MaxCtlSettings, SystemConfig};
+    use max_config::{MaxCtlSettings, SystemConfig};
     use max_paths::SysPath;
     use max_store::{
         messages::{Message, MessageData},
@@ -402,11 +403,11 @@ mod tests {
         std::fs::write(&path, "System Section\n Name Test\nEnd System Section\n")?;
         let (config, _) = SystemConfig::load(path)?;
         let settings = MaxCtlSettings::parse(&config)?;
-        let displays = LoginDisplays::new(
+        let login = Login::new(
             &config,
             &settings,
             SysPath::new(dir.path())?,
-            &AccessDefinitions::default(),
+            max_store::Database::open(dir.path().join("max.db"))?,
         )
         .await?;
         let user = User::new(
@@ -422,6 +423,7 @@ mod tests {
             ..Capabilities::default()
         };
         let mut io = LoginIo {
+            mex: crate::mex::State::new(0, None),
             local: false,
             keys: KeyReader::new(reader, KeyDecoder::new(OutputCharset::Utf8)),
             writer,
@@ -449,7 +451,7 @@ mod tests {
         };
         let session = async {
             let source = draft.original.clone();
-            let exit = edit(&displays, &mut io, &user, &mut draft, source.as_ref()).await?;
+            let exit = edit(&login, &mut io, &user, &mut draft, source.as_ref()).await?;
             anyhow::Ok((exit, draft.lines))
         };
         let input = async {
