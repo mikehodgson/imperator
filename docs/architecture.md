@@ -149,14 +149,19 @@ where colours a session cannot show are mapped to the nearest one it can.
 ## 8. Doors
 
 Before launch, the session writes the configured drop file in a private
-per-node directory under `<Path Temp>\node<N>\`. Planned writers include
-the legacy formats, `DOOR32.SYS` Revision 1, `BBSDEV.DRP` 1.0, and
+per-node directory under `<Path Temp>\node<N>\`. Writers cover
+the [legacy formats](v3-reference/door-files.md), `DOOR32.SYS` Revision 1, `BBSDEV.DRP` 1.0, and
 `DOORDROP.INI` 1.0. The runner passes the file's path as required by the
 format and removes the file when the invocation ends.
 
-- **Local** runs use the door's local console when no caller is connected.
+- **Local** runs attach the door's console to the local Maximus terminal when
+  no remote caller is connected.
 - **Stdio** runs use a PTY on Linux or ConPTY on Windows, bridged to the
-  caller's terminal stream.
+  caller's terminal stream, with stderr kept off that stream. Linux preserves
+  terminal bytes; the Windows pseudoconsole boundary uses UTF-8. Linux
+  terminates the door's process group; Windows assigns the process and its
+  descendants to a kill-on-close Job Object at creation. Doors are trusted
+  sysop programs, not a sandbox for untrusted code.
 - **Socket** runs inherit a Windows socket handle or Linux file descriptor.
   DOOR32 type `2` expects a Telnet stream even if v4 bridges a non-Telnet
   caller. BBSDEV and DOORDROP `socket` mode use decoded terminal bytes.

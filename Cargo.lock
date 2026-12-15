@@ -1316,10 +1316,12 @@ name = "max-door"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "libc",
  "max-core",
  "rand",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -1534,6 +1536,7 @@ dependencies = [
  "max-config",
  "max-core",
  "max-display",
+ "max-door",
  "max-legacy",
  "max-mex",
  "max-net",

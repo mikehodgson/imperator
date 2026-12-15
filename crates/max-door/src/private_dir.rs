@@ -10,8 +10,29 @@ pub(crate) fn create(path: &Path) -> io::Result<()> {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub(crate) fn create(path: &Path) -> io::Result<()> {
-    use std::mem::size_of;
     use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
+
+    let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    if path[..path.len() - 1].contains(&0) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "NUL in path"));
+    }
+    with_acl(|attributes| {
+        // SAFETY: the path and security descriptor remain valid through directory creation.
+        if unsafe { CreateDirectoryW(path.as_ptr(), attributes) } == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    })
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) fn with_acl<T>(
+    create: impl FnOnce(*mut windows_sys::Win32::Security::SECURITY_ATTRIBUTES) -> io::Result<T>,
+) -> io::Result<T> {
+    use std::mem::size_of;
     use std::ptr::null_mut;
 
     use windows_sys::Win32::Foundation::LocalFree;
@@ -19,12 +40,6 @@ pub(crate) fn create(path: &Path) -> io::Result<()> {
         ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
     };
     use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
-    use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
-
-    let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
-    if path[..path.len() - 1].contains(&0) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "NUL in path"));
-    }
     let acl: Vec<u16> = "D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;OW)"
         .encode_utf16()
         .chain([0])
@@ -44,17 +59,12 @@ pub(crate) fn create(path: &Path) -> io::Result<()> {
     {
         return Err(io::Error::last_os_error());
     }
-    let attributes = SECURITY_ATTRIBUTES {
+    let mut attributes = SECURITY_ATTRIBUTES {
         nLength: attributes_size,
         lpSecurityDescriptor: descriptor,
         bInheritHandle: 0,
     };
-    // SAFETY: the path and security descriptor remain valid through directory creation.
-    let result = if unsafe { CreateDirectoryW(path.as_ptr(), &raw const attributes) } == 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    };
+    let result = create(&raw mut attributes);
     // SAFETY: ConvertStringSecurityDescriptorToSecurityDescriptorW allocated the descriptor.
     unsafe { LocalFree(descriptor) };
     result
