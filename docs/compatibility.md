@@ -58,7 +58,7 @@ The status column uses these values:
 | RIP icons and scenes | `RIP Path` | RENDERED: [cache-aware Zmodem delivery](v3-reference/rip.md#icon-and-scene-delivery) before the artwork displays | M7-E03-S04 | IMPLEMENTED |
 | MEX `*.vm` | `M\` | RENDERED (VM) | M9-E01..E02 | TODO |
 | MEX `*.mex`, `max.mh` | `M\` | Compiled by `max-tools mex` | M9-E03 | TODO |
-| `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | REPLACED by the in-process ChatHub | M8-E01-S01 | TODO |
+| `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | Replaced by the in-process [ChatHub](v3-reference/multinode.md); legacy IPC files are not read or written. | M8-E01-S01 | REPLACED |
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
 | `squish.cfg`, `AREAS.BBS` | | PARSED | M11-E01-S04 | TODO |
 | FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
@@ -168,7 +168,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status |
 |---|---|---|
-| `who_is_on` | M8-E01-S01 | TODO |
+| `who_is_on` | M8-E01-S01 | IMPLEMENTED | Lists visible online nodes with activity and chat availability. |
 | `chat_page`, `chat_pvt`, `chat_toggle` | M8-E01-S02 | TODO |
 | `chat_cb` | M8-E01-S03 | TODO |
 

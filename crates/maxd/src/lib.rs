@@ -6,6 +6,7 @@
 pub mod admin;
 mod application;
 mod call;
+mod chat;
 mod login;
 mod login_display;
 mod menu;
@@ -573,12 +574,15 @@ where
         login.aliases,
     )
     .await?;
+    let presence = login
+        .chat
+        .join(online.node, &call.user, login.aliases, chat::Activity::Menu);
     tracing::info!(user = call.user.id, "caller authenticated");
     tokio::select! {
         biased;
         message = online.shutdown.wait() => Ok(Ending::Shutdown(message)),
         () = online.control.idle(online.idle_timeout) => Ok(Ending::Idle),
-        ending = wait_online(login, io, call, deadline, online.node, &mut online.events) => ending,
+        ending = wait_online(login, io, call, deadline, online.node, &mut online.events, &presence) => ending,
     }
 }
 
@@ -589,6 +593,7 @@ async fn wait_online<R, W>(
     deadline: time::Instant,
     node: u16,
     events: &mut mpsc::UnboundedReceiver<SessionEvent>,
+    presence: &chat::Presence<'_>,
 ) -> Result<Ending>
 where
     R: AsyncRead + Unpin + Send,
@@ -606,6 +611,11 @@ where
     let mut confirming = false;
     loop {
         let (deadline, boundary) = call.boundary()?;
+        presence.update(
+            &call.user,
+            menu.as_ref()
+                .map_or(chat::Activity::Menu, menu::Session::chat_activity),
+        );
         let warning = deadline
             .checked_sub(Duration::from_mins(5))
             .unwrap_or(call.started);

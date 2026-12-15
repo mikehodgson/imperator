@@ -1020,6 +1020,94 @@ async fn add_account(daemon: &Daemon) -> i64 {
         .unwrap()
 }
 
+async fn chat_fixture(menus: &str) -> (tempfile::TempDir, Daemon) {
+    let root = system();
+    let config = MAX_CTL.replace("    Name Test BBS", "    Name Test BBS\n    Nodes 4");
+    std::fs::write(root.path().join("max.ctl"), format!("{config}\n{menus}")).unwrap();
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    daemon
+        .database()
+        .write_async(|db| {
+            for (name, hidden) in [
+                ("Ada Lovelace", false),
+                ("Grace Hopper", false),
+                ("Hidden Caller", true),
+            ] {
+                let mut user = User::new(
+                    name,
+                    PasswordHash::hash("chat-password")?,
+                    "2026-01-01T00:00:00".parse().unwrap(),
+                );
+                user.flags.hidden = hidden;
+                users::insert(db, &user)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (root, daemon)
+}
+
+async fn chat_caller(daemon: &Daemon, name: &str) -> TcpStream {
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client
+        .write_all(format!("{name}\r").as_bytes())
+        .await
+        .unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"chat-password\r").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    client
+}
+
+#[tokio::test]
+async fn who_is_on_shows_live_activity_without_listing_hidden_callers() {
+    let (_root, daemon) = chat_fixture(
+        r#"
+Menu MAIN
+ Who_Is_On "" "W Who is on"
+ File "" "F File area"
+End Menu
+Menu FILE
+ Who_Is_On "" "W Who is on"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let _hidden = chat_caller(&daemon, "Hidden Caller").await;
+    grace.write_all(b"f\r").await.unwrap();
+    read_until(&mut grace, "Select an option: ").await;
+    ada.write_all(b"w\r").await.unwrap();
+    let output = read_until(&mut ada, "Select an option: ").await;
+    assert!(
+        output.contains("Node 1: Ada Lovelace | At a menu | Available"),
+        "{output}"
+    );
+    assert!(
+        output.contains("Node 2: Grace Hopper | File area | Available"),
+        "{output}"
+    );
+    assert!(!output.contains("Hidden Caller"), "{output}");
+    drop(grace);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            ada.write_all(b"w\r").await.unwrap();
+            if !read_until(&mut ada, "Select an option: ")
+                .await
+                .contains("Grace Hopper")
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
 #[tokio::test]
 async fn logoff_and_carrier_loss_record_one_call_each() {
     let system = system();

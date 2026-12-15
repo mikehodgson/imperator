@@ -34,6 +34,7 @@ use crate::{
 };
 
 mod change;
+mod chat;
 mod dispatch;
 mod file_desk;
 mod main_commands;
@@ -321,6 +322,14 @@ fn encoder<R, W>(io: &LoginIo<R, W>) -> TerminalEncoder {
 }
 
 impl Session<'_> {
+    pub(crate) const fn chat_activity(&self) -> crate::chat::Activity {
+        match self.section {
+            Section::Message => crate::chat::Activity::Messages,
+            Section::File => crate::chat::Activity::Files,
+            Section::Other => crate::chat::Activity::Menu,
+        }
+    }
+
     pub(crate) fn set_node(&mut self, node: u16) {
         self.node = node;
     }

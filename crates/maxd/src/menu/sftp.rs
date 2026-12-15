@@ -62,6 +62,12 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
     let node = session.node.node();
     call.admit(&login.database, &connection.info, node, login.aliases)
         .await?;
+    let _presence = login.chat.join(
+        node,
+        &call.user,
+        login.aliases,
+        crate::chat::Activity::Transfer,
+    );
     session.gate.record_success(connection.info.peer.ip());
     let (stream, mut bridge) = io::duplex(64 * 1024);
     let (done_tx, done) = oneshot::channel();

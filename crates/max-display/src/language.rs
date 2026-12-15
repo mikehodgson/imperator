@@ -304,6 +304,22 @@ pub enum StringId {
     FileOverridePathPrompt = 0xf080,
     /// Confirm completion of a sysop file operation.
     FileOperationComplete = 0xf081,
+    /// Heading for the online caller list.
+    WhoHeading = 0xf082,
+    /// An online caller (node, name, activity, availability).
+    WhoRow = 0xf083,
+    /// The caller is at a menu.
+    ChatActivityMenu = 0xf084,
+    /// The caller is in a message area.
+    ChatActivityMessages = 0xf085,
+    /// The caller is in a file area.
+    ChatActivityFiles = 0xf086,
+    /// The caller is connected with an SSH file client.
+    ChatActivityTransfer = 0xf087,
+    /// The caller is available for chat.
+    ChatAvailable = 0xf088,
+    /// The caller is not available for chat.
+    ChatUnavailable = 0xf089,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -313,6 +329,14 @@ impl StringId {
     #[expect(clippy::too_many_lines, reason = "one mapping per language identifier")]
     pub const fn symbol(self) -> &'static str {
         match self {
+            Self::WhoHeading => "v4_who_heading",
+            Self::WhoRow => "v4_who_row",
+            Self::ChatActivityMenu => "v4_chat_activity_menu",
+            Self::ChatActivityMessages => "v4_chat_activity_messages",
+            Self::ChatActivityFiles => "v4_chat_activity_files",
+            Self::ChatActivityTransfer => "v4_chat_activity_transfer",
+            Self::ChatAvailable => "v4_chat_available",
+            Self::ChatUnavailable => "v4_chat_unavailable",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

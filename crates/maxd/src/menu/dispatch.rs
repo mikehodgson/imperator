@@ -31,6 +31,7 @@ pub(super) enum Handler {
     Cls,
     Change(MenuCommand),
     Main(MenuCommand),
+    WhoIsOn,
     UserEditor,
     MessageUserEditor,
     MessageArea,
@@ -76,11 +77,11 @@ impl From<MenuCommand> for Handler {
             | C::XternConcur
             | C::Climax
             | C::MsgTrack
-            | C::WhoIsOn
             | C::ChatPage
             | C::ChatCb
             | C::ChatToggle
             | C::ChatPvt => Self::Unavailable,
+            C::WhoIsOn => Self::WhoIsOn,
             C::MsgUploadQwk => Self::UploadReply,
             C::ChgCity
             | C::ChgPassword
@@ -206,6 +207,7 @@ impl Session<'_> {
         let arg = option.argument.as_deref().unwrap_or_default();
         let handler = Handler::from(option.command);
         match handler {
+            Handler::WhoIsOn => super::chat::who_is_on(login, io).await?,
             Handler::DisplayMenu | Handler::LinkMenu => {
                 if self.enter(arg, handler == Handler::LinkMenu)
                     && !option.modifiers.contains(OptionModifier::NoCls)
