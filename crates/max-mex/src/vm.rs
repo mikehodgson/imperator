@@ -79,6 +79,9 @@ pub enum VmError {
     /// A host argument does not match the requested width or form.
     #[error("invalid MEX intrinsic arguments")]
     Arguments,
+    /// A host service failed or rejected an operation.
+    #[error("MEX host error: {0}")]
+    Host(String),
     /// The VM has already begun a run.
     #[error("MEX instance has already been run")]
     AlreadyRun,

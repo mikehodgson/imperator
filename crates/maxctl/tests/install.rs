@@ -80,6 +80,7 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         "msgarea.ctl",
         "menus.ctl",
         "protocol.ctl",
+        "M/maxv4.mh",
     ] {
         let text = fs::read_to_string(system.join(file)).unwrap();
         assert!(text.contains("SPDX-License-Identifier: MIT"));

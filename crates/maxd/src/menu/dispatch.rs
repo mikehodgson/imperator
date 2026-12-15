@@ -29,6 +29,7 @@ pub(super) enum Handler {
     If,
     MenuPath,
     Cls,
+    Mex,
     Change(MenuCommand),
     Main(MenuCommand),
     WhoIsOn,
@@ -70,8 +71,8 @@ impl From<MenuCommand> for Handler {
             C::If => Self::If,
             C::MenuPath => Self::MenuPath,
             C::Cls => Self::Cls,
-            C::Mex
-            | C::XternErlvl
+            C::Mex => Self::Mex,
+            C::XternErlvl
             | C::XternDos
             | C::XternRun
             | C::XternChain
@@ -216,8 +217,9 @@ impl Session<'_> {
             }
             Handler::Return => return Ok(self.return_to_parent()),
             Handler::DisplayFile => {
-                show_file(displays, io, user, arg).await?;
+                show_file(login, io, user, arg).await?;
             }
+            Handler::Mex => return Box::pin(self.run_mex(login, io, user, arg)).await,
             Handler::Message => self.change_section(Section::Message, "MESSAGE"),
             Handler::File => self.change_section(Section::File, "FILE"),
             Handler::Other => self.change_section(Section::Other, &self.system.first),

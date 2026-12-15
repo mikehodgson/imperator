@@ -4,5 +4,8 @@
 mod image;
 mod vm;
 
+/// Original v4-only MEX terminal declarations for compiler and installation tools.
+pub const V4_HEADER: &str = include_str!("../include/maxv4.mh");
+
 pub use image::{Error, Program};
 pub use vm::{Argument, HostCall, Intrinsics, Limits, Reference, Vm, VmError};

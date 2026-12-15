@@ -19,6 +19,7 @@ max-admin.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
 max-display.workspace = true
 max-legacy.workspace = true
+max-mex.workspace = true
 max-net.workspace = true
 max-paths.workspace = true
 max-session.workspace = true

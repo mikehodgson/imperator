@@ -68,6 +68,12 @@ pub enum PathError {
 }
 
 impl SysPath {
+    /// The canonical system directory, independent of remaps and allowed area roots.
+    #[must_use]
+    pub fn system_root(&self) -> &Path {
+        &self.system_root
+    }
+
     /// Creates a resolver rooted at an existing system directory.
     ///
     /// # Errors

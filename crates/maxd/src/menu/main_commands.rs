@@ -236,7 +236,7 @@ impl Session<'_> {
         } else {
             format!(r"{misc}\{name}")
         };
-        if show_file(&login.displays, io, user, &path).await? {
+        if show_file(login, io, user, &path).await? {
             Ok(())
         } else {
             io.prompt(&login.displays, message, &[], fallback).await

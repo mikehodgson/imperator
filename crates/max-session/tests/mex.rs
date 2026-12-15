@@ -319,3 +319,53 @@ fn malformed_globals_invalid_edits_and_vm_errors_do_not_persist() {
         assert_eq!(globals.messages.current, 3);
     }
 }
+
+struct SetDob(&'static [u8]);
+
+impl Intrinsics for SetDob {
+    fn invoke(&mut self, _: &str, call: &mut HostCall<'_, '_>) -> Result<(), VmError> {
+        let usr = reference(call)?;
+        call.write_string(usr, 133, self.0)?;
+        for _ in 0..6 {
+            reference(call)?;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn birthday_edits_accept_legacy_unpadded_components_and_reject_invalid_dates() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    for (text, expected) in [
+        (b"1980.1.2".as_slice(), Some((1980, 1, 2))),
+        (b"1980.01.02", Some((1980, 1, 2))),
+        (b"2000.2.29", Some((2000, 2, 29))),
+        (b"2001.2.29", None),
+        (b"1980..2", None),
+        (b"1980.1.2x", None),
+        (b"1980.1.2.3", None),
+    ] {
+        let (_dir, db, before) = seed();
+        let result = rt.block_on(state().run(
+            &db,
+            before.id,
+            fixture(80, false, 181),
+            b"",
+            SetDob(text),
+            Limits::default(),
+        ));
+        let after = db.read(|conn| users::get_active(conn, before.id)).unwrap();
+        if let Some((year, month, day)) = expected {
+            result.unwrap();
+            assert_eq!(
+                (after.dob_year, after.dob_month, after.dob_day),
+                (Some(year), Some(month), Some(day)),
+            );
+        } else {
+            assert!(matches!(result, Err(Error::InvalidField("usr.dob"))));
+            assert_eq!(after, before);
+        }
+    }
+}

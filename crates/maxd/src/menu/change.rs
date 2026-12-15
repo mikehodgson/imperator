@@ -39,6 +39,33 @@ pub(super) struct Choices {
 }
 
 impl Choices {
+    pub(super) fn mex_names(
+        &self,
+    ) -> (
+        std::collections::BTreeMap<u8, String>,
+        std::collections::BTreeMap<u8, String>,
+    ) {
+        let mut protocols = std::collections::BTreeMap::new();
+        for &(name, number) in PROTOCOLS {
+            protocols.insert(number.cast_unsigned(), name.to_owned());
+        }
+        for (index, name) in self.protocols.iter().enumerate() {
+            if let Ok(index) = u8::try_from(index) {
+                protocols.insert(index, name.clone());
+            }
+        }
+        let compressors = self
+            .archivers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, archiver)| {
+                u8::try_from(index)
+                    .ok()
+                    .map(|index| (index, archiver.name.clone()))
+            })
+            .collect();
+        (protocols, compressors)
+    }
     pub(super) fn load(config: &SystemConfig, paths: &SysPath) -> Result<Self> {
         let protocols = ProtocolDefinitions::parse(config)
             .map_err(|e| crate::diagnostic_error(&e))?

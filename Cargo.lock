@@ -1385,10 +1385,12 @@ dependencies = [
  "max-mex",
  "max-paths",
  "max-store",
+ "max-term",
  "max-xfer",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "zip",
 ]
 
@@ -1493,6 +1495,7 @@ dependencies = [
  "max-display",
  "max-import",
  "max-legacy",
+ "max-mex",
  "max-paths",
  "max-store",
  "max-term",
@@ -1519,6 +1522,7 @@ dependencies = [
  "max-core",
  "max-display",
  "max-legacy",
+ "max-mex",
  "max-net",
  "max-paths",
  "max-session",

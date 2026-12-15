@@ -1,8 +1,8 @@
 use jiff::civil::{Date, DateTime};
-use max_mex::{Vm, VmError};
+use max_mex::{HostCall, Reference, Vm, VmError};
 use max_store::users::User;
 
-use super::{Error, changed_text, dword, encode, word};
+use super::{Error, dword, encode, word};
 
 const SIZE: usize = 181;
 const NAME: usize = 0;
@@ -26,28 +26,56 @@ const WIDTH: usize = 71;
 const HEIGHT: usize = 72;
 const SEX: usize = 93;
 const DOB: usize = 133;
+pub(super) const STRINGS: [usize; 10] =
+    [NAME, CITY, ALIAS, PHONE, 26, DATA_PHONE, 100, 120, 126, DOB];
 
 pub(super) fn install(vm: &mut Vm<'_>, user: &User) -> Result<(), VmError> {
     vm.set_global("usr", &scalars(user))?;
-    let keys = keys(user.keys);
-    let dob = birthdate(user);
-    for (offset, text) in [
-        (NAME, user.name.as_str()),
-        (CITY, user.city.as_str()),
-        (ALIAS, user.alias.as_deref().unwrap_or("")),
-        (PHONE, user.voice_phone.as_str()),
-        (DATA_PHONE, user.data_phone.as_str()),
-        (100, &keys),
-        (120, &user.msg_area),
-        (126, &user.file_area),
-        (DOB, &dob),
-    ] {
-        vm.set_global_string("usr", offset, &encode(text))?;
+    for (offset, text) in strings(user) {
+        vm.set_global_string("usr", offset, &text)?;
     }
     Ok(())
 }
 
-fn scalars(user: &User) -> [u8; SIZE] {
+pub(super) fn export(
+    call: &mut HostCall<'_, '_>,
+    target: Reference,
+    user: &User,
+) -> Result<(), VmError> {
+    // Release existing strings before overwriting their descriptors.
+    for offset in STRINGS {
+        call.write_string(target, legacy_offset(offset), b"")?;
+    }
+    call.write(target, 0, &scalars(user))?;
+    for (offset, text) in strings(user) {
+        call.write_string(target, legacy_offset(offset), &text)?;
+    }
+    Ok(())
+}
+
+fn strings(user: &User) -> Vec<(usize, Vec<u8>)> {
+    [
+        (NAME, user.name.clone()),
+        (CITY, user.city.clone()),
+        (ALIAS, user.alias.clone().unwrap_or_default()),
+        (PHONE, user.voice_phone.clone()),
+        (26, String::new()),
+        (DATA_PHONE, user.data_phone.clone()),
+        (100, keys(user.keys)),
+        (120, user.msg_area.clone()),
+        (126, user.file_area.clone()),
+        (DOB, birthdate(user)),
+    ]
+    .into_iter()
+    .map(|(offset, text)| (offset, encode(&text)))
+    .collect()
+}
+
+fn legacy_offset(offset: usize) -> u32 {
+    u32::try_from(offset).unwrap_or_default()
+}
+
+pub(super) fn scalars(user: &User) -> [u8; SIZE] {
     let mut packed = [0; SIZE];
     let stats = &user.stats;
     let flags = &user.flags;
@@ -137,6 +165,39 @@ fn scalars(user: &User) -> [u8; SIZE] {
 }
 
 pub(super) fn changes(vm: &Vm<'_>, before: User) -> Result<Option<Patch>, Error> {
+    profile_changes(vm.global("usr")?, before, |offset| {
+        vm.global_string("usr", offset).map(<[u8]>::to_vec)
+    })
+}
+
+pub(super) fn referenced_changes(
+    call: &HostCall<'_, '_>,
+    source: Reference,
+    before: User,
+) -> Result<Option<Patch>, Error> {
+    profile_changes(call.read(source, 0, SIZE)?, before, |offset| {
+        call.read_string(source, legacy_offset(offset))
+            .map(<[u8]>::to_vec)
+    })
+}
+
+fn profile_changes(
+    bytes: &[u8],
+    before: User,
+    read_string: impl Fn(usize) -> Result<Vec<u8>, VmError>,
+) -> Result<Option<Patch>, Error> {
+    let changed_text = |offset, original: &str, max_len, field| {
+        let bytes = read_string(offset)?;
+        if bytes == encode(original) {
+            return Ok(None);
+        }
+        if bytes.len() > max_len || bytes.iter().any(u8::is_ascii_control) {
+            return Err(Error::InvalidField(field));
+        }
+        Ok(Some(
+            super::Charset::Cp437.decode(&bytes, super::ControlMode::Text)?,
+        ))
+    };
     let mut after = before.clone();
     for (offset, original, target, max, name) in [
         (CITY, &before.city, &mut after.city, 35, "usr.city"),
@@ -155,17 +216,17 @@ pub(super) fn changes(vm: &Vm<'_>, before: User) -> Result<Option<Patch>, Error>
             "usr.dataphone",
         ),
     ] {
-        if let Some(text) = changed_text(vm, "usr", offset, original, max, name)? {
+        if let Some(text) = changed_text(offset, original, max, name)? {
             *target = text;
         }
     }
-    if let Some(text) = changed_text(vm, "usr", DOB, &birthdate(&before), 10, "usr.dob")? {
+    if let Some(text) = changed_text(DOB, &birthdate(&before), 10, "usr.dob")? {
         let date = parse_birthdate(&text)?;
         after.dob_year = date.map(|d| d.year().cast_unsigned());
         after.dob_month = date.map(|d| d.month().cast_unsigned());
         after.dob_day = date.map(|d| d.day().cast_unsigned());
     }
-    edit_preferences(vm.global("usr")?, &before, &mut after)?;
+    edit_preferences(bytes, &before, &mut after)?;
     Ok((before != after).then_some(Patch { before, after }))
 }
 
@@ -274,7 +335,7 @@ fn legacy_word(value: u32) -> u16 {
     u16::try_from(value).unwrap_or(u16::MAX)
 }
 
-fn keys(bits: u32) -> String {
+pub(super) fn keys(bits: u32) -> String {
     b"12345678ABCDEFGHIJKLMNOPQRSTUVWX"
         .iter()
         .enumerate()
@@ -296,33 +357,33 @@ fn parse_birthdate(value: &str) -> Result<Option<Date>, Error> {
         return Ok(None);
     }
     let invalid = Error::InvalidField("usr.dob");
-    let bytes = value.as_bytes();
-    if bytes.len() != 10
-        || bytes[4] != b'.'
-        || bytes[7] != b'.'
-        || !bytes
-            .iter()
-            .enumerate()
-            .all(|(i, b)| matches!(i, 4 | 7) || b.is_ascii_digit())
+    let mut fields = value.split('.');
+    let (Some(year), Some(month), Some(day), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err(invalid);
+    };
+    if year.len() != 4
+        || !(1..=2).contains(&month.len())
+        || !(1..=2).contains(&day.len())
+        || !year
+            .bytes()
+            .chain(month.bytes())
+            .chain(day.bytes())
+            .all(|byte| byte.is_ascii_digit())
     {
         return Err(invalid);
     }
-    let year = value[..4]
-        .parse()
-        .map_err(|_| Error::InvalidField("usr.dob"))?;
-    let month = value[5..7]
-        .parse()
-        .map_err(|_| Error::InvalidField("usr.dob"))?;
-    let day = value[8..]
-        .parse()
-        .map_err(|_| Error::InvalidField("usr.dob"))?;
+    let year = year.parse().map_err(|_| Error::InvalidField("usr.dob"))?;
+    let month = month.parse().map_err(|_| Error::InvalidField("usr.dob"))?;
+    let day = day.parse().map_err(|_| Error::InvalidField("usr.dob"))?;
     if year == 0 {
         return Err(invalid);
     }
     Date::new(year, month, day).map(Some).map_err(|_| invalid)
 }
 
-fn stamp(value: Option<DateTime>) -> [u8; 6] {
+pub(super) fn stamp(value: Option<DateTime>) -> [u8; 6] {
     let Some(date) = value.filter(|date| (1980..=2107).contains(&date.year())) else {
         return [0; 6];
     };

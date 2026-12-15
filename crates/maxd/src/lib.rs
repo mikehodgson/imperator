@@ -9,6 +9,7 @@ mod event_actions;
 mod login;
 mod login_display;
 mod menu;
+mod mex;
 mod operator;
 mod schedule;
 mod snoop;
@@ -480,6 +481,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
     let tap = Arc::new(snoop::Tap::default());
     tap.format(charset, capabilities.video_mode());
     let mut io = LoginIo {
+        mex: mex::State::new(node.node(), admission.deadline),
         keys,
         writer: snoop::Writer {
             inner: writer,
@@ -513,10 +515,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
                 }
             }
         }
-        if !io
-            .show(&login.displays, DisplayFileKeyword::Logo, None)
-            .await
-        {
+        if !io.show(&login, DisplayFileKeyword::Logo, None).await {
             io.write(logo(&name, node.node(), transport, &io.caps).as_bytes())
                 .await?;
         }
@@ -634,7 +633,7 @@ where
     if matches!(ending, Ending::Logoff)
         && time::timeout(
             Duration::from_secs(1),
-            io.show(&login.displays, DisplayFileKeyword::ByeBye, user),
+            io.show(login, DisplayFileKeyword::ByeBye, user),
         )
         .await
         .is_err()
@@ -701,12 +700,8 @@ where
     }
     if boundary == Boundary::Time && deadline <= call.started {
         let _ = time::timeout(Duration::from_secs(2), async {
-            io.show(
-                &login.displays,
-                DisplayFileKeyword::DayLimit,
-                Some(&call.user),
-            )
-            .await;
+            io.show(login, DisplayFileKeyword::DayLimit, Some(&call.user))
+                .await;
             io.write(b"\r\nYour daily call allowance has been reached.\r\n")
                 .await
         })
@@ -720,6 +715,9 @@ where
         login.aliases,
     )
     .await?;
+    io.mex.authenticated = Some(call.user.id);
+    io.mex.time = Some(Arc::clone(&call.time));
+    io.mex.deadline = Some(deadline);
     let presence = login.chat.join(
         online.node,
         &call.user,
@@ -781,28 +779,36 @@ where
     if let Ok(result) = time::timeout_at(deadline, welcome(login, io, &call.user)).await {
         result?;
     }
+    mex::reload(login, io, &mut call.user).await?;
+    if io.mex.logoff {
+        return Ok(Ending::Logoff);
+    }
     let mut warned = false;
     let mut confirming = false;
     loop {
-        let (deadline, boundary) = call.boundary()?;
+        let (deadline, _) = call.boundary()?;
+        io.mex.deadline = Some(deadline);
         presence.update(
             &call.user,
             menu.as_ref()
                 .map_or(chat::Activity::Menu, menu::Session::chat_activity),
             deadline,
         );
-        let warning = deadline
-            .checked_sub(Duration::from_mins(5))
-            .unwrap_or(call.started);
         if let Some(menu) = &mut menu
-            && let Ok(result) = time::timeout_at(
-                deadline,
-                menu.show(&login.displays, io, &call.user, deadline),
-            )
-            .await
+            && let Ok(result) =
+                time::timeout_at(deadline, menu.show(login, io, &call.user, deadline)).await
         {
             result?;
         }
+        mex::reload(login, io, &mut call.user).await?;
+        if io.mex.logoff {
+            return Ok(Ending::Logoff);
+        }
+        let (deadline, boundary) = call.boundary()?;
+        io.mex.deadline = Some(deadline);
+        let warning = deadline
+            .checked_sub(Duration::from_mins(5))
+            .unwrap_or(call.started);
         tokio::select! {
             biased;
             () = time::sleep_until(deadline) => {
@@ -1002,7 +1008,7 @@ where
     W: AsyncWrite + Unpin + Send,
 {
     io.apply_terminal(user).await?;
-    io.show(&login.displays, DisplayFileKeyword::Welcome, Some(user))
+    io.show(login, DisplayFileKeyword::Welcome, Some(user))
         .await;
     if login.menus.is_enabled() {
         Ok(())
@@ -1046,7 +1052,7 @@ where
             .await;
     }
     if !io
-        .show(&login.displays, DisplayFileKeyword::TimeWarn, Some(user))
+        .show(login, DisplayFileKeyword::TimeWarn, Some(user))
         .await
     {
         io.write(b"\r\nYour remaining call time is under five minutes.\r\n")
