@@ -10,6 +10,8 @@ use max_store::{
     users::{self, User, UserId},
 };
 
+mod arguments;
+pub mod terminal;
 mod user;
 
 /// State made available to an invocation of a MEX script.
