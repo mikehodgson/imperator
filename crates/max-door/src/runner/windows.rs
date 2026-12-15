@@ -86,6 +86,17 @@ pub(super) fn socket_handle(socket: &TcpStream) -> io::Result<usize> {
     usize::try_from(socket.as_raw_socket()).map_err(io::Error::other)
 }
 
+pub(super) fn headless(command: Command) -> io::Result<Process> {
+    let launched = launch(&command, None, &mut None);
+    drop(command);
+    let (handle, job) = launched?;
+    Ok(Process {
+        handle,
+        job: Some(job),
+        _console: None,
+    })
+}
+
 pub(super) fn socket(command: Command, socket: TcpStream) -> io::Result<(Process, TcpStream)> {
     let mut socket = Some(socket);
     let launched = launch(&command, None, &mut socket);
@@ -254,7 +265,7 @@ fn launch(
 ) -> io::Result<(OwnedHandle, OwnedHandle)> {
     let job = create_job()?;
     let job_handle: HANDLE = job.as_raw_handle();
-    let mut attrs = Attributes::new(2)?;
+    let mut attrs = Attributes::new(1 + u32::from(console.is_some() || socket.is_some()))?;
     let name = nul(console.map_or(command.get_program(), |(host, _)| host))?;
     let mut args = Vec::new();
     if let Some((host, _)) = console {
@@ -300,15 +311,17 @@ fn launch(
             ))?;
         } else {
             flags |= CREATE_NO_WINDOW;
-            check(UpdateProcThreadAttribute(
-                attrs.ptr(),
-                0,
-                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
-                (&raw const socket_value).cast(),
-                size_of::<HANDLE>(),
-                null_mut(),
-                null(),
-            ))?;
+            if socket.is_some() {
+                check(UpdateProcThreadAttribute(
+                    attrs.ptr(),
+                    0,
+                    PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                    (&raw const socket_value).cast(),
+                    size_of::<HANDLE>(),
+                    null_mut(),
+                    null(),
+                ))?;
+            }
         }
         check(UpdateProcThreadAttribute(
             attrs.ptr(),

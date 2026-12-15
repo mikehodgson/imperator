@@ -170,13 +170,14 @@ format and removes the file when the invocation ends.
   DOOR32 type `2` expects a Telnet stream even if v4 bridges a non-Telnet
   caller. BBSDEV and DOORDROP `socket` mode use decoded terminal bytes.
   DOORDROP `telnet` is distinct and is only for an actual Telnet caller.
-- **DOSBox** (planned, M10-E02) launches a configured external emulator per
-  invocation. The host terminates Telnet, RLogin, or SSH and bridges the
-  decoded terminal bytes over private loopback TCP to the emulated COM port.
-  A DOS door may use that port directly or call a guest FOSSIL driver.
-  Keep the node's drop file and temporary configuration separate from the
-  door's persistent data. Carrier loss or timeout ends the invocation;
-  neither the guest driver nor the bridge is a BBS listener.
+- **DOSBox** launches a configured external DOSBox-X process per invocation.
+  The persistent game directory is `C:`; `D:` contains the invocation's
+  drop file and temporary launch configuration. The selected virtual COM port
+  appears in the drop file instead of a host socket handle. DOSBox-X connects
+  to a single-use `127.0.0.1` listener in the runner. The caller exchanges
+  decoded terminal bytes with that COM port, either directly or via a guest
+  FOSSIL driver. On caller hangup, TCP closes before the emulator is reaped
+  so the guest can observe carrier loss.
 
 ## 9. FidoNet
 

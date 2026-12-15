@@ -18,5 +18,6 @@ Each ADR records one decision. To supersede a decision, add a new ADR that refer
 | [ADR-0012](0012-local-message-attachments.md) | Store bounded local message attachments in SQLite | Accepted |
 | [ADR-0013](0013-file-catalog-authority.md) | Make SQLite authoritative for file catalogues | Accepted |
 | [ADR-0014](0014-named-scheduled-actions.md) | Map scheduled errorlevels to named actions | Accepted |
+| [ADR-0015](0015-dosbox-client-serial.md) | Run DOS doors through DOSBox-X client-mode serial | Accepted |
 
 Template: copy any ADR and set its fields: Status (Proposed, Accepted, or Superseded by ADR-xxxx), Context, Decision, and Consequences.

@@ -13,7 +13,7 @@ pub(super) fn driver(root: &Path, name: &str) -> String {
     executable
 }
 
-async fn account(root: &Path, name: &str) {
+pub(super) async fn account(root: &Path, name: &str) {
     std::fs::create_dir_all(root.join("data")).unwrap();
     let db = max_store::Database::open(root.join("data").join("max.db")).unwrap();
     let user = User::new(

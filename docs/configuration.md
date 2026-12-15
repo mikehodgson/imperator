@@ -152,8 +152,8 @@ with the system path rules. Format choices are `none`, `door.sys`, `dorinfo`,
 `chain.txt`, `door32.sys`, `bbsdev.drp`, `doordrop.ini`, and `doordrop-utf8`.
 DOOR32 uses `telnet` framing even when the caller uses SSH or RLogin. INI
 `telnet` mode is only for a Telnet caller; use `socket` for decoded bytes on
-any transport. BBSDEV uses `stdio` or decoded `socket`. DOOR.SYS and DORINFO
-are native-local only until a DOSBox COM profile is available.
+any transport. BBSDEV uses `stdio` or decoded `socket`. Use a DOSBox profile
+to supply a virtual COM port in DOOR.SYS or DORINFO for a remote caller.
 
 A door with a drop file starts in its private invocation directory under
 `Path Temp` (default `Temp`). It is removed after the process is reaped. Pass
@@ -174,6 +174,33 @@ jobs. `Uses Leaving Door @profile` and `Uses Returning Door @profile` in
 the Session section run that profile before or after a door, without
 recursing. Ordinary `Uses Leaving` and `Uses Returning` display files
 remain supported. A successful chain ends the call instead of returning.
+
+### DOSBox doors
+
+Use `Door Profile <name> dosbox <format> <emulator> <data-directory> <port>
+<guest-program> [args...]` and refer to it in a menu by `@name`. Formats are
+`door.sys`, `dorinfo`, and `chain.txt`; ports are `1` through `4`. For example:
+
+```text
+Door Profile game dosbox door.sys "Tools/dosbox-x.exe" "Door Games/Game" 1 START.BAT "%{dropfile}"
+Xtern_Run @game Normal "Play game"
+```
+
+Use the native DOSBox-X executable (`dosbox-x` on Linux) and resolve both the
+emulator and game directory with the system path rules. The guest command
+is a relative DOS 8.3 `.EXE`, `.COM`, or `.BAT` path on `C:`. DOSBox-X runs
+headless in a private host directory. The guest's `C:` drive is the configured
+game directory and persists across calls. `D:` is a separate private
+invocation directory containing the legacy drop file. `%{dropfile}` supplies
+the DOS path on `D:`, not a Windows or Linux host path. The file reports the
+configured COM port and a virtual line speed of 38400 baud. Caller terminal
+bytes pass unchanged between the session and UART over private loopback TCP.
+
+For a FOSSIL door, add `Door Fossil <profile> <wwivfoss.exe>` after its
+`Door Profile`. The path is resolved like the emulator's, and the driver is
+loaded in the guest on the configured port. Omit this setting for doors that
+use the UART directly. See the [DOSBox door guide](dosbox-doors.md) for
+tested versions, setup, permissions, and troubleshooting.
 
 ### External file transfers
 
