@@ -105,3 +105,24 @@ do not change runtime state; memory access is still checked.
 
 References: v3 `mex/vm_run.c`, `mex/vm_opmth.c`, `mex/vm_opcvt.c`,
 `mex/vm_opflo.c`, and `mex/vm_opstk.c`.
+
+## Strings and indexed addresses
+
+String variables are six-byte descriptors pointing to a length word
+and byte payload. A zero descriptor is the immutable empty string.
+Concatenation and copying produce independently writable values. v4
+shares immutable payloads with reference counts and detaches on character
+mutation. Dead payloads return their space to the bounded string heap.
+String comparisons use unsigned byte order, stopping at a shared NUL like
+the legacy comparison, then compare lengths if the prefixes match.
+
+Character subscripts are one-based, with accepted indices 1–65000.
+Reads past the end return ASCII space; a write extends the string with
+spaces before placing the byte. Fixed arrays are inline storage. The
+compiler scales their indices and adds/subtracts the resulting offset to
+an address; even a dword displacement uses only its low word in v3.
+The image contains no runtime array-length table. v4 checks resolved
+addresses against allocated VM storage and rejects invalid indirection.
+
+References: v3 `mex/vm_opstr.c`, `mex/vm_heap.c`, `mex/vm_opmth.c`,
+and `mex/sem_expr.c`.

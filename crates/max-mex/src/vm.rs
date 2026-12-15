@@ -1,6 +1,12 @@
-use std::{collections::HashMap, ops::Range};
+use std::{
+    collections::{BTreeMap, HashMap},
+    ops::Range,
+};
 
 use crate::image::{Field, Form, Op, Program, Quad};
+
+mod strings;
+use strings::Heap;
 
 const MAX_MEMORY: u32 = 16 * 1024 * 1024;
 const REGISTERS: usize = 100;
@@ -16,6 +22,8 @@ pub struct Vm<'a> {
     sp: usize,
     bp: usize,
     ip: usize,
+    heap: Heap,
+    strings: BTreeMap<usize, Field>,
 }
 
 /// Error executing or linking a MEX program.
@@ -42,6 +50,12 @@ pub enum VmError {
     /// The program attempted to divide or take a remainder by zero.
     #[error("MEX division by zero")]
     DivisionByZero,
+    /// An allocation would exceed the declared string heap.
+    #[error("MEX string heap exhausted")]
+    Heap,
+    /// A string character index is outside 1–65000.
+    #[error("MEX string subscript out of bounds")]
+    StringIndex,
     /// No instruction exists at the requested program counter.
     #[error("invalid MEX instruction address {0}")]
     Code(usize),
@@ -100,6 +114,8 @@ impl<'a> Vm<'a> {
             sp: stack_end as usize,
             bp: stack_end as usize,
             ip: 0,
+            heap: Heap::new(stack_end, program.heap_size),
+            strings: BTreeMap::new(),
         })
     }
 
@@ -122,6 +138,7 @@ impl<'a> Vm<'a> {
         if range.len() != bytes.len() {
             return Err(VmError::Global(name.to_owned()));
         }
+        self.release_strings(range.clone());
         self.data[range].copy_from_slice(bytes);
         Ok(())
     }
@@ -133,7 +150,7 @@ impl<'a> Vm<'a> {
             .ok_or_else(|| VmError::Global(name.to_owned()))
     }
 
-    /// Executes the next scalar, branch, or stack instruction.
+    /// Executes the next instruction.
     ///
     /// # Errors
     ///
@@ -163,7 +180,11 @@ impl<'a> Vm<'a> {
             | Op::And => self.binary(quad),
             Op::Assign => {
                 let value = self.operand(quad, 0, quad.form)?;
-                self.write(quad.args[1], value)
+                if quad.form == Form::String {
+                    self.replace_string(quad.args[1], value.field)
+                } else {
+                    self.write(quad.args[1], value)
+                }
             }
             Op::B2W | Op::B2D | Op::W2B | Op::W2D | Op::D2B | Op::D2W => self.convert(quad),
             Op::Jump => {
@@ -179,12 +200,20 @@ impl<'a> Vm<'a> {
             }
             Op::Push => {
                 let value = self.operand(quad, 0, quad.form)?;
-                self.push(value)
+                self.push_typed(value, quad.form)
             }
-            Op::Pop => {
-                let value = self.pop(width(quad.form)?)?;
-                self.write(quad.args[0], value)
-            }
+            Op::Pop => self.pop_typed(quad.args[0], quad.form),
+            Op::Concat
+            | Op::Sle
+            | Op::Slt
+            | Op::Seq
+            | Op::Sne
+            | Op::Sge
+            | Op::Sgt
+            | Op::Copy
+            | Op::Release
+            | Op::CharPlace
+            | Op::CharRead => self.string_op(quad),
             Op::StartCall | Op::Range | Op::Nop => Ok(()),
             _ => Err(VmError::Instruction(ip)),
         }
@@ -216,9 +245,20 @@ impl<'a> Vm<'a> {
 
     fn binary(&mut self, q: Quad) -> Result<(), VmError> {
         let size = width(q.form)?;
-        let l = self.operand(q, 0, q.form)?.number()?;
-        let r = self.operand(q, 1, q.form)?.number()?;
-        let (value, size) = calculate(q.op, l, r, size, q.flags)?;
+        let l = self.operand(q, 0, q.form)?;
+        let r = self.operand(q, 1, q.form)?;
+        if l.size == 6 || r.size == 6 {
+            let (base, displacement) = if l.size == 6 { (l, r) } else { (r, l) };
+            let delta = displacement.number()? & 0xffff;
+            let offset = match q.op {
+                Op::Add | Op::AddAlias => base.field.offset().wrapping_add(delta),
+                Op::Sub => base.field.offset().wrapping_sub(delta),
+                _ => return Err(VmError::Operand),
+            };
+            let field = address(base.field.0[0], base.field.0[1], offset);
+            return self.write(q.result, Value { field, size: 6 });
+        }
+        let (value, size) = calculate(q.op, l.number()?, r.number()?, size, q.flags)?;
         self.write(q.result, Value::integer(value, size))
     }
 
@@ -281,6 +321,9 @@ impl<'a> Vm<'a> {
         }
         .ok_or(VmError::Address)?;
         let end = start.checked_add(size).ok_or(VmError::Address)?;
+        if addr.0[0] == 0 && start >= self.data.len() {
+            return self.heap.location(start, end).map(Location::Heap);
+        }
         if (end <= self.stack_floor || start >= self.sp) && end <= self.data.len() {
             Ok(Location::Data(start..end))
         } else {
@@ -292,6 +335,7 @@ impl<'a> Vm<'a> {
         let source = match location {
             Location::Data(range) => &self.data[range],
             Location::Register(index) => &self.registers[index][..size],
+            Location::Heap((base, range)) => &self.heap.payload(base)[range],
         };
         Value::from_bytes(source)
     }
@@ -301,9 +345,24 @@ impl<'a> Vm<'a> {
     }
 
     fn write(&mut self, addr: Field, value: Value) -> Result<(), VmError> {
-        let target = match self.location(addr, value.size)? {
+        let location = self.location(addr, value.size)?;
+        self.write_at(location, value)
+    }
+
+    fn write_at(&mut self, location: Location, value: Value) -> Result<(), VmError> {
+        if let Some(slots) = self.slot_range(&location, value.size) {
+            if slots.start < 2 {
+                return Err(VmError::Address);
+            }
+            self.release_strings(slots);
+        }
+        let target = match location {
             Location::Data(range) => &mut self.data[range],
             Location::Register(index) => &mut self.registers[index][..value.size],
+            Location::Heap((base, range)) if range.start >= 2 => {
+                &mut self.heap.payload_mut(base)?[range]
+            }
+            Location::Heap(_) => return Err(VmError::Address),
         };
         target.copy_from_slice(&value.field.0[..value.size]);
         Ok(())
@@ -321,20 +380,27 @@ impl<'a> Vm<'a> {
     }
 
     fn pop(&mut self, size: usize) -> Result<Value, VmError> {
+        let range = self.stack_top(size)?;
+        let value = Value::from_bytes(&self.data[range.clone()]);
+        self.sp = range.end;
+        self.release_strings(range);
+        Ok(value)
+    }
+
+    fn stack_top(&self, size: usize) -> Result<Range<usize>, VmError> {
         let end = self
             .sp
             .checked_add(size)
             .filter(|end| *end <= self.data.len())
             .ok_or(VmError::Stack)?;
-        let value = Value::from_bytes(&self.data[self.sp..end]);
-        self.sp = end;
-        Ok(value)
+        Ok(self.sp..end)
     }
 }
 
 enum Location {
     Data(Range<usize>),
     Register(usize),
+    Heap((u32, Range<usize>)),
 }
 
 #[derive(Clone, Copy)]
@@ -373,6 +439,11 @@ impl Value {
 fn direct(mut address: Field) -> Field {
     address.0[1] = 0;
     address
+}
+
+fn address(segment: u8, indirect: u8, offset: u32) -> Field {
+    let [a, b, c, d] = offset.to_le_bytes();
+    Field([segment, indirect, a, b, c, d])
 }
 
 fn width(form: Form) -> Result<usize, VmError> {
@@ -437,11 +508,6 @@ mod tests {
 
     pub(super) fn scalar(number: u32) -> Field {
         Value::integer(number, 4).field
-    }
-
-    pub(super) fn address(segment: u8, indirect: u8, offset: u32) -> Field {
-        let [a, b, c, d] = offset.to_le_bytes();
-        Field([segment, indirect, a, b, c, d])
     }
 
     pub(super) fn quad(op: Op, form: Form, flags: u8, a: Field, b: Field, out: Field) -> Quad {
