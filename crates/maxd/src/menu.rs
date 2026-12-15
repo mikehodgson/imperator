@@ -34,7 +34,7 @@ use crate::{
 };
 
 mod change;
-mod chat;
+pub(crate) mod chat;
 mod dispatch;
 mod file_desk;
 mod main_commands;

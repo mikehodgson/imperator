@@ -651,13 +651,12 @@ where
                     result?;
                 }
             }
-            read = async {
-                if let Some(key) = menu.as_ref().and_then(menu::Session::queued) {
-                    Ok(key)
-                } else {
-                    io.keys.read_key().await
+            caller = presence.page_notice(), if menu.is_some() => {
+                if let Ok(result) = time::timeout_at(deadline, menu::chat::page_notice(login, io, &caller)).await {
+                    result?;
                 }
-            } => {
+            }
+            read = next_online_key(menu.as_ref(), &mut io.keys) => {
                 let key = match read {
                     Ok(key) => key,
                     Err(error) => {
@@ -696,6 +695,17 @@ where
                 None => return Ok(Ending::Hangup),
             }
         }
+    }
+}
+
+async fn next_online_key<R: AsyncRead + Unpin>(
+    menu: Option<&menu::Session<'_>>,
+    keys: &mut KeyReader<R>,
+) -> std::result::Result<Key, max_term::TerminalError> {
+    if let Some(key) = menu.and_then(menu::Session::queued) {
+        Ok(key)
+    } else {
+        keys.read_key().await
     }
 }
 

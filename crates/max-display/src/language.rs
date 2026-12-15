@@ -320,6 +320,34 @@ pub enum StringId {
     ChatAvailable = 0xf088,
     /// The caller is not available for chat.
     ChatUnavailable = 0xf089,
+    /// The caller is waiting for or participating in chat.
+    ChatActivityChat = 0xf08a,
+    /// Ask which node to page.
+    ChatPageNode = 0xf08b,
+    /// The target node cannot be paged.
+    ChatPageFailed = 0xf08c,
+    /// Confirm the page and wait for a response.
+    ChatPageWaiting = 0xf08d,
+    /// Incoming page, with sender's node and name.
+    ChatPageNotice = 0xf08e,
+    /// There is no page to accept.
+    ChatNoPage = 0xf08f,
+    /// The caller now accepts chat pages.
+    ChatToggleOn = 0xf090,
+    /// The caller no longer accepts chat pages.
+    ChatToggleOff = 0xf091,
+    /// The other caller joined private chat.
+    ChatJoined = 0xf092,
+    /// Line-mode chat input prompt.
+    ChatPrompt = 0xf093,
+    /// Chat ended or the page was cancelled.
+    ChatEnded = 0xf095,
+    /// List of line-mode chat commands.
+    ChatHelp = 0xf096,
+    /// Participant's node and name.
+    ChatParticipant = 0xf097,
+    /// The chat message could not be delivered.
+    ChatNotDelivered = 0xf098,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -337,6 +365,20 @@ impl StringId {
             Self::ChatActivityTransfer => "v4_chat_activity_transfer",
             Self::ChatAvailable => "v4_chat_available",
             Self::ChatUnavailable => "v4_chat_unavailable",
+            Self::ChatActivityChat => "v4_chat_activity_chat",
+            Self::ChatPageNode => "v4_chat_page_node",
+            Self::ChatPageFailed => "v4_chat_page_failed",
+            Self::ChatPageWaiting => "v4_chat_page_waiting",
+            Self::ChatPageNotice => "v4_chat_page_notice",
+            Self::ChatNoPage => "v4_chat_no_page",
+            Self::ChatToggleOn => "v4_chat_toggle_on",
+            Self::ChatToggleOff => "v4_chat_toggle_off",
+            Self::ChatJoined => "v4_chat_joined",
+            Self::ChatPrompt => "v4_chat_prompt",
+            Self::ChatEnded => "v4_chat_ended",
+            Self::ChatHelp => "v4_chat_help",
+            Self::ChatParticipant => "v4_chat_participant",
+            Self::ChatNotDelivered => "v4_chat_not_delivered",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

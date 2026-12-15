@@ -1109,6 +1109,72 @@ End Menu
 }
 
 #[tokio::test]
+async fn private_chat_pages_accepts_exchanges_lines_and_releases_nodes() {
+    let (_root, daemon) = chat_fixture(
+        r#"
+Menu MAIN
+ Chat_Page "" "P Page"
+ Chat_Pvt "" "A Answer"
+ Chat_Toggle "" "T Toggle availability"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let _hidden = chat_caller(&daemon, "Hidden Caller").await;
+    grace.write_all(b"t\r").await.unwrap();
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(reply.contains("no longer accepting chat pages"));
+    assert!(
+        daemon
+            .database()
+            .read(|db| users::find_by_name(db, "Grace Hopper"))
+            .unwrap()
+            .unwrap()
+            .flags
+            .chat_unavailable
+    );
+    for node in [1, 2, 3] {
+        ada.write_all(b"p\r").await.unwrap();
+        read_until(&mut ada, "Node to page").await;
+        ada.write_all(format!("{node}\r").as_bytes()).await.unwrap();
+        let reply = read_until(&mut ada, "Select an option: ").await;
+        assert!(reply.contains("That node cannot be paged."), "{reply}");
+    }
+    grace.write_all(b"t\r").await.unwrap();
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(reply.contains("now accepting chat pages"));
+
+    for cancel in [true, false] {
+        ada.write_all(b"p\r").await.unwrap();
+        read_until(&mut ada, "Node to page").await;
+        ada.write_all(b"2\r").await.unwrap();
+        read_until(&mut ada, "Page sent.").await;
+        read_until(&mut grace, "Chat page from node 1 (Ada Lovelace)").await;
+        if cancel {
+            ada.write_all(b"/q\r").await.unwrap();
+            read_until(&mut ada, "Select an option: ").await;
+            grace.write_all(b"a\r").await.unwrap();
+            let reply = read_until(&mut grace, "Select an option: ").await;
+            assert!(reply.contains("There is no pending chat page."), "{reply}");
+        }
+    }
+    grace.write_all(b"a\r").await.unwrap();
+    read_until(&mut grace, "Chat connected.").await;
+    read_until(&mut ada, "Chat connected.").await;
+    ada.write_all(b"Hello Grace\r").await.unwrap();
+    read_until(&mut grace, "Ada Lovelace: Hello Grace").await;
+    grace.write_all(b"Hello Ada\r/q\r").await.unwrap();
+    let reply = read_until(&mut ada, "Select an option: ").await;
+    assert!(reply.contains("Grace Hopper: Hello Ada"), "{reply}");
+    assert!(reply.contains("Chat ended."), "{reply}");
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(reply.contains("Chat ended."), "{reply}");
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn logoff_and_carrier_loss_record_one_call_each() {
     let system = system();
     let root = system.path();
