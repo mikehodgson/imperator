@@ -19,6 +19,10 @@ waiting for an answer.
 separate from private chat. `/w` lists that channel's participants,
 `/s` lists online nodes, `/?` shows help, and `/q` leaves the channel.
 
+`v3/max/max_cho.c` handles pages and general notices as separate IPC
+messages. Both request a prompt redraw after the notice is printed.
+`v3/max/max_fini.c` also uses notices when a chat participant disconnects.
+
 ## v4 mapping
 
 The daemon keeps live presence in one in-process hub. A node is listed
@@ -44,3 +48,10 @@ current membership. Leaving or disconnecting removes the caller from
 the channel. Hidden accounts cannot join, so participation does not
 disclose a hidden caller. New installations expose these commands under
 **Chat and help**; existing systems can add them to their menu definitions.
+
+Pages and administrative broadcasts are displayed at a safe menu
+prompt, then the configured menu and any partial input are redrawn.
+Broadcasts can also appear during line-mode chat without losing the
+current line or cursor position. Other interactive commands and binary
+transfers defer broadcasts until a prompt is safe. The daemon keeps a
+bounded broadcast queue per terminal caller and logs a warning if it fills.

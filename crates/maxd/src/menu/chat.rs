@@ -1,12 +1,13 @@
 use anyhow::Result;
 use max_config::MenuCommand;
-use max_core::charset::{Charset, ControlMode};
 use max_display::language::{Param, StringId};
 use max_store::users::{self, User};
-use max_term::{Echo, Key, LineEditor, LineOptions, LineOutcome, OutputCharset};
+use max_term::{Echo, Key, LineEditor, LineOptions, LineOutcome};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use super::{encoder, message_reader::safe_line};
+use super::{
+    cp437_text, echo_input, message_reader::safe_line, show_broadcast, write_terminal_text,
+};
 use crate::{
     chat::{Activity, Caller, Chat, Line, Update},
     login::{Login, LoginIo},
@@ -263,6 +264,10 @@ where
                 }
                 Update::Ended => break,
             },
+            Some(message) = io.broadcasts.recv() => {
+                show_broadcast(io, &message).await?;
+                redraw(login, io, &line).await?;
+            }
             key = io.keys.read_key() => {
                 let key = key?;
                 if key == Key::Escape {
@@ -270,7 +275,7 @@ where
                 }
                 let mut echo = String::new();
                 let outcome = line.handle(key, &mut echo);
-                write_echo(io, &echo).await?;
+                echo_input(io, &echo).await?;
                 if let LineOutcome::Done(text) = outcome {
                     let text = text.trim();
                     if text.eq_ignore_ascii_case("/q") {
@@ -348,29 +353,7 @@ where
         safe_line(&message.name),
         safe_line(&message.text)
     );
-    let text = if io.charset == OutputCharset::Cp437 {
-        cp437_text(&text)
-    } else {
-        text
-    };
-    io.write(&encoder(io).encode_text(&text)?).await?;
-    Ok(())
-}
-
-fn cp437_text(text: &str) -> String {
-    text.chars()
-        .map(|ch| {
-            if ch.is_ascii()
-                || Charset::Cp437
-                    .encode(ch.encode_utf8(&mut [0; 4]), ControlMode::Text)
-                    .is_ok()
-            {
-                ch
-            } else {
-                '?'
-            }
-        })
-        .collect()
+    write_terminal_text(io, &text).await
 }
 
 async fn redraw<R, W>(login: &Login, io: &mut LoginIo<R, W>, line: &LineEditor) -> Result<()>
@@ -381,26 +364,8 @@ where
     io.prompt(&login.displays, StringId::ChatPrompt, &[], b"> ")
         .await?;
     let text = line.text();
-    write_echo(io, &text).await?;
+    echo_input(io, &text).await?;
     io.write(&vec![b'\x08'; text.chars().count() - line.cursor()])
         .await?;
-    Ok(())
-}
-
-async fn write_echo<R, W>(io: &mut LoginIo<R, W>, echo: &str) -> Result<()>
-where
-    R: AsyncRead + Unpin + Send,
-    W: AsyncWrite + Unpin + Send,
-{
-    if !echo.is_empty() {
-        let protected;
-        let echo = if io.caps.rip.is_some() {
-            protected = echo.replace('|', " ");
-            &protected
-        } else {
-            echo
-        };
-        io.write(&encoder(io).encode_text(echo)?).await?;
-    }
     Ok(())
 }

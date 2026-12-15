@@ -1152,7 +1152,11 @@ End Menu
         read_until(&mut ada, "Node to page").await;
         ada.write_all(b"2\r").await.unwrap();
         read_until(&mut ada, "Page sent.").await;
-        read_until(&mut grace, "Chat page from node 1 (Ada Lovelace)").await;
+        let reply = read_until(&mut grace, "Select an option: ").await;
+        assert!(
+            reply.contains("Chat page from node 1 (Ada Lovelace)"),
+            "{reply}"
+        );
         if cancel {
             ada.write_all(b"/q\r").await.unwrap();
             read_until(&mut ada, "Select an option: ").await;
@@ -1173,6 +1177,109 @@ End Menu
     let reply = read_until(&mut grace, "Select an option: ").await;
     assert!(reply.contains("Chat ended."), "{reply}");
     daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn chat_notifications_redraw_partial_menu_and_chat_input() {
+    use max_admin::Command as AdminCommand;
+
+    let (root, daemon) = chat_fixture(
+        r#"
+Menu MAIN
+ Who_Is_On "" "W Who is on"
+ Chat_Page "" "P Page"
+ Chat_Pvt "" "A Answer"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+
+    grace.write_all(b"w").await.unwrap();
+    read_until(&mut grace, "w").await;
+    ada.write_all(b"p\r").await.unwrap();
+    read_until(&mut ada, "Node to page").await;
+    ada.write_all(b"2\r").await.unwrap();
+    let reply = read_until(&mut grace, "Select an option: w").await;
+    assert!(
+        reply.contains("Chat page from node 1 (Ada Lovelace)"),
+        "{reply}"
+    );
+
+    chat_admin_request(
+        &mut admin,
+        1,
+        AdminCommand::Broadcast {
+            message: "Scheduled maintenance tonight".to_owned(),
+        },
+    )
+    .await;
+    let reply = read_until(&mut grace, "Select an option: w").await;
+    assert!(reply.contains("Scheduled maintenance tonight"), "{reply}");
+    grace.write_all(b"\r").await.unwrap();
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(
+        reply.contains("Who's on") && reply.contains("Grace Hopper"),
+        "{reply}"
+    );
+
+    grace.write_all(b"a\r").await.unwrap();
+    read_until(&mut grace, "Chat connected.").await;
+    read_until(&mut ada, "Chat connected.").await;
+    grace.write_all(b"Hello").await.unwrap();
+    read_until(&mut grace, "Hello").await;
+    chat_admin_request(
+        &mut admin,
+        2,
+        AdminCommand::Broadcast {
+            message: "Network service announcement".to_owned(),
+        },
+    )
+    .await;
+    let reply = read_until(&mut grace, "> Hello").await;
+    assert!(reply.contains("Network service announcement"), "{reply}");
+    grace.write_all(b" Ada\r").await.unwrap();
+    read_until(&mut ada, "Grace Hopper: Hello Ada").await;
+
+    chat_admin_request(&mut admin, 3, AdminCommand::Kick { node: 1 }).await;
+    read_until(&mut ada, "You have been disconnected by the SysOp.").await;
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(reply.contains("Chat ended."), "{reply}");
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn chat_admin_request(
+    admin: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    id: u64,
+    command: max_admin::Command,
+) {
+    use max_admin::{Message, PROTOCOL_VERSION, Reply, Request, Response, read_frame, write_frame};
+
+    write_frame(
+        admin,
+        &Message::Request(Request {
+            version: PROTOCOL_VERSION,
+            id,
+            command,
+        }),
+    )
+    .await
+    .unwrap();
+    let reply = tokio::time::timeout(Duration::from_secs(5), read_frame(admin))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        reply,
+        Some(Message::Response(Response {
+            version: PROTOCOL_VERSION,
+            id: reply_id,
+            result: Ok(Reply::Accepted { .. }),
+        })) if reply_id == id
+    ));
 }
 
 #[tokio::test]

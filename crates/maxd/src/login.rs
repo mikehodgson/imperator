@@ -371,6 +371,7 @@ pub(crate) struct LoginIo<R, W> {
     pub(crate) charset: OutputCharset,
     pub(crate) language: u8,
     pub(crate) control: Option<max_net::Control>,
+    pub(crate) broadcasts: tokio::sync::mpsc::Receiver<String>,
 }
 
 impl<R, W> LoginIo<R, W>
