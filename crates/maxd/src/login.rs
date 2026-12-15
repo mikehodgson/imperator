@@ -377,6 +377,7 @@ pub(crate) struct LoginIo<R, W> {
     pub(crate) language: u8,
     pub(crate) control: Option<max_net::Control>,
     pub(crate) broadcasts: tokio::sync::mpsc::Receiver<String>,
+    pub(crate) snoop: Arc<crate::snoop::Tap>,
 }
 
 impl<R, W> LoginIo<R, W>
@@ -464,6 +465,7 @@ where
             Some(24) => ColourDepth::TrueColor,
             _ => self.detected.colour_depth,
         };
+        self.snoop.format(self.charset, self.caps.video_mode());
         Ok(())
     }
 

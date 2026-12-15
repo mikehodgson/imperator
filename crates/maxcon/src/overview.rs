@@ -8,7 +8,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Layout},
     style::{Modifier, Style},
-    widgets::{Block, Paragraph, Row, Table},
+    widgets::{Block, Paragraph, Row, Table, TableState},
 };
 use tokio::{sync::watch, time};
 
@@ -113,7 +113,7 @@ pub(super) fn clean(value: &str) -> String {
     value.chars().filter(|ch| !ch.is_control()).collect()
 }
 
-pub(super) fn draw(frame: &mut Frame<'_>, state: &State) {
+pub(super) fn draw(frame: &mut Frame<'_>, state: &State, selected: usize) {
     let [header, table, log_panel, footer] = Layout::vertical([
         Constraint::Length(3),
         Constraint::Fill(2),
@@ -148,7 +148,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &State) {
                 clean(&node.peer),
             ])
         });
-        frame.render_widget(
+        frame.render_stateful_widget(
             Table::new(
                 rows,
                 [
@@ -173,8 +173,12 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &State) {
                 ])
                 .style(Style::new().add_modifier(Modifier::BOLD)),
             )
-            .block(Block::bordered().title("Nodes")),
+            .block(Block::bordered().title("Nodes"))
+            .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED)),
             table,
+            &mut TableState::default().with_selected(
+                (!nodes.is_empty()).then_some(selected.min(nodes.len().saturating_sub(1))),
+            ),
         );
         let shown = usize::from(log_panel.height.saturating_sub(2));
         let recent: Vec<_> = log[log.len().saturating_sub(shown)..]
@@ -193,7 +197,10 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &State) {
         };
         frame.render_widget(Paragraph::new(message), header);
     }
-    frame.render_widget(Paragraph::new("q Quit"), footer);
+    frame.render_widget(
+        Paragraph::new("Up/Down Select node   Enter Snoop   q Quit"),
+        footer,
+    );
 }
 
 #[cfg(test)]

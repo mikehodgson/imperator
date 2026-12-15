@@ -431,6 +431,7 @@ mod tests {
             language: 0,
             control: None,
             broadcasts: tokio::sync::mpsc::channel(1).1,
+            snoop: std::sync::Arc::default(),
         };
         let mut draft = Draft {
             original: Some(Message {

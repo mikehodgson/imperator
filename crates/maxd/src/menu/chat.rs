@@ -270,6 +270,7 @@ where
             }
             key = io.keys.read_key() => {
                 let key = key?;
+                io.snoop.key(key);
                 if key == Key::Escape {
                     break;
                 }

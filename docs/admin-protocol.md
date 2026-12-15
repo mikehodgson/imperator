@@ -41,6 +41,7 @@ versions preserve the JSON representation.
 | `status` | Server version, uptime, listener addresses, and node use/capacity. |
 | `nodes` | Active node number, transport, peer address, connected duration, caller name/location, activity, and remaining time. Caller information is absent during sign-in. |
 | `log_tail` | Up to 40 recent lines of the configured system log, bounded to its last 16 KiB, or `null` if no log is configured. |
+| `snoop` | Subscribe a dedicated connection to an authenticated terminal node. Emits `snoop` output/key events and `snoop_lagged` when old frames are dropped. Closes when the caller disconnects; close the viewer connection to unsubscribe. |
 | `broadcast` | Queues a plain-text message for active sessions and reports the number that accepted the request. Signed-in terminal callers see it at the next safe menu or chat prompt, with unfinished input restored. Messages are limited to 1024 UTF-8 bytes. |
 | `kick` | Disconnects one active node; an inactive node is an error. |
 | `reload` | Records a reload request and emits an event. Runtime listener/configuration changes still require restarting `maxd`; the response says so explicitly. |

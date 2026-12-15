@@ -1063,6 +1063,46 @@ async fn chat_caller(daemon: &Daemon, name: &str) -> TcpStream {
 }
 
 #[tokio::test]
+async fn admin_snoop_streams_public_keys_and_terminal_output() {
+    use max_admin::{Event, Message, SnoopData};
+
+    let (root, daemon) = chat_fixture("Menu MAIN\n Who_Is_On \"\" \"W Who is on\"\nEnd Menu").await;
+    let mut caller = chat_caller(&daemon, "Ada Lovelace").await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    assert_eq!(
+        admin_request(&mut admin, 1, max_admin::Command::Snoop { node: 1 }).await,
+        max_admin::Reply::Subscribed
+    );
+    caller.write_all(b"w\r").await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let mut output = Vec::new();
+        let mut key = false;
+        while !key || !String::from_utf8_lossy(&output).contains("Who's on") {
+            let Some(Message::Event(frame)) = max_admin::read_frame(&mut admin).await.unwrap()
+            else {
+                panic!("expected snoop event");
+            };
+            match frame.event {
+                Event::Snoop(SnoopData::Key { label }) => key |= label == "w",
+                Event::Snoop(SnoopData::Output { bytes, .. }) => output.extend(bytes),
+                event => panic!("unexpected snoop event {event:?}"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    drop(caller);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while max_admin::read_frame(&mut admin).await.unwrap().is_some() {}
+    })
+    .await
+    .unwrap();
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn admin_node_snapshot_includes_live_caller_and_activity() {
     let (root, daemon) = chat_fixture(
         "Menu MAIN\n File \"\" \"F File area\"\nEnd Menu\nMenu FILE\n Who_Is_On \"\" \"W Who is on\"\nEnd Menu",

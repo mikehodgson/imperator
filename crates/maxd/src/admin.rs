@@ -13,6 +13,7 @@ use max_admin::{
 };
 use max_config::Transport;
 use max_net::Server;
+use tokio::io::AsyncReadExt;
 use tokio::sync::{broadcast, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
@@ -165,6 +166,9 @@ async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> io::Re
                 let Some(Message::Request(request)) = result? else {
                     return Ok(());
                 };
+                if request.version == PROTOCOL_VERSION && let Command::Snoop { node } = request.command {
+                    return stream_snoop(stream, &state, request.id, node).await;
+                }
                 let id = request.id;
                 let (result, shutdown) = dispatch(request, &state, &mut subscription).await;
                 if matches!(result, Ok(Reply::Subscribed)) {
@@ -197,6 +201,56 @@ async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> io::Re
     }
 }
 
+async fn stream_snoop(
+    mut stream: AdminStream,
+    state: &AdminState,
+    id: u64,
+    node: u16,
+) -> io::Result<()> {
+    let mut tap = state.chat.snoop(node);
+    write_frame(
+        &mut stream,
+        &Message::Response(Response {
+            version: PROTOCOL_VERSION,
+            id,
+            result: if tap.is_some() {
+                Ok(Reply::Subscribed)
+            } else {
+                Err(format!("node {node} has no signed-in terminal caller"))
+            },
+        }),
+    )
+    .await?;
+    let Some(tap) = &mut tap else { return Ok(()) };
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    let mut input = [0];
+    let mut sequence = 0;
+    loop {
+        let event = tokio::select! {
+            read = reader.read(&mut input) => {
+                if read? == 0 { return Ok(()); }
+                return Err(io::Error::other("snoop streams do not accept requests"));
+            }
+            frame = tap.recv() => match frame {
+                Ok(frame) => Event::Snoop((*frame).clone()),
+                Err(broadcast::error::RecvError::Lagged(dropped)) => Event::SnoopLagged { dropped },
+                Err(broadcast::error::RecvError::Closed) => return Ok(()),
+            }
+        };
+        sequence += 1;
+        write_frame(
+            &mut writer,
+            &Message::Event(EventMessage {
+                version: PROTOCOL_VERSION,
+                subscription_id: id,
+                sequence,
+                event,
+            }),
+        )
+        .await?;
+    }
+}
+
 async fn receive_event(
     subscription: &mut Option<broadcast::Receiver<EventMessage>>,
 ) -> Result<EventMessage, broadcast::error::RecvError> {
@@ -225,6 +279,7 @@ async fn dispatch(
         Command::Status => Ok(Reply::Status(status(state))),
         Command::Nodes => Ok(Reply::Nodes(nodes(state))),
         Command::LogTail => log_tail(state.log_path.clone()).await.map(Reply::LogTail),
+        Command::Snoop { .. } => Err("snoop requires a dedicated connection".to_owned()),
         Command::Broadcast { message } => {
             if message.trim().is_empty() {
                 Err("broadcast message cannot be empty".to_owned())

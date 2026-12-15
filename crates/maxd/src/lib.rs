@@ -10,6 +10,7 @@ mod chat;
 mod login;
 mod login_display;
 mod menu;
+mod snoop;
 mod ssh_auth;
 mod transfer;
 
@@ -388,9 +389,15 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     keys.push_front(pending);
     let peer = connection.info.peer.ip();
     let (broadcast_tx, broadcasts) = mpsc::channel(32);
+    let tap = Arc::new(snoop::Tap::default());
+    tap.format(charset, capabilities.video_mode());
     let mut io = LoginIo {
         keys,
-        writer,
+        writer: snoop::Writer {
+            inner: writer,
+            tap: Arc::clone(&tap),
+            control: connection.control.clone(),
+        },
         rip_assets_sent: std::collections::HashSet::new(),
         detected: capabilities.clone(),
         caps: capabilities,
@@ -398,6 +405,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         language: 0,
         control: Some(connection.control.clone()),
         broadcasts,
+        snoop: tap,
     };
     let start = async {
         if let Some(version) = io.caps.rip.take() {
@@ -586,6 +594,7 @@ where
         deadline,
     );
     tracing::info!(user = call.user.id, "caller authenticated");
+    presence.enable_snoop(Arc::clone(&io.snoop));
     tokio::select! {
         biased;
         message = online.shutdown.wait() => Ok(Ending::Shutdown(message)),
@@ -697,7 +706,7 @@ where
                     menu.refresh();
                 }
             }
-            read = next_online_key(menu.as_ref(), &mut io.keys) => {
+            read = next_online_key(menu.as_ref(), &mut io.keys, &io.snoop) => {
                 let key = match read {
                     Ok(key) => key,
                     Err(error) => {
@@ -746,11 +755,14 @@ where
 async fn next_online_key<R: AsyncRead + Unpin>(
     menu: Option<&menu::Session<'_>>,
     keys: &mut KeyReader<R>,
+    snoop: &snoop::Tap,
 ) -> std::result::Result<Key, max_term::TerminalError> {
     if let Some(key) = menu.and_then(menu::Session::queued) {
         Ok(key)
     } else {
-        keys.read_key().await
+        let key = keys.read_key().await?;
+        snoop.key(key);
+        Ok(key)
     }
 }
 

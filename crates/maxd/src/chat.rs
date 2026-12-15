@@ -72,6 +72,7 @@ struct Node {
     signal: Arc<Notify>,
     lines: VecDeque<Arc<Line>>,
     deadline: Instant,
+    snoop: Option<Arc<crate::snoop::Tap>>,
 }
 
 impl Node {
@@ -128,6 +129,7 @@ impl ChatHub {
                 signal: Arc::clone(&signal),
                 lines: VecDeque::new(),
                 deadline,
+                snoop: None,
             },
         );
         Presence {
@@ -144,6 +146,17 @@ impl ChatHub {
             .filter(|node| !node.caller.hidden)
             .map(Node::status)
             .collect()
+    }
+
+    pub(crate) fn snoop(
+        &self,
+        id: u16,
+    ) -> Option<tokio::sync::broadcast::Receiver<Arc<max_admin::SnoopData>>> {
+        self.nodes()
+            .get(&id)?
+            .snoop
+            .as_ref()
+            .map(|tap| tap.subscribe())
     }
 
     pub(crate) fn status(&self) -> BTreeMap<u16, (Caller, u64)> {
@@ -229,6 +242,12 @@ pub(crate) struct Presence<'a> {
 }
 
 impl Presence<'_> {
+    pub(crate) fn enable_snoop(&self, tap: Arc<crate::snoop::Tap>) {
+        if let Some(node) = self.hub.nodes().get_mut(&self.node) {
+            node.snoop = Some(tap);
+        }
+    }
+
     pub(crate) fn update(&self, user: &User, activity: Activity, deadline: Instant) {
         let mut nodes = self.hub.nodes();
         if let Some(node) = nodes.get_mut(&self.node) {

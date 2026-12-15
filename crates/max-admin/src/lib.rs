@@ -53,6 +53,11 @@ pub enum Command {
     Nodes,
     /// Get the most recent system log lines.
     LogTail,
+    /// Stream one authenticated terminal session on this connection.
+    Snoop {
+        /// Target node number.
+        node: u16,
+    },
     /// Send a message to every active session.
     Broadcast {
         /// Message displayed to connected callers.
@@ -163,6 +168,13 @@ pub struct EventMessage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
+    /// Terminal data from the node selected with `snoop`.
+    Snoop(SnoopData),
+    /// Frames were dropped because the console could not keep up.
+    SnoopLagged {
+        /// Number of dropped frames.
+        dropped: u64,
+    },
     /// A broadcast was sent.
     Broadcast {
         /// The broadcast text.
@@ -181,6 +193,26 @@ pub enum Event {
     Shutdown {
         /// Caller-facing shutdown message.
         message: String,
+    },
+}
+
+/// One bounded piece of a snooped session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "direction", rename_all = "snake_case")]
+pub enum SnoopData {
+    /// Bytes written to the caller.
+    Output {
+        /// Terminal bytes.
+        bytes: Vec<u8>,
+        /// Whether the caller uses UTF-8 rather than CP437.
+        utf8: bool,
+        /// Whether the caller uses AVATAR control sequences.
+        avatar: bool,
+    },
+    /// A decoded key at a public prompt.
+    Key {
+        /// Readable key label; never a password key.
+        label: String,
     },
 }
 
