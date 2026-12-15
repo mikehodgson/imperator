@@ -1,7 +1,7 @@
 use std::{collections::HashMap, fmt};
 
-const MAGIC: &[u8] = b"MEX Virtual Machine\x1a";
-const QUAD_SIZE: usize = 22;
+pub(crate) const MAGIC: &[u8] = b"MEX Virtual Machine\x1a";
+pub(crate) const QUAD_SIZE: usize = 22;
 
 /// Rejection of a malformed MEX image.
 #[derive(Debug, thiserror::Error)]
@@ -14,7 +14,8 @@ pub struct Error {
 macro_rules! wire_enum {
     ($ty:ident, $($variant:ident = $number:literal),+ $(,)?) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub(crate) enum $ty { $($variant),+ }
+        #[repr(u8)]
+        pub(crate) enum $ty { $($variant = $number),+ }
         impl $ty {
             fn decode(value: u8) -> Option<Self> {
                 match value { $($number => Some(Self::$variant),)+ _ => None }
@@ -240,6 +241,19 @@ impl Program {
     ///
     /// Returns the formatter's output error, if any.
     pub fn disassemble(&self, out: &mut impl fmt::Write) -> fmt::Result {
+        self.list_quads(out, false)
+    }
+
+    /// Writes a listing with encoded operands instead of symbolic global fixups.
+    ///
+    /// # Errors
+    ///
+    /// Returns the formatter's output error, if any.
+    pub fn disassemble_addresses(&self, out: &mut impl fmt::Write) -> fmt::Result {
+        self.list_quads(out, true)
+    }
+
+    fn list_quads(&self, out: &mut impl fmt::Write, addresses: bool) -> fmt::Result {
         writeln!(
             out,
             "MEX {} quads, {} global bytes, {} stack bytes, {} heap bytes",
@@ -298,7 +312,7 @@ impl Program {
             } else {
                 for (arg, field) in quad.args.iter().enumerate() {
                     write!(out, " ")?;
-                    if let Some(name) = symbols.get(&(ip, arg)) {
+                    if !addresses && let Some(name) = symbols.get(&(ip, arg)) {
                         write!(out, "{name}+{:#x}", field.offset())?;
                     } else {
                         write!(out, "{:02x?}", field.0)?;

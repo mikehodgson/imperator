@@ -57,7 +57,7 @@ The status column uses these values:
 | RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | Login detection and opt-in, `.rbs`/`.rip`, language alternates, ordinary button input, and reset at logoff ([rip.md](v3-reference/rip.md)). Menu dispatch and remote icon transfers are separate from login. | M3-E01-S08, M4-E01-S07 | RENDERED at login |
 | RIP icons and scenes | `RIP Path` | RENDERED: [cache-aware Zmodem delivery](v3-reference/rip.md#icon-and-scene-delivery) before the artwork displays | M7-E03-S04 | IMPLEMENTED |
 | MEX `*.vm` | `M\` | [Packed v3 images](v3-reference/mex-vm.md) execute through [menu, display and login hooks](v3-reference/mex-runtime.md), with credential-safe globals, authorized services and confined I/O. The optional [local corpus](v3-reference/mex-corpus.md) checks all 25 shipped scripts without redistributing legacy code or text. Disassembly remains available through `max-tools mex --disasm`. | M9-E01..E02 | IMPLEMENTED |
-| MEX `*.mex`, `max.mh` | `M\` | Compiled by `max-tools mex` | M9-E03 | TODO |
+| MEX `*.mex`, `max.mh` | `M\` | [`max-tools mex`](v3-reference/mex-codegen.md) compiles v3 source and headers into the packed `.VM` format; existing compiled scripts still run unchanged. | M9-E03 | IMPLEMENTED |
 | `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | Replaced by the in-process [ChatHub](v3-reference/multinode.md); legacy IPC files are not read or written. | M8-E01-S01 | REPLACED |
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
 | `squish.cfg`, `AREAS.BBS` | | PARSED | M11-E01-S04 | TODO |

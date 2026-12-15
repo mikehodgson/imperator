@@ -8,6 +8,7 @@ use max_display::compiler::{SourceKind, compile};
 use max_paths::SysPath;
 
 mod maxfb;
+mod mex;
 mod transfer;
 
 #[derive(Debug, Parser)]
@@ -27,12 +28,8 @@ enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Inspect a compiled MEX script (`.vm`).
-    Mex {
-        /// Disassemble a VM image.
-        #[arg(long, value_name = "IMAGE")]
-        disasm: PathBuf,
-    },
+    /// Compile MEX source or inspect a VM image.
+    Mex(mex::Options),
     /// Maintain file-area indexes (`FILES.BBS`).
     Maxfb(maxfb::Options),
     /// Run a built-in file transfer over local binary stdin/stdout.
@@ -46,32 +43,12 @@ fn main() -> Result<()> {
     max_core::telemetry::init("info")?;
     let name = match cli.command {
         Command::Mecca { source, output } => return mecca(&source, output.as_deref()),
-        Command::Mex { disasm } => return disassemble(&disasm),
+        Command::Mex(options) => return mex::run(&options),
         Command::Maxfb(options) => return maxfb::run(&options),
         Command::Transfer(options) => return transfer::run(&options),
         Command::Maxtoss => "maxtoss",
     };
     bail!("`max-tools {name}` is not implemented yet")
-}
-
-fn disassemble(path: &Path) -> Result<()> {
-    use std::io::{Read as _, Write as _};
-
-    const MAX_IMAGE: u64 = 16 * 1024 * 1024;
-    let mut image = Vec::new();
-    std::fs::File::open(path)
-        .with_context(|| format!("open {}", path.display()))?
-        .take(MAX_IMAGE + 1)
-        .read_to_end(&mut image)?;
-    if image.len() as u64 > MAX_IMAGE {
-        bail!("MEX image {} exceeds 16 MiB", path.display());
-    }
-    let program =
-        max_mex::Program::parse(&image).with_context(|| format!("load {}", path.display()))?;
-    let mut listing = String::new();
-    program.disassemble(&mut listing)?;
-    std::io::stdout().lock().write_all(listing.as_bytes())?;
-    Ok(())
 }
 
 fn mecca(source: &Path, output: Option<&Path>) -> Result<()> {
