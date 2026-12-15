@@ -2,5 +2,7 @@
 //! compiler.
 
 mod image;
+mod vm;
 
 pub use image::{Error, Program};
+pub use vm::{Vm, VmError};

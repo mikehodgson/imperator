@@ -82,3 +82,26 @@ Use the v3 MEX compiler in a local scratch copy of `v3/m` with `v3/lang`
 as its sibling (for include files). Compile all `*.mex` there. Invoke
 `max-tools mex --disasm <image>` for each generated file. Do not check in
 the locally compiled copies of v3 programs.
+
+## Scalar execution
+
+The VM has byte (8-bit), word (16-bit `int`) and dword (32-bit `long`)
+values. Arithmetic stores the low bits of the result at the destination
+width. Signed division and remainder interpret both inputs as signed when
+either operand is marked signed, and truncate toward zero. Comparisons
+use the same signedness rule and return a **word** 0 or 1; logical tests
+use nonzero truth. Right shift sign-extends only when the left operand
+is signed. Widening conversions use operand 1's sign flag. As on Win32
+x86, shifts use the low five count bits; narrow results truncate.
+
+`ASSIGN` writes operand 1 into the location in operand 2. Conditional
+jumps test operand 1 at its declared width. The descending stack saves
+each value at its encoded width, including six-byte descriptors. Frame
+addresses are signed displacements from the base pointer. There are
+100 registers per width; encoded register ranges start at 1000, 2000,
+4000 and 6000 for 1, 2, 4 and 6 bytes. Word register 2000 is the
+program's integer result. `RANGE` and the unused start-call marker
+do not change runtime state; memory access is still checked.
+
+References: v3 `mex/vm_run.c`, `mex/vm_opmth.c`, `mex/vm_opcvt.c`,
+`mex/vm_opflo.c`, and `mex/vm_opstk.c`.
