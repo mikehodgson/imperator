@@ -21,6 +21,49 @@ pub type FileAreaId = i64;
 /// A listing entry's row id.
 pub type FileId = i64;
 
+/// Catalogue text for an upload awaiting its description.
+pub const PENDING_DESCRIPTION: &str = "Description pending.";
+
+/// Gives the uploader permission to replace their new file's placeholder.
+///
+/// # Errors
+///
+/// Returns a database error if the entry or account does not exist or it already has an owner.
+pub fn mark_description_pending(conn: &Connection, id: FileId, owner: UserId) -> Result<()> {
+    conn.execute(
+        "INSERT INTO pending_upload_descriptions (file_id, user_id) VALUES (?1, ?2)",
+        [id, owner],
+    )?;
+    Ok(())
+}
+
+/// Replaces a pending placeholder once, for the original uploader. Call in a write transaction.
+///
+/// # Errors
+///
+/// Returns a database error if either update fails.
+pub fn finish_description(
+    conn: &Connection,
+    id: FileId,
+    owner: UserId,
+    description: &[String],
+) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE files SET description = ?1 WHERE id = ?2 AND name IS NOT NULL
+         AND description = ?3 AND EXISTS
+         (SELECT 1 FROM pending_upload_descriptions WHERE file_id = ?2 AND user_id = ?4)",
+        rusqlite::params![sql::join_lines(description), id, PENDING_DESCRIPTION, owner],
+    )?;
+    if changed == 0 {
+        return Ok(false);
+    }
+    conn.execute(
+        "DELETE FROM pending_upload_descriptions WHERE file_id = ?1",
+        [id],
+    )?;
+    Ok(true)
+}
+
 /// FB file flags (`FF_*`). Bits without a constant are preserved as-is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct FileFlags(pub u16);

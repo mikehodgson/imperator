@@ -327,7 +327,6 @@ impl Call<'_> {
                 {
                     user.stats.calls_today = 0;
                     user.stats.minutes_today = 0;
-                    user.stats.minutes_added_today = 0;
                 }
                 user.stats.times_called = user.stats.times_called.saturating_add(1);
                 user.stats.calls_today = user.stats.calls_today.saturating_add(1);

@@ -102,10 +102,47 @@ prove possession of its private key at SSH authentication.
 **Session.** The first session channel that requests a shell becomes the
 caller's connection. Its PTY terminal type (or a `TERM` environment
 variable), its `COLORTERM` variable, and its window size are reported like
-the other transports, and `window-change` requests update the size. Exec
-and subsystem requests are refused; SFTP and SCP are added separately. A
-caller has 60 seconds to authenticate and start a shell. When the session
-ends, the channel is closed and the client is disconnected.
+the other transports, and `window-change` requests update the size. A
+caller has 60 seconds to authenticate and start a shell or file session.
+When the session ends, the channel is closed and the client is disconnected.
+Arbitrary exec requests and unknown subsystems are refused.
+
+**SFTP.** Password- and key-authenticated BBS accounts can use the `sftp`
+subsystem; guests cannot. The root lists accessible file divisions and
+areas. For example, a file in `EXTRA.SECOND` is under `/EXTRA/SECOND/`,
+and a top-level area such as `PUBLIC` is under `/PUBLIC/`. Hidden and
+barricaded areas are not exposed. The catalogue does not expose raw host
+directories or unindexed files; area, division, and filename lookup is
+case-insensitive. `/qwk` retains the account's [QWK and REP workflow](v3-reference/qwk.md),
+and `/upload` is reserved for upload destinations.
+
+The catalogue is read-only. Download one catalogue file at a time,
+starting at byte zero; resuming from a later offset is not supported.
+The BBS checks daily file and byte limits and the upload/download ratio
+before opening a file. Complete downloads update the file counter, user
+totals, caller record, and system log. Disconnecting without closing a
+fully read file does not skip accounting; incomplete reads are not counted.
+
+Upload new files to `/upload/<area>/<filename>`, using the qualified area
+tag for a nested area (for example, `/upload/EXTRA.SECOND/file.zip`).
+`/upload` lists the areas that accept uploads; the area directories are
+write-only destinations, not another download catalogue. A successful
+close publishes a sequential upload of at most 64 MiB within 120 seconds.
+The terminal upload rules also apply here: duplicates and restricted
+file types are rejected, `FILE_ID.DIZ` supplies the description when
+available, and `Upload Check Virus` failures are quarantined. If there
+is no DIZ, the catalogue gets a `Description pending.` placeholder.
+The uploader can replace it once by putting a nonempty UTF-8 text file
+(up to 16 KiB) at `/upload/<area>/descriptions/<filename>`. Use the
+uploaded file's name, including its extension, for `<filename>`.
+
+**SCP.** Current OpenSSH `scp` uses SFTP by default. Clients using
+`scp -O` can also get individual files and put files into upload
+directories (or to a named upload target) using the same absolute
+virtual paths. For example, `scp -O -P 2222 /local/demo.zip caller@bbs:/upload/PUBLIC/`
+uploads to `PUBLIC`. Legacy mode does not run a shell or support remote
+wildcard expansion, recursive copies, or preserving filesystem metadata.
+It counts a download only after the receiving client acknowledges it.
 
 ## Nodes, limits, and bans (REQ-NET-04, REQ-NET-07)
 

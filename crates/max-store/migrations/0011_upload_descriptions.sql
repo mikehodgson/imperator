@@ -1,0 +1,4 @@
+CREATE TABLE pending_upload_descriptions (
+    file_id INTEGER PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE
+) STRICT;

@@ -12,7 +12,10 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
 use std::time::Duration;
 
 use russh::keys::{Algorithm, HashAlg, PrivateKey};
@@ -24,7 +27,7 @@ use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
 use crate::connection::{
-    Connection, ConnectionInfo, Link, RemoteUser, SshMethod, Transport, control,
+    Connection, ConnectionInfo, Link, RemoteUser, SshFileRequest, SshMethod, Transport, control,
 };
 
 /// Longest terminal type kept.
@@ -93,7 +96,7 @@ pub struct SshServer {
     config: Arc<russh::server::Config>,
     authenticator: Arc<dyn Authenticator>,
     setup_timeout: Duration,
-    sftp: bool,
+    file_transfers: bool,
 }
 
 impl std::fmt::Debug for SshServer {
@@ -133,7 +136,7 @@ impl SshServer {
             config: Arc::new(config),
             authenticator,
             setup_timeout: Duration::from_secs(60),
-            sftp: false,
+            file_transfers: false,
         }
     }
 
@@ -144,10 +147,10 @@ impl SshServer {
         self
     }
 
-    /// Allows the session layer to handle SFTP for authenticated BBS accounts.
+    /// Allows the session layer to handle SFTP and legacy SCP for authenticated BBS accounts.
     #[must_use]
-    pub const fn with_sftp(mut self, enabled: bool) -> Self {
-        self.sftp = enabled;
+    pub const fn with_file_transfers(mut self, enabled: bool) -> Self {
+        self.file_transfers = enabled;
         self
     }
 
@@ -160,6 +163,7 @@ impl SshServer {
     /// no shell is started within the setup timeout.
     pub async fn accept(&self, stream: TcpStream, peer: SocketAddr) -> std::io::Result<Connection> {
         let (ready_tx, ready_rx) = oneshot::channel();
+        let (closed_tx, closed_rx) = oneshot::channel();
         let handler = SshHandler {
             peer,
             authenticator: Arc::clone(&self.authenticator),
@@ -170,7 +174,9 @@ impl SshServer {
             window: None,
             window_tx: None,
             ready: Some(ready_tx),
-            sftp: self.sftp,
+            file_transfers: self.file_transfers,
+            _transport_closed: closed_tx,
+            transport_closed: Some(closed_rx),
         };
         let setup = async {
             let session = russh::server::run_stream(Arc::clone(&self.config), stream, handler)
@@ -218,10 +224,23 @@ struct SshHandler {
     window: Option<(u16, u16)>,
     window_tx: Option<watch::Sender<Option<(u16, u16)>>>,
     ready: Option<oneshot::Sender<Connection>>,
-    sftp: bool,
+    file_transfers: bool,
+    _transport_closed: oneshot::Sender<()>,
+    transport_closed: Option<oneshot::Receiver<()>>,
 }
 
 impl SshHandler {
+    fn file_access(&self) -> bool {
+        self.file_transfers
+            && matches!(
+                self.user,
+                Some(RemoteUser::Ssh {
+                    method: SshMethod::PublicKey { .. } | SshMethod::Password { .. },
+                    ..
+                })
+            )
+    }
+
     fn accept(&mut self, user: &str, method: SshMethod) -> Auth {
         tracing::debug!(peer = %self.peer, user, ?method, "ssh authentication accepted");
         self.user = Some(RemoteUser::Ssh {
@@ -235,7 +254,7 @@ impl SshHandler {
         &mut self,
         channel: ChannelId,
         session: &mut Session,
-        sftp: bool,
+        file: Option<SshFileRequest>,
     ) -> Result<(), russh::Error> {
         if self
             .channel
@@ -252,13 +271,26 @@ impl SshHandler {
         info.term_type.clone_from(&self.term_type);
         info.colorterm.clone_from(&self.colorterm);
         info.remote_user.clone_from(&self.user);
-        info.sftp = sftp;
+        info.ssh_file = file;
         let (control, link) = control(self.window);
+        if matches!(
+            info.ssh_file,
+            Some(SshFileRequest::ScpDownload(_) | SshFileRequest::ScpUpload { .. })
+        ) {
+            control.set_exit_status(1);
+        }
         let Link {
             window, activity, ..
         } = link;
         self.window_tx = Some(window);
-        let stream = spawn_channel_pump(shell, session.handle(), activity);
+        let transport_closed = info.ssh_file.as_ref().and(self.transport_closed.take());
+        let stream = spawn_channel_pump(
+            shell,
+            session.handle(),
+            activity,
+            control.exit_status(),
+            transport_closed,
+        );
         let _ = ready.send(Connection {
             info,
             stream,
@@ -399,15 +431,20 @@ impl russh::server::Handler for SshHandler {
         channel: ChannelId,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        self.start_channel(channel, session, false)
+        self.start_channel(channel, session, None)
     }
 
     async fn exec_request(
         &mut self,
         channel: ChannelId,
-        _data: &[u8],
+        data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if self.file_access()
+            && let Some(request) = scp_request(data)
+        {
+            return self.start_channel(channel, session, Some(request));
+        }
         session.channel_failure(channel)
     }
 
@@ -417,20 +454,47 @@ impl russh::server::Handler for SshHandler {
         name: &str,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        if self.sftp
-            && name == "sftp"
-            && matches!(
-                self.user,
-                Some(RemoteUser::Ssh {
-                    method: SshMethod::PublicKey { .. } | SshMethod::Password { .. },
-                    ..
-                })
-            )
-        {
-            self.start_channel(channel, session, true)
+        if name == "sftp" && self.file_access() {
+            self.start_channel(channel, session, Some(SshFileRequest::Sftp))
         } else {
             session.channel_failure(channel)
         }
+    }
+}
+
+fn scp_request(data: &[u8]) -> Option<SshFileRequest> {
+    if data.len() > 4096 {
+        return None;
+    }
+    let mut arguments = std::str::from_utf8(data).ok()?.strip_prefix("scp ")?;
+    if arguments.chars().any(char::is_control) {
+        return None;
+    }
+    let mut direction = None;
+    let mut directory = false;
+    while let Some((flag, tail)) = arguments.split_once(' ') {
+        match flag {
+            "-d" => directory = true,
+            "-f" | "-t" if direction.is_none() => direction = Some(flag),
+            "-v" | "-q" => {}
+            "--" => {
+                arguments = tail.trim_start_matches(' ');
+                break;
+            }
+            _ => break,
+        }
+        arguments = tail.trim_start_matches(' ');
+    }
+    if !arguments.starts_with('/') {
+        return None;
+    }
+    match direction {
+        Some("-f") if !directory => Some(SshFileRequest::ScpDownload(arguments.into())),
+        Some("-t") => Some(SshFileRequest::ScpUpload {
+            path: arguments.into(),
+            directory,
+        }),
+        _ => None,
     }
 }
 
@@ -439,6 +503,8 @@ fn spawn_channel_pump(
     channel: Channel<Msg>,
     handle: Handle,
     activity: watch::Sender<Instant>,
+    exit_status: Arc<AtomicU32>,
+    transport_closed: Option<oneshot::Receiver<()>>,
 ) -> tokio::io::DuplexStream {
     let (session, pump) = tokio::io::duplex(STREAM_BUFFER);
     let (mut pump_read, mut pump_write) = tokio::io::split(pump);
@@ -473,10 +539,20 @@ fn spawn_channel_pump(
             }
         }
         let _ = write_half.eof().await;
-        let _ = write_half.exit_status(0).await;
+        let _ = write_half
+            .exit_status(exit_status.load(Ordering::Relaxed))
+            .await;
         let _ = write_half.close().await;
-        disconnect(&handle).await;
         inbound.abort();
+        // Let file clients observe channel exit before forcing the transport closed.
+        if let Some(closed) = transport_closed
+            && tokio::time::timeout(Duration::from_secs(5), closed)
+                .await
+                .is_ok()
+        {
+            return;
+        }
+        disconnect(&handle).await;
     });
 
     session

@@ -48,7 +48,7 @@ mod message_write;
 mod sftp;
 mod user_editor;
 
-pub(crate) use sftp::run as run_sftp;
+pub(crate) use sftp::run as run_ssh_files;
 
 #[derive(Clone, Copy)]
 enum Help {

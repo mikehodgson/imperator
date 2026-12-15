@@ -367,7 +367,7 @@ impl Server {
         };
         let Some(node) = self.inner.nodes.allocate(transport, peer) else {
             tracing::info!(?transport, %peer, "all nodes busy");
-            if connection.info.sftp {
+            if connection.info.ssh_file.is_some() {
                 return;
             }
             let busy = async {
