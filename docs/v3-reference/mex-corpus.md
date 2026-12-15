@@ -3,10 +3,11 @@
 The normal suite uses original independently encoded programs. Genuine legacy
 compiler outputs and language text are not redistributed.
 
-To run the optional corpus test, compile all 25 shipped `m/*.mex` using an
-installed v3 MEX compiler in an isolated local copy. Keep a sibling `lang`
+To run the optional differential corpus test, compile all 25 shipped `m/*.mex`
+using an installed v3 MEX compiler in an isolated local copy. Keep the `.mex`
+and `.mh` sources beside the generated `.vm` files and a sibling `lang`
 directory containing the original English MAD source/includes. Set
-`MAXIMUS_V3_MEX_DIR` to the compiled-image directory and run:
+`MAXIMUS_V3_MEX_DIR` to the directory containing those files and run:
 
 ```text
 cargo test -p max-session --test mex_corpus -- --ignored --nocapture
@@ -14,9 +15,12 @@ cargo test -p max-session --test mex_corpus -- --ignored --nocapture
 
 The test uses the real VM, user repository, authorized area/class/tag/language
 bindings, and confined filesystem adapter. Each script receives a fresh seeded
-database, fixed clock and scripted terminal. It asserts each script's exit state,
-normalized byte count and non-cryptographic output fingerprint against recorded
-snapshots without committing legacy text. Credentials
+database, fixed clock and scripted terminal. It compiles each source with v4
+and runs both images under the same scripted conditions. It compares transcript
+bytes, exit codes, resulting user profiles and stacked input. The original
+length and output fingerprints also check the fixed legacy baseline. The test
+reports image sizes, not byte-for-byte image equality: v4 can generate different
+quads and allocate different temporaries for an equivalent script. Credentials
 are synthetic and never exposed to scripts. Interactive area and menu requests
 model a caller cancelling/returning; the directory lists one fixed fixture
 (its local-timezone timestamp is normalized in the fingerprint), games decline,
