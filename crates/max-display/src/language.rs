@@ -348,6 +348,14 @@ pub enum StringId {
     ChatParticipant = 0xf097,
     /// The chat message could not be delivered.
     ChatNotDelivered = 0xf098,
+    /// Ask which CB channel to join.
+    ChatChannelPrompt = 0xf099,
+    /// The requested channel is out of range.
+    ChatChannelInvalid = 0xf09a,
+    /// This caller cannot join a CB channel.
+    ChatChannelUnavailable = 0xf09b,
+    /// Confirm entry to a CB channel.
+    ChatChannelJoined = 0xf09c,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -379,6 +387,10 @@ impl StringId {
             Self::ChatHelp => "v4_chat_help",
             Self::ChatParticipant => "v4_chat_participant",
             Self::ChatNotDelivered => "v4_chat_not_delivered",
+            Self::ChatChannelPrompt => "v4_chat_channel_prompt",
+            Self::ChatChannelInvalid => "v4_chat_channel_invalid",
+            Self::ChatChannelUnavailable => "v4_chat_channel_unavailable",
+            Self::ChatChannelJoined => "v4_chat_channel_joined",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

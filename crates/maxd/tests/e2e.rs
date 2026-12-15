@@ -1031,6 +1031,7 @@ async fn chat_fixture(menus: &str) -> (tempfile::TempDir, Daemon) {
             for (name, hidden) in [
                 ("Ada Lovelace", false),
                 ("Grace Hopper", false),
+                ("Alan Turing", false),
                 ("Hidden Caller", true),
             ] {
                 let mut user = User::new(
@@ -1172,6 +1173,74 @@ End Menu
     let reply = read_until(&mut grace, "Select an option: ").await;
     assert!(reply.contains("Chat ended."), "{reply}");
     daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn cb_chat_tracks_three_callers_and_isolates_channels() {
+    let (_root, daemon) = chat_fixture(
+        r#"
+Menu MAIN
+ Chat_CB "" "C Join a channel"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let mut alan = chat_caller(&daemon, "Alan Turing").await;
+    let mut hidden = chat_caller(&daemon, "Hidden Caller").await;
+    for (client, input, expected) in [
+        (&mut alan, "256", "Choose a channel from 1 through 255."),
+        (&mut hidden, "1", "You cannot join a CB channel right now."),
+    ] {
+        client.write_all(b"c\r").await.unwrap();
+        read_until(client, "CB channel (1-255").await;
+        client
+            .write_all(format!("{input}\r").as_bytes())
+            .await
+            .unwrap();
+        let output = read_until(client, "Select an option: ").await;
+        assert!(output.contains(expected), "{output}");
+    }
+    for (client, channel) in [(&mut ada, 1), (&mut grace, 1), (&mut alan, 255)] {
+        join_chat_channel(client, channel).await;
+    }
+
+    ada.write_all(b"Channel one only\r").await.unwrap();
+    read_until(&mut grace, "Ada Lovelace: Channel one only").await;
+    alan.write_all(b"/w\r").await.unwrap();
+    let roster = read_until(&mut alan, "Node 3: Alan Turing").await;
+    assert!(!roster.contains("Ada Lovelace"), "{roster}");
+    assert!(!roster.contains("Grace Hopper"), "{roster}");
+
+    alan.write_all(b"/q\r").await.unwrap();
+    read_until(&mut alan, "Select an option: ").await;
+    join_chat_channel(&mut alan, 1).await;
+    ada.write_all(b"/w\r").await.unwrap();
+    let roster = read_until(&mut ada, "Node 3: Alan Turing").await;
+    assert!(roster.contains("Node 1: Ada Lovelace"), "{roster}");
+    assert!(roster.contains("Node 2: Grace Hopper"), "{roster}");
+
+    alan.write_all(b"Everybody in channel one\r").await.unwrap();
+    for client in [&mut ada, &mut grace] {
+        read_until(client, "Alan Turing: Everybody in channel one").await;
+    }
+    grace.write_all(b"/q\r").await.unwrap();
+    read_until(&mut grace, "Select an option: ").await;
+    ada.write_all(b"/w\r").await.unwrap();
+    let roster = read_until(&mut ada, "Node 3: Alan Turing").await;
+    assert!(!roster.contains("Grace Hopper"), "{roster}");
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn join_chat_channel(client: &mut TcpStream, channel: u8) {
+    client.write_all(b"c\r").await.unwrap();
+    read_until(client, "CB channel (1-255").await;
+    client
+        .write_all(format!("{channel}\r").as_bytes())
+        .await
+        .unwrap();
+    read_until(client, &format!("Joined CB channel {channel}.")).await;
 }
 
 #[tokio::test]

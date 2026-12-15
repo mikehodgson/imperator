@@ -170,7 +170,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 |---|---|---|
 | `who_is_on` | M8-E01-S01 | IMPLEMENTED | Lists visible online nodes with activity and chat availability. |
 | `chat_page`, `chat_pvt`, `chat_toggle` | M8-E01-S02 | IMPLEMENTED | Pages a visible available node, answers pending pages in line-mode chat, and saves availability. |
-| `chat_cb` | M8-E01-S03 | TODO |
+| `chat_cb` | M8-E01-S03 | IMPLEMENTED | Line-mode chat in channels 1–255; current channel roster and isolated delivery. |
 
 ## 3. MEX intrinsics
 

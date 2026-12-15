@@ -15,6 +15,10 @@ lists callers. The recipient uses `Chat_Pvt` to answer; `Chat_Toggle`
 changes the stored availability preference. The pager can quit without
 waiting for an answer.
 
+`Chat_CB` in `v3/max/max_cho.c` joins a public channel numbered 1–255,
+separate from private chat. `/w` lists that channel's participants,
+`/s` lists online nodes, `/?` shows help, and `/q` leaves the channel.
+
 ## v4 mapping
 
 The daemon keeps live presence in one in-process hub. A node is listed
@@ -33,3 +37,10 @@ for an answer or being in chat makes a node temporarily unavailable
 without changing that preference.
 Chat text keeps Unicode for UTF-8 terminals; CP437 terminals see `?`
 in place of characters they cannot display.
+
+`Chat_CB` uses the same line-mode interface. The selected channel
+receives each line; other channels and private chats do not. `/w` shows
+current membership. Leaving or disconnecting removes the caller from
+the channel. Hidden accounts cannot join, so participation does not
+disclose a hidden caller. New installations expose these commands under
+**Chat and help**; existing systems can add them to their menu definitions.

@@ -77,9 +77,8 @@ impl From<MenuCommand> for Handler {
             | C::XternChain
             | C::XternConcur
             | C::Climax
-            | C::MsgTrack
-            | C::ChatCb => Self::Unavailable,
-            C::ChatPage | C::ChatToggle | C::ChatPvt => Self::Chat(command),
+            | C::MsgTrack => Self::Unavailable,
+            C::ChatPage | C::ChatToggle | C::ChatPvt | C::ChatCb => Self::Chat(command),
             C::WhoIsOn => Self::WhoIsOn,
             C::MsgUploadQwk => Self::UploadReply,
             C::ChgCity

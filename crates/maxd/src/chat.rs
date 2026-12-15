@@ -49,14 +49,25 @@ enum Mode {
     Paged { from: u16, announced: bool },
     Waiting(u16),
     Private(u16),
+    Channel(u8),
     Ended,
+}
+
+impl Mode {
+    fn includes(self, node: &Node) -> bool {
+        match self {
+            Self::Private(peer) => node.caller.node == peer,
+            Self::Channel(_) => node.mode == self,
+            _ => false,
+        }
+    }
 }
 
 struct Node {
     caller: Caller,
     mode: Mode,
     signal: Arc<Notify>,
-    lines: VecDeque<Line>,
+    lines: VecDeque<Arc<Line>>,
 }
 
 impl Node {
@@ -73,7 +84,10 @@ impl Node {
     fn status(&self) -> Caller {
         let mut caller = self.caller.clone();
         caller.available &= self.mode == Mode::Menu;
-        if matches!(self.mode, Mode::Waiting(_) | Mode::Private(_)) {
+        if matches!(
+            self.mode,
+            Mode::Waiting(_) | Mode::Private(_) | Mode::Channel(_)
+        ) {
             caller.activity = Activity::Chat;
         }
         caller
@@ -151,6 +165,14 @@ impl ChatHub {
         Some(self.dialogue(to, nodes.get_mut(&to)?, Mode::Private(from)))
     }
 
+    pub(crate) fn channel(&self, id: u16, channel: u8) -> Option<Chat<'_>> {
+        let mut nodes = self.nodes();
+        let node = nodes
+            .get_mut(&id)
+            .filter(|node| !node.caller.hidden && node.mode == Mode::Menu)?;
+        Some(self.dialogue(id, node, Mode::Channel(channel)))
+    }
+
     fn dialogue<'a>(&'a self, id: u16, node: &mut Node, mode: Mode) -> Chat<'a> {
         node.enter(mode);
         Chat {
@@ -165,7 +187,7 @@ fn release(nodes: &mut BTreeMap<u16, Node>, mode: Mode) {
     let (peer, next) = match mode {
         Mode::Paged { from, .. } | Mode::Private(from) => (from, Mode::Ended),
         Mode::Waiting(to) => (to, Mode::Menu),
-        Mode::Menu | Mode::Ended => return,
+        Mode::Menu | Mode::Channel(_) | Mode::Ended => return,
     };
     if let Some(peer) = nodes.get_mut(&peer) {
         if next == Mode::Ended {
@@ -237,7 +259,7 @@ impl Drop for Presence<'_> {
 
 pub(crate) enum Update {
     Joined,
-    Line(Line),
+    Line(Arc<Line>),
     Ended,
 }
 
@@ -265,7 +287,7 @@ impl Chat<'_> {
         match node.mode {
             Mode::Waiting(_) => None,
             Mode::Private(_) if !joined => Some(Update::Joined),
-            Mode::Private(_) => node.lines.pop_front().map(Update::Line),
+            Mode::Private(_) | Mode::Channel(_) => node.lines.pop_front().map(Update::Line),
             Mode::Ended => Some(node.lines.pop_front().map_or(Update::Ended, Update::Line)),
             _ => Some(Update::Ended),
         }
@@ -276,19 +298,27 @@ impl Chat<'_> {
         let Some(source) = nodes.get(&self.node) else {
             return false;
         };
-        let Mode::Private(to) = source.mode else {
+        let mode = source.mode;
+        if !matches!(mode, Mode::Private(_) | Mode::Channel(_)) {
             return false;
-        };
-        let name = source.caller.name.clone();
-        let Some(peer) = nodes
-            .get_mut(&to)
-            .filter(|node| node.lines.len() < MAX_QUEUED_LINES)
-        else {
-            return false;
-        };
-        peer.lines.push_back(Line { name, text });
-        peer.signal.notify_one();
-        true
+        }
+        let line = Arc::new(Line {
+            name: source.caller.name.clone(),
+            text,
+        });
+        let mut delivered = true;
+        for peer in nodes
+            .values_mut()
+            .filter(|node| node.caller.node != self.node && mode.includes(node))
+        {
+            if peer.lines.len() == MAX_QUEUED_LINES {
+                delivered = false;
+            } else {
+                peer.lines.push_back(Arc::clone(&line));
+                peer.signal.notify_one();
+            }
+        }
+        delivered
     }
 
     pub(crate) fn participants(&self) -> Vec<Caller> {
@@ -296,13 +326,11 @@ impl Chat<'_> {
         let Some(source) = nodes.get(&self.node) else {
             return Vec::new();
         };
-        let mut callers = vec![source.status()];
-        if let Mode::Private(peer) = source.mode
-            && let Some(peer) = nodes.get(&peer)
-        {
-            callers.push(peer.status());
-        }
-        callers
+        nodes
+            .values()
+            .filter(|node| node.caller.node == self.node || source.mode.includes(node))
+            .map(Node::status)
+            .collect()
     }
 }
 

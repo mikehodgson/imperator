@@ -79,11 +79,15 @@ Menu CHANGE
     Return "" "B Back to lobby"
 End Menu
 
-; Add live chat when the runtime supports it (M8).
 Menu CHAT
     Title Chat and help
     OptionWidth 28
     Yell "" "P Request the operator"
+    Who_Is_On "" "W Who is on"
+    Chat_Page "" "N Page a node"
+    Chat_Pvt "" "A Answer a chat page"
+    Chat_CB "" "C Join a CB channel"
+    Chat_Toggle "" "T Toggle chat availability"
     Display_File Hlp\Contents "" "H Getting started"
     Return "" "B Back to lobby"
 End Menu

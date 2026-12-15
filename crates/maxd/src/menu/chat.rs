@@ -92,7 +92,7 @@ impl super::Session<'_> {
         match command {
             MenuCommand::ChatPage => page(login, io, self.node).await,
             MenuCommand::ChatPvt => match login.chat.accept(self.node) {
-                Some(chat) => dialogue(login, io, &chat).await,
+                Some(chat) => dialogue(login, io, &chat, false).await,
                 None => {
                     io.prompt(
                         &login.displays,
@@ -104,6 +104,7 @@ impl super::Session<'_> {
                 }
             },
             MenuCommand::ChatToggle => toggle(login, io, user).await,
+            MenuCommand::ChatCb => channel(login, io, self.node).await,
             _ => unreachable!("not a chat command: {command:?}"),
         }
     }
@@ -148,10 +149,58 @@ where
                     b"\r\nPage sent. Waiting for an answer; /q or Escape cancels.\r\n",
                 )
                 .await?;
-                return dialogue(login, io, &chat).await;
+                return dialogue(login, io, &chat, false).await;
             }
         }
     }
+}
+
+async fn channel<R, W>(login: &Login, io: &mut LoginIo<R, W>, node: u16) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    let displays = &login.displays;
+    io.prompt(
+        displays,
+        StringId::ChatChannelPrompt,
+        &[],
+        b"\r\nCB channel (1-255, Enter cancels): ",
+    )
+    .await?;
+    let input = io.line(Echo::Normal).await?;
+    let input = input.trim();
+    if input.is_empty() {
+        return Ok(());
+    }
+    let Some(channel) = input.parse::<u8>().ok().filter(|&channel| channel > 0) else {
+        return io
+            .prompt(
+                displays,
+                StringId::ChatChannelInvalid,
+                &[],
+                b"\r\nChoose a channel from 1 through 255.\r\n",
+            )
+            .await;
+    };
+    let Some(chat) = login.chat.channel(node, channel) else {
+        return io
+            .prompt(
+                displays,
+                StringId::ChatChannelUnavailable,
+                &[],
+                b"\r\nYou cannot join a CB channel right now.\r\n",
+            )
+            .await;
+    };
+    io.prompt(
+        displays,
+        StringId::ChatChannelJoined,
+        &[Param::UInt(u64::from(channel))],
+        b"\r\nJoined CB channel %lu. /? for help.\r\n",
+    )
+    .await?;
+    dialogue(login, io, &chat, true).await
 }
 
 async fn toggle<R, W>(login: &Login, io: &mut LoginIo<R, W>, user: &mut User) -> Result<()>
@@ -186,12 +235,16 @@ where
     io.prompt(&login.displays, id, &[], fallback).await
 }
 
-async fn dialogue<R, W>(login: &Login, io: &mut LoginIo<R, W>, chat: &Chat<'_>) -> Result<()>
+async fn dialogue<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    chat: &Chat<'_>,
+    mut joined: bool,
+) -> Result<()>
 where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
-    let mut joined = false;
     let mut line = LineEditor::new(LineOptions::new(CHAT_LINE_LENGTH));
     redraw(login, io, &line).await?;
     loop {
@@ -265,7 +318,7 @@ where
             )
             .await?;
         }
-    } else if text == "/?" {
+    } else if matches!(text, "/?" | "?") {
         io.prompt(
             displays,
             StringId::ChatHelp,
@@ -278,7 +331,7 @@ where
             displays,
             StringId::ChatNotDelivered,
             &[],
-            b"Chat line not delivered.\r\n",
+            b"Chat line could not reach everyone.\r\n",
         )
         .await?;
     }
