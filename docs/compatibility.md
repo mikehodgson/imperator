@@ -56,7 +56,7 @@ The status column uses these values:
 | `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED. ANSI files may also use v4 256-colour and 24-bit SGR, downsampled per session; SAUCE records are honoured and never shown ([ADR-0011](decisions/0011-extended-colour-and-rip.md)). | M4-E01-S03, M4-E01-S06 | RENDERED |
 | RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | Login detection and opt-in, `.rbs`/`.rip`, language alternates, ordinary button input, and reset at logoff ([rip.md](v3-reference/rip.md)). Menu dispatch and remote icon transfers are separate from login. | M3-E01-S08, M4-E01-S07 | RENDERED at login |
 | RIP icons and scenes | `RIP Path` | RENDERED: [cache-aware Zmodem delivery](v3-reference/rip.md#icon-and-scene-delivery) before the artwork displays | M7-E03-S04 | IMPLEMENTED |
-| MEX `*.vm` | `M\` | RENDERED (VM) | M9-E01..E02 | TODO |
+| MEX `*.vm` | `M\` | [Packed v3 image format](v3-reference/mex-vm.md) read by `max-tools mex --disasm`. | M9-E01..E02 | PARSED |
 | MEX `*.mex`, `max.mh` | `M\` | Compiled by `max-tools mex` | M9-E03 | TODO |
 | `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | Replaced by the in-process [ChatHub](v3-reference/multinode.md); legacy IPC files are not read or written. | M8-E01-S01 | REPLACED |
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |

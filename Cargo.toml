@@ -18,6 +18,7 @@ max-admin = { path = "crates/max-admin" }
 max-core = { path = "crates/max-core" }
 max-display = { path = "crates/max-display" }
 max-legacy = { path = "crates/max-legacy" }
+max-mex = { path = "crates/max-mex" }
 max-net = { path = "crates/max-net" }
 max-paths = { path = "crates/max-paths" }
 max-session = { path = "crates/max-session" }

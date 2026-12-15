@@ -1,17 +1,84 @@
-# MEX .VM image format and runtime model
+# MEX `.VM` images
 
-> **Status: UNVERIFIED** — seeded from a source survey. Confirm every offset against fixtures (M0-E02) and set the status to VERIFIED in the PR that proves it.
->
-> This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
+**Status: VERIFIED** for the packed file layout. The v4 CLI loaded and
+disassembled all 25 shipped `.mex` programs compiled with Win32 MEX 3.01,
+and a matching DOS MEX 3.01 build of `chgdob.mex`.
 
-v3 pointers: `mex/vm.h`, `mex/vm_read.c`, `mex/vm_run.c`, `mex/mex.h` (quad ops), `max/mex.c` (the intrinsic table), `m/max.mh` (the global struct layouts).
+Sources for the wire layout: v3 `mex/vm.h`, `mex/mex.h`, `mex/sem_vm.c`,
+`mex/vm_read.c`, and `binb/watcom.mk`. All integers are unsigned
+little-endian unless otherwise noted. The writer used packed records;
+the file has no host pointers, alignment gaps, or version number.
 
-To document in M9-E01-S01:
+## Header and sections
 
-- The file header (magic/version, sizes of the global data, code, and string segments, function and import counts).
-- The global data segment and initialisers.
-- The function table (name, entry quad, frame size).
-- The import table (intrinsic names, resolved at load time by name).
-- The quad encoding (opcode, operand addressing modes, operand sizes).
-- The runtime model: data segment, stack frames, the heap for strings and dynamic arrays, string descriptors, and by-reference arguments.
-- The globals `usr`, `marea`, `farea`, `msg`, `id`, `sys`, and `input`: their layouts from `max.mh` and which fields are writable.
+| Offset | Size | Meaning |
+|---:|---:|---|
+| 0 | 20 | ASCII `MEX Virtual Machine` followed by byte `1a` |
+| 20 | 4 | Quad count |
+| 24 | 4 | Global record count |
+| 28 | 4 | Defined function count |
+| 32 | 4 | Function call-group count |
+| 36 | 4 | Runtime heap size |
+| 40 | 4 | Runtime stack size |
+| 44 | 4 | Sum of global record sizes |
+
+The file then contains the quads, global records (each with its own
+initializer and patches), function definitions, and call groups, in that
+order. There is no separate on-disk string pool: a constant is an anonymous
+initialized global, with a two-byte length followed by exactly that many
+bytes. These bytes are legacy text, not UTF-8 or NUL-terminated text.
+
+## Quads
+
+A quad is 22 bytes: opcode, form, flags, reserved byte, two six-byte
+operands, and one six-byte result. The form byte specifies byte (0),
+word (1), dword (2), string (3), array (4), struct (5), address (6),
+void (7), or ellipsis (8). The form controls the source width; conversions
+and comparisons can write a different width.
+
+The flag byte describes operands 1 and 2: bits 0/2 mark literals, bits
+1/3 say the instruction consumes an address, and bits 4/5 mark signed
+operands. Integer literals occupy the first 1, 2 or 4 bytes. An address
+uses byte 0 for the segment (0 global, 1 frame, 2 register), byte 1 for
+indirection, and bytes 2–5 for its offset or register number. String
+literals contain an address in the same format. A result can be an
+address or a four-byte index/frame size, depending on the opcode.
+
+| Opcodes | Wire order |
+|---|---|
+| 0–5 | historical add alias, add, subtract, multiply, divide, remainder |
+| 6–13 | less/equal, less, equal, not equal, greater/equal, greater, logical or, logical and |
+| 14–20 | assign, byte→word, byte→dword, word→byte, word→dword, dword→byte, dword→word |
+| 21–26 | jump if zero, jump if nonzero, jump, function entry, function return, start-call marker (not emitted) |
+| 27–32 | value argument, reference argument, function jump, push, pop, range marker |
+| 33–37 | shift right, shift left, bitwise and, bitwise or, no-op |
+| 38–48 | concatenate, string ≤, <, =, ≠, ≥, >, string copy, release, character lvalue, character rvalue |
+
+## Globals and relocations
+
+Each global record has a 32-byte name (NUL-terminated; empty means anonymous),
+a four-byte size, a one-byte export flag, a one-byte initializer flag,
+and a four-byte patch count. If the initializer flag is set, `size` bytes
+follow; otherwise storage starts zeroed. The patches follow the initializer.
+Each is a two-byte operand number (1 or 2) and a four-byte zero-based quad
+index. At link time, add the allocated global's base to the selected
+operand's address offset. This is 32-bit addition: the compiler sometimes
+emits a negative bias, encoded as an unsigned offset, for one-based arrays.
+The linker's empty string is at address 0 (two bytes of zero length).
+
+## Defined and imported functions
+
+A definition has a 32-byte NUL-terminated name and a four-byte entry
+quad index. The frame size is in that quad's result, not in the table.
+A call group has the name in the same format, a four-byte count,
+and that many four-byte indices of call quads. These references include
+functions defined by the script and imports supplied by the host.
+An on-disk call result is a placeholder. Link by name, preferring a local
+definition to a host intrinsic; retain external names in offline output.
+
+## Verifying the layout
+
+Use the v3 MEX compiler in a local scratch copy of `v3/m` with `v3/lang`
+as its sibling (for include files). Compile all `*.mex` there. Invoke
+`max-tools mex --disasm <image>` for each generated file. Do not check in
+the locally compiled copies of v3 programs.

@@ -1347,6 +1347,9 @@ dependencies = [
 [[package]]
 name = "max-mex"
 version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "max-net"
@@ -1422,6 +1425,7 @@ dependencies = [
  "max-core",
  "max-display",
  "max-legacy",
+ "max-mex",
  "max-paths",
  "max-store",
  "max-xfer",
