@@ -239,6 +239,8 @@ pub struct V4Settings {
     pub charset_default: Charset,
     /// Scheduled actions keyed by legacy errorlevel.
     pub event_actions: Vec<EventAction>,
+    /// Native door profiles.
+    pub doors: Vec<crate::doors::DoorProfile>,
 }
 
 impl Default for V4Settings {
@@ -268,6 +270,7 @@ impl Default for V4Settings {
             admin_socket: None,
             charset_default: Charset::Cp437,
             event_actions: Vec::new(),
+            doors: Vec::new(),
         }
     }
 }
@@ -918,7 +921,7 @@ fn validate_file_date(directive: &crate::Directive, arguments: &[Token]) -> Resu
 
 fn is_v4_root(directive: &crate::Directive) -> bool {
     match directive.keyword.text.to_ascii_lowercase().as_str() {
-        "listen" | "nodes" | "admin" => true,
+        "listen" | "nodes" | "admin" | "door" => true,
         "ssh" | "rlogin" | "idle" | "ban" | "charset" | "event" => {
             directive.arguments.first().is_some_and(|token| {
                 match directive.keyword.text.to_ascii_lowercase().as_str() {
@@ -971,6 +974,7 @@ fn parse_v4(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Dia
         }
         "ban" => parse_ban(v4, directive),
         "event" => parse_event_action(v4, directive),
+        "door" => crate::doors::apply(&mut v4.doors, directive),
         "admin" => {
             require_argument_count(directive, 2)?;
             v4.admin_socket = Some(nonempty_argument(directive, 1, "socket path")?.text.clone());

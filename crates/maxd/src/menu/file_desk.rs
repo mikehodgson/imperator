@@ -1,3 +1,4 @@
+mod external;
 mod operations;
 mod upload;
 pub(super) use upload::{
@@ -27,7 +28,7 @@ use max_store::{
     users::{self, User},
 };
 use max_term::{Echo, Flow, PagedOutput, Terminal};
-use max_xfer::{xmodem, ymodem, zmodem};
+use max_xfer::{Direction, xmodem, ymodem, zmodem};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::login::{Login, LoginIo};
@@ -118,6 +119,9 @@ impl<'a> Session<'a> {
         user.new_files_since = active.new_files_since;
         user.stats = active.stats;
         if let Err(error) = result {
+            if error.is::<super::ProgramEndedCall>() {
+                return Err(error);
+            }
             tracing::warn!(node = self.node, %error, command = command.keyword(), "file desk command failed");
             return io
                 .prompt(
@@ -157,7 +161,7 @@ impl<'a> Session<'a> {
         entries
     }
 
-    fn current_file_area(&self, user: &User) -> Option<&FileArea> {
+    pub(super) fn current_file_area(&self, user: &User) -> Option<&FileArea> {
         let mut areas = self.file_entries(user).into_iter().filter_map(area);
         if user.file_area.is_empty() {
             areas.find(|area| !has_flag(area, FileAreaFlag::Hidden))
@@ -344,11 +348,29 @@ impl<'a> Session<'a> {
         else {
             return unavailable(login, io).await;
         };
-        let Some(protocol) = self.download_protocol(login, io, user).await? else {
+        let Some(protocol) = self
+            .file_protocol(login, io, user, Direction::Download)
+            .await?
+        else {
             return unavailable(login, io).await;
         };
         if !self.allow_downloads(user, &selected) {
             return unavailable(login, io).await;
+        }
+        if protocol >= 0 {
+            return Box::pin(self.external_files(
+                login,
+                io,
+                user,
+                external::Request {
+                    protocol,
+                    direction: Direction::Download,
+                    area,
+                    selected,
+                    requested: "",
+                },
+            ))
+            .await;
         }
         let Some(protocol_name) = transfer_protocol_name(protocol) else {
             return unavailable(login, io).await;
@@ -446,32 +468,62 @@ impl<'a> Session<'a> {
         Ok((!selected.is_empty()).then_some(selected))
     }
 
-    async fn download_protocol<R, W>(
+    async fn file_protocol<R, W>(
         &self,
         login: &Login,
         io: &mut LoginIo<R, W>,
         user: &User,
+        direction: Direction,
     ) -> Result<Option<i8>>
     where
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        Ok(Some(match user.settings.default_protocol {
-            -1 => {
-                let answer = prompt_line(
-                    login,
-                    io,
-                    StringId::FileProtocolPrompt,
-                    &[],
-                    b"\r\nTransfer protocol [XMODEM/YMODEM/ZMODEM]: ",
-                )
-                .await?;
-                let Some(protocol) = protocol_number(&answer) else {
-                    return Ok(None);
-                };
-                protocol
-            }
-            protocol => protocol,
+        let upload = direction == Direction::Upload;
+        let external: Vec<_> = self
+            .system
+            .preferences
+            .protocols
+            .iter()
+            .enumerate()
+            .filter(|(_, protocol)| protocol.io(upload).is_some())
+            .filter_map(|(index, protocol)| {
+                Some((i8::try_from(index).ok()?, protocol.name.as_str()))
+            })
+            .collect();
+        let preferred = user.settings.default_protocol;
+        if preferred < -1 || external.iter().any(|&(index, _)| index == preferred) {
+            return Ok(Some(preferred));
+        }
+        let answer = if external.is_empty() {
+            prompt_line(
+                login,
+                io,
+                StringId::FileProtocolPrompt,
+                &[],
+                b"\r\nTransfer protocol [XMODEM/YMODEM/ZMODEM]: ",
+            )
+            .await?
+        } else {
+            let names = external
+                .iter()
+                .map(|(_, name)| *name)
+                .collect::<Vec<_>>()
+                .join("/");
+            prompt_line(
+                login,
+                io,
+                StringId::FileExternalProtocolPrompt,
+                &[Param::Text(&names)],
+                b"\r\nTransfer protocol [XMODEM/YMODEM/ZMODEM/%s]: ",
+            )
+            .await?
+        };
+        Ok(protocol_number(&answer).or_else(|| {
+            external
+                .iter()
+                .find(|(_, name)| name.eq_ignore_ascii_case(answer.trim()))
+                .map(|&(index, _)| index)
         }))
     }
 

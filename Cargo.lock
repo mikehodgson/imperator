@@ -1312,6 +1312,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "max-door"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "libc",
+ "max-core",
+ "rand",
+ "socket2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "max-ftn"
 version = "0.1.0"
 
@@ -1456,6 +1472,7 @@ name = "max-xfer"
 version = "0.1.0"
 dependencies = [
  "max-config",
+ "max-core",
  "max-paths",
  "socket2",
  "tempfile",
@@ -1521,6 +1538,7 @@ dependencies = [
  "max-config",
  "max-core",
  "max-display",
+ "max-door",
  "max-legacy",
  "max-mex",
  "max-net",
@@ -1533,6 +1551,7 @@ dependencies = [
  "russh",
  "russh-sftp",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "zip",

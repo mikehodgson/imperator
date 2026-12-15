@@ -54,6 +54,26 @@ fn insert_get_update_round_trip() -> TestResult {
 }
 
 #[test]
+fn door_key_survives_rename_but_not_account_replacement() -> TestResult {
+    let (_dir, db) = open()?;
+    let mut user = md5_user("Original", b"x");
+    user.id = db.write(|tx| users::insert(tx, &user))?;
+    let key = db.read(|conn| users::door_key(conn, user.id))?;
+    user.name = "Renamed".to_owned();
+    db.write(|tx| users::update(tx, &user))?;
+    assert_eq!(db.read(|conn| users::door_key(conn, user.id))?, key);
+
+    db.write(|tx| {
+        users::soft_delete(tx, user.id, now())?;
+        users::purge_deleted(tx)
+    })?;
+    let replacement = db.write(|tx| users::insert(tx, &user))?;
+    assert_eq!(replacement, user.id, "SQLite reused the numeric record ID");
+    assert_ne!(db.read(|conn| users::door_key(conn, replacement))?, key);
+    Ok(())
+}
+
+#[test]
 fn names_and_aliases_share_a_case_insensitive_namespace() -> TestResult {
     let (_dir, db) = open()?;
     let mut first = User::new("Ann Smith", PasswordHash::legacy_md5([0; 16]), now());

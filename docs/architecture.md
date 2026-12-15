@@ -46,6 +46,7 @@ This is the target architecture. Changes to it go through an ADR in
 | `max-net` | lib | Listeners and transports: Telnet protocol, RLogin, SSH (via `russh`) including the SFTP/SCP subsystems, node allocation, rate limits, and bans. |
 | `max-admin` | lib | Versioned local admin message protocol, framing, and OS-local socket/named-pipe transports shared by `maxd` and `maxctl`. |
 | `max-xfer` | lib | Xmodem/Ymodem/Zmodem senders and receivers over a byte stream, plus the transfer-accounting hooks. |
+| `max-door` | lib | Drop-file encoding, private invocation workspaces and native program execution. |
 | `max-mex` | lib | MEX compiler (lexer, parser, code generation to `.VM`) and the VM (loader, interpreter, intrinsic trait). |
 | `max-ftn` | lib | FTN packets, bundles, BSO outbound, tosser, scanner, router, and dupe database. |
 | `max-session` | lib | The BBS itself: login, menu engine, command implementations (messages, files, users, chat), editors, QWK, doors, and MEX intrinsic bindings. |
@@ -148,15 +149,24 @@ where colours a session cannot show are mapped to the nearest one it can.
 ## 8. Doors
 
 Before launch, the session writes the configured drop file in a private
-per-node directory under `<Path Temp>\node<N>\`. Planned writers include
-the legacy formats, `DOOR32.SYS` Revision 1, `BBSDEV.DRP` 1.0, and
+per-node directory under `<Path Temp>\node<N>\`. Writers cover
+the [legacy formats](v3-reference/door-files.md), `DOOR32.SYS` Revision 1, `BBSDEV.DRP` 1.0, and
 `DOORDROP.INI` 1.0. The runner passes the file's path as required by the
 format and removes the file when the invocation ends.
 
-- **Local** runs use the door's local console when no caller is connected.
+- **Local** runs attach the door's console to the local Maximus terminal when
+  no remote caller is connected.
 - **Stdio** runs use a PTY on Linux or ConPTY on Windows, bridged to the
-  caller's terminal stream.
-- **Socket** runs inherit a Windows socket handle or Linux file descriptor.
+  caller's terminal stream, with stderr kept off that stream. Linux preserves
+  terminal bytes; the Windows pseudoconsole boundary uses UTF-8. Linux
+  terminates the door's process group; Windows assigns the process and its
+  descendants to a kill-on-close Job Object at creation. Doors are trusted
+  sysop programs, not a sandbox for untrusted code.
+- **Socket** runs inherit a blocking Windows socket handle or Linux file
+  descriptor for a private loopback pair, never the caller's actual socket.
+  Windows limits inheritance to the selected handle; Linux changes its
+  close-on-exec flag only in the child. Process launches in the daemon share
+  a lock while an external program's socket is temporarily inheritable.
   DOOR32 type `2` expects a Telnet stream even if v4 bridges a non-Telnet
   caller. BBSDEV and DOORDROP `socket` mode use decoded terminal bytes.
   DOORDROP `telnet` is distinct and is only for an actual Telnet caller.

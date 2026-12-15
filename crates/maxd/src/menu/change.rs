@@ -33,7 +33,7 @@ const PROTOCOLS: &[(&str, i8)] = &[
 
 #[derive(Default)]
 pub(super) struct Choices {
-    protocols: Vec<String>,
+    pub(super) protocols: Vec<max_config::ExternalProtocol>,
     pub(super) archivers: Vec<Archiver>,
     pub(super) reader: ReaderSettings,
 }
@@ -49,9 +49,9 @@ impl Choices {
         for &(name, number) in PROTOCOLS {
             protocols.insert(number.cast_unsigned(), name.to_owned());
         }
-        for (index, name) in self.protocols.iter().enumerate() {
+        for (index, protocol) in self.protocols.iter().enumerate() {
             if let Ok(index) = u8::try_from(index) {
-                protocols.insert(index, name.clone());
+                protocols.insert(index, protocol.name.clone());
             }
         }
         let compressors = self
@@ -67,12 +67,11 @@ impl Choices {
         (protocols, compressors)
     }
     pub(super) fn load(config: &SystemConfig, paths: &SysPath) -> Result<Self> {
-        let protocols = ProtocolDefinitions::parse(config)
-            .map_err(|e| crate::diagnostic_error(&e))?
-            .protocols
-            .into_iter()
-            .map(|entry| entry.name)
-            .collect();
+        let definitions =
+            ProtocolDefinitions::parse(config).map_err(|e| crate::diagnostic_error(&e))?;
+        for warning in definitions.diagnostics {
+            tracing::warn!(%warning, "external protocol configuration warning");
+        }
         let mut reader = ReaderSettings::parse(config).map_err(|e| crate::diagnostic_error(&e))?;
         for warning in &reader.diagnostics {
             tracing::warn!(%warning, "offline reader configuration warning");
@@ -98,7 +97,7 @@ impl Choices {
                 Err(error) => return Err(error.into()),
             };
         Ok(Self {
-            protocols,
+            protocols: definitions.protocols,
             archivers,
             reader,
         })
@@ -205,7 +204,7 @@ impl Choices {
             MenuCommand::ChgProtocol => PROTOCOLS
                 .iter()
                 .map(|&(name, _)| name)
-                .chain(self.protocols.iter().map(String::as_str))
+                .chain(self.protocols.iter().map(|protocol| protocol.name.as_str()))
                 .collect(),
             MenuCommand::ChgArchiver => self
                 .archivers
@@ -368,7 +367,10 @@ impl Choices {
                     .find(|&&(name, _)| name.eq_ignore_ascii_case(value))
                     .map(|&(_, id)| id)
                     .or_else(|| {
-                        lookup(&self.protocols, value).and_then(|index| i8::try_from(index).ok())
+                        self.protocols
+                            .iter()
+                            .position(|protocol| protocol.name.eq_ignore_ascii_case(value))
+                            .and_then(|index| i8::try_from(index).ok())
                     })
                     .ok_or("protocol is not available")?;
                 false
@@ -475,12 +477,6 @@ fn merge_change(command: MenuCommand, stored: &User, target: &mut User) {
         C::ChgColour => copy!(settings.colour_bits, flags.configured),
         _ => unreachable!("dispatcher only sends change commands"),
     }
-}
-
-fn lookup(choices: &[String], value: &str) -> Option<usize> {
-    choices
-        .iter()
-        .position(|name| name.eq_ignore_ascii_case(value))
 }
 
 fn number(value: &str, min: u8, max: u8) -> Result<u8, &'static str> {

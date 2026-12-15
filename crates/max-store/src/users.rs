@@ -308,6 +308,23 @@ pub fn get(conn: &Connection, id: UserId) -> Result<Option<User>> {
     query_one(conn, "SELECT * FROM users WHERE id = ?1", &[&id])
 }
 
+/// Returns the account's stable door key, even if its display name changes.
+///
+/// # Errors
+///
+/// Returns [`Error::NotFound`] if the account no longer exists, or [`Error::Sqlite`].
+pub fn door_key(conn: &Connection, id: UserId) -> Result<String> {
+    let key: i64 = conn
+        .query_row(
+            "SELECT key FROM user_door_keys WHERE user_id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or(Error::NotFound("user door identity"))?;
+    Ok(format!("u-{key}"))
+}
+
 /// Fetches an existing, non-deleted account by ID.
 ///
 /// # Errors

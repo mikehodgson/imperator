@@ -235,13 +235,16 @@ async fn run_command(
     {
         bail!("scheduled programs on Windows must be .exe files, not batch files");
     }
-    let mut child = Command::new(program)
-        .args(args)
-        .current_dir(root)
-        .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .with_context(|| format!("start {}", program.display()))?;
+    let mut child = {
+        let _launch = max_core::process::spawn_guard()?;
+        Command::new(program)
+            .args(args)
+            .current_dir(root)
+            .stdin(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .with_context(|| format!("start {}", program.display()))?
+    };
     let status = tokio::select! {
         biased;
         () = async { drop(stop.wait_for(|stop| *stop).await); } => {

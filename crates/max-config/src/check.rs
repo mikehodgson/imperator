@@ -225,9 +225,7 @@ impl ConfigCheck {
             self.summary.menu_options += menu.options.len();
             for option in &menu.options {
                 match option.command {
-                    MenuCommand::XternErlvl
-                    | MenuCommand::XternChain
-                    | MenuCommand::XternConcur => {
+                    MenuCommand::XternConcur => {
                         self.diagnostics.push(Diagnostic {
                             location: option.location.clone(),
                             severity: Severity::Info,

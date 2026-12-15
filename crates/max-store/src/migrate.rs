@@ -50,10 +50,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0012_event_runs",
         include_str!("../migrations/0012_event_runs.sql"),
     ),
+    (
+        "0013_user_door_keys",
+        include_str!("../migrations/0013_user_door_keys.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 12;
+pub const SCHEMA_VERSION: u32 = 13;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

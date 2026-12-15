@@ -76,7 +76,8 @@ fn reports_problems_in_every_file_and_groups_them() -> TestResult {
     )?;
     std::fs::write(
         root.join("menus.ctl"),
-        "Menu Main\n  Display_Menu Nowhere Demoted \"Go\"\n  Xtern_Erlvl 5 Demoted \"Exit\"\n\
+        "Menu Main\n  Display_Menu Nowhere Demoted \"Go\"\n  Xtern_Concur program Demoted \"Run\"\n\
+         Xtern_Erlvl 5 Demoted \"Action\"\n  Xtern_Chain @door Demoted \"Chain\"\n\
          Display_Menu main Demoted \"Again\"\nEnd Menu\n",
     )?;
     let check = ConfigCheck::run(root.join("max.ctl"));
@@ -87,7 +88,9 @@ fn reports_problems_in_every_file_and_groups_them() -> TestResult {
         Severity::Warning,
         "undefined menu `Nowhere`"
     ));
-    assert!(has_message(&check, Severity::Info, "unsupported in v4"));
+    assert!(has_message(&check, Severity::Info, "`Xtern_Concur`"));
+    assert!(!has_message(&check, Severity::Info, "`Xtern_Erlvl`"));
+    assert!(!has_message(&check, Severity::Info, "`Xtern_Chain`"));
     assert!(has_message(&check, Severity::Error, "Lang\\Klingon.mad"));
     assert!(has_message(&check, Severity::Info, "events00.bbs"));
     assert!(check.has_errors());

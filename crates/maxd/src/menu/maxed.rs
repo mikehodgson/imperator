@@ -425,6 +425,9 @@ mod tests {
         let mut io = LoginIo {
             mex: crate::mex::State::new(0, None),
             local: false,
+            transport: max_config::Transport::Telnet,
+            peer: std::net::Ipv4Addr::LOCALHOST.into(),
+            idle_timeout: std::time::Duration::from_secs(60),
             keys: KeyReader::new(reader, KeyDecoder::new(OutputCharset::Utf8)),
             writer,
             rip_assets_sent: std::collections::HashSet::new(),

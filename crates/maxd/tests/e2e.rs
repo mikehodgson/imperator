@@ -37,6 +37,14 @@ fn system() -> tempfile::TempDir {
     dir
 }
 
+#[cfg(feature = "test-drivers")]
+#[path = "fixtures/native_doors.rs"]
+mod native_doors;
+
+#[cfg(feature = "test-drivers")]
+#[path = "fixtures/external_transfers.rs"]
+mod external_transfers;
+
 #[tokio::test]
 async fn scheduled_command_and_both_toss_directions_dispatch_once_across_restart() {
     let root = system();

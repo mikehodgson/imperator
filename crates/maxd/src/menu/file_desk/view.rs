@@ -306,13 +306,16 @@ async fn external_view(
     system_root: &Path,
 ) -> Result<Vec<String>> {
     let command = max_xfer::command_line(line, system_root).context("invalid View command")?;
-    let mut child = Command::from(command)
-        .current_dir(scratch.path())
-        .kill_on_drop(true)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
+    let mut child = {
+        let _launch = max_core::process::spawn_guard()?;
+        Command::from(command)
+            .current_dir(scratch.path())
+            .kill_on_drop(true)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?
+    };
     let mut stdout = child
         .stdout
         .take()

@@ -373,6 +373,9 @@ pub(crate) fn has_setting(
 pub(crate) struct LoginIo<R, W> {
     pub(crate) mex: crate::mex::State,
     pub(crate) local: bool,
+    pub(crate) transport: max_config::Transport,
+    pub(crate) peer: IpAddr,
+    pub(crate) idle_timeout: Duration,
     pub(crate) keys: KeyReader<R>,
     pub(crate) writer: W,
     pub(crate) rip_assets_sent: HashSet<String>,

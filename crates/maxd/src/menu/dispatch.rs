@@ -30,6 +30,7 @@ pub(super) enum Handler {
     MenuPath,
     Cls,
     Mex,
+    Door(MenuCommand),
     Change(MenuCommand),
     Main(MenuCommand),
     WhoIsOn,
@@ -72,13 +73,8 @@ impl From<MenuCommand> for Handler {
             C::MenuPath => Self::MenuPath,
             C::Cls => Self::Cls,
             C::Mex => Self::Mex,
-            C::XternErlvl
-            | C::XternDos
-            | C::XternRun
-            | C::XternChain
-            | C::XternConcur
-            | C::Climax
-            | C::MsgTrack => Self::Unavailable,
+            C::XternErlvl | C::XternDos | C::XternRun | C::XternChain => Self::Door(command),
+            C::XternConcur | C::Climax | C::MsgTrack => Self::Unavailable,
             C::ChatPage | C::ChatToggle | C::ChatPvt | C::ChatCb => Self::Chat(command),
             C::WhoIsOn => Self::WhoIsOn,
             C::MsgUploadQwk => Self::UploadReply,
@@ -190,6 +186,7 @@ where
 }
 
 impl Session<'_> {
+    #[expect(clippy::too_many_lines, reason = "exhaustive menu dispatcher")]
     pub(super) async fn dispatch<R, W>(
         &mut self,
         login: &Login,
@@ -220,6 +217,9 @@ impl Session<'_> {
                 show_file(login, io, user, arg).await?;
             }
             Handler::Mex => return Box::pin(self.run_mex(login, io, user, arg)).await,
+            Handler::Door(command) => {
+                return Box::pin(self.run_door(login, io, user, command, arg)).await;
+            }
             Handler::Message => self.change_section(Section::Message, "MESSAGE"),
             Handler::File => self.change_section(Section::File, "FILE"),
             Handler::Other => self.change_section(Section::Other, &self.system.first),

@@ -172,6 +172,9 @@ impl LoginDisplays {
             .session
             .iter()
             .filter_map(|entry| {
+                if max_config::doors::hook(entry).is_some() {
+                    return None;
+                }
                 let SessionKeyword::DisplayFile(kind) = entry.keyword else {
                     return None;
                 };
@@ -243,6 +246,10 @@ impl LoginDisplays {
         self.languages
             .get(usize::from(index))
             .and_then(|(_, table)| table.as_ref())
+    }
+
+    pub(crate) fn language_tag(&self, index: u8) -> Option<&str> {
+        self.selected(index).map(DefaultLanguage::tag)
     }
 
     pub(crate) fn available_languages(&self) -> impl Iterator<Item = (usize, &str)> {

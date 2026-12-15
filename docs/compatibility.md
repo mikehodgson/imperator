@@ -26,7 +26,7 @@ The status column uses these values:
 | Fresh-install starter configuration | `max.ctl` and included control files | Original menus and RIP lobby art, Normal/Sysop classes, local `GENERAL`/`SYSOP` and `UPLOADS` areas, and a built-in protocol catalog. Starter menus only bind implemented commands, including the bundled `M\Class` script and file transfers. Final stock workflow parity is covered by the M12 audit. | M5-E03-S01, M12-E03-S03 | IMPLEMENTED |
 | `language.ctl`, `*.mad` | `Lang\` | `language.ctl` is parsed into the ordered language list (first = default). `.mad` sources, including `#include`d `.lh`/`.mh` headers, are compiled into the same string numbering, heaps, and RIP alternates as v3 MAID (NT platform lines by default); see [language files](v3-reference/language-files.md). Fresh installs include an original English source preserving the v3 symbol/parameter ABI and adding v4 prompts. | M1-E04-S03, M4-E03-S01 | PARSED |
 | `*.ltf` compiled language | `Lang\` | Read with bounds checks into the same string table as the `.mad` compiler; the shipped `english.ltf` matches `english.mad` exactly. Used as the fallback when no `.mad` exists ([layout](v3-reference/language-files.md#compiled-language-table-ltf)). | M1-E04-S04 | PARSED |
-| `protocol.ctl` | | Parsed into typed external protocol definitions; unusable definitions warn. `max-xfer` runs them with v3's control files, logs, and `DSZLOG`. Commands using `%P`/`%p` get a Telnet-framed socket handle, and others get 8-bit stdio pipes, so socket drivers such as SEXYZ work over Telnet, RLogin, and SSH. Offering them in the file menus is M10-E01-S05 ([reference](v3-reference/transfer-config.md#protocolctl)). | M1-E04-S05, M10-E01-S05 | PARSED |
+| `protocol.ctl` | | The file menus offer configured external and built-in protocols together. `max-xfer` supports control files, `DSZLOG`, `Bi`, `Opus`, and `Errorlevel` without exiting the daemon. Socket drivers see a private Telnet-framed stream over all three transports; other drivers use binary stdio pipes. Only eligible files confirmed in the log are credited ([reference](v3-reference/transfer-config.md#protocolctl)). | M1-E04-S05, M10-E01-S05 | IMPLEMENTED |
 | `compress.cfg` | | Parsed with v3 `DOS`/`OS2`/`NT` line prefixes (NT by default) into archivers with add/extract/view templates and signature detection. QWK downloads can use a configured `Add` command ([reference](v3-reference/transfer-config.md#compresscfg)). | M1-E04-S05, M6-E03 | IMPLEMENTED |
 | `reader.ctl` | | QWK uses the configured archiver file, packet name (8 characters), work directory, phone, and max messages ([reference](v3-reference/transfer-config.md#readerctl)). | M1-E04-S05, M6-E03 | IMPLEMENTED |
 | `colors.ctl` | | Parsed into PC text attributes for the 18 status, pop-up, and WFC slots, with v3 colour names, `on` backgrounds, and `blink`; obsolete v3.0 statements warn ([reference](v3-reference/events.md#colorsctl)). | M1-E04-S06 | PARSED |
@@ -64,11 +64,11 @@ The status column uses these values:
 | FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
 | Fresh installation (new in v4; v3 had its own installer) | `maxctl init` | Creates a runnable server skeleton, default caller class, sysop account, original control files, English language, and original TTY/ANSI/RIP display content in the v3 layout. Detects existing systems and offers an explicit [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init). Menus and areas follow in M5-E03. | M3-E04, M4-E03, M5-E03 | TODO (skeleton, upgrade, language, and screens done) |
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |
-| `DOOR.SYS`, `DORINFOx.DEF`, `CHAIN.TXT` | Per-node temporary directory | Generate legacy drop files before launching doors. | M10-E01-S01 | TODO |
-| `DOOR32.SYS` | `door32.sys` on case-sensitive systems | Revision 1 writer and socket handoff with Telnet framing. | M10-E01-S01, M10-E01-S03 | TODO |
+| `DOOR.SYS`, `DORINFOx.DEF`, `CHAIN.TXT` | Per-node temporary directory | [Legacy writers](v3-reference/door-files.md); DOSBox launch is separate. | M10-E01-S01 | Writer verified |
+| `DOOR32.SYS` | `door32.sys` on case-sensitive systems | Revision 1 writer; type 2 receives a Telnet-framed socket even for a non-Telnet caller. | M10-E01-S01, M10-E01-S03 | Writer and handoff verified |
 | 16-bit DOS serial and FOSSIL doors | `Xtern_*` menu entry with DOSBox door configuration | External DOSBox on Windows and Linux; guest COM or `INT 14h` over private TCP, with a guest-visible legacy drop file. | M10-E02 | PLANNED |
-| `BBSDEV.DRP` (new in v4) | `BBSDEV_DRP` environment variable | Version 1.0 writer; socket mode carries decoded terminal bytes. | M10-E01-S01, M10-E01-S03 | TODO |
-| `DOORDROP.INI` (new in v4) | `DOORDROP_INI` environment variable or command-line path | Version 1.0 writer; supports both decoded `socket` and distinct Telnet-framed `telnet` mode. | M10-E01-S01, M10-E01-S03 | TODO |
+| `BBSDEV.DRP` (new in v4) | `BBSDEV_DRP` environment variable | Version 1.0 writer; socket mode carries decoded terminal bytes. | M10-E01-S01, M10-E01-S03 | Writer and handoff verified |
+| `DOORDROP.INI` (new in v4) | `DOORDROP_INI` environment variable or command-line path | Version 1.0 writer; distinguishes decoded `socket` and Telnet-framed `telnet` mode. | M10-E01-S01, M10-E01-S03 | Writer and handoff verified |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | IMPLEMENTED: [QWK downloads and ZIP REP uploads](v3-reference/qwk.md) over Zmodem and authenticated SFTP |
 | Built-in transfer protocols | byte stream | [Xmodem and Ymodem](v3-reference/block-modems.md), and [Zmodem with resume](v3-reference/zmodem.md). File-desk commands and accounting remain in M7-E03. | M7-E02 | IMPLEMENTED |
 | Modem/FOSSIL settings, `Answer`, `Baud`, `Busy`, … | `max.ctl` | IGNORED with an informational diagnostic | M1-E02-S02 | IGNORED |
@@ -104,10 +104,10 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status | Notes |
 |---|---|---|---|
-| `xtern_erlvl` | M10-E01-S04 | TODO | Errorlevel becomes a named action |
-| `xtern_dos` (aliases `xtern_os2`, `xtern_shell`) | M10-E01-S04 | TODO | |
-| `xtern_run` | M10-E01-S04 | TODO | |
-| `xtern_chain` | M10-E01-S04 | TODO | |
+| `xtern_erlvl` | M10-E01-S04 | IMPLEMENTED | Runs a shared `Event Action` command by name or number without exiting the daemon. |
+| `xtern_dos` (aliases `xtern_os2`, `xtern_shell`) | M10-E01-S04 | IMPLEMENTED | Runs an explicit executable, with no implicit DOS or host shell. |
+| `xtern_run` | M10-E01-S04 | IMPLEMENTED | Runs a profile or supervised inline executable and returns to the menu. |
+| `xtern_chain` | M10-E01-S04 | IMPLEMENTED | Ends the current call on successful exit; does not replace the daemon. |
 | `xtern_concur` | M10-E01-S04 | TODO | Not in the keyword table; the enum value exists only |
 
 ### Main block

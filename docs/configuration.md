@@ -131,6 +131,70 @@ a failed job. Avoid reordering event lines mid-day: their positions identify
 run claims. Review the daemon log before manually retrying an action. Restart
 `maxd` after editing the event file or mappings.
 
+### Native doors
+
+Define `Door Profile <name> <stdio|socket|telnet> <format> <exe> [args...]` and
+refer to it from a menu by `@name`. For example:
+
+```text
+Door Profile trivia socket doordrop.ini bin/trivia.exe "%{dropfile}"
+Door Profile goodbye stdio none bin/goodbye.exe
+Door Share trivia location
+
+Menu Main
+Xtern_Run "@trivia" Normal "Trivia"
+Xtern_Chain "@goodbye" Normal "Goodbye door"
+End Menu
+```
+
+Use the native executable (an `.exe` on Windows). The executable is resolved
+with the system path rules. Format choices are `none`, `door.sys`, `dorinfo`,
+`chain.txt`, `door32.sys`, `bbsdev.drp`, `doordrop.ini`, and `doordrop-utf8`.
+DOOR32 uses `telnet` framing even when the caller uses SSH or RLogin. INI
+`telnet` mode is only for a Telnet caller; use `socket` for decoded bytes on
+any transport. BBSDEV uses `stdio` or decoded `socket`. DOOR.SYS and DORINFO
+are native-local only until a DOSBox COM profile is available.
+
+A door with a drop file starts in its private invocation directory under
+`Path Temp` (default `Temp`). It is removed after the process is reaped. Pass
+separate persistent data paths to games that need to retain state. BBSDEV
+and INI also provide `BBSDEV_DRP` and `DOORDROP_INI`, respectively. An
+explicit `Door Share` permits `realname`, `location`, `birthdate`, `gender`
+or `ip`; none are disclosed by default. `%r` also requires `realname`.
+`%{dropfile}` passes an absolute path as a single argument; neither legacy
+substitutions nor caller names can add command arguments.
+
+Inline `Xtern_Run` and `Xtern_Dos` launch a native executable via stdio,
+with legacy underscores treated as spaces. Use a profile for paths or
+arguments needing literal underscores or spaces. There is no implicit
+shell, `Ctl`-generated command file, DOS batch restart, or change to the
+daemon's working directory. `Xtern_Erlvl` accepts a shared `Event Action`
+of kind `command`, by numeric level or name; it does not dispatch exclusive
+jobs. `Uses Leaving Door @profile` and `Uses Returning Door @profile` in
+the Session section run that profile before or after a door, without
+recursing. Ordinary `Uses Leaving` and `Uses Returning` display files
+remain supported. A successful chain ends the call instead of returning.
+
+### External file transfers
+
+Include `protocol.ctl` with an active `Protocol` block to make it available
+from the file desk and the caller's protocol preference. See the
+[SEXYZ example](v3-reference/transfer-config.md#protocolctl). Install a
+native executable within the system tree (or an explicit `Path Remap`).
+The daemon does not invoke a shell or search `PATH` for file-menu drivers.
+
+Configure `LogFile`, `FilenameWord`, and the appropriate direction keywords.
+An exit status alone does not credit any files. `Type Errorlevel` also
+requires exit code zero; `Type Bi` can report both directions. A Bi download
+must run in an upload-enabled area. `%v` and `%V` point to an invocation's
+private receive directory, not the public area. Only files reported in the
+log pass to the usual upload validation and accounting.
+
+The daemon serializes external transfers to keep shared legacy log and
+control files from colliding. `%K` and `%k` still use the configured `Task`.
+Every `%P`/`%p` program gets its own Telnet-framed socket regardless of how
+the caller connected. Programs without a socket token get binary pipes.
+
 ## Example
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings
@@ -158,7 +222,7 @@ and events. Each diagnostic has one of three levels:
 |---|---|
 | `error` | The file cannot be used, for example a syntax error, a missing include, or a missing language file. |
 | `warning` | Accepted but probably not what was intended, for example an unknown keyword or a `Display_Menu` pointing at an undefined menu. |
-| `ignored` | A v3 feature v4 does not use, for example modem settings or `Xtern_Erlvl`, `Xtern_Chain`, and `Xtern_Concur` menu options. |
+| `ignored` | A v3 feature v4 does not use, for example modem settings or `Xtern_Concur` menu options. |
 
 The command exits with status `1` when any error is reported and `0` when
 there are only warnings or ignored features. Paths are resolved with the same

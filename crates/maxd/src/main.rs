@@ -24,6 +24,16 @@ struct Cli {
 }
 
 fn main() -> Result<()> {
+    #[cfg(windows)]
+    {
+        let mut args = std::env::args_os().skip(1);
+        if args
+            .next()
+            .is_some_and(|arg| arg == max_door::runner::CONSOLE_CHILD)
+        {
+            std::process::exit(max_door::runner::console_child(args)?.code().unwrap_or(1));
+        }
+    }
     let cli = Cli::parse();
     max_core::telemetry::init(if cli.local { "warn" } else { "info" })?;
     tokio::runtime::Builder::new_multi_thread()
