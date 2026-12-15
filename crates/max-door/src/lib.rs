@@ -1,0 +1,4 @@
+//! Drop files and execution support for trusted, sysop-configured doors.
+
+pub mod dropfile;
+mod private_dir;

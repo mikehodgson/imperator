@@ -1312,6 +1312,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "max-door"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "max-core",
+ "rand",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "max-ftn"
 version = "0.1.0"
 

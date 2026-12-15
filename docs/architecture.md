@@ -46,6 +46,7 @@ This is the target architecture. Changes to it go through an ADR in
 | `max-net` | lib | Listeners and transports: Telnet protocol, RLogin, SSH (via `russh`) including the SFTP/SCP subsystems, node allocation, rate limits, and bans. |
 | `max-admin` | lib | Versioned local admin message protocol, framing, and OS-local socket/named-pipe transports shared by `maxd` and `maxctl`. |
 | `max-xfer` | lib | Xmodem/Ymodem/Zmodem senders and receivers over a byte stream, plus the transfer-accounting hooks. |
+| `max-door` | lib | Drop-file encoding, private invocation workspaces and native program execution. |
 | `max-mex` | lib | MEX compiler (lexer, parser, code generation to `.VM`) and the VM (loader, interpreter, intrinsic trait). |
 | `max-ftn` | lib | FTN packets, bundles, BSO outbound, tosser, scanner, router, and dupe database. |
 | `max-session` | lib | The BBS itself: login, menu engine, command implementations (messages, files, users, chat), editors, QWK, doors, and MEX intrinsic bindings. |
