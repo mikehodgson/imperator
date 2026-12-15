@@ -1,5 +1,6 @@
 //! The Maximus v4 local sysop console.
 
+mod operator;
 mod overview;
 mod snoop;
 
@@ -53,6 +54,11 @@ fn run(
             && let Event::Key(key) = event::read()?
             && key.kind != KeyEventKind::Release
         {
+            if let Some(view) = &mut snoop
+                && view.key(key, endpoint)
+            {
+                continue;
+            }
             match key.code {
                 KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                     return Ok(());

@@ -240,6 +240,7 @@ impl Menus {
             browse_since: None,
             downloads: Vec::new(),
             caller_flags: None,
+            operator_level: None,
         })
     }
 }
@@ -306,6 +307,7 @@ pub(crate) struct Session<'a> {
     browse_since: Option<jiff::civil::Date>,
     downloads: Vec<file_desk::DownloadTag>,
     caller_flags: Option<Arc<AtomicU16>>,
+    operator_level: Option<u16>,
 }
 
 fn access_context(user: &User) -> AccessContext {
@@ -409,6 +411,11 @@ impl Session<'_> {
 
     pub(crate) fn refresh(&mut self) {
         self.redraw = true;
+    }
+
+    pub(crate) fn set_operator_level(&mut self, level: Option<u16>) {
+        self.operator_level = level;
+        self.refresh();
     }
 
     pub(crate) async fn show<R, W>(

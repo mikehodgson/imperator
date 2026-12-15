@@ -356,6 +356,8 @@ pub enum StringId {
     ChatChannelUnavailable = 0xf09b,
     /// Confirm entry to a CB channel.
     ChatChannelJoined = 0xf09c,
+    /// Begin an operator chat.
+    OperatorChat = 0xf09d,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -391,6 +393,7 @@ impl StringId {
             Self::ChatChannelInvalid => "v4_chat_channel_invalid",
             Self::ChatChannelUnavailable => "v4_chat_channel_unavailable",
             Self::ChatChannelJoined => "v4_chat_channel_joined",
+            Self::OperatorChat => "v4_operator_chat",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

@@ -40,7 +40,8 @@ impl Caller {
             name: name.clone(),
             activity,
             location: user.city.clone(),
-            available: !user.flags.chat_unavailable && !matches!(activity, Activity::Transfer),
+            available: !user.flags.chat_unavailable
+                && !matches!(activity, Activity::Transfer | Activity::Chat),
             hidden: user.flags.hidden,
         }
     }
@@ -73,6 +74,7 @@ struct Node {
     lines: VecDeque<Arc<Line>>,
     deadline: Instant,
     snoop: Option<Arc<crate::snoop::Tap>>,
+    operator: Option<crate::operator::Handle>,
 }
 
 impl Node {
@@ -130,6 +132,7 @@ impl ChatHub {
                 lines: VecDeque::new(),
                 deadline,
                 snoop: None,
+                operator: None,
             },
         );
         Presence {
@@ -148,15 +151,22 @@ impl ChatHub {
             .collect()
     }
 
-    pub(crate) fn snoop(
-        &self,
-        id: u16,
-    ) -> Option<tokio::sync::broadcast::Receiver<Arc<max_admin::SnoopData>>> {
+    pub(crate) fn snoop(&self, id: u16) -> Option<(u64, crate::snoop::Receiver)> {
+        let nodes = self.nodes();
+        let node = nodes.get(&id)?;
+        Some((
+            node.operator.as_ref()?.session,
+            node.snoop.as_ref()?.subscribe(),
+        ))
+    }
+
+    pub(crate) fn operator(&self, node: u16, session: u64) -> Option<crate::operator::Handle> {
         self.nodes()
-            .get(&id)?
-            .snoop
+            .get(&node)?
+            .operator
             .as_ref()
-            .map(|tap| tap.subscribe())
+            .filter(|handle| handle.session == session)
+            .cloned()
     }
 
     pub(crate) fn status(&self) -> BTreeMap<u16, (Caller, u64)> {
@@ -242,9 +252,17 @@ pub(crate) struct Presence<'a> {
 }
 
 impl Presence<'_> {
-    pub(crate) fn enable_snoop(&self, tap: Arc<crate::snoop::Tap>) {
+    pub(crate) const fn node(&self) -> u16 {
+        self.node
+    }
+    pub(crate) fn enable_console(
+        &self,
+        tap: Arc<crate::snoop::Tap>,
+        operator: crate::operator::Handle,
+    ) {
         if let Some(node) = self.hub.nodes().get_mut(&self.node) {
             node.snoop = Some(tap);
+            node.operator = Some(operator);
         }
     }
 

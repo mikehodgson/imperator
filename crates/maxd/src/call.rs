@@ -92,6 +92,7 @@ impl CallLimits {
             started: Instant::now(),
             record: None,
             expired: false,
+            operator_minutes: 0,
             lease,
         }))
     }
@@ -176,6 +177,7 @@ pub(crate) struct Call<'a> {
     pub(crate) login_at: DateTime,
     pub(crate) started: Instant,
     expired: bool,
+    operator_minutes: i16,
     record: Option<CallerData>,
     event: Option<Duration>,
     subscription: Option<Duration>,
@@ -218,10 +220,14 @@ impl Call<'_> {
     }
 
     pub(crate) fn boundary(&self) -> Result<(Instant, Boundary)> {
-        let mut limit = (
-            self.lease.limits.class_budget(&self.user, self.login_at)?,
-            Boundary::Time,
-        );
+        let allowance = self.lease.limits.class_budget(&self.user, self.login_at)?;
+        let adjustment = Duration::from_mins(u64::from(self.operator_minutes.unsigned_abs()));
+        let allowance = if self.operator_minutes < 0 {
+            allowance.saturating_sub(adjustment)
+        } else {
+            allowance.saturating_add(adjustment)
+        };
+        let mut limit = (allowance, Boundary::Time);
         if let Some(event) = self.event.filter(|event| *event <= limit.0) {
             limit = (event, Boundary::Event);
         }
@@ -229,6 +235,13 @@ impl Call<'_> {
             limit = (expiry, Boundary::Subscription);
         }
         Ok((self.started + limit.0, limit.1))
+    }
+
+    pub(crate) fn adjust_time(&mut self, minutes: i16) {
+        self.operator_minutes = self
+            .operator_minutes
+            .saturating_add(minutes)
+            .clamp(-1440, 1440);
     }
 
     pub(crate) fn already_expired(&self) -> bool {

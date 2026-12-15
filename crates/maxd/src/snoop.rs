@@ -18,6 +18,8 @@ const MAX_CHUNK: usize = 1024;
 const UTF8: u8 = 1;
 const AVATAR: u8 = 2;
 
+pub(crate) type Receiver = broadcast::Receiver<Arc<SnoopData>>;
+
 pub(crate) struct Tap {
     frames: broadcast::Sender<Arc<SnoopData>>,
     format: AtomicU8,
@@ -33,7 +35,7 @@ impl Default for Tap {
 }
 
 impl Tap {
-    pub(crate) fn subscribe(&self) -> broadcast::Receiver<Arc<SnoopData>> {
+    pub(crate) fn subscribe(&self) -> Receiver {
         self.frames.subscribe()
     }
 

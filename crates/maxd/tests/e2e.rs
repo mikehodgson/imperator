@@ -1063,6 +1063,197 @@ async fn chat_caller(daemon: &Daemon, name: &str) -> TcpStream {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "exercise one live call through its operator workflow"
+)]
+async fn admin_operator_actions_are_scoped_to_the_live_call_and_audited() {
+    use max_admin::{Command as AdminCommand, Event, Message, NodeAction, Reply};
+
+    let (root, daemon) = chat_fixture(
+        r#"
+Access Normal
+ Level 0
+End Access
+Access Sysop
+ Level 100
+End Access
+Menu MAIN
+ Who_Is_On "" "W Who is on"
+ Version Sysop "V Privileged"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    let session = snoop_session(&endpoint, 1).await;
+    let grace_session = snoop_session(&endpoint, 2).await;
+    let mut chat = max_admin::connect(&endpoint).await.unwrap();
+    assert_eq!(
+        admin_request(
+            &mut chat,
+            1,
+            AdminCommand::OperatorChat { node: 1, session }
+        )
+        .await,
+        Reply::Subscribed
+    );
+    read_until(&mut ada, "The operator has joined.").await;
+    chat_admin_request(
+        &mut chat,
+        2,
+        AdminCommand::ChatLine {
+            text: "Hello from admin".into(),
+        },
+    )
+    .await;
+    read_until(&mut ada, "SysOp: Hello from admin").await;
+    ada.write_all(b"Hello from caller\r").await.unwrap();
+    let reply = tokio::time::timeout(Duration::from_secs(5), max_admin::read_frame(&mut chat))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(reply, Some(Message::Event(frame)) if frame.event == Event::OperatorLine { text: "Hello from caller".into() })
+    );
+    drop(chat);
+    read_until(&mut ada, "Select an option: ").await;
+    let before = remaining_time(&mut admin).await;
+    chat_admin_request(
+        &mut admin,
+        2,
+        AdminCommand::Operate {
+            node: 1,
+            session,
+            action: NodeAction::Time { minutes: 5 },
+        },
+    )
+    .await;
+    let increased = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let after = remaining_time(&mut admin).await;
+            if after > before + 270 {
+                break after;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    chat_admin_request(
+        &mut admin,
+        3,
+        AdminCommand::Operate {
+            node: 1,
+            session,
+            action: NodeAction::Time { minutes: -5 },
+        },
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if remaining_time(&mut admin).await + 270 < increased {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    chat_admin_request(
+        &mut admin,
+        4,
+        AdminCommand::Operate {
+            node: 1,
+            session,
+            action: NodeAction::Privilege { level: Some(100) },
+        },
+    )
+    .await;
+    let raised_menu = read_until(&mut ada, "Select an option: ").await;
+    assert!(raised_menu.contains("Privileged"), "{raised_menu}");
+    let user = daemon
+        .database()
+        .read(|db| users::find_by_name(db, "Ada Lovelace"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(user.priv_level, 0);
+    chat_admin_request(
+        &mut admin,
+        5,
+        AdminCommand::Operate {
+            node: 1,
+            session,
+            action: NodeAction::Lockout,
+        },
+    )
+    .await;
+    read_until(&mut ada, "You have been disconnected by the SysOp.").await;
+    chat_admin_request(
+        &mut admin,
+        6,
+        AdminCommand::Operate {
+            node: 2,
+            session: grace_session,
+            action: NodeAction::Kick,
+        },
+    )
+    .await;
+    read_until(&mut grace, "You have been disconnected by the SysOp.").await;
+    assert!(
+        daemon
+            .database()
+            .read(|db| users::get(db, user.id))
+            .unwrap()
+            .unwrap()
+            .is_deleted()
+    );
+    let audit = daemon
+        .database()
+        .read(|db| max_store::security::audit_entries(db, None, 50))
+        .unwrap();
+    for action in [
+        "node.chat",
+        "node.time",
+        "node.privilege",
+        "node.lockout",
+        "node.kick",
+    ] {
+        assert!(
+            audit.iter().any(|(_, entry)| entry.action == action),
+            "{audit:?}"
+        );
+    }
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn snoop_session(endpoint: &max_admin::Endpoint, node: u16) -> u64 {
+    let mut snoop = max_admin::connect(endpoint).await.unwrap();
+    let max_admin::Reply::Snooping { session } =
+        admin_request(&mut snoop, 1, max_admin::Command::Snoop { node }).await
+    else {
+        panic!("expected snoop subscription");
+    };
+    session
+}
+
+async fn remaining_time(admin: &mut max_admin::AdminStream) -> u64 {
+    let max_admin::Reply::Nodes(nodes) = admin_request(admin, 100, max_admin::Command::Nodes).await
+    else {
+        panic!("expected nodes");
+    };
+    nodes
+        .iter()
+        .find(|node| node.number == 1)
+        .unwrap()
+        .remaining_seconds
+        .unwrap()
+}
+
+#[tokio::test]
 async fn admin_snoop_streams_public_keys_and_terminal_output() {
     use max_admin::{Event, Message, SnoopData};
 
@@ -1070,10 +1261,10 @@ async fn admin_snoop_streams_public_keys_and_terminal_output() {
     let mut caller = chat_caller(&daemon, "Ada Lovelace").await;
     let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
     let mut admin = max_admin::connect(&endpoint).await.unwrap();
-    assert_eq!(
+    assert!(matches!(
         admin_request(&mut admin, 1, max_admin::Command::Snoop { node: 1 }).await,
-        max_admin::Reply::Subscribed
-    );
+        max_admin::Reply::Snooping { .. }
+    ));
     caller.write_all(b"w\r").await.unwrap();
     read_until(&mut caller, "Select an option: ").await;
     tokio::time::timeout(Duration::from_secs(5), async {

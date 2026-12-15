@@ -1,6 +1,7 @@
 use std::{collections::VecDeque, time::Duration};
 
 use anyhow::{Result, bail};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use max_admin::{Command, Endpoint, Event, Message, PROTOCOL_VERSION, Reply, Request, SnoopData};
 use max_core::charset::{Charset, ControlMode};
 use max_term::{OutputCharset, TerminalEncoder, VideoMode, avatar::AvatarTranslator};
@@ -11,16 +12,24 @@ use ratatui::{
 };
 use tokio::{sync::mpsc, task::JoinHandle};
 
+use crate::operator;
 use crate::overview::{State, clean};
+
+enum Notice {
+    Attached(u64),
+    Event(Event),
+}
 
 pub(super) struct View {
     node: u16,
     screen: vt100::Parser,
     avatar: AvatarTranslator,
     keys: VecDeque<String>,
-    events: mpsc::Receiver<Result<Event, String>>,
+    events: mpsc::Receiver<Result<Notice, String>>,
     worker: JoinHandle<()>,
     status: String,
+    session: Option<u64>,
+    action: operator::Controls,
 }
 
 impl View {
@@ -38,17 +47,21 @@ impl View {
                 }
             }),
             status: "Waiting for terminal data".into(),
+            session: None,
+            action: operator::Controls::default(),
         }
     }
 
     pub(super) fn update(&mut self) {
+        self.action.update();
         for _ in 0..64 {
             match self.events.try_recv() {
-                Ok(Ok(Event::Snoop(SnoopData::Output {
+                Ok(Ok(Notice::Attached(session))) => self.session = Some(session),
+                Ok(Ok(Notice::Event(Event::Snoop(SnoopData::Output {
                     bytes,
                     utf8,
                     avatar,
-                }))) => {
+                })))) => {
                     if avatar {
                         self.screen.process(&self.avatar.translate(&bytes));
                     } else if utf8 {
@@ -60,13 +73,13 @@ impl View {
                         self.status.clear();
                     }
                 }
-                Ok(Ok(Event::Snoop(SnoopData::Key { label }))) => {
+                Ok(Ok(Notice::Event(Event::Snoop(SnoopData::Key { label })))) => {
                     if self.keys.len() == 24 {
                         self.keys.pop_front();
                     }
                     self.keys.push_back(clean(&label));
                 }
-                Ok(Ok(Event::SnoopLagged { dropped })) => {
+                Ok(Ok(Notice::Event(Event::SnoopLagged { dropped }))) => {
                     self.screen = vt100::Parser::new(25, 80, 0);
                     self.avatar = translator();
                     self.status = format!("Dropped {dropped} frame(s); waiting for a fresh screen");
@@ -74,6 +87,7 @@ impl View {
                 Ok(Ok(_)) => {}
                 Ok(Err(error)) => self.status = clean(&error),
                 Err(mpsc::error::TryRecvError::Disconnected) => {
+                    self.session = None;
                     if self.status.is_empty() || self.status == "Waiting for terminal data" {
                         self.status = "Snoop ended; press Esc to return".into();
                     }
@@ -82,6 +96,13 @@ impl View {
                 Err(mpsc::error::TryRecvError::Empty) => break,
             }
         }
+    }
+
+    pub(super) fn key(&mut self, key: KeyEvent, endpoint: &Endpoint) -> bool {
+        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            return false;
+        }
+        self.action.key(key, endpoint, self.node, self.session)
     }
 
     pub(super) fn draw(&self, frame: &mut Frame<'_>, state: &State) {
@@ -110,19 +131,27 @@ impl View {
             Paragraph::new(line).block(Block::bordered().title("Caller status")),
             status,
         );
-        frame.render_widget(
-            Paragraph::new(self.screen.screen().contents()).block(Block::bordered().title("Snoop")),
-            screen,
-        );
+        if !self.action.draw_chat(frame, screen) {
+            frame.render_widget(
+                Paragraph::new(self.screen.screen().contents())
+                    .block(Block::bordered().title("Snoop")),
+                screen,
+            );
+        }
         frame.render_widget(
             Paragraph::new(format!(
                 "Keys: {}\n{}",
                 self.keys.iter().cloned().collect::<Vec<_>>().join(" "),
-                self.status
+                self.action.message().unwrap_or(&self.status)
             )),
             keys,
         );
-        frame.render_widget(Paragraph::new("Esc Overview   q Quit"), footer);
+        frame.render_widget(
+            Paragraph::new(
+                "Esc Back   Alt-C Chat   Up/Down Time   p Privilege   k Kick   l Lock out",
+            ),
+            footer,
+        );
     }
 }
 
@@ -139,9 +168,9 @@ fn translator() -> AvatarTranslator {
 async fn receive(
     endpoint: Endpoint,
     node: u16,
-    sender: &mpsc::Sender<Result<Event, String>>,
+    sender: &mpsc::Sender<Result<Notice, String>>,
 ) -> Result<()> {
-    let mut stream = tokio::time::timeout(Duration::from_secs(3), async {
+    let (mut stream, session) = tokio::time::timeout(Duration::from_secs(3), async {
         let mut stream = max_admin::connect(&endpoint).await?;
         max_admin::write_frame(
             &mut stream,
@@ -157,7 +186,7 @@ async fn receive(
                 if response.version == PROTOCOL_VERSION && response.id == 1 =>
             {
                 match response.result {
-                    Ok(Reply::Subscribed) => Ok(stream),
+                    Ok(Reply::Snooping { session }) => Ok((stream, session)),
                     Err(error) => bail!("{error}"),
                     Ok(_) => bail!("expected a snoop subscription"),
                 }
@@ -166,11 +195,14 @@ async fn receive(
         }
     })
     .await??;
+    if sender.send(Ok(Notice::Attached(session))).await.is_err() {
+        return Ok(());
+    }
     while let Some(Message::Event(frame)) = max_admin::read_frame(&mut stream).await? {
         if frame.version != PROTOCOL_VERSION || frame.subscription_id != 1 {
             bail!("invalid snoop event");
         }
-        if sender.send(Ok(frame.event)).await.is_err() {
+        if sender.send(Ok(Notice::Event(frame.event))).await.is_err() {
             break;
         }
     }

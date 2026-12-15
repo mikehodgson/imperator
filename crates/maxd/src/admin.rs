@@ -166,8 +166,14 @@ async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> io::Re
                 let Some(Message::Request(request)) = result? else {
                     return Ok(());
                 };
-                if request.version == PROTOCOL_VERSION && let Command::Snoop { node } = request.command {
-                    return stream_snoop(stream, &state, request.id, node).await;
+                if request.version == PROTOCOL_VERSION {
+                    match request.command {
+                        Command::Snoop { node } => return stream_snoop(stream, &state, request.id, node).await,
+                        Command::OperatorChat { node, session } => {
+                            return stream_operator_chat(stream, &state, request.id, node, session).await;
+                        }
+                        _ => {}
+                    }
                 }
                 let id = request.id;
                 let (result, shutdown) = dispatch(request, &state, &mut subscription).await;
@@ -207,21 +213,23 @@ async fn stream_snoop(
     id: u64,
     node: u16,
 ) -> io::Result<()> {
-    let mut tap = state.chat.snoop(node);
+    let tap = state.chat.snoop(node);
     write_frame(
         &mut stream,
         &Message::Response(Response {
             version: PROTOCOL_VERSION,
             id,
-            result: if tap.is_some() {
-                Ok(Reply::Subscribed)
+            result: if let Some((session, _)) = &tap {
+                Ok(Reply::Snooping { session: *session })
             } else {
                 Err(format!("node {node} has no signed-in terminal caller"))
             },
         }),
     )
     .await?;
-    let Some(tap) = &mut tap else { return Ok(()) };
+    let Some((_, mut tap)) = tap else {
+        return Ok(());
+    };
     let (mut reader, mut writer) = tokio::io::split(stream);
     let mut input = [0];
     let mut sequence = 0;
@@ -245,6 +253,94 @@ async fn stream_snoop(
                 subscription_id: id,
                 sequence,
                 event,
+            }),
+        )
+        .await?;
+    }
+}
+
+fn operator_handle(
+    state: &AdminState,
+    node: u16,
+    session: u64,
+) -> Result<crate::operator::Handle, String> {
+    state
+        .chat
+        .operator(node, session)
+        .ok_or_else(|| format!("the selected call on node {node} has ended"))
+}
+
+async fn stream_operator_chat(
+    mut stream: AdminStream,
+    state: &AdminState,
+    id: u64,
+    node: u16,
+    session: u64,
+) -> io::Result<()> {
+    let (caller, mut admin) = crate::operator::Peer::pair();
+    let result = match operator_handle(state, node, session) {
+        Ok(handle) => handle
+            .request(crate::operator::Action::Chat(caller))
+            .await
+            .map(|()| Reply::Subscribed),
+        Err(error) => Err(error),
+    };
+    let connected = result.is_ok();
+    write_frame(
+        &mut stream,
+        &Message::Response(Response {
+            version: PROTOCOL_VERSION,
+            id,
+            result,
+        }),
+    )
+    .await?;
+    if !connected {
+        return Ok(());
+    }
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    let mut sequence = 0;
+    loop {
+        let request = read_frame(&mut reader);
+        tokio::pin!(request);
+        let message = loop {
+            tokio::select! {
+                result = &mut request => break result?,
+                line = admin.receive.recv() => {
+                    let Some(text) = line else { return Ok(()) };
+                    sequence += 1;
+                    write_frame(&mut writer, &Message::Event(EventMessage {
+                        version: PROTOCOL_VERSION, subscription_id: id, sequence, event: Event::OperatorLine { text },
+                    })).await?;
+                }
+            }
+        };
+        let Some(Message::Request(request)) = message else {
+            return Ok(());
+        };
+        let result = match request.command {
+            Command::ChatLine { text }
+                if request.version == PROTOCOL_VERSION
+                    && !text.trim().is_empty()
+                    && text.chars().count() <= 256
+                    && !text.chars().any(char::is_control) =>
+            {
+                admin
+                    .send
+                    .try_send(text)
+                    .map(|()| Reply::Accepted {
+                        message: "Line sent".into(),
+                    })
+                    .map_err(|error| error.to_string())
+            }
+            _ => Err("expected a non-empty chat line up to 256 characters".into()),
+        };
+        write_frame(
+            &mut writer,
+            &Message::Response(Response {
+                version: PROTOCOL_VERSION,
+                id: request.id,
+                result,
             }),
         )
         .await?;
@@ -279,7 +375,22 @@ async fn dispatch(
         Command::Status => Ok(Reply::Status(status(state))),
         Command::Nodes => Ok(Reply::Nodes(nodes(state))),
         Command::LogTail => log_tail(state.log_path.clone()).await.map(Reply::LogTail),
-        Command::Snoop { .. } => Err("snoop requires a dedicated connection".to_owned()),
+        Command::Snoop { .. } | Command::OperatorChat { .. } | Command::ChatLine { .. } => {
+            Err("command requires a dedicated connection".to_owned())
+        }
+        Command::Operate {
+            node,
+            session,
+            action,
+        } => match operator_handle(state, node, session) {
+            Ok(handle) => handle
+                .request(crate::operator::Action::Control(action))
+                .await
+                .map(|()| Reply::Accepted {
+                    message: format!("Action applied to node {node}"),
+                }),
+            Err(error) => Err(error),
+        },
         Command::Broadcast { message } => {
             if message.trim().is_empty() {
                 Err("broadcast message cannot be empty".to_owned())

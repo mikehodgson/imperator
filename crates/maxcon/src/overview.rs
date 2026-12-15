@@ -13,7 +13,7 @@ use ratatui::{
 use tokio::{sync::watch, time};
 
 const REFRESH: Duration = Duration::from_secs(1);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub(super) enum State {
     Connecting,
@@ -56,13 +56,18 @@ async fn session(endpoint: &Endpoint, updates: &watch::Sender<State>) -> Result<
     }
 }
 
-struct Client {
-    stream: AdminStream,
+pub(super) struct Client {
+    pub(super) stream: AdminStream,
     id: u64,
 }
 
 impl Client {
-    async fn request(&mut self, command: Command) -> Result<Result<Reply, String>> {
+    pub(super) async fn connect(endpoint: &Endpoint) -> Result<Self> {
+        let stream = time::timeout(REQUEST_TIMEOUT, max_admin::connect(endpoint)).await??;
+        Ok(Self { stream, id: 0 })
+    }
+
+    pub(super) async fn request(&mut self, command: Command) -> Result<Result<Reply, String>> {
         self.id += 1;
         max_admin::write_frame(
             &mut self.stream,

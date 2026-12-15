@@ -58,6 +58,27 @@ pub enum Command {
         /// Target node number.
         node: u16,
     },
+    /// Change one live terminal call selected in snoop.
+    Operate {
+        /// Target node number.
+        node: u16,
+        /// Live call identity from the snoop subscription response.
+        session: u64,
+        /// Action to apply at a safe prompt.
+        action: NodeAction,
+    },
+    /// Open an operator chat connection.
+    OperatorChat {
+        /// Node to chat with.
+        node: u16,
+        /// Live call identity from the snoop subscription response.
+        session: u64,
+    },
+    /// Submit a line on an operator chat connection.
+    ChatLine {
+        /// Line of text.
+        text: String,
+    },
     /// Send a message to every active session.
     Broadcast {
         /// Message displayed to connected callers.
@@ -102,6 +123,11 @@ pub enum Reply {
     Nodes(Vec<Node>),
     /// Recent system log lines, oldest first; `None` when logging is disabled.
     LogTail(Option<Vec<String>>),
+    /// Snoop is attached to one specific call, not the next user of the node.
+    Snooping {
+        /// Live call identity.
+        session: u64,
+    },
     /// Operation was accepted.
     Accepted {
         /// Human-readable confirmation.
@@ -168,6 +194,11 @@ pub struct EventMessage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
+    /// A caller's line on an operator chat connection.
+    OperatorLine {
+        /// Caller text.
+        text: String,
+    },
     /// Terminal data from the node selected with `snoop`.
     Snoop(SnoopData),
     /// Frames were dropped because the console could not keep up.
@@ -193,6 +224,26 @@ pub enum Event {
     Shutdown {
         /// Caller-facing shutdown message.
         message: String,
+    },
+}
+
+/// Operator controls scoped to one live call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum NodeAction {
+    /// Disconnect the active call.
+    Kick,
+    /// Disable the caller's account and disconnect the call.
+    Lockout,
+    /// Adjust the current call allowance without changing account credits.
+    Time {
+        /// Signed number of minutes to add.
+        minutes: i16,
+    },
+    /// Set a temporary menu privilege, or restore the account's level.
+    Privilege {
+        /// Temporary level.
+        level: Option<u16>,
     },
 }
 

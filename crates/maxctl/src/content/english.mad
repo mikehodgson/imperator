@@ -1529,6 +1529,7 @@ v4_chat_channel_prompt = "\r\nCB channel (1-255, Enter cancels): ";
 v4_chat_channel_invalid = "\r\nChoose a channel from 1 through 255.\r\n";
 v4_chat_channel_unavailable = "\r\nYou cannot join a CB channel right now.\r\n";
 v4_chat_channel_joined = "\r\nJoined CB channel %lu. /? for help.\r\n";
+v4_operator_chat = "\r\nThe operator has joined. /q or Escape ends chat.\r\n";
 v4_file_hurl_area_prompt = "\r\nTarget file area: ";
 v4_file_override_path_prompt = "\r\nOverride directory: ";
 v4_file_operation_complete = "\r\nFile operation completed for %s.\r\n";

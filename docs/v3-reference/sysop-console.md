@@ -9,6 +9,9 @@ status display with identity, privilege, location and remaining time
 The operator can toggle snoop to mirror the caller's subsequent terminal
 output; the operator display can be shown or hidden independently of
 the caller.
+`Alt-C` starts operator chat. The operator can disconnect the caller,
+adjust their remaining call time, or change the privilege of the
+running session without making an account edit (`v3/max/max_locl.c`).
 
 ## v4 mapping
 
@@ -25,3 +28,13 @@ screen, and shows recent menu and chat keystrokes separately. Password
 input, sign-in, and binary transfers are not snooped. The stream is
 read-only and never blocks the caller: a lagging viewer loses old frames
 and sees a warning. RIP graphics are not rendered by the snoop pane.
+
+From snoop, use Alt-C to open line-mode operator chat, Up/Down to
+add/remove a minute, `p` to set the temporary menu privilege (blank
+restores the account level), `k` to kick, or `l` to lock out the account.
+The latter two require confirmation. Closing the chat or console ends
+the dialogue. Changes are applied at safe prompts and audited in SQLite.
+Temporary privilege changes affect menu access; explicit account-level
+checks and durable permissions still use the real account. Lockout
+disables the account using the existing soft-delete mechanism and kicks
+the caller; the user editor can restore a locked-out account.

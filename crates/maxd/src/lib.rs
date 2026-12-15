@@ -10,6 +10,7 @@ mod chat;
 mod login;
 mod login_display;
 mod menu;
+mod operator;
 mod snoop;
 mod ssh_auth;
 mod transfer;
@@ -594,13 +595,14 @@ where
         deadline,
     );
     tracing::info!(user = call.user.id, "caller authenticated");
-    presence.enable_snoop(Arc::clone(&io.snoop));
+    let (operator, mut commands) = operator::Handle::new();
+    presence.enable_console(Arc::clone(&io.snoop), operator);
     tokio::select! {
         biased;
         message = online.shutdown.wait() => Ok(Ending::Shutdown(message)),
         () = online.control.idle(online.idle_timeout) => Ok(Ending::Idle),
         ending = handle_admin(&mut online.events, &online.broadcast_tx) => Ok(ending),
-        ending = wait_online(login, io, call, deadline, online.node, &presence) => ending,
+        ending = wait_online(login, io, call, deadline, online.node, &presence, &mut commands) => ending,
     }
 }
 
@@ -621,6 +623,10 @@ async fn handle_admin(
     Ending::Hangup
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "single owner of the authenticated prompt and input"
+)]
 async fn wait_online<R, W>(
     login: &Login,
     io: &mut LoginIo<R, W>,
@@ -628,6 +634,7 @@ async fn wait_online<R, W>(
     deadline: time::Instant,
     node: u16,
     presence: &chat::Presence<'_>,
+    commands: &mut mpsc::Receiver<operator::Request>,
 ) -> Result<Ending>
 where
     R: AsyncRead + Unpin + Send,
@@ -686,6 +693,14 @@ where
                     result?;
                 }
             }
+            Some(request) = commands.recv() => {
+                if matches!(request.action, operator::Action::Control(max_admin::NodeAction::Time { .. })) {
+                    warned = false;
+                }
+                if let Some(ending) = apply_operator(login, io, call, presence, &mut menu, request).await? {
+                    return Ok(ending);
+                }
+            }
             caller = presence.page_notice(), if menu.is_some() => {
                 if let Ok(result) = time::timeout_at(deadline, menu::chat::page_notice(login, io, &caller)).await {
                     result?;
@@ -729,6 +744,75 @@ where
             }
         }
     }
+}
+
+async fn apply_operator<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    call: &mut Call<'_>,
+    presence: &chat::Presence<'_>,
+    menu: &mut Option<menu::Session<'_>>,
+    request: operator::Request,
+) -> Result<Option<Ending>>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    use max_admin::NodeAction;
+    use operator::Action;
+    if request.response.is_closed() {
+        return Ok(None);
+    }
+    if matches!(
+        request.action,
+        Action::Control(NodeAction::Privilege { .. })
+    ) && menu.is_none()
+    {
+        let _ = request.response.send(Err("caller has no menu".into()));
+        return Ok(None);
+    }
+    if let Err(error) = operator::audit(
+        &login.database,
+        presence.node(),
+        call.user.id,
+        &request.action,
+    )
+    .await
+    {
+        tracing::error!(%error, "could not audit operator action");
+        let _ = request
+            .response
+            .send(Err(format!("operator action was not recorded: {error}")));
+        return Ok(None);
+    }
+    match request.action {
+        Action::Control(NodeAction::Kick | NodeAction::Lockout) => {
+            let _ = request.response.send(Ok(()));
+            return Ok(Some(Ending::Kick));
+        }
+        Action::Control(NodeAction::Time { minutes }) => call.adjust_time(minutes),
+        Action::Control(NodeAction::Privilege { level }) => {
+            if let Some(menu) = menu {
+                menu.set_operator_level(level);
+            }
+        }
+        Action::Chat(peer) => {
+            let _ = request.response.send(Ok(()));
+            let (deadline, _) = call.boundary()?;
+            presence.update(&call.user, chat::Activity::Chat, deadline);
+            if let Ok(result) =
+                time::timeout_at(deadline, menu::chat::operator_chat(login, io, peer)).await
+            {
+                result?;
+            }
+            if let Some(menu) = menu {
+                menu.refresh();
+            }
+            return Ok(None);
+        }
+    }
+    let _ = request.response.send(Ok(()));
+    Ok(None)
 }
 
 async fn poll_logoff<R, W>(

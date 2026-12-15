@@ -298,6 +298,63 @@ where
     .await
 }
 
+pub(crate) async fn operator_chat<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    mut peer: crate::operator::Peer,
+) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    io.prompt(
+        &login.displays,
+        StringId::OperatorChat,
+        &[],
+        b"\r\nThe operator has joined. /q or Escape ends chat.\r\n",
+    )
+    .await?;
+    let mut line = LineEditor::new(LineOptions::new(CHAT_LINE_LENGTH));
+    redraw(login, io, &line).await?;
+    loop {
+        tokio::select! {
+            text = peer.receive.recv() => {
+                let Some(text) = text else { break };
+                deliver_line(io, &Line { name: "SysOp".into(), text }).await?;
+                redraw(login, io, &line).await?;
+            }
+            Some(message) = io.broadcasts.recv() => {
+                show_broadcast(io, &message).await?;
+                redraw(login, io, &line).await?;
+            }
+            key = io.keys.read_key() => {
+                let key = key?;
+                io.snoop.key(key);
+                if key == Key::Escape { break; }
+                let mut echo = String::new();
+                let outcome = line.handle(key, &mut echo);
+                echo_input(io, &echo).await?;
+                if let LineOutcome::Done(text) = outcome {
+                    if text.trim().eq_ignore_ascii_case("/q") { break; }
+                    if !text.trim().is_empty() && peer.send.try_send(safe_line(&text)).is_err() {
+                        io.prompt(&login.displays, StringId::ChatNotDelivered, &[],
+                            b"Chat line could not reach everyone.\r\n").await?;
+                    }
+                    line = LineEditor::new(LineOptions::new(CHAT_LINE_LENGTH));
+                    redraw(login, io, &line).await?;
+                }
+            }
+        }
+    }
+    io.prompt(
+        &login.displays,
+        StringId::ChatEnded,
+        &[],
+        b"\r\nChat ended.\r\n",
+    )
+    .await
+}
+
 async fn chat_input<R, W>(
     login: &Login,
     io: &mut LoginIo<R, W>,
