@@ -21,6 +21,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["process", "rt", "time"] }
 zip.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true
