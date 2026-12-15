@@ -9,6 +9,7 @@ mod login;
 mod login_display;
 mod menu;
 mod operator;
+mod schedule;
 mod snoop;
 mod ssh_auth;
 mod transfer;
@@ -570,7 +571,19 @@ where
         Ending::Idle => "You have been idle too long. Goodbye!".to_owned(),
         Ending::LogonTimeout => "Login time has expired. Goodbye!".to_owned(),
         Ending::Kick => "You have been disconnected by the SysOp.".to_owned(),
-        Ending::Limit(Boundary::Event) => "A scheduled event is due. Goodbye!".to_owned(),
+        Ending::Limit(Boundary::Event) => {
+            if io.caps.rip.is_some() {
+                io.write(max_term::rip::RIP_RESET.as_bytes()).await?;
+            }
+            return io
+                .prompt(
+                    &login.displays,
+                    max_display::language::StringId::ScheduledEventDue,
+                    &[],
+                    b"\r\nA scheduled event is due. Goodbye!\r\n",
+                )
+                .await;
+        }
         Ending::Limit(_) => "Your call time limit has been reached. Goodbye!".to_owned(),
         Ending::Expired => "Your account subscription has expired. Goodbye!".to_owned(),
         Ending::Shutdown(message) => message,
@@ -607,7 +620,10 @@ where
         return Ok(Ending::Expired);
     }
     let (deadline, boundary) = call.boundary()?;
-    if boundary != Boundary::Subscription && deadline <= call.started {
+    if boundary == Boundary::Event && deadline <= time::Instant::now() {
+        return Ok(Ending::Limit(boundary));
+    }
+    if boundary == Boundary::Time && deadline <= call.started {
         let _ = time::timeout(Duration::from_secs(2), async {
             io.show(
                 &login.displays,
@@ -730,7 +746,7 @@ where
             }
             () = time::sleep_until(warning), if !warned => {
                 warned = true;
-                if let Ok(result) = time::timeout_at(deadline, show_time_warning(login, io, &call.user)).await {
+                if let Ok(result) = time::timeout_at(deadline, show_time_warning(login, io, &call.user, boundary)).await {
                     result?;
                 }
             }
@@ -933,11 +949,26 @@ where
     .await
 }
 
-async fn show_time_warning<R, W>(login: &Login, io: &mut LoginIo<R, W>, user: &User) -> Result<()>
+async fn show_time_warning<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    user: &User,
+    boundary: Boundary,
+) -> Result<()>
 where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
+    if boundary == Boundary::Event {
+        return io
+            .prompt(
+                &login.displays,
+                max_display::language::StringId::ScheduledEventWarning,
+                &[],
+                b"\r\nA scheduled event will end this call within five minutes.\r\n",
+            )
+            .await;
+    }
     if !io
         .show(&login.displays, DisplayFileKeyword::TimeWarn, Some(user))
         .await

@@ -159,6 +159,49 @@ pub enum SshGuest {
     Account(String),
 }
 
+/// A v4 action mapped to a legacy nonzero event errorlevel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventAction {
+    /// Value of `exit=` in the task's event file.
+    pub errorlevel: u16,
+    /// Operator-readable job name.
+    pub name: String,
+    /// Whether callers are kept off the BBS while the event runs.
+    pub exclusive: bool,
+    /// Operation to perform at the event start.
+    pub kind: EventActionKind,
+}
+
+/// Supported scheduled operations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EventActionKind {
+    /// Start a program without invoking a shell.
+    Command {
+        /// Program path, resolved using the system path rules.
+        program: String,
+        /// Literal arguments in source order.
+        args: Vec<String>,
+    },
+    /// Run FidoNet mail processing.
+    Maxtoss {
+        /// Direction of the mail flow.
+        direction: TossDirection,
+        /// Optional standalone executable; defaults to `max-tools maxtoss`.
+        program: Option<String>,
+    },
+    /// Apply message-area retention and renumber the remaining messages.
+    Maintenance,
+}
+
+/// Scheduled maxtoss subcommand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TossDirection {
+    /// Toss inbound mail.
+    In,
+    /// Scan outbound mail.
+    Out,
+}
+
 /// Validated settings introduced by v4.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct V4Settings {
@@ -194,6 +237,8 @@ pub struct V4Settings {
     pub admin_socket: Option<String>,
     /// Default legacy/display text charset.
     pub charset_default: Charset,
+    /// Scheduled actions keyed by legacy errorlevel.
+    pub event_actions: Vec<EventAction>,
 }
 
 impl Default for V4Settings {
@@ -222,6 +267,7 @@ impl Default for V4Settings {
             ban_allow: Vec::new(),
             admin_socket: None,
             charset_default: Charset::Cp437,
+            event_actions: Vec::new(),
         }
     }
 }
@@ -873,7 +919,7 @@ fn validate_file_date(directive: &crate::Directive, arguments: &[Token]) -> Resu
 fn is_v4_root(directive: &crate::Directive) -> bool {
     match directive.keyword.text.to_ascii_lowercase().as_str() {
         "listen" | "nodes" | "admin" => true,
-        "ssh" | "rlogin" | "idle" | "ban" | "charset" => {
+        "ssh" | "rlogin" | "idle" | "ban" | "charset" | "event" => {
             directive.arguments.first().is_some_and(|token| {
                 match directive.keyword.text.to_ascii_lowercase().as_str() {
                     "ssh" => matches!(
@@ -887,6 +933,7 @@ fn is_v4_root(directive: &crate::Directive) -> bool {
                         "attempts" | "window" | "duration" | "deny" | "allow"
                     ),
                     "charset" => token.is_keyword("default"),
+                    "event" => token.is_keyword("action"),
                     _ => false,
                 }
             })
@@ -923,6 +970,7 @@ fn parse_v4(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Dia
             Ok(())
         }
         "ban" => parse_ban(v4, directive),
+        "event" => parse_event_action(v4, directive),
         "admin" => {
             require_argument_count(directive, 2)?;
             v4.admin_socket = Some(nonempty_argument(directive, 1, "socket path")?.text.clone());
@@ -938,6 +986,101 @@ fn parse_v4(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Dia
         }
         _ => Err(unknown_v4_setting(directive)),
     }
+}
+
+fn parse_event_action(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Diagnostic> {
+    let number = argument(directive, 1, "event errorlevel")?;
+    let errorlevel = parse_positive(
+        number,
+        directive,
+        "Event Action requires a nonzero errorlevel",
+    )?;
+    let name = nonempty_argument(directive, 2, "event action name")?;
+    if v4
+        .event_actions
+        .iter()
+        .any(|action| action.errorlevel == errorlevel)
+    {
+        return Err(invalid_value(
+            directive,
+            Some(number),
+            "duplicate Event Action errorlevel",
+        ));
+    }
+    if v4
+        .event_actions
+        .iter()
+        .any(|action| action.name.eq_ignore_ascii_case(&name.text))
+    {
+        return Err(invalid_value(
+            directive,
+            Some(name),
+            "duplicate Event Action name",
+        ));
+    }
+    let mode = argument(directive, 3, "event action mode")?;
+    let exclusive = if mode.is_keyword("exclusive") {
+        true
+    } else if mode.is_keyword("shared") {
+        false
+    } else {
+        return Err(invalid_value(
+            directive,
+            Some(mode),
+            "event mode must be shared or exclusive",
+        ));
+    };
+    let kind = argument(directive, 4, "event action kind")?;
+    let kind = if kind.is_keyword("command") {
+        let program = nonempty_argument(directive, 5, "event program")?
+            .text
+            .clone();
+        let args = directive.arguments[6..]
+            .iter()
+            .map(|arg| arg.text.clone())
+            .collect();
+        EventActionKind::Command { program, args }
+    } else if kind.is_keyword("maxtoss") {
+        let direction = argument(directive, 5, "maxtoss direction")?;
+        let direction = if direction.is_keyword("in") {
+            TossDirection::In
+        } else if direction.is_keyword("out") {
+            TossDirection::Out
+        } else {
+            return Err(invalid_value(
+                directive,
+                Some(direction),
+                "maxtoss direction must be in or out",
+            ));
+        };
+        let program = if directive.arguments.len() > 6 {
+            require_argument_count(directive, 7)?;
+            Some(
+                nonempty_argument(directive, 6, "maxtoss program")?
+                    .text
+                    .clone(),
+            )
+        } else {
+            None
+        };
+        EventActionKind::Maxtoss { direction, program }
+    } else if kind.is_keyword("maintenance") && exclusive {
+        require_argument_count(directive, 5)?;
+        EventActionKind::Maintenance
+    } else {
+        return Err(invalid_value(
+            directive,
+            Some(kind),
+            "expected command, maxtoss, or exclusive maintenance",
+        ));
+    };
+    v4.event_actions.push(EventAction {
+        errorlevel,
+        name: name.text.clone(),
+        exclusive,
+        kind,
+    });
+    Ok(())
 }
 
 fn parse_listener(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Diagnostic> {

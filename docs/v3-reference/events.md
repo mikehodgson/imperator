@@ -53,6 +53,13 @@ Times are compared in local time, to the minute:
   - The yell command asks for an active yell event, and uses its bells, maximum yells and tune.
   - The waiting-for-caller loop asks for errorlevel events that have not run today, and only checks the day. It uses them to work out when the next exit is due.
 
+In v3 the waiting-for-caller loop used time until the next event to cap
+the current remote call, marked a triggered event done for the local
+calendar day, and then exited to its batch file with the event's
+nonzero errorlevel (`v3/max/max_wfc.c`, `v3/max/events.c`). v4 maps those
+errorlevels to named jobs without exiting; see
+[ADR-0014](../decisions/0014-named-scheduled-actions.md).
+
 ## `colors.ctl`
 
 `colors.ctl` holds a single `Colors Section` (also spelt `Colour`, `Colours` or `Color`). Each line names a slot in two words, then gives a colour phrase:

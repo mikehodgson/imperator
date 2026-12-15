@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use max_config::{
-    DisplayFileKeyword, LogMode, MaxCtlSettings, NodelistVersion, SessionKeyword, SshGuest,
-    SystemConfig, SystemFile, SystemPath, Transport,
+    DisplayFileKeyword, EventActionKind, LogMode, MaxCtlSettings, NodelistVersion, SessionKeyword,
+    SshGuest, SystemConfig, SystemFile, SystemPath, TossDirection, Transport,
 };
 use max_core::charset::Charset;
 
@@ -22,6 +22,78 @@ fn parse_text(text: &str) -> Result<MaxCtlSettings, max_config::Diagnostic> {
     fs::write(&entry, text).unwrap();
     let (config, _) = SystemConfig::load(&entry)?;
     MaxCtlSettings::parse(&config)
+}
+
+#[test]
+fn scheduled_actions_preserve_literal_arguments_and_bind_each_errorlevel() {
+    let settings = parse_text(
+        r#"
+System Section
+    Event Action 10 backup shared command "bin/nightly backup" "--name=Daily Copy" "%u"
+    Event Action 20 inbound exclusive maxtoss in
+    Event Action 21 outbound shared maxtoss out bin/tosser
+    Event Action 30 sweep exclusive maintenance
+End System Section
+"#,
+    )
+    .unwrap();
+    let actions = &settings.v4.event_actions;
+    assert_eq!(
+        actions
+            .iter()
+            .map(|action| action.errorlevel)
+            .collect::<Vec<_>>(),
+        [10, 20, 21, 30]
+    );
+    assert!(!actions[0].exclusive);
+    assert_eq!(
+        actions[0].kind,
+        EventActionKind::Command {
+            program: "bin/nightly backup".into(),
+            args: vec!["--name=Daily Copy".into(), "%u".into()],
+        }
+    );
+    assert!(actions[1].exclusive);
+    assert_eq!(
+        actions[1].kind,
+        EventActionKind::Maxtoss {
+            direction: TossDirection::In,
+            program: None
+        }
+    );
+    assert_eq!(
+        actions[2].kind,
+        EventActionKind::Maxtoss {
+            direction: TossDirection::Out,
+            program: Some("bin/tosser".into()),
+        }
+    );
+    assert_eq!(actions[3].kind, EventActionKind::Maintenance);
+}
+
+#[test]
+fn rejects_ambiguous_or_incomplete_action_mappings() {
+    for (directive, expected) in [
+        ("0 zero shared command tool", "nonzero errorlevel"),
+        (
+            "10 other shared command tool",
+            "duplicate Event Action errorlevel",
+        ),
+        (
+            "11 BACKUP shared command tool",
+            "duplicate Event Action name",
+        ),
+        ("11 sweep shared maintenance", "exclusive maintenance"),
+        ("11 toss exclusive maxtoss both", "maxtoss direction"),
+        ("11 missing shared command", "event program"),
+    ] {
+        let error = parse_text(&format!(
+            "System Section\nEvent Action 10 backup shared command tool\n\
+             Event Action {directive}\nEnd System Section\n"
+        ))
+        .unwrap_err();
+        assert!(error.message.contains(expected), "{error}");
+    }
 }
 
 #[test]

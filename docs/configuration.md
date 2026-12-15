@@ -73,6 +73,28 @@ the log mode is `Terse`, the task number is `0`, password encryption is on,
 and no system log is written unless `Log File` is set. v3 defaults the
 nodelist format to version `6` and the login time limit to 10 minutes.
 
+### Scheduled events
+
+The configured `Task` selects a system-directory `events%02x.bbs` file
+(`events00.bbs` by default). Keep the existing event lines and add a mapping
+in `System Section` for each nonzero `exit=` value you want to use:
+
+```text
+Event Action 10 backup shared command bin/backup --mode daily
+Event Action 20 inbound exclusive maxtoss in
+Event Action 21 outbound exclusive maxtoss out bin/my-tosser
+Event Action 30 pack exclusive maintenance
+```
+
+Errorlevels and action names must be unique (names are case-insensitive).
+Shared jobs do not limit call time. Exclusive jobs cap calls at their start.
+Use a later end time to keep the system closed to callers for a fixed window
+(for example `Event All 03:00 03:30 exit=30`); `24:00` means midnight ending
+that day. Calls warn of the event within their last five minutes at a prompt.
+Unmapped errorlevels are logged but do not limit calls. `bells=` paging
+windows continue to work independently. See
+[ADR-0014](decisions/0014-named-scheduled-actions.md).
+
 ## Example
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings

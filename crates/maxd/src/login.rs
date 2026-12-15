@@ -69,6 +69,7 @@ impl Login {
         };
         let log_name = settings.system.log_file.clone();
         let task = settings.system.task;
+        let actions = settings.v4.event_actions.clone();
         let (names, log, log_path, limits) = tokio::task::spawn_blocking(move || {
             let names = NamePolicy::load(&paths)?;
             let log_path = log_name
@@ -86,7 +87,8 @@ impl Login {
                     )?))
                 })
                 .transpose()?;
-            let limits = CallLimits::load(access, &paths, task)?;
+            let schedule = crate::schedule::Schedule::load(&paths, task, &actions)?;
+            let limits = CallLimits::new(access, schedule);
             Ok::<_, anyhow::Error>((names, log, log_path, limits))
         })
         .await??;

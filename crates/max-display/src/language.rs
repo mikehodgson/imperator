@@ -366,6 +366,10 @@ pub enum StringId {
     SysopPageCancelled = 0xf0a0,
     /// Waiting for an answer to a sysop page.
     SysopPageWaiting = 0xf0a1,
+    /// An exclusive scheduled event will soon end the call.
+    ScheduledEventWarning = 0xf0a2,
+    /// An exclusive scheduled event ended the call.
+    ScheduledEventDue = 0xf0a3,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -406,6 +410,8 @@ impl StringId {
             Self::SysopPageUnanswered => "v4_sysop_page_unanswered",
             Self::SysopPageCancelled => "v4_sysop_page_cancelled",
             Self::SysopPageWaiting => "v4_sysop_page_waiting",
+            Self::ScheduledEventWarning => "v4_scheduled_event_warning",
+            Self::ScheduledEventDue => "v4_scheduled_event_due",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",
