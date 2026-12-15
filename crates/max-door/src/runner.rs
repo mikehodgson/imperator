@@ -82,6 +82,19 @@ pub struct Limits {
 const REAP_GRACE: Duration = Duration::from_secs(2);
 const FLUSH_GRACE: Duration = Duration::from_millis(250);
 
+pub(crate) async fn headless(command: Command, deadline: Instant) -> io::Result<Outcome> {
+    if Instant::now() >= deadline {
+        return Ok(Outcome::Deadline);
+    }
+    let mut child = platform::headless(command)?;
+    if let Ok(status) = time::timeout_at(deadline, wait(&mut child)).await {
+        return status.map(Outcome::Exit);
+    }
+    child.terminate()?;
+    reap(&mut child).await?;
+    Ok(Outcome::Deadline)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wire {
     Plain,
@@ -250,13 +263,18 @@ where
             result?;
         }
     }
+    reap(child).await?;
+    result
+}
+
+async fn reap(child: &mut platform::Process) -> io::Result<()> {
     time::timeout(REAP_GRACE, wait(child)).await.map_err(|_| {
         io::Error::new(
             io::ErrorKind::TimedOut,
             "door process did not exit after termination",
         )
     })??;
-    result
+    Ok(())
 }
 
 async fn drain(

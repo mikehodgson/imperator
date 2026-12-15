@@ -43,6 +43,19 @@ pub(super) fn socket_handle(socket: &TcpStream) -> io::Result<usize> {
     usize::try_from(socket.as_raw_fd()).map_err(io::Error::other)
 }
 
+pub(super) fn headless(mut command: Command) -> io::Result<Process> {
+    use std::process::Stdio;
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // SAFETY: setsid is async-signal-safe and creates the supervised process group.
+    unsafe {
+        command.pre_exec(|| check(libc::setsid()).map(|_| ()));
+    }
+    spawn(command)
+}
+
 pub(super) fn socket(mut command: Command, socket: TcpStream) -> io::Result<(Process, TcpStream)> {
     let fd = socket.as_raw_fd();
     command

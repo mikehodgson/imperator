@@ -4,12 +4,13 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
-use max_config::doors::{DoorDrop, DoorMode, DoorProfile, DoorShare};
+use max_config::doors::{DoorDrop, DoorMode, DoorProfile, DoorShare, DosboxDoor};
 use max_config::{
     DisplayFileKeyword, EventAction, EventActionKind, MaxCtlSettings, MenuCommand, SystemPath,
     Transport,
 };
 use max_display::language::StringId;
+use max_door::dosbox;
 use max_door::dropfile::{self, DoorIo, DropFile, Encoding, Format};
 use max_door::runner::{self, Console, Limits, Outcome, Socket};
 use max_store::users::{self, User};
@@ -189,7 +190,7 @@ impl Session<'_> {
                     .is_none_or(|deadline| Instant::now() < deadline)),
             Err(error) if error.is::<ProgramEndedCall>() => Err(error),
             Err(error) => {
-                tracing::warn!(command = kind.keyword(), %error, "native door failed");
+                tracing::warn!(command = kind.keyword(), error = %format_args!("{error:#}"), "external door failed");
                 io.prompt(
                     &login.displays,
                     StringId::DoorFailed,
@@ -222,11 +223,27 @@ impl Session<'_> {
         Ok(())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one scope retains the socket and drop file through process exit"
-    )]
     async fn launch_door<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        profile: &DoorProfile,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        match &profile.mode {
+            DoorMode::Dosbox(guest) => self
+                .launch_dosbox(login, io, user, profile, guest)
+                .await
+                .with_context(|| format!("DOSBox-X profile {}", profile.name)),
+            _ => self.launch_native(login, io, user, profile).await,
+        }
+    }
+
+    async fn launch_native<R, W>(
         &self,
         login: &Login,
         io: &mut LoginIo<R, W>,
@@ -245,14 +262,10 @@ impl Session<'_> {
             deadline,
             idle: Some(io.idle_timeout),
         };
-        let transport = match io.transport {
-            Transport::Local => None,
-            Transport::Telnet => Some(dropfile::Transport::Telnet),
-            Transport::RLogin => Some(dropfile::Transport::Rlogin),
-            Transport::Ssh => Some(dropfile::Transport::Ssh),
-        };
-        let format = drop_format(profile.drop);
-        if profile.mode == DoorMode::Telnet && matches!(format, Some(Format::Ini { .. })) {
+        let transport = door_transport(io.transport);
+        if profile.mode == DoorMode::Telnet
+            && matches!(drop_format(profile.drop), Some(Format::Ini { .. }))
+        {
             ensure!(
                 transport.is_none_or(|link| link == dropfile::Transport::Telnet),
                 "DOORDROP.INI Telnet mode requires a Telnet caller"
@@ -284,7 +297,6 @@ impl Session<'_> {
             program.display()
         );
 
-        let now = Timestamp::now();
         let remaining = deadline.saturating_duration_since(Instant::now());
         let mut values = self.command_values(login, user, remaining);
         if profile.share.contains(&DoorShare::RealName) {
@@ -300,53 +312,15 @@ impl Session<'_> {
         command.env_remove("BBSDEV_DRP").env_remove("DOORDROP_INI");
 
         let term = terminal(io, user, socket.is_none());
-        let dropfile = if let Some(format) = format {
-            let user_id = user.id;
-            let key = if matches!(format, Format::Bbsdev | Format::Ini { .. }) {
-                login
-                    .database
-                    .read_async(move |db| users::door_key(db, user_id))
-                    .await?
-            } else {
-                String::new()
-            };
-            let data = dropfile::Session {
-                board: dropfile::Board {
-                    software: concat!("Maximus ", env!("CARGO_PKG_VERSION")),
-                    name: &self.system.bbs_name,
-                    sysop: &self.system.sysop_name,
-                    nodes: self.system.doors.nodes,
-                    qwk_id: Some(self.system.preferences.packet_id()),
-                    door_code: (!profile.name.is_empty()).then_some(&profile.name),
-                    door_name: None,
-                },
-                caller: self.door_caller(login, user, &key, io, profile)?,
-                terminal: term.clone(),
-                node: self.node,
-                transport,
-                now,
-                zone: TimeZone::system(),
-                deadline: Some(now.checked_add(SignedDuration::try_from(remaining)?)?),
-                idle_limit: u32::try_from(io.idle_timeout.as_secs()).ok(),
-                local_display: false,
-            };
-            let prepared = dropfile::Prepared::new(format, mode, &data)?;
-            let paths = self.system.paths.clone();
-            let temp = self.system.doors.temp.clone();
-            let node = self.node;
-            let file: DropFile = tokio::task::spawn_blocking(move || {
-                let path = paths.resolve(&temp)?.join(format!("node-{node}"));
-                Ok::<_, anyhow::Error>(prepared.write(&path)?)
-            })
-            .await??;
+        let size = term.size;
+        let caller_encoding = term.caller_encoding.unwrap_or(term.encoding);
+        let dropfile = self.drop_file(login, io, user, profile, mode).await?;
+        if let Some(file) = &dropfile {
             file.configure(&mut command);
             if let Some(parent) = file.path().parent() {
                 command.current_dir(parent);
             }
-            Some(file)
-        } else {
-            None
-        };
+        }
         let path = dropfile
             .as_ref()
             .map(|file| file.path().to_str().context("drop path is not UTF-8"))
@@ -357,9 +331,6 @@ impl Session<'_> {
                 .iter()
                 .map(|arg| expand_door(arg, &values, path)),
         );
-        let size = term.size;
-        let caller_encoding = term.caller_encoding.unwrap_or(term.encoding);
-
         tracing::info!(door = %profile.name, program = %program.display(), "running native door");
         let _binary = io.control.as_ref().map(max_net::Control::binary_mode);
         let input = io.keys.raw_input();
@@ -380,13 +351,139 @@ impl Session<'_> {
             ))
             .await?
         };
-        match outcome {
-            Outcome::Exit(status) if status.success() => Ok(()),
-            Outcome::Exit(status) => bail!("{} exited with {status}", program.display()),
-            Outcome::Idle => Err(ProgramEndedCall::Idle.into()),
-            Outcome::Hangup => Err(ProgramEndedCall::Hangup.into()),
-            Outcome::Deadline => Ok(()),
+        door_outcome(&outcome, &program)
+    }
+
+    async fn launch_dosbox<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        profile: &DoorProfile,
+        guest: &DosboxDoor,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        ensure!(
+            io.transport != Transport::Local,
+            "DOSBox-X doors require a remote caller"
+        );
+        let deadline = io
+            .mex
+            .deadline
+            .context("missing authenticated call deadline")?;
+        let mode = DoorIo::LegacyCom {
+            port: guest.port,
+            rate: dosbox::RATE,
+            fossil: false,
+        };
+        let drop = self
+            .drop_file(login, io, user, profile, mode)
+            .await?
+            .context("DOSBox-X requires a legacy drop file")?;
+        let path = dosbox::guest_drop(&drop)?;
+        let mut values = self.command_values(
+            login,
+            user,
+            deadline.saturating_duration_since(Instant::now()),
+        );
+        values.speed = dosbox::RATE.get();
+        if profile.share.contains(&DoorShare::RealName) {
+            values.other.insert('r', user.name.clone());
         }
+        let args = profile
+            .args
+            .iter()
+            .map(|arg| expand_door(arg, &values, Some(&path)))
+            .collect::<Vec<_>>();
+        let paths = self.system.paths.clone();
+        let emulator = profile.program.clone();
+        let guest = guest.clone();
+        let (_drop, launch, emulator) = tokio::task::spawn_blocking(move || {
+            let emulator = paths
+                .resolve_existing(&emulator)
+                .context("locate the configured DOSBox-X executable")?;
+            let game = paths
+                .resolve_existing(&guest.directory)
+                .context("locate the DOS door's persistent data directory")?;
+            let directory = max_paths::SysPath::new(&game)?;
+            let program = directory
+                .resolve_existing(&guest.program)
+                .context("locate the configured DOS guest program")?;
+            ensure!(program.is_file(), "the DOS guest program is not a file");
+            let launch = dosbox::Launch::prepare(
+                &emulator,
+                &game,
+                &drop,
+                guest.port,
+                &guest.program,
+                &args,
+            )?;
+            Ok::<_, anyhow::Error>((drop, launch, emulator))
+        })
+        .await??;
+        tracing::info!(door = %profile.name, program = %emulator.display(), "running DOSBox-X door");
+        door_outcome(&launch.run(deadline).await?, &emulator)
+    }
+
+    async fn drop_file<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        profile: &DoorProfile,
+        mode: DoorIo,
+    ) -> Result<Option<DropFile>> {
+        let Some(format) = drop_format(profile.drop) else {
+            return Ok(None);
+        };
+        let user_id = user.id;
+        let key = if matches!(format, Format::Bbsdev | Format::Ini { .. }) {
+            login
+                .database
+                .read_async(move |db| users::door_key(db, user_id))
+                .await?
+        } else {
+            String::new()
+        };
+        let now = Timestamp::now();
+        let remaining = io
+            .mex
+            .deadline
+            .context("missing authenticated call deadline")?
+            .saturating_duration_since(Instant::now());
+        let data = dropfile::Session {
+            board: dropfile::Board {
+                software: concat!("Maximus ", env!("CARGO_PKG_VERSION")),
+                name: &self.system.bbs_name,
+                sysop: &self.system.sysop_name,
+                nodes: self.system.doors.nodes,
+                qwk_id: Some(self.system.preferences.packet_id()),
+                door_code: (!profile.name.is_empty()).then_some(&profile.name),
+                door_name: None,
+            },
+            caller: self.door_caller(login, user, &key, io, profile)?,
+            terminal: terminal(io, user, matches!(mode, DoorIo::Local | DoorIo::Stdio)),
+            node: self.node,
+            transport: door_transport(io.transport),
+            now,
+            zone: TimeZone::system(),
+            deadline: Some(now.checked_add(SignedDuration::try_from(remaining)?)?),
+            idle_limit: u32::try_from(io.idle_timeout.as_secs()).ok(),
+            local_display: false,
+        };
+        let prepared = dropfile::Prepared::new(format, mode, &data)?;
+        let paths = self.system.paths.clone();
+        let temp = self.system.doors.temp.clone();
+        let node = self.node;
+        let file = tokio::task::spawn_blocking(move || {
+            let path = paths.resolve(&temp)?.join(format!("node-{node}"));
+            Ok::<_, anyhow::Error>(prepared.write(&path)?)
+        })
+        .await??;
+        Ok(Some(file))
     }
 
     pub(super) fn command_values(
@@ -530,6 +627,25 @@ fn drop_format(drop: DoorDrop) -> Option<Format> {
             utf8: drop == DoorDrop::IniUtf8,
         },
     })
+}
+
+fn door_transport(transport: Transport) -> Option<dropfile::Transport> {
+    match transport {
+        Transport::Local => None,
+        Transport::Telnet => Some(dropfile::Transport::Telnet),
+        Transport::RLogin => Some(dropfile::Transport::Rlogin),
+        Transport::Ssh => Some(dropfile::Transport::Ssh),
+    }
+}
+
+fn door_outcome(outcome: &Outcome, program: &Path) -> Result<()> {
+    match outcome {
+        Outcome::Exit(status) if status.success() => Ok(()),
+        Outcome::Exit(status) => bail!("{} exited with {status}", program.display()),
+        Outcome::Idle => Err(ProgramEndedCall::Idle.into()),
+        Outcome::Hangup => Err(ProgramEndedCall::Hangup.into()),
+        Outcome::Deadline => Ok(()),
+    }
 }
 
 fn terminal<'a, R, W>(io: &'a LoginIo<R, W>, user: &User, console: bool) -> dropfile::Terminal<'a> {

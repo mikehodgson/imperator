@@ -45,6 +45,10 @@ mod native_doors;
 #[path = "fixtures/external_transfers.rs"]
 mod external_transfers;
 
+#[cfg(feature = "test-drivers")]
+#[path = "fixtures/dosbox_doors.rs"]
+mod dosbox_doors;
+
 #[tokio::test]
 async fn scheduled_command_and_both_toss_directions_dispatch_once_across_restart() {
     let root = system();

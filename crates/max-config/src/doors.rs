@@ -1,4 +1,6 @@
-//! Native door profiles and per-door disclosure settings.
+//! Door profiles and per-door disclosure settings.
+
+use std::num::NonZeroU8;
 
 use crate::{
     Diagnostic, Directive, DisplayFileKeyword, ParsedSetting, SessionKeyword, Severity, Token,
@@ -19,7 +21,7 @@ pub fn hook(setting: &ParsedSetting<SessionKeyword>) -> Option<(DisplayFileKeywo
 }
 
 /// Door-facing I/O for a remote caller.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DoorMode {
     /// PTY or `ConPTY`.
     Stdio,
@@ -27,6 +29,19 @@ pub enum DoorMode {
     Socket,
     /// Inherited socket with Telnet framing.
     Telnet,
+    /// External DOSBox-X with a virtual serial port.
+    Dosbox(DosboxDoor),
+}
+
+/// Guest command and persistent data for a DOSBox-X profile.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DosboxDoor {
+    /// Host directory mounted as the guest's C: drive.
+    pub directory: String,
+    /// Emulated serial port, one-based.
+    pub port: NonZeroU8,
+    /// DOS-relative executable or batch file under C:.
+    pub program: String,
 }
 
 /// Door drop-file selection.
@@ -74,12 +89,52 @@ pub struct DoorProfile {
     pub mode: DoorMode,
     /// Selected drop file.
     pub drop: DoorDrop,
-    /// Executable resolved with the system path rules.
+    /// Native executable or DOSBox-X executable resolved with the system path rules.
     pub program: String,
     /// Individual argument templates.
     pub args: Vec<String>,
     /// Personal fields this door is allowed to see.
     pub share: Vec<DoorShare>,
+}
+
+fn parse_mode<'a>(mode: &Token, args: &'a [Token]) -> Result<(DoorMode, &'a [Token]), Diagnostic> {
+    let error = |token: &Token, message: &str| Diagnostic {
+        location: token.location.clone(),
+        severity: Severity::Error,
+        message: message.to_owned(),
+    };
+    let native = match mode.text.to_ascii_lowercase().as_str() {
+        "stdio" => DoorMode::Stdio,
+        "socket" => DoorMode::Socket,
+        "telnet" => DoorMode::Telnet,
+        "dosbox" => {
+            let [directory, port, guest, args @ ..] = args else {
+                return Err(error(
+                    mode,
+                    "expected DOSBox-X executable, door directory, COM port (1-4), and guest command",
+                ));
+            };
+            let port = port
+                .text
+                .parse::<NonZeroU8>()
+                .ok()
+                .filter(|port| port.get() <= 4)
+                .ok_or_else(|| error(port, "expected DOSBox COM port 1-4"))?;
+            if directory.text.is_empty() || guest.text.is_empty() {
+                return Err(error(mode, "empty DOSBox directory or guest command"));
+            }
+            return Ok((
+                DoorMode::Dosbox(DosboxDoor {
+                    directory: directory.text.clone(),
+                    port,
+                    program: guest.text.clone(),
+                }),
+                args,
+            ));
+        }
+        _ => return Err(error(mode, "expected stdio, socket, telnet, or dosbox")),
+    };
+    Ok((native, args))
 }
 
 pub(crate) fn apply(
@@ -107,12 +162,7 @@ pub(crate) fn apply(
             {
                 return Err(error(Some(name), "duplicate door profile name"));
             }
-            let mode = match mode.text.to_ascii_lowercase().as_str() {
-                "stdio" => DoorMode::Stdio,
-                "socket" => DoorMode::Socket,
-                "telnet" => DoorMode::Telnet,
-                _ => return Err(error(Some(mode), "expected stdio, socket, or telnet")),
-            };
+            let (mode, args) = parse_mode(mode, args)?;
             let drop = match file.text.to_ascii_lowercase().as_str() {
                 "none" => DoorDrop::None,
                 "door.sys" => DoorDrop::DoorSys,
@@ -124,10 +174,16 @@ pub(crate) fn apply(
                 "doordrop-utf8" => DoorDrop::IniUtf8,
                 _ => return Err(error(Some(file), "unknown drop file format")),
             };
-            let supported = match drop {
-                DoorDrop::Door32 => mode == DoorMode::Telnet,
-                DoorDrop::Bbsdev => mode != DoorMode::Telnet,
-                DoorDrop::DoorSys | DoorDrop::Dorinfo | DoorDrop::Chain => mode == DoorMode::Stdio,
+            let supported = match (&mode, drop) {
+                (DoorMode::Dosbox(_), DoorDrop::DoorSys | DoorDrop::Dorinfo | DoorDrop::Chain) => {
+                    true
+                }
+                (DoorMode::Dosbox(_), _) => false,
+                (mode, DoorDrop::Door32) => *mode == DoorMode::Telnet,
+                (mode, DoorDrop::Bbsdev) => *mode != DoorMode::Telnet,
+                (mode, DoorDrop::DoorSys | DoorDrop::Dorinfo | DoorDrop::Chain) => {
+                    *mode == DoorMode::Stdio
+                }
                 _ => true,
             };
             if !supported {
