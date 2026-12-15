@@ -138,6 +138,17 @@ impl<T: Terminal> TerminalIntrinsics<T> {
         }
     }
 
+    pub(super) fn output(
+        &mut self,
+        call: &HostCall<'_, '_>,
+        bytes: Vec<u8>,
+    ) -> Result<(), VmError> {
+        if self.output_mask & 2 == 0 {
+            self.done(call, Request::Output(bytes))?;
+        }
+        Ok(())
+    }
+
     /// Dispatches a terminal import, returning false for names in other groups.
     ///
     /// # Errors
@@ -157,9 +168,7 @@ impl<T: Terminal> TerminalIntrinsics<T> {
             _ => None,
         };
         if let Some(output) = output {
-            if self.output_mask & 2 == 0 {
-                self.done(call, Request::Output(output))?;
-            }
+            self.output(call, output)?;
             return Ok(true);
         }
         match name {

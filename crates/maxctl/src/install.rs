@@ -38,6 +38,7 @@ const DIRECTORIES: &[&str] = &[
     "File/Uploads",
 ];
 const CONTROL_FILES: &[(&str, &str)] = &[
+    ("M/maxv4.mh", max_mex::V4_HEADER),
     ("access.ctl", include_str!("templates/access.ctl")),
     ("msgarea.ctl", include_str!("templates/msgarea.ctl")),
     ("filearea.ctl", include_str!("templates/filearea.ctl")),

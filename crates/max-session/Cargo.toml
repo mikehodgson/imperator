@@ -16,12 +16,13 @@ max-core.workspace = true
 max-mex.workspace = true
 max-paths.workspace = true
 max-store.workspace = true
+max-term.workspace = true
 max-xfer.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["process", "rt", "time"] }
-zip.workspace = true
 tracing.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

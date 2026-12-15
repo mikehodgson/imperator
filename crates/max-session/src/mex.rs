@@ -11,6 +11,7 @@ use max_store::{
 };
 
 mod arguments;
+pub mod extensions;
 pub mod files;
 pub mod misc;
 pub mod registry;
