@@ -513,8 +513,8 @@ Installable artifacts for both platforms.
 |---|---|---|---|---|
 | M12-E01-S01 | Windows Service | [#141](https://github.com/mikehodgson/maximus4/issues/141) | M3-E03-S01 | REQ-NFR-06 |
 | M12-E01-S02 | systemd unit | [#142](https://github.com/mikehodgson/maximus4/issues/142) | M3-E03-S01 | REQ-NFR-06 |
-| M12-E01-S03 | Release workflow | [#143](https://github.com/mikehodgson/maximus4/issues/143) | M0-E01-S03 | REQ-NFR-06, REQ-NFR-01 |
-| M12-E01-S04 | Windows installer and Linux packages | [#144](https://github.com/mikehodgson/maximus4/issues/144) | M12-E01-S01, M12-E01-S02, M12-E01-S03, M3-E04-S02, M5-E03-S01, M6-E02-S01, M7-E03-S01 | REQ-INST-06, REQ-INST-04, REQ-NFR-06 |
+| M12-E01-S03 | Release workflow | [#143](https://github.com/mikehodgson/maximus4/issues/143) | M0-E01-S03, M5-E03-S01, M9-E03-S03 | REQ-NFR-06, REQ-NFR-01, REQ-INST-01, REQ-INST-02 |
+| M12-E01-S04 | Windows installer and Linux packages | [#144](https://github.com/mikehodgson/maximus4/issues/144) | M12-E01-S01, M12-E01-S02, M12-E01-S03, M3-E04-S02, M5-E03-S01, M6-E02-S01, M7-E03-S01 | REQ-INST-06, REQ-INST-01, REQ-INST-04, REQ-NFR-06 |
 
 ### M12-E02 Security and performance [#189](https://github.com/mikehodgson/maximus4/issues/189)
 
@@ -535,5 +535,5 @@ Sysop-facing docs.
 |---|---|---|---|---|
 | M12-E03-S01 | Migration guide (v3 to v4) | [#149](https://github.com/mikehodgson/maximus4/issues/149) | M2-E03-S06 | REQ-COMPAT-01, REQ-INST-05 |
 | M12-E03-S02 | Configuration reference | [#150](https://github.com/mikehodgson/maximus4/issues/150) | M1-E05-S01 | REQ-COMPAT-02 |
-| M12-E03-S03 | Final compatibility audit | [#151](https://github.com/mikehodgson/maximus4/issues/151) | M12-E03-S01, M12-E03-S04, M9-E03-S04, M11-E03-S04, M11-E05-S03, M10-E01-S04, M10-E02-S04 | REQ-COMPAT-01 |
+| M12-E03-S03 | Final compatibility audit | [#151](https://github.com/mikehodgson/maximus4/issues/151) | M12-E03-S01, M12-E03-S04, M9-E03-S04, M11-E03-S04, M11-E05-S03, M10-E01-S04, M10-E02-S04 | REQ-COMPAT-01, REQ-INST-04 |
 | M12-E03-S04 | Installation guide (fresh install) | [#223](https://github.com/mikehodgson/maximus4/issues/223) | M12-E01-S04 | REQ-INST-01, REQ-INST-03, REQ-INST-04, REQ-INST-06 |

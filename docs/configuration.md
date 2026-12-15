@@ -18,11 +18,19 @@ RIP clients get a graphical lobby heading and the same access-filtered menu
 options as ANSI and TTY clients.
 
 The starter areas are `GENERAL` for local discussion, `SYSOP` for private
-comments to the operator, and `UPLOADS` under `File\Uploads`. Message reading
-and posting, file browsing and transfers, and live chat are not offered
-until their runtime handlers are available. The installed `protocol.ctl`
-lists the built-in transfer protocols for reference; only external drivers
-need active `Protocol` sections.
+comments to the operator, and `UPLOADS` under `File\Uploads`. The message and
+file desks offer reading, posting, browsing, and transfers using the installed
+areas. The installed `protocol.ctl` lists the built-in transfer protocols
+for reference; only external drivers need active `Protocol` sections.
+
+The starter assets are editable. `menus.ctl` and `language.ctl` select the
+menus and `Lang\english.mad` directly; neither needs a legacy compiler.
+`Misc\Bad_Pwd` is the default final failed-sign-in screen, supplied as
+`.mec` and `.mer` with compiled TTY, ANSI, and RIP versions. The chat and
+help menu's **Access classes** option runs `M\Class.vm`, built by setup from
+the installed `M\Class.mex`. To rebuild an edited `.mex` or `.mec`, use
+`max-tools mex` or `max-tools mecca`. See
+[v3 layout](v3-reference/install-layout.md) for the legacy content roles.
 
 To keep an existing v3 system instead, follow the
 [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init).

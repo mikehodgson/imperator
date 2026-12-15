@@ -79,8 +79,12 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         "filearea.ctl",
         "msgarea.ctl",
         "menus.ctl",
+        "language.ctl",
         "protocol.ctl",
         "M/maxv4.mh",
+        "M/Class.mex",
+        "Misc/Bad_Pwd.mec",
+        "Misc/Bad_Pwd.mer",
     ] {
         let text = fs::read_to_string(system.join(file)).unwrap();
         assert!(text.contains("SPDX-License-Identifier: MIT"));
@@ -120,6 +124,7 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     check_signup_and_login(&daemon).await;
     check_menu_snapshots(&daemon, secret).await;
     check_key_editor(&system);
+    check_failed_password_display(&daemon).await;
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
@@ -309,6 +314,7 @@ fn check_installed_displays(system: &Path) {
         ("DayLimit", "Misc"),
         ("NotFound", "Misc"),
         ("BadLogon", "Misc"),
+        ("Bad_Pwd", "Misc"),
         ("Contents", "Hlp"),
         ("Main", "Hlp"),
     ] {
@@ -558,7 +564,50 @@ async fn check_signup_and_login(daemon: &Daemon) {
     read_until(&mut caller, "Select an option: ").await;
     caller.write_all(b"f\r").await.unwrap();
     let files = read_until(&mut caller, "Select an option: ").await;
-    assert!(files.contains("About file areas"));
+    for option in ["About file areas", "Download files", "Upload files"] {
+        assert!(files.contains(option), "{files}");
+    }
+    caller.write_all(b"b\r").await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+    caller.write_all(b"h\r").await.unwrap();
+    let help = read_until(&mut caller, "Select an option: ").await;
+    assert!(help.contains("Access classes"), "{help}");
+    caller.write_all(b"l\r").await.unwrap();
+    let classes = read_until(&mut caller, "Select an option: ").await;
+    for class in ["Normal", "Sysop"] {
+        assert!(
+            classes.contains(&format!(
+                "{class}: 45 minutes per call, 60 minutes per day."
+            )),
+            "{classes}"
+        );
+    }
+}
+
+async fn check_failed_password_display(daemon: &Daemon) {
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let mut caller = TcpStream::connect(address).await.unwrap();
+    read_until(&mut caller, "Name: ").await;
+    caller.write_all(b"Test Operator\r").await.unwrap();
+    read_until(&mut caller, "Password: ").await;
+    for _ in 0..4 {
+        caller.write_all(b"incorrect-password\r").await.unwrap();
+        read_until(&mut caller, "Password: ").await;
+    }
+    caller.write_all(b"incorrect-password\r").await.unwrap();
+    let mut output = Vec::new();
+    tokio::time::timeout(Duration::from_secs(15), caller.read_to_end(&mut output))
+        .await
+        .unwrap()
+        .unwrap();
+    let output = String::from_utf8_lossy(&output);
+    assert!(output.contains("Sign-in attempts exhausted."), "{output}");
+    assert!(
+        output.contains("Never include your current or proposed password"),
+        "{output}"
+    );
+    assert!(!output.contains("incorrect-password"), "{output}");
+    assert!(!output.contains("Select an option: "), "{output}");
 }
 
 async fn read_until(stream: &mut TcpStream, needle: &str) -> String {

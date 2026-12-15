@@ -61,6 +61,8 @@ Menu FILE
     File_Locate "" "L Locate files"
     File_View "" "V View text or archive"
     File_Tag "" "G Download queue"
+    File_Download "" "D Download files"
+    File_Upload "" "U Upload files"
     Return "" "B Back to lobby"
 End Menu
 
@@ -89,6 +91,7 @@ Menu CHAT
     Chat_CB "" "C Join a CB channel"
     Chat_Toggle "" "T Toggle chat availability"
     Display_File Hlp\Contents "" "H Getting started"
+    Mex M\Class "" "L Access classes"
     Return "" "B Back to lobby"
 End Menu
 

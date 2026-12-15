@@ -36,22 +36,25 @@ ac = [
 id = "M12-E01-S03"
 title = "Release workflow"
 summary = "GitHub Actions on tag: build Windows x64 (MSVC) and Linux x86_64 (gnu and musl), run tests, and attach zip/tar.gz archives with checksums to a GitHub release."
-reqs = ["REQ-NFR-06", "REQ-NFR-01"]
+reqs = ["REQ-NFR-06", "REQ-NFR-01", "REQ-INST-01", "REQ-INST-02"]
 v3 = []
-deps = ["M0-E01-S03"]
+deps = ["M0-E01-S03", "M5-E03-S01", "M9-E03-S03"]
 ac = [
   "A dry-run tag produces artifacts",
+  "Use the same archive smoke test on the tag builds: extract each archive away from the checkout, initialize an empty system with the packaged tools, validate its configuration and installed assets, and start and stop its packaged daemon",
+  "Each distribution supplies the original, editable starter control/menu, MECCA/help, RIP, language, and MEX assets and can install their required runtime forms offline; no v3 fixtures, binaries, or operator data are shipped",
 ]
 
 [[milestone.epic.story]]
 id = "M12-E01-S04"
 title = "Windows installer and Linux packages"
 summary = "A Windows installer (MSI) and Linux .deb and .rpm packages. A fresh installation is the default: they run `maxctl init` with platform paths and register the service. When they find a v3 system, they offer the upgrade path instead (M3-E04-S02)."
-reqs = ["REQ-INST-06", "REQ-INST-04", "REQ-NFR-06"]
+reqs = ["REQ-INST-06", "REQ-INST-01", "REQ-INST-04", "REQ-NFR-06"]
 v3 = []
 deps = ["M12-E01-S01", "M12-E01-S02", "M12-E01-S03", "M3-E04-S02", "M5-E03-S01", "M6-E02-S01", "M7-E03-S01"]
 ac = [
   "CI installs each package on a clean runner, and an E2E test logs in as a new user, posts a message, and downloads a file",
+  "MSI, .deb, and .rpm expose the same editable starter assets and working menu, display (including failed login), language, and MEX defaults as the extracted archives",
   "Uninstall leaves the system directory and database in place",
   "The upgrade path is offered when the installer finds the fixture v3 system",
 ]
@@ -141,11 +144,12 @@ ac = [
 id = "M12-E03-S03"
 title = "Final compatibility audit"
 summary = "Walk docs/compatibility.md: every v3 artifact and menu command is either supported (with a test link) or explicitly documented as not supported. Every docs/v3-reference page is VERIFIED."
-reqs = ["REQ-COMPAT-01"]
+reqs = ["REQ-COMPAT-01", "REQ-INST-04"]
 v3 = ["max/option.h"]
 deps = ["M12-E03-S01", "M12-E03-S04", "M9-E03-S04", "M11-E03-S04", "M11-E05-S03", "M10-E01-S04", "M10-E02-S04"]
 ac = [
   "No TODO rows remain in the matrix",
+  "Audit stock v3 release content by workflow: account for each default menu, script, display/help, language, and referenced asset with an original equivalent, a native v4 replacement, or a documented exception, and verify in-scope paths on a fresh packaged system",
 ]
 
 [[milestone.epic.story]]

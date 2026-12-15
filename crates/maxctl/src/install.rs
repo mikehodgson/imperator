@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail, ensure};
 use clap::Args;
+use max_mex::compiler;
 use max_store::Database;
 use max_store::password::PasswordHash;
 use max_store::users::{self, User};
@@ -43,6 +44,7 @@ const CONTROL_FILES: &[(&str, &str)] = &[
     ("msgarea.ctl", include_str!("templates/msgarea.ctl")),
     ("filearea.ctl", include_str!("templates/filearea.ctl")),
     ("menus.ctl", include_str!("templates/menus.ctl")),
+    ("language.ctl", include_str!("templates/language.ctl")),
     ("protocol.ctl", include_str!("templates/protocol.ctl")),
 ];
 
@@ -209,6 +211,12 @@ pub(crate) fn run(options: Init) -> Result<()> {
     for &(file, text) in CONTROL_FILES {
         write_new(&directory.join(file), text.as_bytes())?;
     }
+    let mex_directory = directory.join("M");
+    let source = mex_directory.join("Class.mex");
+    write_new(&source, include_bytes!("content/M/Class.mex"))?;
+    let image = compiler::compile(&source, &mex_directory, compiler::Options::default())
+        .with_context(|| format!("could not compile default MEX script {}", source.display()))?;
+    write_new(&source.with_extension("vm"), &image)?;
     let database = directory.join(DATABASE);
     write_new(&database, b"")?;
     let db = Database::open(database)?;
