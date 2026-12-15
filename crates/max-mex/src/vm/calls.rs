@@ -71,6 +71,23 @@ pub struct HostCall<'vm, 'program> {
 }
 
 impl HostCall<'_, '_> {
+    /// Gets a reference to a named global of exactly `size` bytes, if declared.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VmError::Global`] for an incorrectly sized global, or an
+    /// address error if its address is not representable.
+    pub fn global_reference(&self, name: &str, size: usize) -> Result<Option<Reference>, VmError> {
+        let Some(&(start, end)) = self.vm.globals.get(name) else {
+            return Ok(None);
+        };
+        if end - start != size {
+            return Err(VmError::Global(name.to_owned()));
+        }
+        let offset = u32::try_from(start).map_err(|_| VmError::Address)?;
+        Ok(Some(Reference(address(0, 0, offset))))
+    }
+
     /// Reads and consumes the next argument, nearest to the callee first.
     ///
     /// # Errors
