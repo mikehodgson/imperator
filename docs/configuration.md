@@ -80,7 +80,7 @@ The configured `Task` selects a system-directory `events%02x.bbs` file
 in `System Section` for each nonzero `exit=` value you want to use:
 
 ```text
-Event Action 10 backup shared command bin/backup --mode daily
+Event Action 10 backup shared command bin/backup.exe --mode daily
 Event Action 20 inbound exclusive maxtoss in
 Event Action 21 outbound exclusive maxtoss out bin/my-tosser
 Event Action 30 pack exclusive maintenance
@@ -94,6 +94,34 @@ that day. Calls warn of the event within their last five minutes at a prompt.
 Unmapped errorlevels are logged but do not limit calls. `bells=` paging
 windows continue to work independently. See
 [ADR-0014](decisions/0014-named-scheduled-actions.md).
+
+Jobs run one at a time in start order, in the system directory under the
+daemon's account. Commands receive literal arguments and no stdin. Use an
+executable resolved through the system's configured paths (`.exe` on Windows;
+use the native filename on Linux). Commands that do not exit within one hour
+are terminated and failures are logged. Exclusive jobs prevent new calls
+throughout their configured window, and until the job finishes even if it runs
+longer. Keep the executable in the foreground until its work is done; the
+scheduler does not track detached processes. The local admin endpoint remains
+available.
+
+`maxtoss in` and `maxtoss out` invoke the `max-tools` executable installed
+beside `maxd`, or the specified compatible replacement, with
+`maxtoss <in|out> --system <entry-control-file>`. The scheduler supports both
+directions now; the built-in FTN tosser is tracked in
+[M11-E03-S03](https://github.com/mikehodgson/maximus4/issues/138).
+
+`maintenance` packs configured SQLite message areas and renumbers messages
+without changing UIDs or last-read pointers. `Renum Max` keeps the newest
+messages by number, and `Renum Days` prunes older messages by arrival time
+(or written time if no arrival time is available). Zero or omitted limits
+disable that kind of pruning. Undated messages are not expired by age.
+
+On startup, only still-open windows are eligible for catch-up. Existing
+SQLite run claims prevent repeats on the same local date, including after
+a failed job. Avoid reordering event lines mid-day: their positions identify
+run claims. Review the daemon log before manually retrying an action. Restart
+`maxd` after editing the event file or mappings.
 
 ## Example
 

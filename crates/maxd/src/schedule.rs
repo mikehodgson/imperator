@@ -1,20 +1,32 @@
 //! Task event files and their local-calendar occurrences.
 
-use std::{io, time::Duration};
+use std::{
+    io,
+    sync::{Mutex, PoisonError},
+    time::Duration,
+};
 
 use anyhow::{Context, Result};
 use jiff::{Timestamp, ZonedDateTime, civil::Date, tz::TimeZone};
 use max_config::{Event, EventAction, EventFile, EventTime};
 use max_paths::SysPath;
+use tokio::{
+    sync::{RwLock, RwLockReadGuard},
+    time::Instant,
+};
 
 #[derive(Default)]
 pub(crate) struct Schedule {
     events: Vec<Event>,
     actions: Vec<EventAction>,
+    loaded_at: Option<Timestamp>,
+    checked: Mutex<Option<Timestamp>>,
+    pub(crate) callers: RwLock<()>,
 }
 
 pub(crate) struct Occurrence<'a> {
     pub(crate) index: usize,
+    pub(crate) day: Date,
     pub(crate) action: &'a EventAction,
     pub(crate) start: Timestamp,
     pub(crate) end: Option<Timestamp>,
@@ -24,6 +36,11 @@ impl Occurrence<'_> {
     pub(crate) fn active(&self, now: Timestamp) -> bool {
         self.start <= now && self.end.is_some_and(|end| now < end)
     }
+}
+
+pub(crate) struct Admission<'a> {
+    _guard: RwLockReadGuard<'a, ()>,
+    pub(crate) deadline: Option<Instant>,
 }
 
 impl Schedule {
@@ -50,7 +67,64 @@ impl Schedule {
         Ok(Self {
             events: file.events,
             actions: actions.to_vec(),
+            loaded_at: Some(Timestamp::now()),
+            ..Self::default()
         })
+    }
+
+    pub(crate) fn enabled(&self) -> bool {
+        !self.events.is_empty() && !self.actions.is_empty()
+    }
+
+    pub(crate) fn admit(&self) -> Result<Option<Admission<'_>>> {
+        let started = Instant::now();
+        self.admit_at(&ZonedDateTime::now(), started)
+    }
+
+    fn admit_at(&self, now: &ZonedDateTime, started: Instant) -> Result<Option<Admission<'_>>> {
+        let Ok(guard) = self.callers.try_read() else {
+            return Ok(None);
+        };
+        let limit = self.exclusive_limit(now)?;
+        if limit == Some(Duration::ZERO)
+            || (self.actions.iter().any(|action| action.exclusive)
+                && self.due(now)?.iter().any(|job| job.action.exclusive))
+        {
+            return Ok(None);
+        }
+        Ok(Some(Admission {
+            _guard: guard,
+            deadline: limit.map(|remaining| started + remaining),
+        }))
+    }
+
+    pub(crate) fn finish_scan(&self, now: Timestamp) {
+        *self.checked.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
+    }
+
+    pub(crate) fn due(&self, now: &ZonedDateTime) -> Result<Vec<Occurrence<'_>>> {
+        let checked = *self.checked.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = now.timestamp();
+        let mut jobs = Vec::new();
+        // Include yesterday for a scan crossing midnight (or a DST shift at midnight).
+        for day in [now.date().yesterday()?, now.date()] {
+            jobs.extend(
+                self.on_day(day, now.time_zone())?
+                    .into_iter()
+                    .filter(|job| {
+                        job.start <= at
+                            && checked.map_or_else(
+                                || {
+                                    let loaded = self.loaded_at.unwrap_or(at);
+                                    job.start >= loaded || job.active(loaded) || job.active(at)
+                                },
+                                |last| last < job.start,
+                            )
+                    }),
+            );
+        }
+        jobs.sort_unstable_by_key(|job| (job.start, job.day, job.index));
+        Ok(jobs)
     }
 
     pub(crate) fn yell_window(&self, now: &ZonedDateTime) -> Option<&Event> {
@@ -86,6 +160,7 @@ impl Schedule {
             };
             jobs.push(Occurrence {
                 index: event.number,
+                day: date,
                 action,
                 start,
                 end,
@@ -102,6 +177,13 @@ impl Schedule {
             return Ok(None);
         }
         let timestamp = now.timestamp();
+        if self
+            .on_day(now.date().yesterday()?, now.time_zone())?
+            .iter()
+            .any(|job| job.action.exclusive && job.active(timestamp))
+        {
+            return Ok(Some(Duration::ZERO));
+        }
         for date in now.date().series(jiff::Span::new().days(1)).take(8) {
             let jobs = self.on_day(date, now.time_zone())?;
             if jobs
@@ -157,6 +239,7 @@ mod tests {
         Schedule {
             events: file.events,
             actions: actions.to_vec(),
+            ..Schedule::default()
         }
     }
 
@@ -211,6 +294,50 @@ mod tests {
         );
         assert!(jobs[0].active("2026-03-09T03:59:59Z".parse().unwrap()));
         assert!(!jobs[0].active(jobs[0].end.unwrap()));
+    }
+
+    #[test]
+    fn startup_catches_only_active_windows_and_running_schedule_catches_crossed_points() {
+        let schedule = schedule(
+            "Event All 00:00 exit=1\nEvent All 00:00 02:00 exit=2\n\
+             Event Sun 23:59 exit=1\nEvent Mon 01:01 exit=3",
+        );
+        let now: ZonedDateTime = "2026-07-13T01:00+00:00[UTC]".parse().unwrap();
+        let jobs = schedule.due(&now).unwrap();
+        assert_eq!(jobs.iter().map(|job| job.index).collect::<Vec<_>>(), [1]);
+        schedule.finish_scan(now.timestamp());
+        let later = "2026-07-13T01:01:01+00:00[UTC]".parse().unwrap();
+        let jobs = schedule.due(&later).unwrap();
+        assert_eq!(jobs.iter().map(|job| job.index).collect::<Vec<_>>(), [3]);
+
+        let earlier: ZonedDateTime = "2026-07-12T23:58+00:00[UTC]".parse().unwrap();
+        schedule.finish_scan(earlier.timestamp());
+        let midnight = "2026-07-13T00:00:01+00:00[UTC]".parse().unwrap();
+        let jobs = schedule.due(&midnight).unwrap();
+        assert_eq!(
+            jobs.iter().map(|job| job.index).collect::<Vec<_>>(),
+            [2, 0, 1]
+        );
+        assert_eq!(jobs[0].day, earlier.date());
+    }
+
+    #[tokio::test]
+    async fn exclusive_point_closes_admission_before_execution_and_drains_callers() {
+        let schedule = schedule("Event All 01:00 exit=1");
+        let before: ZonedDateTime = "2026-07-13T00:59:50+00:00[UTC]".parse().unwrap();
+        let after: ZonedDateTime = "2026-07-13T01:00:01+00:00[UTC]".parse().unwrap();
+        let started = Instant::now();
+        schedule.finish_scan(before.timestamp());
+        let current = schedule.admit_at(&before, started).unwrap().unwrap();
+        assert_eq!(current.deadline, Some(started + Duration::from_secs(10)));
+        assert!(schedule.admit_at(&after, started).unwrap().is_none());
+        assert!(schedule.callers.try_write().is_err());
+        drop(current);
+        let exclusive = schedule.callers.write().await;
+        schedule.finish_scan(after.timestamp());
+        assert!(schedule.admit_at(&after, started).unwrap().is_none());
+        drop(exclusive);
+        assert!(schedule.admit_at(&after, started).unwrap().is_some());
     }
 
     #[test]

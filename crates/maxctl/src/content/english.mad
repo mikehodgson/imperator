@@ -1438,6 +1438,7 @@ v4_sysop_page = "\r\nYour page request was logged.\r\n";
 v4_sysop_page_waiting = "\r\nPaging the sysop. Press Escape to cancel.\r\n";
 v4_scheduled_event_warning = "\r\nA scheduled event will end this call within five minutes.\r\n";
 v4_scheduled_event_due = "\r\nA scheduled event is due. Goodbye!\r\n";
+v4_scheduled_event_closed = "\r\nThe system is closed for a scheduled event. Please call back later.\r\n";
 v4_sysop_page_unavailable = "\r\nThe sysop is not available for paging.\r\n";
 v4_sysop_page_unanswered = "\r\nThe sysop did not answer.\r\n";
 v4_sysop_page_cancelled = "\r\nPage cancelled.\r\n";

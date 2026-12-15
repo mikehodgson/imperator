@@ -722,6 +722,44 @@ pub fn kill(tx: &Transaction<'_>, area_id: AreaId, number: u32) -> Result<bool> 
     Ok(true)
 }
 
+/// Removes the oldest excess messages or messages older than the cutoff, then compacts
+/// the remaining numbers. Missing timestamps do not expire by age. Returns the number pruned.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if pruning or renumbering fails.
+pub fn maintain(
+    tx: &Transaction<'_>,
+    area_id: AreaId,
+    max_messages: Option<u32>,
+    older_than: Option<DateTime>,
+) -> Result<usize> {
+    let keep = max_messages.filter(|limit| *limit != 0);
+    let mut pruned = 0;
+    if keep.is_some() || older_than.is_some() {
+        let removals = tx
+            .prepare_cached(
+                "SELECT number FROM messages
+             WHERE area_id = ?1
+               AND ((?2 IS NOT NULL AND number < (
+                        SELECT number FROM messages WHERE area_id = ?1
+                        ORDER BY number DESC LIMIT 1 OFFSET coalesce(?2 - 1, 0)
+                    ))
+                    OR coalesce(arrived_at, written_at) < ?3)
+             ORDER BY number",
+            )?
+            .query_map(params![area_id, keep, sql::dt(older_than)], |row| {
+                row.get(0)
+            })?
+            .collect::<rusqlite::Result<Vec<u32>>>()?;
+        for number in removals {
+            pruned += usize::from(kill(tx, area_id, number)?);
+        }
+    }
+    renumber(tx, area_id)?;
+    Ok(pruned)
+}
+
 /// Packs the area's numbers to `1..=n` in their current order. uids are unchanged. Returns
 /// the number of messages.
 ///

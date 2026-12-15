@@ -38,7 +38,12 @@ impl CallLimits {
         }
     }
 
-    pub(crate) async fn begin(&self, db: &Database, id: UserId) -> Result<Option<Call<'_>>> {
+    pub(crate) async fn begin(
+        &self,
+        db: &Database,
+        id: UserId,
+        event: Option<Instant>,
+    ) -> Result<Option<Call<'_>>> {
         let lease = self.reserve(id);
         let Some(lease) = lease else {
             return Ok(None);
@@ -70,7 +75,7 @@ impl CallLimits {
         };
         let starting_stats = user.stats.clone();
         Ok(Some(Call {
-            event: self.schedule.exclusive_limit(&now)?,
+            event,
             subscription: subscription_deadline(&user, &now)?,
             user,
             starting_stats,
@@ -166,7 +171,7 @@ pub(crate) struct Call<'a> {
     expired: bool,
     operator_minutes: i16,
     record: Option<CallerData>,
-    event: Option<Duration>,
+    event: Option<Instant>,
     subscription: Option<Duration>,
     lease: CallLease<'a>,
 }
@@ -232,7 +237,11 @@ impl Call<'_> {
             allowance.saturating_add(adjustment)
         };
         let mut limit = (allowance, Boundary::Time);
-        if let Some(event) = self.event.filter(|event| *event <= limit.0) {
+        if let Some(event) = self
+            .event
+            .map(|at| at.saturating_duration_since(self.started))
+            .filter(|event| *event <= limit.0)
+        {
             limit = (event, Boundary::Event);
         }
         if let Some(expiry) = self.subscription.filter(|expiry| *expiry <= limit.0) {
@@ -469,7 +478,7 @@ mod tests {
         user.expiry.flags = EXPIRY_DEMOTE | EXPIRY_MINUTES;
         user.expiry.priv_level = Some(10);
         let id = db.write(|tx| users::insert(tx, &user)).unwrap();
-        let mut call = limits.begin(&db, id).await.unwrap().unwrap();
+        let mut call = limits.begin(&db, id, None).await.unwrap().unwrap();
         assert!(call.already_expired());
         assert!(call.expire(&db).await.unwrap());
         assert_eq!(call.boundary().unwrap().1, Boundary::Time);
@@ -490,12 +499,13 @@ mod tests {
             "2026-07-12T10:00:00".parse().unwrap(),
         );
         let id = db.write(|tx| users::insert(tx, &user)).unwrap();
-        let mut call = limits.begin(&db, id).await.unwrap().unwrap();
-        call.event = Some(Duration::from_secs(90));
+        let deadline = Instant::now() + Duration::from_secs(90);
+        let mut call = limits
+            .begin(&db, id, Some(deadline))
+            .await
+            .unwrap()
+            .unwrap();
         call.adjust_time(120);
-        assert_eq!(
-            call.boundary().unwrap(),
-            (call.started + Duration::from_secs(90), Boundary::Event)
-        );
+        assert_eq!(call.boundary().unwrap(), (deadline, Boundary::Event));
     }
 }

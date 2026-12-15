@@ -370,6 +370,8 @@ pub enum StringId {
     ScheduledEventWarning = 0xf0a2,
     /// An exclusive scheduled event ended the call.
     ScheduledEventDue = 0xf0a3,
+    /// An exclusive scheduled event is preventing new calls.
+    ScheduledEventClosed = 0xf0a4,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -412,6 +414,7 @@ impl StringId {
             Self::SysopPageWaiting => "v4_sysop_page_waiting",
             Self::ScheduledEventWarning => "v4_scheduled_event_warning",
             Self::ScheduledEventDue => "v4_scheduled_event_due",
+            Self::ScheduledEventClosed => "v4_scheduled_event_closed",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

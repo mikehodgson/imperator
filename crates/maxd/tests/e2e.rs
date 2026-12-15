@@ -37,6 +37,216 @@ fn system() -> tempfile::TempDir {
     dir
 }
 
+#[tokio::test]
+async fn scheduled_command_and_both_toss_directions_dispatch_once_across_restart() {
+    let root = system();
+    let recorder = format!("event-recorder{}", std::env::consts::EXE_SUFFIX);
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("event_recorder.rs");
+    let compiled = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+        .arg(&fixture)
+        .arg("-o")
+        .arg(root.path().join(&recorder))
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let entry = root.path().join("max.ctl");
+    std::fs::write(
+        &entry,
+        MAX_CTL.replace(
+            "End System Section",
+            &format!(
+                "Task 10\nEvent Action 10 command shared command {recorder} \"two words\" %u\n\
+         Event Action 20 inbound shared maxtoss in {recorder}\n\
+         Event Action 30 outbound shared maxtoss out {recorder}\nEnd System Section"
+            ),
+        ),
+    )
+    .unwrap();
+    let event_file = root.path().join("events0a.bbs");
+    let events = "Event All 00:00 24:00 exit=10\nEvent All 00:00 24:00 exit=20\n\
+                  Event All 00:00 24:00 exit=30\n";
+    std::fs::write(&event_file, events).unwrap();
+    let daemon = Daemon::start(&entry).await.unwrap();
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    read_until(&mut stream, "Maximus").await;
+    drop(stream);
+    let expected = format!(
+        "two words\t%u\nmaxtoss\tin\t--system\t{path}\nmaxtoss\tout\t--system\t{path}\n",
+        path = entry.canonicalize().unwrap().display(),
+    );
+    wait_for_actions(root.path(), &expected).await;
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+
+    // The fourth entry proves the second startup scan reached the end of the schedule.
+    std::fs::write(
+        &event_file,
+        format!("{events}Event All 00:00 24:00 exit=10\n"),
+    )
+    .unwrap();
+    let daemon = Daemon::start(&entry).await.unwrap();
+    wait_for_actions(root.path(), &format!("{expected}two words\t%u\n")).await;
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn wait_for_actions(root: &Path, expected: &str) {
+    let file = root.join("scheduled-actions.log");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match std::fs::read_to_string(&file) {
+                Ok(text) if text == expected => return,
+                Ok(text) => assert!(
+                    expected.starts_with(&text),
+                    "unexpected action log: {text:?}"
+                ),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => panic!("read action log: {error}"),
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn exclusive_maintenance_closes_logins_and_preserves_surviving_message_uids() {
+    use max_store::messages::{self, Filter};
+
+    let root = system();
+    let ctl = MAX_CTL.replace(
+        "End System Section",
+        "Event Action 30 sweep exclusive maintenance\nEnd System Section",
+    );
+    std::fs::write(
+        root.path().join("max.ctl"),
+        format!(
+            "{ctl}\nMsgArea NEWS\n Renum Max 3\n Renum Days 7\nEnd MsgArea\n\
+             MsgArea KEEP\n Renum Max 0\n Renum Days 0\nEnd MsgArea\n\
+             Menu MAIN\n Goodbye \"\" \"G Goodbye\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("events00.bbs"),
+        "Event All 00:00 24:00 exit=30\n",
+    )
+    .unwrap();
+    let (news, keep, other, user, surviving_uid) = seed_maintenance_areas(root.path());
+
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    let mut caller = TcpStream::connect(daemon.address(Transport::Telnet).unwrap())
+        .await
+        .unwrap();
+    read_until(&mut caller, "closed for a scheduled event").await;
+    let mut ssh = ssh_connect(daemon.address(Transport::Ssh).unwrap()).await;
+    assert!(
+        ssh.authenticate_password("Reader", "secret")
+            .await
+            .unwrap()
+            .success()
+    );
+    let channel = ssh.channel_open_session().await.unwrap();
+    channel.request_subsystem(true, "sftp").await.unwrap();
+    let files = tokio::time::timeout(
+        Duration::from_secs(5),
+        russh_sftp::client::SftpSession::new(channel.into_stream()),
+    )
+    .await
+    .unwrap();
+    assert!(files.is_err(), "exclusive event admitted an SFTP caller");
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    let status = admin_request(&mut admin, 1, max_admin::Command::Status).await;
+    assert!(matches!(status, max_admin::Reply::Status(_)));
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let packed = daemon
+                .database()
+                .read_async(move |db| {
+                    if messages::count(db, news)? != 2 {
+                        return Ok(false);
+                    }
+                    let filter = Filter::default();
+                    let first = messages::next(db, news, 0, &filter)?.unwrap();
+                    assert_eq!((first.number, first.uid), (1, surviving_uid));
+                    assert_eq!(first.data.reply_to_uid, None);
+                    assert_eq!(
+                        messages::last_read(db, user, news)?.last_read_uid,
+                        surviving_uid
+                    );
+                    assert_eq!(messages::highest_number(db, keep)?, 1);
+                    assert_eq!(messages::highest_number(db, other)?, 2);
+                    Ok(true)
+                })
+                .await
+                .unwrap();
+            if packed {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+fn seed_maintenance_areas(root: &Path) -> (i64, i64, i64, i64, u32) {
+    use max_store::messages::{self, MessageData};
+
+    std::fs::create_dir(root.join("data")).unwrap();
+    let db = max_store::Database::open(root.join("data").join("max.db")).unwrap();
+    db.write(|db| {
+        let news = messages::ensure_area(db, "NEWS")?;
+        let keep = messages::ensure_area(db, "KEEP")?;
+        let other = messages::ensure_area(db, "UNCONFIGURED")?;
+        let now = jiff::ZonedDateTime::now().datetime();
+        let old = "2001-01-01T00:00:00".parse().unwrap();
+        let password = PasswordHash::from_stored("md5:5ebe2294ecd0e0f08eab7690d2a6ee69")?;
+        let user = users::insert(db, &User::new("Reader", password, now))?;
+        let fresh = MessageData {
+            written_at: Some(now),
+            ..MessageData::default()
+        };
+        let stale = MessageData {
+            written_at: Some(old),
+            ..MessageData::default()
+        };
+        messages::append(db, news, &fresh)?;
+        messages::append(db, news, &fresh)?;
+        let expired = messages::append(db, news, &stale)?;
+        let surviving = messages::append(
+            db,
+            news,
+            &MessageData {
+                arrived_at: Some(now),
+                reply_to_uid: Some(expired.uid),
+                ..stale.clone()
+            },
+        )?;
+        messages::append(db, news, &MessageData::default())?;
+        messages::kill(db, news, 2)?;
+        messages::mark_read(db, user, news, surviving.uid)?;
+        for area in [keep, other] {
+            messages::append(db, area, &stale)?;
+            messages::append(db, area, &stale)?;
+            messages::kill(db, area, 1)?;
+        }
+        Ok((news, keep, other, user, surviving.uid))
+    })
+    .unwrap()
+}
+
 async fn file_desk_fixture() -> (tempfile::TempDir, Daemon, i64) {
     use max_store::files::{self, EntryData, FileData};
 

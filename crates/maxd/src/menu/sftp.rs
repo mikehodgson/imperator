@@ -35,7 +35,11 @@ use super::{
 };
 use crate::call::Boundary;
 
-pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Result<()> {
+pub(crate) async fn run(
+    login: Arc<Login>,
+    mut session: NetworkSession,
+    event: Option<Instant>,
+) -> Result<()> {
     let connection = &mut session.connection;
     let request = connection
         .info
@@ -49,7 +53,7 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
     else {
         anyhow::bail!("SSH file access requires an authenticated BBS account");
     };
-    let Some(mut call) = login.limits.begin(&login.database, account).await? else {
+    let Some(mut call) = login.limits.begin(&login.database, account, event).await? else {
         anyhow::bail!("SSH file account is not available");
     };
     let (deadline, boundary) = call.boundary()?;

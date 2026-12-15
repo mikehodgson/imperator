@@ -46,10 +46,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0011_upload_descriptions",
         include_str!("../migrations/0011_upload_descriptions.sql"),
     ),
+    (
+        "0012_event_runs",
+        include_str!("../migrations/0012_event_runs.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 11;
+pub const SCHEMA_VERSION: u32 = 12;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

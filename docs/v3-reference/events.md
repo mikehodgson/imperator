@@ -84,3 +84,16 @@ The phrase becomes a PC text attribute byte. Words are read left to right, ignor
 For example, `Blinking black on white` is `0xF0` and `Lightgreen on blue` is `0x1A`.
 
 An unknown colour name is an error. v3.0 also had `Menu`, `Hotflash`, `File`, `Message` and `FSR` colour statements, which v3.02 ignores with a warning; v4 does the same. In v3, display colours for menus and messages come from the language file and MECCA, not from this file.
+
+## Message-base maintenance
+
+The WFC errorlevel does not carry a built-in maintenance operation. A
+batch file can invoke a separate utility. In the Squish packer, a zero
+message or day limit disables that limit. The count limit identifies the
+oldest excess entries by message number before age pruning. The age limit
+prefers the arrival stamp, falls back to the written stamp, and compares
+against the local time corresponding to the current time minus 24 hours
+per configured day. An entry exactly on the cutoff is not expired. The
+packer also has a Squish-specific protected prefix set separately from
+Maximus's `Renum Max` and `Renum Days` controls. See `squish/sqpack.c` and
+`squish/sqset.c`.
