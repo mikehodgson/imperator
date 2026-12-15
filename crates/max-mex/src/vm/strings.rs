@@ -176,13 +176,7 @@ impl Vm<'_> {
     fn install_string(&mut self, place: Field, new: Field) -> Result<(), VmError> {
         let location = self.location(place, 6)?;
         let slot = self.slot_range(&location, 6).ok_or(VmError::Address)?;
-        self.write_at(
-            location,
-            Value {
-                field: new,
-                size: 6,
-            },
-        )?;
+        self.write_at(location, &new.0)?;
         if self.heap.is_heap(new) {
             self.strings.insert(slot.start, new);
         }
@@ -204,7 +198,7 @@ impl Vm<'_> {
     }
 
     pub(super) fn pop_typed(&mut self, place: Field, form: Form) -> Result<(), VmError> {
-        if form == Form::String {
+        if form == Form::String || (form == Form::Address && self.strings.contains_key(&self.sp)) {
             let range = self.stack_top(6)?;
             let value = Value::from_bytes(&self.data[range]);
             self.string_bytes(value.field)?;
@@ -219,6 +213,13 @@ impl Vm<'_> {
             let value = self.pop(width(form)?)?;
             self.write(place, value)
         }
+    }
+
+    pub(super) fn owns_string(&self, place: Field) -> Result<bool, VmError> {
+        let place = self.location(place, 6)?;
+        Ok(self
+            .slot_range(&place, 6)
+            .is_some_and(|slot| self.strings.contains_key(&slot.start)))
     }
 
     pub(super) fn string_op(&mut self, q: Quad) -> Result<(), VmError> {

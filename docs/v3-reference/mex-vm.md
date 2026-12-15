@@ -126,3 +126,35 @@ addresses against allocated VM storage and rejects invalid indirection.
 
 References: v3 `mex/vm_opstr.c`, `mex/vm_heap.c`, `mex/vm_opmth.c`,
 and `mex/sem_expr.c`.
+
+## Function ABI
+
+Entry is the function named `main`. Its optional `string` argument is
+the entire invocation text, not a split argument list; v3 puts this
+descriptor on the stack even when `main` has no parameters. The exit status
+is the signed word in register 2000.
+
+Arguments occupy packed bytes on the descending stack, with the last
+push nearest the callee's base pointer. There are eight bytes between
+that pointer and the first stack argument. `FUNCSTART` reserves and zeros
+the local bytes below the pointer. `FUNCRET` carries both the local byte
+count and the argument byte count. A reference is a six-byte address;
+stack-relative references are resolved before changing the base pointer.
+Return values use register 0 of the width-specific bank. The compiler can
+save a string temporary using the address form of `PUSH` and `POP`.
+
+Call fixups identify a function by name. v4 prefers a script definition
+and dispatches remaining names to an explicitly supplied host. It keeps
+return addresses and saved frame pointers outside script-writable memory.
+The run limits count dispatched instructions, bound nested script calls,
+and check wall time between instructions and around host calls. Host
+callbacks are trusted code and must cooperate with the deadline; the VM
+cannot interrupt a synchronous callback.
+
+References: v3 `mex/vm_run.c`, `mex/vm_opfun.c`, `mex/vm_ifc.h`,
+and `mex/sem_func.c`.
+
+Verified with the shipped `regress.mex` compiled by Win32 MEX 3.01:
+all 28 checks passed in each of its 20 iterations with a test host for
+the three external print/substring imports. A separately authored probe
+also verified nested references, string return values, and host writes.

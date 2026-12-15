@@ -5,4 +5,4 @@ mod image;
 mod vm;
 
 pub use image::{Error, Program};
-pub use vm::{Vm, VmError};
+pub use vm::{Argument, HostCall, Intrinsics, Limits, Reference, Vm, VmError};

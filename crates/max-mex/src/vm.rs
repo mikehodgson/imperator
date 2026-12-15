@@ -5,11 +5,15 @@ use std::{
 
 use crate::image::{Field, Form, Op, Program, Quad};
 
+mod calls;
 mod strings;
+pub use calls::{Argument, HostCall, Intrinsics, Limits, Reference};
 use strings::Heap;
 
 const MAX_MEMORY: u32 = 16 * 1024 * 1024;
 const REGISTERS: usize = 100;
+const ARG1_LITERAL: u8 = 1;
+const ARG1_ADDRESS: u8 = 2;
 
 /// A bounded, isolated instance of a MEX program.
 pub struct Vm<'a> {
@@ -24,6 +28,7 @@ pub struct Vm<'a> {
     ip: usize,
     heap: Heap,
     strings: BTreeMap<usize, Field>,
+    calls: calls::Calls<'a>,
 }
 
 /// Error executing or linking a MEX program.
@@ -59,9 +64,33 @@ pub enum VmError {
     /// No instruction exists at the requested program counter.
     #[error("invalid MEX instruction address {0}")]
     Code(usize),
-    /// An opcode requires a runtime facility not yet available.
-    #[error("unsupported MEX instruction at quad {0}")]
-    Instruction(usize),
+    /// The image has no entry point named `main`.
+    #[error("MEX image has no main function")]
+    NoMain,
+    /// A second function definition has the same name.
+    #[error("duplicate MEX function {0:?}")]
+    DuplicateFunction(String),
+    /// The call or return does not match its frame.
+    #[error("invalid MEX call frame")]
+    Frame,
+    /// The host does not offer the requested intrinsic.
+    #[error("unresolved MEX intrinsic {0:?}")]
+    Import(String),
+    /// A host argument does not match the requested width or form.
+    #[error("invalid MEX intrinsic arguments")]
+    Arguments,
+    /// The VM has already begun a run.
+    #[error("MEX instance has already been run")]
+    AlreadyRun,
+    /// The script used its full instruction budget.
+    #[error("MEX instruction limit exceeded")]
+    InstructionLimit,
+    /// The run reached its wall-clock deadline.
+    #[error("MEX time limit exceeded")]
+    TimeLimit,
+    /// A further nested call would exceed the frame limit.
+    #[error("MEX recursion limit exceeded")]
+    RecursionLimit,
 }
 
 impl<'a> Vm<'a> {
@@ -116,6 +145,7 @@ impl<'a> Vm<'a> {
             ip: 0,
             heap: Heap::new(stack_end, program.heap_size),
             strings: BTreeMap::new(),
+            calls: calls::Calls::link(program)?,
         })
     }
 
@@ -156,6 +186,15 @@ impl<'a> Vm<'a> {
     ///
     /// Returns a typed runtime error for invalid memory, stack, or operands.
     pub fn step(&mut self) -> Result<(), VmError> {
+        self.execute(&mut (), None, usize::MAX)
+    }
+
+    fn execute(
+        &mut self,
+        host: &mut impl Intrinsics,
+        deadline: Option<std::time::Instant>,
+        depth: usize,
+    ) -> Result<(), VmError> {
         let ip = self.ip;
         let quad = *self.code.get(ip).ok_or(VmError::Code(ip))?;
         self.ip += 1;
@@ -200,7 +239,14 @@ impl<'a> Vm<'a> {
             }
             Op::Push => {
                 let value = self.operand(quad, 0, quad.form)?;
-                self.push_typed(value, quad.form)
+                let mut form = quad.form;
+                if form == Form::Address
+                    && quad.flags & (ARG1_LITERAL | ARG1_ADDRESS) == 0
+                    && self.owns_string(quad.args[0])?
+                {
+                    form = Form::String;
+                }
+                self.push_typed(value, form)
             }
             Op::Pop => self.pop_typed(quad.args[0], quad.form),
             Op::Concat
@@ -215,7 +261,10 @@ impl<'a> Vm<'a> {
             | Op::CharPlace
             | Op::CharRead => self.string_op(quad),
             Op::StartCall | Op::Range | Op::Nop => Ok(()),
-            _ => Err(VmError::Instruction(ip)),
+            Op::Arg | Op::Ref => self.argument(quad),
+            Op::Call => self.call(ip, host, deadline, depth),
+            Op::Enter => self.enter(quad.result.number() as usize),
+            Op::Return => self.ret(quad),
         }
     }
 
@@ -264,7 +313,7 @@ impl<'a> Vm<'a> {
 
     fn operand(&self, q: Quad, i: usize, form: Form) -> Result<Value, VmError> {
         let field = q.args[i];
-        if q.flags & (2 << (2 * i)) != 0 {
+        if q.flags & (ARG1_ADDRESS << (2 * i)) != 0 {
             let address = if field.0[1] != 0 {
                 self.read(direct(field), 6)?.field
             } else {
@@ -276,7 +325,7 @@ impl<'a> Vm<'a> {
             });
         }
         let size = width(form)?;
-        if q.flags & (1 << (2 * i)) != 0 {
+        if q.flags & (ARG1_LITERAL << (2 * i)) != 0 {
             Ok(Value { field, size })
         } else {
             self.read(field, size)
@@ -345,12 +394,16 @@ impl<'a> Vm<'a> {
     }
 
     fn write(&mut self, addr: Field, value: Value) -> Result<(), VmError> {
-        let location = self.location(addr, value.size)?;
-        self.write_at(location, value)
+        self.write_bytes(addr, &value.field.0[..value.size])
     }
 
-    fn write_at(&mut self, location: Location, value: Value) -> Result<(), VmError> {
-        if let Some(slots) = self.slot_range(&location, value.size) {
+    fn write_bytes(&mut self, addr: Field, bytes: &[u8]) -> Result<(), VmError> {
+        let location = self.location(addr, bytes.len())?;
+        self.write_at(location, bytes)
+    }
+
+    fn write_at(&mut self, location: Location, bytes: &[u8]) -> Result<(), VmError> {
+        if let Some(slots) = self.slot_range(&location, bytes.len()) {
             if slots.start < 2 {
                 return Err(VmError::Address);
             }
@@ -358,13 +411,13 @@ impl<'a> Vm<'a> {
         }
         let target = match location {
             Location::Data(range) => &mut self.data[range],
-            Location::Register(index) => &mut self.registers[index][..value.size],
+            Location::Register(index) => &mut self.registers[index][..bytes.len()],
             Location::Heap((base, range)) if range.start >= 2 => {
                 &mut self.heap.payload_mut(base)?[range]
             }
             Location::Heap(_) => return Err(VmError::Address),
         };
-        target.copy_from_slice(&value.field.0[..value.size]);
+        target.copy_from_slice(bytes);
         Ok(())
     }
 
@@ -383,7 +436,8 @@ impl<'a> Vm<'a> {
         let range = self.stack_top(size)?;
         let value = Value::from_bytes(&self.data[range.clone()]);
         self.sp = range.end;
-        self.release_strings(range);
+        self.release_strings(range.clone());
+        self.calls.clear_args(range.start, range.end);
         Ok(value)
     }
 
@@ -391,7 +445,7 @@ impl<'a> Vm<'a> {
         let end = self
             .sp
             .checked_add(size)
-            .filter(|end| *end <= self.data.len())
+            .filter(|end| *end <= self.calls.stack_ceiling(self.data.len()))
             .ok_or(VmError::Stack)?;
         Ok(self.sp..end)
     }
