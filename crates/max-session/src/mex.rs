@@ -11,6 +11,7 @@ use max_store::{
 };
 
 mod arguments;
+pub mod scalars;
 pub mod terminal;
 mod user;
 
