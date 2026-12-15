@@ -14,6 +14,29 @@ The installer asks for one base directory, `C:\Max\` by default, and puts the su
 
 A relative path anywhere in the configuration is relative to `Path System`. So `Misc\Logo` means `C:\Max\Misc\Logo`. A display-file reference has no extension, and Maximus adds `.bbs` (or a graphics-specific variant).
 
+## Stock content is part of the install
+
+The DOS release supplies editable MECCA displays and help, English language
+source and support headers, `menus.ctl`, RIP artwork, and MEX source and
+headers. The stock menus refer to MEX by basename, for example `M\Class`
+for access-class information and `M\Stats` for statistics. The installed
+`.MNU` menus and `.LTF` language table are build products of SILT and MAID.
+v4 reads the menu and language sources directly, so it does not need to
+generate those two binary formats for its own installation.
+
+The supplied `MISC\BAD_PWD.MEC` is a retry-exhaustion screen, not the
+`Uses BadLogon` file v3 presents on a later successful call. The v3
+retry-exhaustion path looks for `bad_pwd` under `Path Misc` (`max/max_log.c`);
+the sample screen offers to send an account-recovery note before disconnecting.
+v4's starter configuration points its failed-login display at an original
+`Misc\Bad_Pwd` and directs the caller to contact the operator separately.
+It does not ask an unauthenticated caller to submit passwords or personal
+information. See [login](login.md) for the retry and authentication behavior.
+
+These are observations about the original release, not files to redistribute.
+See [installation requirements](../requirements.md#2-installation-and-upgrade-inst)
+for the v4 release content and its verification.
+
 ## Subdirectories
 
 | Directory | Set by | Contents |

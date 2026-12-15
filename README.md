@@ -8,8 +8,9 @@ physical modems or FOSSIL drivers. M10 plans DOSBox support for 16-bit doors
 that expect a serial port or FOSSIL driver inside DOS.
 
 A **fresh installation** is the default. `maxctl init` creates a runnable
-system with original menus, screens, language files, and starter areas
-in the familiar v3 layout.
+system with original menus, MECCA screens and help, RIP art, English language
+source, MEX source and compiled scripts, and starter areas in the familiar
+v3 layout. These defaults are bundled in `maxctl` and require no v3 files.
 
 **Upgrading from v3** is an option. A sysop points v4 at an existing v3 system
 directory, keeps their `.CTL` configuration, display files, menus, language
@@ -20,9 +21,9 @@ Callers get TTY, ANSI, AVATAR, and **RIPscrip** graphics, plus **256-colour and
 24-bit ANSI colour** and modern terminal extensions where the terminal supports
 them.
 
-> Status: callers can register, sign in, use the starter menus, and leave
-> private comments. General message reading and posting and file transfers
-> are still on the [roadmap](docs/roadmap.md).
+> Status: the starter system supports registration, sign-in, local messages,
+> file transfers, and chat. See the [roadmap](docs/roadmap.md) for the remaining
+> v3 compatibility and platform installer work.
 
 ## Try the current server
 
@@ -35,6 +36,34 @@ Setup creates the directory, original starter configuration, database, and
 sysop account. For scripted setup see [configuration](docs/configuration.md#create-a-system).
 If you already run Maximus v3, see the [guided upgrade](docs/migration-guide.md#guided-upgrade-with-maxctl-init)
 instead.
+
+## Build and check a distribution archive
+
+Build the native binaries, then package them with Python 3. Use a static
+MSVC runtime for the Windows archive so installation requires no separate
+Visual C++ redistributable.
+
+```powershell
+# Windows
+cargo build --locked --release -p maxctl -p maxd -p max-import -p max-tools -p maxcon `
+    --target x86_64-pc-windows-msvc `
+    --config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]'
+python scripts\package_release.py target\x86_64-pc-windows-msvc\release target\dist\maximus-windows.zip
+```
+
+```sh
+# Linux
+cargo build --locked --release -p maxctl -p maxd -p max-import -p max-tools -p maxcon
+python3 scripts/package_release.py target/release target/dist/maximus-linux.tar.gz
+```
+
+The packager extracts the archive into a temporary directory, runs the
+packaged `maxctl init` and checks the result, rebuilds an installed MECCA
+screen and MEX script with `max-tools`, and starts and stops the packaged
+server. It writes the named archive only after those checks pass. To use it,
+extract the archive and run `maxctl init` with a separate system directory.
+The archives do not include test fixtures, v3 files, or a pre-created board.
+Tag publishing and platform installers are tracked in [M12](docs/roadmap.md#m12-hardening-and-release).
 
 ## Documents
 

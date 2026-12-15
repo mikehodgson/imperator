@@ -31,13 +31,11 @@ Session Section
     Uses ByeBye Misc\ByeBye
     Uses DayLimit Misc\DayLimit
     Uses TimeWarn Misc\TimeWarn
-    Uses BadLogon Misc\BadLogon
+    Uses BadLogon Misc\Bad_Pwd
     Uses NotFound Misc\NotFound
     Uses ContentsHelp Hlp\Contents
     Uses BoredHelp Hlp\Bored
     Uses MaxedHelp Hlp\MaxEd
 End Session Section
 
-Language Section
-    Language english
-End Language Section
+Include language.ctl

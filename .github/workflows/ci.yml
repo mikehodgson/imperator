@@ -46,6 +46,19 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --all-features --locked
+      - name: Verify native distribution
+        shell: bash
+        run: |
+          packages=(-p maxctl -p maxd -p max-import -p max-tools -p maxcon)
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cargo build --locked "${packages[@]}" --target x86_64-pc-windows-msvc \
+              --config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]'
+            python scripts/package_release.py target/x86_64-pc-windows-msvc/debug target/dist/maximus-windows.zip
+          else
+            cargo build --locked "${packages[@]}"
+            python3 scripts/package_release.py target/debug target/dist/maximus-linux.tar.gz
+          fi
+          python scripts/package_release.py target/debug "$archive"
       - name: Install independent transfer peers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y lrzsz openssh-client

@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+// Show the board's configured access classes and their minute allowances.
+#define CLASS_COUNT 65535u
+#define LEVEL_BY_INDEX 0x800cu
+#define DAILY_MINUTES 0
+#define CALL_MINUTES 1
+
+void print(...);
+int __printSTRING(string: text);
+int __printUNSIGNED_LONG(unsigned long: value);
+unsigned long class_info(unsigned int: selector, unsigned int: attribute);
+string class_name(unsigned int: level);
+
+int main() {
+    unsigned long: count;
+    unsigned int: index, level;
+
+    count := class_info(0, CLASS_COUNT);
+    print("\r\nAccess classes\r\n");
+    for (index := 0; index < count; index := index + 1) {
+        level := (unsigned int)class_info(index, LEVEL_BY_INDEX);
+        print("  ", class_name(level), ": ", class_info(level, CALL_MINUTES),
+              " minutes per call, ", class_info(level, DAILY_MINUTES), " minutes per day.\r\n");
+    }
+    return 0;
+}
