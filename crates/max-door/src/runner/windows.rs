@@ -5,8 +5,9 @@ use std::ffi::{OsStr, c_void};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::mem::{size_of, size_of_val};
+use std::net::TcpStream;
 use std::os::windows::ffi::OsStrExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::io::{AsRawHandle, AsRawSocket, FromRawHandle, OwnedHandle};
 use std::os::windows::process::ExitStatusExt;
 use std::process::{Command, ExitStatus};
 use std::ptr::{null, null_mut};
@@ -23,11 +24,11 @@ use windows_sys::Win32::System::JobObjects::{
     JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
+    CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
     EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, InitializeProcThreadAttributeList,
-    LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
-    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, STARTUPINFOEXW,
-    UpdateProcThreadAttribute, WaitForSingleObject,
+    LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+    PROC_THREAD_ATTRIBUTE_JOB_LIST, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION,
+    STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
 use super::{CONSOLE_CHILD, Console};
@@ -63,11 +64,15 @@ pub(super) async fn terminal(
     read.connect().await?;
     let pseudo = Pseudo::new(console.size, &child_read, &child_write)?;
     drop((child_read, child_write));
-    let process = match launch(&command, console.windows_host.as_os_str(), &pseudo) {
+    let process = match launch(
+        &command,
+        Some((console.windows_host.as_os_str(), &pseudo)),
+        &mut None,
+    ) {
         Ok((handle, job)) => Process {
             handle,
             job: Some(job),
-            _console: pseudo,
+            _console: Some(pseudo),
         },
         Err(error) => {
             drop((read, write));
@@ -75,6 +80,26 @@ pub(super) async fn terminal(
         }
     };
     Ok((process, read, write))
+}
+
+pub(super) fn socket_handle(socket: &TcpStream) -> io::Result<usize> {
+    usize::try_from(socket.as_raw_socket()).map_err(io::Error::other)
+}
+
+pub(super) fn socket(command: Command, socket: TcpStream) -> io::Result<(Process, TcpStream)> {
+    let mut socket = Some(socket);
+    let launched = launch(&command, None, &mut socket);
+    drop(command);
+    let (handle, job) = launched?;
+    let socket = socket.ok_or_else(|| io::Error::other("missing inherited door socket"))?;
+    Ok((
+        Process {
+            handle,
+            job: Some(job),
+            _console: None,
+        },
+        socket,
+    ))
 }
 
 fn console_pipe(input: bool) -> io::Result<(NamedPipeServer, File)> {
@@ -169,7 +194,7 @@ impl Drop for Attributes {
 pub(super) struct Process {
     handle: OwnedHandle,
     job: Option<OwnedHandle>,
-    _console: Pseudo,
+    _console: Option<Pseudo>,
 }
 
 impl Process {
@@ -224,18 +249,20 @@ fn create_job() -> io::Result<OwnedHandle> {
 
 fn launch(
     command: &Command,
-    host: &OsStr,
-    pseudo: &Pseudo,
+    console: Option<(&OsStr, &Pseudo)>,
+    socket: &mut Option<TcpStream>,
 ) -> io::Result<(OwnedHandle, OwnedHandle)> {
     let job = create_job()?;
     let job_handle: HANDLE = job.as_raw_handle();
     let mut attrs = Attributes::new(2)?;
-    let name = nul(host)?;
+    let name = nul(console.map_or(command.get_program(), |(host, _)| host))?;
     let mut args = Vec::new();
-    for arg in [host, OsStr::new(CONSOLE_CHILD), command.get_program()]
-        .into_iter()
-        .chain(command.get_args())
-    {
+    if let Some((host, _)) = console {
+        quote(host, &mut args)?;
+        args.push(b' '.into());
+        quote(OsStr::new(CONSOLE_CHILD), &mut args)?;
+    }
+    for arg in std::iter::once(command.get_program()).chain(command.get_args()) {
         if !args.is_empty() {
             args.push(b' '.into());
         }
@@ -251,19 +278,38 @@ fn launch(
     let mut startup = STARTUPINFOEXW::default();
     startup.StartupInfo.cb = u32::try_from(size_of_val(&startup)).map_err(io::Error::other)?;
     startup.lpAttributeList = attrs.ptr();
-    // SAFETY: the named attributes refer to the live console and job. The
-    // mutable command line, environment, startup structures and paths remain
-    // valid for CreateProcessW; no handles are inherited from the daemon.
+    let mut flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
+    let socket_value: HANDLE = socket
+        .as_ref()
+        .map(socket_handle)
+        .transpose()?
+        .map_or_else(null_mut, std::ptr::with_exposed_provenance_mut);
+    let _launch = max_core::process::spawn_guard()?;
+    // SAFETY: the attributes refer to the live job and either console or socket.
+    // All buffers and the socket handle list remain valid through CreateProcessW.
     unsafe {
-        check(UpdateProcThreadAttribute(
-            attrs.ptr(),
-            0,
-            PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE as usize,
-            pseudo.0 as *const c_void,
-            size_of::<HPCON>(),
-            null_mut(),
-            null(),
-        ))?;
+        if let Some((_, pseudo)) = console {
+            check(UpdateProcThreadAttribute(
+                attrs.ptr(),
+                0,
+                PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE as usize,
+                pseudo.0 as *const c_void,
+                size_of::<HPCON>(),
+                null_mut(),
+                null(),
+            ))?;
+        } else {
+            flags |= CREATE_NO_WINDOW;
+            check(UpdateProcThreadAttribute(
+                attrs.ptr(),
+                0,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                (&raw const socket_value).cast(),
+                size_of::<HANDLE>(),
+                null_mut(),
+                null(),
+            ))?;
+        }
         check(UpdateProcThreadAttribute(
             attrs.ptr(),
             0,
@@ -273,20 +319,31 @@ fn launch(
             null_mut(),
             null(),
         ))?;
-        check(CreateProcessW(
+        let inherit = socket.as_ref().map(socket2::SockRef::from);
+        if let Some(socket) = &inherit {
+            socket.set_no_inherit(false)?;
+        }
+        let created = check(CreateProcessW(
             name.as_ptr(),
             args.as_mut_ptr(),
             null(),
             null(),
-            0,
-            EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+            i32::from(inherit.is_some()),
+            flags,
             env.as_ptr().cast(),
             cwd.as_ref().map_or_else(null, Vec::as_ptr),
             &raw const startup.StartupInfo,
             &raw mut child,
-        ))?;
+        ));
+        let restored = inherit.map_or(Ok(()), |socket| socket.set_no_inherit(true));
+        if restored.is_err() {
+            drop(socket.take());
+        }
+        created?;
         drop(OwnedHandle::from_raw_handle(child.hThread));
-        Ok((OwnedHandle::from_raw_handle(child.hProcess), job))
+        let process = OwnedHandle::from_raw_handle(child.hProcess);
+        restored?;
+        Ok((process, job))
     }
 }
 

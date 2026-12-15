@@ -2,6 +2,7 @@
 
 use std::fs::File;
 use std::io::{self, Read, Write};
+use std::net::TcpStream;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::pin::Pin;
@@ -33,22 +34,48 @@ pub(super) fn terminal(
             Ok(())
         });
     }
-    let child = tokio::process::Command::from(command)
-        .kill_on_drop(true)
-        .spawn()?;
+    let child = spawn(command)?;
+    let (read, write) = async_io::split(display);
+    Ok((child, read, write))
+}
+
+pub(super) fn socket_handle(socket: &TcpStream) -> io::Result<usize> {
+    usize::try_from(socket.as_raw_fd()).map_err(io::Error::other)
+}
+
+pub(super) fn socket(mut command: Command, socket: TcpStream) -> io::Result<(Process, TcpStream)> {
+    let fd = socket.as_raw_fd();
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    // SAFETY: these are async-signal-safe syscalls; inheritance changes only in the child.
+    unsafe {
+        command.pre_exec(move || {
+            check(libc::setsid())?;
+            let flags = check(libc::fcntl(fd, libc::F_GETFD))?;
+            check(libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC))?;
+            Ok(())
+        });
+    }
+    Ok((spawn(command)?, socket))
+}
+
+fn spawn(command: Command) -> io::Result<Process> {
+    let child = {
+        let _launch = max_core::process::spawn_guard()?;
+        tokio::process::Command::from(command)
+            .kill_on_drop(true)
+            .spawn()?
+    };
     let pid = child
         .id()
         .and_then(|id| i32::try_from(id).ok())
         .ok_or_else(|| io::Error::other("door PID is unavailable"))?;
-    let (read, write) = async_io::split(display);
-    Ok((
-        Process {
-            child,
-            group: Some(pid),
-        },
-        read,
-        write,
-    ))
+    Ok(Process {
+        child,
+        group: Some(pid),
+    })
 }
 
 fn open_terminal((cols, rows): (u16, u16)) -> io::Result<(OwnedFd, OwnedFd)> {

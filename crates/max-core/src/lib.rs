@@ -20,7 +20,9 @@
 pub mod access;
 pub mod charset;
 pub mod ftn_address;
+pub mod process;
 pub mod syslog;
+pub mod telnet;
 pub mod timestamp;
 
 #[cfg(feature = "subscriber")]

@@ -7,6 +7,9 @@ use std::time::Duration;
 
 use max_door::runner::{CONSOLE_CHILD, console_child};
 
+#[path = "testdriver/socket_fixture.rs"]
+mod socket_fixture;
+
 fn main() -> io::Result<()> {
     let mut args = std::env::args_os().skip(1);
     match args.next().as_deref().and_then(std::ffi::OsStr::to_str) {
@@ -49,6 +52,7 @@ fn main() -> io::Result<()> {
             io::stdin().read_exact(&mut key)?;
             println!("read {}", key[0]);
         }
+        Some("socket") => socket_fixture::run(&mut args)?,
         _ => return Err(missing_arg()),
     }
     Ok(())

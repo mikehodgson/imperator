@@ -1,4 +1,4 @@
-//! Minimal Telnet data framing for bridged transfers.
+//! Minimal Telnet data framing for bridged external programs.
 //!
 //! Only the data path matters here: `IAC IAC` carries a literal `0xFF`, and every other
 //! command (`IAC <cmd>`, option negotiation, and `IAC SB ... IAC SE` subnegotiation) is
@@ -70,23 +70,25 @@ impl TelnetDecoder {
 
 /// How bytes are framed on one side of a bridge.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Framing {
+pub struct Framing {
     decoder: Option<TelnetDecoder>,
 }
 
 impl Framing {
-    pub(crate) fn new(telnet: bool) -> Self {
+    /// Selects Telnet framing or plain bytes.
+    pub fn new(telnet: bool) -> Self {
         Self {
             decoder: telnet.then(TelnetDecoder::new),
         }
     }
 
-    pub(crate) fn is_telnet(&self) -> bool {
+    /// Whether this side speaks Telnet.
+    pub fn is_telnet(&self) -> bool {
         self.decoder.is_some()
     }
 
     /// Converts bytes read from this side into plain data.
-    pub(crate) fn read(&mut self, input: &[u8], out: &mut Vec<u8>) {
+    pub fn read(&mut self, input: &[u8], out: &mut Vec<u8>) {
         match &mut self.decoder {
             Some(decoder) => decoder.decode(input, out),
             None => out.extend_from_slice(input),
@@ -94,7 +96,7 @@ impl Framing {
     }
 
     /// Converts plain data into bytes to write to this side.
-    pub(crate) fn write(&self, data: &[u8], out: &mut Vec<u8>) {
+    pub fn write(&self, data: &[u8], out: &mut Vec<u8>) {
         if self.is_telnet() {
             escape(data, out);
         } else {

@@ -16,6 +16,7 @@ test-driver = []
 jiff.workspace = true
 max-core.workspace = true
 rand.workspace = true
+socket2.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "time"] }
@@ -25,13 +26,14 @@ libc = "0.2.191"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
-    "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization",
+    "Win32_Foundation", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Authorization",
     "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [[bin]]
 name = "max-door-testdriver"

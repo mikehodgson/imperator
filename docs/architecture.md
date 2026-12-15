@@ -162,7 +162,11 @@ format and removes the file when the invocation ends.
   terminates the door's process group; Windows assigns the process and its
   descendants to a kill-on-close Job Object at creation. Doors are trusted
   sysop programs, not a sandbox for untrusted code.
-- **Socket** runs inherit a Windows socket handle or Linux file descriptor.
+- **Socket** runs inherit a blocking Windows socket handle or Linux file
+  descriptor for a private loopback pair, never the caller's actual socket.
+  Windows limits inheritance to the selected handle; Linux changes its
+  close-on-exec flag only in the child. Process launches in the daemon share
+  a lock while an external program's socket is temporarily inheritable.
   DOOR32 type `2` expects a Telnet stream even if v4 bridges a non-Telnet
   caller. BBSDEV and DOORDROP `socket` mode use decoded terminal bytes.
   DOORDROP `telnet` is distinct and is only for an actual Telnet caller.

@@ -11,7 +11,7 @@ use max_door::dropfile::{
     Board, Caller, Disclosure, DoorIo, DropFile, Format, Preferences, Role, Session, Terminal,
     Transport,
 };
-use max_door::runner::{Console, Limits, Outcome, terminal};
+use max_door::runner::{Console, Limits, Outcome, Socket, terminal};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::{self, Instant};
 
@@ -25,7 +25,12 @@ fn console() -> Console<'static> {
     }
 }
 
-fn file(dir: &Path, mode: DoorIo) -> Result<DropFile, max_door::dropfile::Error> {
+fn file(
+    dir: &Path,
+    format: Format,
+    mode: DoorIo,
+    transport: Option<Transport>,
+) -> Result<DropFile, max_door::dropfile::Error> {
     let session = Session {
         board: Board {
             software: "Maximus 4",
@@ -51,14 +56,14 @@ fn file(dir: &Path, mode: DoorIo) -> Result<DropFile, max_door::dropfile::Error>
         },
         terminal: Terminal::default(),
         node: 1,
-        transport: (mode != DoorIo::Local).then_some(Transport::Telnet),
+        transport,
         now: Timestamp::now(),
         zone: TimeZone::UTC,
         deadline: None,
         idle_limit: None,
         local_display: false,
     };
-    DropFile::create(dir, Format::Bbsdev, mode, &session)
+    DropFile::create(dir, format, mode, &session)
 }
 
 #[tokio::test]
@@ -68,7 +73,12 @@ async fn interactive_console_local_and_stdio() -> TestResult {
         (DoorIo::Stdio, b"ready stdio".as_slice()),
         (DoorIo::Local, b"ready local"),
     ] {
-        let dropfile = file(&directory.path().join("node with spaces"), mode)?;
+        let dropfile = file(
+            &directory.path().join("node with spaces"),
+            Format::Bbsdev,
+            mode,
+            (mode != DoorIo::Local).then_some(Transport::Telnet),
+        )?;
         let mut command = Command::new(DRIVER);
         command
             .arg("terminal")
@@ -189,5 +199,77 @@ async fn deadline_does_not_wait_for_caller_or_door_activity() -> TestResult {
     .await??;
     assert!(matches!(outcome, Outcome::Deadline), "{outcome:?}");
     assert!(Instant::now() >= limits.deadline);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn simultaneous_doors_inherit_only_their_own_socket_and_framing() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    for transport in [Transport::Telnet, Transport::Rlogin, Transport::Ssh] {
+        let telnet = Socket::prepare(true).await?;
+        let clean = Socket::prepare(false).await?;
+        let DoorIo::Socket {
+            handle: telnet_handle,
+            ..
+        } = telnet.mode()
+        else {
+            return Err("missing Telnet socket".into());
+        };
+        let DoorIo::Socket {
+            handle: clean_handle,
+            ..
+        } = clean.mode()
+        else {
+            return Err("missing clean socket".into());
+        };
+        assert_ne!(telnet_handle, clean_handle);
+        let telnet_file = file(temp.path(), Format::Door32, telnet.mode(), Some(transport))?;
+        let clean_file = file(temp.path(), Format::Bbsdev, clean.mode(), Some(transport))?;
+        let one = tokio::spawn(run_socket(telnet, telnet_file, clean_handle));
+        let two = tokio::spawn(run_socket(clean, clean_file, telnet_handle));
+        one.await??;
+        two.await??;
+    }
+    let telnet = Socket::prepare(true).await?;
+    let ini = file(
+        temp.path(),
+        Format::Ini { utf8: false },
+        telnet.mode(),
+        Some(Transport::Telnet),
+    )?;
+    run_socket(telnet, ini, usize::MAX).await?;
+    Ok(())
+}
+
+async fn run_socket(socket: Socket, dropfile: DropFile, foreign: usize) -> std::io::Result<()> {
+    let mut command = Command::new(DRIVER);
+    command
+        .arg("socket")
+        .arg(dropfile.path())
+        .arg(foreign.to_string());
+    dropfile.configure(&mut command);
+    let (client, host) = tokio::io::duplex(8192);
+    let (mut from, mut to) = tokio::io::split(host);
+    let drive = async {
+        let (mut read, mut write) = tokio::io::split(client);
+        write.write_all(b"P\0\xff").await?;
+        let mut output = Vec::new();
+        read.read_to_end(&mut output).await?;
+        assert_eq!(output, b"R\0\xff");
+        Ok::<_, std::io::Error>(())
+    };
+    let relay = async {
+        let limits = Limits {
+            deadline: Instant::now() + Duration::from_secs(8),
+            idle: None,
+        };
+        let status = socket.run(command, &mut from, &mut to, limits).await?;
+        assert!(
+            matches!(status, Outcome::Exit(exit) if exit.success()),
+            "{status:?}"
+        );
+        to.shutdown().await
+    };
+    tokio::try_join!(drive, relay)?;
     Ok(())
 }

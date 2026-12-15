@@ -3,11 +3,14 @@
 use std::ffi::OsString;
 use std::future::Future;
 use std::io;
+use std::net::TcpStream as BlockingTcp;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 
+use max_core::telnet::Framing;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{self, Instant};
 
 #[cfg(unix)]
@@ -101,7 +104,92 @@ where
     let (mut child, reader, writer) = platform::terminal(command, console)?;
     #[cfg(windows)]
     let (mut child, reader, writer) = platform::terminal(command, console).await?;
-    supervise(&mut child, caller_in, caller_out, reader, writer, limits).await
+    supervise(
+        &mut child, caller_in, caller_out, reader, writer, limits, false,
+    )
+    .await
+}
+
+/// A preconnected private socket for one invocation. Both ends are
+/// non-inheritable until the runner starts the door.
+pub struct Socket {
+    door: BlockingTcp,
+    bridge: TcpStream,
+    handle: usize,
+    telnet: bool,
+}
+
+impl Socket {
+    /// Prepares an inherited socket and its private loopback peer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the local sockets cannot be connected or configured.
+    pub async fn prepare(telnet: bool) -> io::Result<Self> {
+        let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
+        let door = TcpStream::connect(listener.local_addr()?)
+            .await?
+            .into_std()?;
+        let expected = door.local_addr()?;
+        let bridge = loop {
+            let (socket, peer) = listener.accept().await?;
+            if peer == expected {
+                break socket;
+            }
+        };
+        door.set_nonblocking(false)?;
+        door.set_nodelay(true)?;
+        bridge.set_nodelay(true)?;
+        let handle = platform::socket_handle(&door)?;
+        Ok(Self {
+            door,
+            bridge,
+            handle,
+            telnet,
+        })
+    }
+
+    /// Describes the actual I/O and numeric handle for the drop file.
+    pub fn mode(&self) -> crate::dropfile::DoorIo {
+        crate::dropfile::DoorIo::Socket {
+            handle: self.handle,
+            telnet: self.telnet,
+        }
+    }
+
+    /// Starts a door with just the prepared socket, and bridges its bytes until
+    /// it exits or the session ends. The session must supply decoded caller bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the program cannot be started, bridged or reaped.
+    pub async fn run<R, W>(
+        mut self,
+        command: Command,
+        caller_in: &mut R,
+        caller_out: &mut W,
+        limits: Limits,
+    ) -> io::Result<Outcome>
+    where
+        R: AsyncRead + Unpin,
+        W: AsyncWrite + Unpin,
+    {
+        if Instant::now() >= limits.deadline {
+            return Ok(Outcome::Deadline);
+        }
+        let (mut child, _door_endpoint) = platform::socket(command, self.door)?;
+        let (reader, writer) = self.bridge.split();
+        supervise(
+            &mut child,
+            caller_in,
+            caller_out,
+            reader,
+            writer,
+            limits,
+            self.telnet,
+        )
+        .await
+    }
 }
 
 async fn supervise<R, W>(
@@ -111,17 +199,14 @@ async fn supervise<R, W>(
     mut child_out: impl AsyncRead + Unpin,
     mut child_in: impl AsyncWrite + Unpin,
     limits: Limits,
+    telnet: bool,
 ) -> io::Result<Outcome>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    let out = async {
-        tokio::io::copy(&mut child_out, caller_out).await?;
-        caller_out.flush().await
-    };
-    tokio::pin!(out);
-    let inbound = feed(caller_in, &mut child_in, limits.idle);
+    let mut out = Box::pin(drain(&mut child_out, caller_out, telnet));
+    let inbound = feed(caller_in, &mut child_in, limits.idle, telnet);
     tokio::pin!(inbound);
     let mut out_done = false;
     let result = loop {
@@ -155,12 +240,39 @@ where
     result
 }
 
+async fn drain(
+    from: &mut (impl AsyncRead + Unpin),
+    to: &mut (impl AsyncWrite + Unpin),
+    telnet: bool,
+) -> io::Result<()> {
+    if telnet {
+        let mut decoder = Framing::new(true);
+        let mut buffer = [0; 4096];
+        let mut plain = Vec::with_capacity(buffer.len());
+        loop {
+            let count = from.read(&mut buffer).await?;
+            if count == 0 {
+                break;
+            }
+            decoder.read(&buffer[..count], &mut plain);
+            to.write_all(&plain).await?;
+            to.flush().await?;
+            plain.clear();
+        }
+    } else {
+        tokio::io::copy(from, to).await?;
+    }
+    to.flush().await
+}
+
 async fn feed(
     from: &mut (impl AsyncRead + Unpin),
     to: &mut (impl AsyncWrite + Unpin),
     idle: Option<Duration>,
+    telnet: bool,
 ) -> io::Result<Outcome> {
     let mut buffer = [0; 4096];
+    let mut encoded = Vec::new();
     loop {
         let Some(count) = with_idle(idle, from.read(&mut buffer)).await? else {
             return Ok(Outcome::Idle);
@@ -168,7 +280,14 @@ async fn feed(
         if count == 0 {
             return Ok(Outcome::Hangup);
         }
-        match with_idle(idle, to.write_all(&buffer[..count])).await {
+        let data: &[u8] = if telnet {
+            encoded.clear();
+            max_core::telnet::escape(&buffer[..count], &mut encoded);
+            &encoded
+        } else {
+            &buffer[..count]
+        };
+        match with_idle(idle, to.write_all(data)).await {
             Ok(Some(())) => {}
             Ok(None) => return Ok(Outcome::Idle),
             Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {

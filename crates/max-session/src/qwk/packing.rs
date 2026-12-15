@@ -96,19 +96,19 @@ pub async fn pack(
             .await??;
     let command = max_xfer::command_line(&command, &system_root)
         .ok_or(Error::Field("empty archiver Add command"))?;
-    let mut child = tokio::process::Command::from(command);
-    let status = tokio::time::timeout(
-        Duration::from_mins(2),
-        child
+    let mut child = {
+        let _launch = max_core::process::spawn_guard()?;
+        tokio::process::Command::from(command)
             .current_dir(scratch.path())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true)
-            .status(),
-    )
-    .await
-    .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "archiver timed out"))??;
+            .spawn()?
+    };
+    let status = tokio::time::timeout(Duration::from_mins(2), child.wait())
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "archiver timed out"))??;
     if !status.success() {
         return Err(io::Error::other(format!("archiver exited with {status}")).into());
     }

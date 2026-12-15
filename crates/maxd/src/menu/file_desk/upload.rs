@@ -536,8 +536,11 @@ async fn run_upload_check(
         .into_owned();
     let mut process = Command::new(executable_path);
     process.args(args).arg(staged.path()).kill_on_drop(true);
-    let status = process.status();
-    let status = timeout(TRANSFER_LIMIT, status)
+    let mut child = {
+        let _launch = max_core::process::spawn_guard()?;
+        process.spawn()?
+    };
+    let status = timeout(TRANSFER_LIMIT, child.wait())
         .await
         .context("upload-check command timed out")??;
     ensure!(status.success(), "upload-check command returned {status}");
@@ -571,8 +574,11 @@ async fn extract_external_description(
     };
     let mut process = Command::new(executable);
     process.args(args).current_dir(directory).kill_on_drop(true);
-    let status = process.status();
-    let status = timeout(TRANSFER_LIMIT, status).await??;
+    let mut child = {
+        let _launch = max_core::process::spawn_guard()?;
+        process.spawn()?
+    };
+    let status = timeout(TRANSFER_LIMIT, child.wait()).await??;
     if !status.success() {
         return Ok(None);
     }

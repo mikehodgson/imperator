@@ -153,21 +153,31 @@ impl ExternalTransfer<'_> {
             self.write_control_file(control, &values)?;
         }
 
-        let handoff = Handoff::prepare(io, &link)?;
-        values.handle.clone_from(&handoff.handle);
-        let command_line = expand(template, &values);
-        let mut command = self::command_line(&command_line, &self.work_dir)
-            .ok_or_else(|| TransferError::EmptyCommand(name.clone()))?;
-        command.current_dir(&self.work_dir).stderr(Stdio::piped());
-        if let Some(log) = &log_path {
-            command.env("DSZLOG", log);
-        }
-        let stdio = io == ProtocolIo::Stdio;
-        command.stdin(if stdio { Stdio::piped() } else { Stdio::null() });
-        command.stdout(Stdio::piped());
-        let spawned = command.spawn();
-        let program_side = handoff.finish_spawn()?;
-        let mut child = spawned.map_err(io_error(format!("starting `{command_line}`")))?;
+        let (mut child, program_side) = {
+            let _launch =
+                max_core::process::spawn_guard().map_err(io_error("reserving process launch"))?;
+            let handoff = Handoff::prepare(io, &link)?;
+            values.handle.clone_from(&handoff.handle);
+            let command_line = expand(template, &values);
+            let child = self::command_line(&command_line, &self.work_dir)
+                .ok_or_else(|| TransferError::EmptyCommand(name.clone()))
+                .and_then(|mut command| {
+                    command.current_dir(&self.work_dir).stderr(Stdio::piped());
+                    if let Some(log) = &log_path {
+                        command.env("DSZLOG", log);
+                    }
+                    command.stdin(if io == ProtocolIo::Stdio {
+                        Stdio::piped()
+                    } else {
+                        Stdio::null()
+                    });
+                    command.stdout(Stdio::piped());
+                    command
+                        .spawn()
+                        .map_err(io_error(format!("starting `{command_line}`")))
+                });
+            (child?, handoff.finish_spawn())
+        };
 
         let outcome = supervise(&mut child, program_side, link, self.time_limit)?;
 
@@ -333,10 +343,10 @@ fn add_arguments(command: &mut Command, rest: &str) {
 }
 
 /// How the program reaches the caller, set up before the program starts.
-struct Handoff<'a> {
+struct Handoff {
     handle: String,
-    /// The caller's own socket, made inheritable for the spawn.
-    direct: Option<&'a TcpStream>,
+    /// A duplicate of the caller's socket, made inheritable for the spawn.
+    direct: Option<TcpStream>,
     /// A loopback pair: (program end, bridge end).
     loopback: Option<(TcpStream, TcpStream)>,
 }
@@ -351,8 +361,8 @@ enum ProgramSide {
     Stdio,
 }
 
-impl<'a> Handoff<'a> {
-    fn prepare(io: ProtocolIo, link: &CallerLink<'a>) -> Result<Self, TransferError> {
+impl Handoff {
+    fn prepare(io: ProtocolIo, link: &CallerLink<'_>) -> Result<Self, TransferError> {
         if io == ProtocolIo::Stdio {
             return Ok(Self {
                 handle: String::new(),
@@ -365,10 +375,12 @@ impl<'a> Handoff<'a> {
             telnet: true,
         } = link
         {
-            let stream: &'a TcpStream = stream;
-            set_inheritable(stream, true).map_err(io_error("handing over the caller's socket"))?;
+            let stream = stream
+                .try_clone()
+                .map_err(io_error("duplicating caller socket"))?;
+            set_inheritable(&stream, true).map_err(io_error("handing over the caller's socket"))?;
             return Ok(Self {
-                handle: socket_handle(stream),
+                handle: socket_handle(&stream),
                 direct: Some(stream),
                 loopback: None,
             });
@@ -384,16 +396,15 @@ impl<'a> Handoff<'a> {
     }
 
     /// Takes back inheritance once the program has its copy.
-    fn finish_spawn(self) -> Result<ProgramSide, TransferError> {
-        if let Some(stream) = self.direct {
-            set_inheritable(stream, false).map_err(io_error("reclaiming the caller's socket"))?;
-            return Ok(ProgramSide::Direct);
+    fn finish_spawn(self) -> ProgramSide {
+        if self.direct.is_some() {
+            return ProgramSide::Direct;
         }
         match self.loopback {
             // Dropping the program end leaves the child's copy as the only one, so the
             // bridge sees end-of-file when the program exits.
-            Some((_program, bridge)) => Ok(ProgramSide::Loopback(bridge)),
-            None => Ok(ProgramSide::Stdio),
+            Some((_program, bridge)) => ProgramSide::Loopback(bridge),
+            None => ProgramSide::Stdio,
         }
     }
 }

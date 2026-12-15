@@ -5,7 +5,7 @@ mod block;
 mod external;
 pub mod progress;
 mod protocol_log;
-pub mod telnet;
+pub use max_core::telnet;
 mod template;
 pub mod xmodem;
 pub mod ymodem;

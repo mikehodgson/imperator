@@ -1319,6 +1319,7 @@ dependencies = [
  "libc",
  "max-core",
  "rand",
+ "socket2",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1471,6 +1472,7 @@ name = "max-xfer"
 version = "0.1.0"
 dependencies = [
  "max-config",
+ "max-core",
  "max-paths",
  "socket2",
  "tempfile",
