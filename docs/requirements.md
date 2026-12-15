@@ -24,12 +24,12 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 
 **Non-goals**
 
-- Modems, FOSSIL, dial-up, baud-rate emulation beyond what the user interface
-  displays.
+- Physical modems, dial-up, and host serial/FOSSIL caller connections.
+  The virtual serial interface for emulated DOS doors is in scope.
 - DOS/OS2 platform layers: overlays, swapping, MCP named pipes, Watcom
   specifics.
-- Running 16-bit DOS doors natively. Sysops may wrap them in DOSBox or
-  dosemu as ordinary external programs.
+- Native execution of 16-bit DOS programs or building a DOS emulator.
+  Running doors under a sysop-installed DOSBox is required (REQ-DOOR-08).
 - Writing data back into v3 formats (no v4 → v3 round trip).
 - Binary compatibility of v4's own database with any v3 tool.
 
@@ -167,6 +167,8 @@ The COMPAT requirements apply when an existing v3 system is upgraded (REQ-INST-0
 | REQ-DOOR-05 | S | `Uses` hooks and events can run external commands (for example a nightly maintenance event). |
 | REQ-DOOR-06 | M | Fully support [BBSDEV.DRP 1.0][bbsdev-drp] as a host: write all 19 positional lines in UTF-8 without a BOM, with CRLF including the final terminator. Map the actual door I/O, terminal capabilities, stable non-reused user key and applicable UTC logoff deadline. Set `BBSDEV_DRP` in the door's environment to the absolute file path. |
 | REQ-DOOR-07 | M | Fully support [DOORDROP.INI 1.0][doordrop-ini] as a host: emit every applicable mandatory key and support defined optional keys when data is available and disclosure is allowed. Follow the specification's sections, value types, defaults, sanitization, line lengths and CRLF rules. Default to CP437 for text; enable UTF-8 only when the door is known to support it. Pass the absolute path as the door sees it via `DOORDROP_INI` where possible, and support a configured command-line argument for the path. |
+| REQ-DOOR-08 | M | On 64-bit Windows and Linux, a sysop can configure a 16-bit DOS door to run unmodified under DOSBox from an `Xtern_*` menu entry. The door sees a DOS-accessible working directory, its persistent game data, and a per-node legacy drop file with guest paths and the emulated COM port, not a host socket handle. Missing emulator or driver must produce an actionable diagnostic without taking down the node. |
+| REQ-DOOR-09 | M | Over Telnet, RLogin, or SSH, both direct-COM and FOSSIL (DOS `INT 14h`) doors exchange binary-safe caller data through a virtual COM-to-TCP bridge private to the invocation. Support carrier/status, disconnect and time limits. Reuse compatible DOSBox serial facilities and a guest driver where verified; implement missing bridge or guest FOSSIL functions if necessary. No physical COM port or publicly reachable serial listener is required. |
 
 Allow the sysop to select the drop-file format per external program. Write
 and close drop files before launch in a private per-node directory, then
