@@ -39,14 +39,16 @@ fn run(
 ) -> Result<()> {
     let mut selected = 0;
     let mut snoop: Option<snoop::View> = None;
+    let mut operator = operator::Controls::default();
     loop {
+        operator.update();
         if let Some(view) = &mut snoop {
             view.update();
         }
         terminal.draw(|frame| {
             if let Some(view) = &snoop {
                 view.draw(frame, &state.borrow());
-            } else {
+            } else if !operator.draw_chat(frame, frame.area()) {
                 overview::draw(frame, &state.borrow(), selected);
             }
         })?;
@@ -54,15 +56,18 @@ fn run(
             && let Event::Key(key) = event::read()?
             && key.kind != KeyEventKind::Release
         {
+            if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                return Ok(());
+            }
+            if operator.chat_key(key) {
+                continue;
+            }
             if let Some(view) = &mut snoop
                 && view.key(key, endpoint)
             {
                 continue;
             }
             match key.code {
-                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                    return Ok(());
-                }
                 KeyCode::Esc if snoop.is_some() => snoop = None,
                 KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
                 KeyCode::Up if snoop.is_none() => selected = selected.saturating_sub(1),
@@ -76,6 +81,14 @@ fn run(
                         && let Some(node) = nodes.get(selected.min(nodes.len().saturating_sub(1)))
                     {
                         snoop = Some(snoop::View::open(endpoint.clone(), node.number));
+                    }
+                }
+                KeyCode::Char('a') if snoop.is_none() => {
+                    if let overview::State::Online { nodes, .. } = &*state.borrow()
+                        && let Some(node) = nodes.get(selected.min(nodes.len().saturating_sub(1)))
+                        && let Some(page) = node.sysop_page
+                    {
+                        operator.answer_page(endpoint.clone(), node.number, page);
                     }
                 }
                 _ => {}

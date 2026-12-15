@@ -19,6 +19,22 @@ pub(crate) struct Request {
     pub(crate) response: oneshot::Sender<Result<(), String>>,
 }
 
+impl Request {
+    pub(crate) async fn authorize(self, db: &Database, node: u16, user: UserId) -> Option<Self> {
+        if self.response.is_closed() {
+            return None;
+        }
+        if let Err(error) = audit(db, node, user, &self.action).await {
+            tracing::error!(%error, "could not audit operator action");
+            let _ = self
+                .response
+                .send(Err(format!("operator action was not recorded: {error}")));
+            return None;
+        }
+        Some(self)
+    }
+}
+
 pub(crate) enum Action {
     Control(NodeAction),
     Chat(Peer),
@@ -65,29 +81,32 @@ impl Handle {
                 "time adjustment must be from -1440 through 1440 minutes and non-zero".into(),
             );
         }
-        let (response, wait) = oneshot::channel();
-        self.sender
-            .try_send(Request { action, response })
-            .map_err(|error| {
+        submit(action, |request| {
+            self.sender.try_send(request).map_err(|error| {
                 match error {
                     mpsc::error::TrySendError::Full(_) => "caller is busy",
                     mpsc::error::TrySendError::Closed(_) => "call has ended",
                 }
                 .to_owned()
-            })?;
-        tokio::time::timeout(Duration::from_secs(8), wait)
-            .await
-            .map_err(|_| "caller did not reach a safe prompt".to_owned())?
-            .map_err(|_| "call has ended".to_owned())?
+            })
+        })
+        .await
     }
 }
 
-pub(crate) async fn audit(
-    db: &Database,
-    node: u16,
-    user: UserId,
-    action: &Action,
-) -> max_store::Result<i64> {
+pub(crate) async fn submit(
+    action: Action,
+    deliver: impl FnOnce(Request) -> Result<(), String>,
+) -> Result<(), String> {
+    let (response, wait) = oneshot::channel();
+    deliver(Request { action, response })?;
+    tokio::time::timeout(Duration::from_secs(8), wait)
+        .await
+        .map_err(|_| "caller did not reach a safe prompt".to_owned())?
+        .map_err(|_| "call has ended".to_owned())?
+}
+
+async fn audit(db: &Database, node: u16, user: UserId, action: &Action) -> max_store::Result<i64> {
     let (action, detail, lockout) = match action {
         Action::Control(NodeAction::Kick) => ("node.kick", String::new(), false),
         Action::Control(NodeAction::Lockout) => ("node.lockout", String::new(), true),

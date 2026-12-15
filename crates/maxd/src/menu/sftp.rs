@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, atomic::AtomicU16},
+    sync::Arc,
 };
 
 use anyhow::Result;
@@ -76,7 +76,7 @@ pub(crate) async fn run(login: Arc<Login>, mut session: NetworkSession) -> Resul
         login: Arc::clone(&login),
         caller: call.user.clone(),
         node,
-        flags: call.caller_flags(),
+        activity: call.activity(),
         done: Some(done_tx),
         protocol: "sftp",
         packet: None,
@@ -179,7 +179,7 @@ struct OfflineFiles {
     login: Arc<Login>,
     caller: User,
     node: u16,
-    flags: Arc<AtomicU16>,
+    activity: Arc<crate::call::CallActivity>,
     done: Option<oneshot::Sender<Option<AvailableFile>>>,
     protocol: &'static str,
     packet: Option<QwkPacket>,
@@ -259,7 +259,7 @@ impl OfflineFiles {
             .session(&self.caller)
             .ok_or(StatusCode::PermissionDenied)?;
         menu.set_node(self.node);
-        menu.set_caller_flags(Arc::clone(&self.flags));
+        menu.set_call_activity(Arc::clone(&self.activity));
         Ok(menu)
     }
 

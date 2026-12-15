@@ -60,12 +60,7 @@ impl Controls {
         node: u16,
         session: Option<u64>,
     ) -> bool {
-        if let Some(chat) = &mut self.chat {
-            if key.code == KeyCode::Esc {
-                self.chat = None;
-            } else {
-                chat.key(key);
-            }
+        if self.chat_key(key) {
             return true;
         }
         let Some(session) = session else { return false };
@@ -107,7 +102,10 @@ impl Controls {
         } else {
             match key.code {
                 KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::ALT) => {
-                    self.chat = Some(Chat::open(endpoint.clone(), node, session));
+                    self.chat = Some(Chat::open(
+                        endpoint.clone(),
+                        Command::OperatorChat { node, session },
+                    ));
                     return true;
                 }
                 KeyCode::Up => NodeAction::Time { minutes: 1 },
@@ -138,6 +136,22 @@ impl Controls {
             }
         };
         self.request(endpoint.clone(), node, session, action);
+        true
+    }
+
+    pub(super) fn answer_page(&mut self, endpoint: Endpoint, node: u16, page: u64) {
+        self.chat = Some(Chat::open(endpoint, Command::AcceptPage { node, page }));
+    }
+
+    pub(super) fn chat_key(&mut self, key: KeyEvent) -> bool {
+        let Some(chat) = &mut self.chat else {
+            return false;
+        };
+        if key.code == KeyCode::Esc {
+            self.chat = None;
+        } else {
+            chat.key(key);
+        }
         true
     }
 
@@ -186,15 +200,14 @@ struct Chat {
 }
 
 impl Chat {
-    fn open(endpoint: Endpoint, node: u16, session: u64) -> Self {
+    fn open(endpoint: Endpoint, command: Command) -> Self {
         let (outgoing, mut send_lines) = mpsc::channel(16);
         let (receive_lines, incoming) = mpsc::channel(16);
         let worker = tokio::spawn(async move {
-            let message =
-                match talk(&endpoint, node, session, &mut send_lines, &receive_lines).await {
-                    Ok(()) => "Chat ended.".to_owned(),
-                    Err(error) => format!("Chat ended: {error}"),
-                };
+            let message = match talk(&endpoint, command, &mut send_lines, &receive_lines).await {
+                Ok(()) => "Chat ended.".to_owned(),
+                Err(error) => format!("Chat ended: {error}"),
+            };
             let _ = receive_lines.send(message).await;
         });
         Self {
@@ -265,18 +278,14 @@ impl Drop for Chat {
 
 async fn talk(
     endpoint: &Endpoint,
-    node: u16,
-    session: u64,
+    command: Command,
     outgoing: &mut mpsc::Receiver<String>,
     incoming: &mpsc::Sender<String>,
 ) -> Result<()> {
     let mut client = Client::connect(endpoint).await?;
-    let reply = time::timeout(
-        Duration::from_secs(10),
-        client.request(Command::OperatorChat { node, session }),
-    )
-    .await??
-    .map_err(|error| anyhow!(error))?;
+    let reply = time::timeout(Duration::from_secs(10), client.request(command))
+        .await??
+        .map_err(|error| anyhow!(error))?;
     if reply != Reply::Subscribed {
         bail!("unexpected chat response");
     }

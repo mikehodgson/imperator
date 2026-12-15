@@ -30,7 +30,7 @@ The status column uses these values:
 | `compress.cfg` | | Parsed with v3 `DOS`/`OS2`/`NT` line prefixes (NT by default) into archivers with add/extract/view templates and signature detection. QWK downloads can use a configured `Add` command ([reference](v3-reference/transfer-config.md#compresscfg)). | M1-E04-S05, M6-E03 | IMPLEMENTED |
 | `reader.ctl` | | QWK uses the configured archiver file, packet name (8 characters), work directory, phone, and max messages ([reference](v3-reference/transfer-config.md#readerctl)). | M1-E04-S05, M6-E03 | IMPLEMENTED |
 | `colors.ctl` | | Parsed into PC text attributes for the 18 status, pop-up, and WFC slots, with v3 colour names, `on` backgrounds, and `blink`; obsolete v3.0 statements warn ([reference](v3-reference/events.md#colorsctl)). | M1-E04-S06 | PARSED |
-| Events files (`events*.bbs`) | `events%02x.bbs` per task | Parsed into ordered events (days, start/end, `exit`, `bells`, `maxyell`, `tune`) with v3 matching semantics ([reference](v3-reference/events.md)). The binary `.dat` cache is not read; `exit=` becomes a named action in M8-E03-S01. | M1-E04-S06, M8-E03-S01 | PARSED |
+| Events files (`events*.bbs`) | `events%02x.bbs` per task | Parsed into ordered events with v3 matching semantics. Paging uses `bells` windows and `maxyell` limits, without legacy tunes. The binary `.dat` cache is not read; `exit=` becomes a named action in M8-E03-S01. | M1-E04-S06, M8-E02-S05, M8-E03-S01 | PARSED |
 | `*.prm` (SILT output) | | IGNORED. v4 reads the `.ctl` sources. | M1-E02-S01 | TODO |
 | `*.mnu` (compiled menus) | | IGNORED; v4 reads `menus.ctl` directly. | M1-E04-S02 | IGNORED |
 | `marea.dat/idx`, `farea.dat/idx` | | IGNORED; v4 reads `msgarea.ctl` and `filearea.ctl` directly. | M1-E03-S01..S02 | IGNORED |
@@ -115,7 +115,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 |---|---|---|---|
 | `goodbye` | M5-E02-S02 | IMPLEMENTED | Confirms logoff |
 | `statistics` | M5-E02-S02 | IMPLEMENTED | Accepted in v4; commented out of the v3 keyword table |
-| `yell` | M8-E02-S05 | IMPLEMENTED | Logs a page request; console delivery follows in M8 |
+| `yell` | M8-E02-S05 | IMPLEMENTED | Pages the sysop in configured hours, records attempts and after-hours flags, and lets `maxcon` answer in audited chat. |
 | `userlist` | M5-E02-S02 | IMPLEMENTED | Excludes hidden and deleted callers |
 | `version` | M5-E02-S02 | IMPLEMENTED | |
 | `user_editor` | M5-E02-S03 | IMPLEMENTED | Sysop-class account edits are audited |

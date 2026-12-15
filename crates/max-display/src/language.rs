@@ -358,6 +358,14 @@ pub enum StringId {
     ChatChannelJoined = 0xf09c,
     /// Begin an operator chat.
     OperatorChat = 0xf09d,
+    /// A sysop page cannot be sent.
+    SysopPageUnavailable = 0xf09e,
+    /// A sysop page timed out.
+    SysopPageUnanswered = 0xf09f,
+    /// The caller canceled a sysop page.
+    SysopPageCancelled = 0xf0a0,
+    /// Waiting for an answer to a sysop page.
+    SysopPageWaiting = 0xf0a1,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -394,6 +402,10 @@ impl StringId {
             Self::ChatChannelUnavailable => "v4_chat_channel_unavailable",
             Self::ChatChannelJoined => "v4_chat_channel_joined",
             Self::OperatorChat => "v4_operator_chat",
+            Self::SysopPageUnavailable => "v4_sysop_page_unavailable",
+            Self::SysopPageUnanswered => "v4_sysop_page_unanswered",
+            Self::SysopPageCancelled => "v4_sysop_page_cancelled",
+            Self::SysopPageWaiting => "v4_sysop_page_waiting",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

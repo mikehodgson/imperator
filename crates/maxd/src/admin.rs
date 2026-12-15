@@ -170,7 +170,10 @@ async fn serve_client(mut stream: AdminStream, state: Arc<AdminState>) -> io::Re
                     match request.command {
                         Command::Snoop { node } => return stream_snoop(stream, &state, request.id, node).await,
                         Command::OperatorChat { node, session } => {
-                            return stream_operator_chat(stream, &state, request.id, node, session).await;
+                            return stream_operator_chat(stream, &state, request.id, ChatTarget::Call { node, session }).await;
+                        }
+                        Command::AcceptPage { node, page } => {
+                            return stream_operator_chat(stream, &state, request.id, ChatTarget::Page { node, page }).await;
                         }
                         _ => {}
                     }
@@ -270,20 +273,41 @@ fn operator_handle(
         .ok_or_else(|| format!("the selected call on node {node} has ended"))
 }
 
+enum ChatTarget {
+    Call { node: u16, session: u64 },
+    Page { node: u16, page: u64 },
+}
+
 async fn stream_operator_chat(
     mut stream: AdminStream,
     state: &AdminState,
     id: u64,
-    node: u16,
-    session: u64,
+    target: ChatTarget,
 ) -> io::Result<()> {
-    let (caller, mut admin) = crate::operator::Peer::pair();
-    let result = match operator_handle(state, node, session) {
-        Ok(handle) => handle
-            .request(crate::operator::Action::Chat(caller))
-            .await
-            .map(|()| Reply::Subscribed),
-        Err(error) => Err(error),
+    use crate::operator::{Action, Peer, submit};
+
+    let (caller, mut admin) = Peer::pair();
+    let connect = async {
+        let action = Action::Chat(caller);
+        match target {
+            ChatTarget::Call { node, session } => {
+                operator_handle(state, node, session)?.request(action).await
+            }
+            ChatTarget::Page { node, page } => {
+                submit(action, |request| {
+                    state.chat.answer_sysop_page(node, page, request)
+                })
+                .await
+            }
+        }
+    };
+    let mut unexpected = [0];
+    let result = tokio::select! {
+        result = connect => result.map(|()| Reply::Subscribed),
+        read = stream.read(&mut unexpected) => {
+            if read? == 0 { return Ok(()); }
+            return Err(io::Error::other("wait for the chat response before sending chat lines"));
+        }
     };
     let connected = result.is_ok();
     write_frame(
@@ -375,9 +399,10 @@ async fn dispatch(
         Command::Status => Ok(Reply::Status(status(state))),
         Command::Nodes => Ok(Reply::Nodes(nodes(state))),
         Command::LogTail => log_tail(state.log_path.clone()).await.map(Reply::LogTail),
-        Command::Snoop { .. } | Command::OperatorChat { .. } | Command::ChatLine { .. } => {
-            Err("command requires a dedicated connection".to_owned())
-        }
+        Command::Snoop { .. }
+        | Command::OperatorChat { .. }
+        | Command::AcceptPage { .. }
+        | Command::ChatLine { .. } => Err("command requires a dedicated connection".to_owned()),
         Command::Operate {
             node,
             session,
@@ -482,16 +507,21 @@ fn nodes(state: &AdminState) -> Vec<Node> {
             let activity =
                 caller
                     .as_ref()
-                    .map_or("Signing in", |(caller, _)| match caller.activity {
+                    .map_or("Signing in", |(caller, _, _)| match caller.activity {
                         crate::chat::Activity::Menu => "At a menu",
                         crate::chat::Activity::Messages => "Message area",
                         crate::chat::Activity::Files => "File area",
                         crate::chat::Activity::Transfer => "SSH file transfer",
                         crate::chat::Activity::Chat => "In chat",
                     });
-            let (user, location, remaining_seconds) = caller
-                .map_or((None, None, None), |(caller, remaining)| {
-                    (Some(caller.name), Some(caller.location), Some(remaining))
+            let (user, location, remaining_seconds, sysop_page) =
+                caller.map_or((None, None, None, None), |(caller, remaining, page)| {
+                    (
+                        Some(caller.name),
+                        Some(caller.location),
+                        Some(remaining),
+                        page,
+                    )
                 });
             Node {
                 number: node.node,
@@ -506,6 +536,7 @@ fn nodes(state: &AdminState) -> Vec<Node> {
                 location,
                 activity: Some(activity.to_owned()),
                 remaining_seconds,
+                sysop_page,
             }
         })
         .collect()

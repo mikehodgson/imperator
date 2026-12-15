@@ -1588,6 +1588,14 @@ async fn admin_request(
     id: u64,
     command: max_admin::Command,
 ) -> max_admin::Reply {
+    admin_result(admin, id, command).await.unwrap()
+}
+
+async fn admin_result(
+    admin: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    id: u64,
+    command: max_admin::Command,
+) -> Result<max_admin::Reply, String> {
     use max_admin::{Message, PROTOCOL_VERSION, Request, read_frame, write_frame};
     write_frame(
         admin,
@@ -1608,7 +1616,7 @@ async fn admin_request(
     };
     assert_eq!(response.version, PROTOCOL_VERSION);
     assert_eq!(response.id, id);
-    response.result.unwrap()
+    response.result
 }
 
 #[tokio::test]
@@ -1820,7 +1828,7 @@ End Menu
     )
     .unwrap();
     let daemon = Daemon::start(root).await.unwrap();
-    add_account(&daemon).await;
+    let caller_id = add_account(&daemon).await;
     daemon
         .database()
         .write_async(|db| {
@@ -1846,7 +1854,7 @@ End Menu
         ("l", "Visible Caller"),
         ("v", concat!("Maximus v", env!("CARGO_PKG_VERSION"))),
         ("s", "Calls: "),
-        ("y", "Your page request was logged."),
+        ("y", "The sysop is not available for paging."),
     ] {
         client
             .write_all(format!("{key}\r").as_bytes())
@@ -1891,7 +1899,164 @@ End Menu
     read_until(&mut client, "Log off now?").await;
     client.write_all(b"y").await.unwrap();
     read_until(&mut client, "Goodbye!").await;
+    assert_page_log(&daemon, caller_id, 1);
     daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn sysop_page_can_be_answered_but_expires_if_unanswered() {
+    use max_admin::{Command, Event, Message, Reply};
+
+    let (root, daemon, mut client, caller_id) = sysop_paging_fixture().await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    client.write_all(b"y\r").await.unwrap();
+    read_until(&mut client, "Paging the sysop.").await;
+    let first = page_id(&mut admin).await.unwrap();
+    let mut chat = max_admin::connect(&endpoint).await.unwrap();
+    assert_eq!(
+        admin_request(
+            &mut chat,
+            1,
+            Command::AcceptPage {
+                node: 1,
+                page: first
+            }
+        )
+        .await,
+        Reply::Subscribed
+    );
+    read_until(&mut client, "The operator has joined.").await;
+    assert_eq!(page_id(&mut admin).await, None);
+    chat_admin_request(
+        &mut chat,
+        2,
+        Command::ChatLine {
+            text: "Hello from admin".into(),
+        },
+    )
+    .await;
+    read_until(&mut client, "SysOp: Hello from admin").await;
+    client.write_all(b"Hello again\r").await.unwrap();
+    let reply = tokio::time::timeout(Duration::from_secs(5), max_admin::read_frame(&mut chat))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(reply, Some(Message::Event(frame)) if frame.event == Event::OperatorLine { text: "Hello again".into() })
+    );
+    drop(chat);
+    read_until(&mut client, "Select an option: ").await;
+
+    // Answering resets the quota. A stale page ID cannot answer the next page.
+    client.write_all(b"y\r").await.unwrap();
+    read_until(&mut client, "Paging the sysop.").await;
+    let second = page_id(&mut admin).await.unwrap();
+    let mut stale = max_admin::connect(&endpoint).await.unwrap();
+    assert!(
+        admin_result(
+            &mut stale,
+            1,
+            Command::AcceptPage {
+                node: 1,
+                page: first
+            }
+        )
+        .await
+        .is_err()
+    );
+    read_until(&mut client, "Please try again later.").await;
+    assert_eq!(page_id(&mut admin).await, None);
+    let mut expired = max_admin::connect(&endpoint).await.unwrap();
+    assert!(
+        admin_result(
+            &mut expired,
+            1,
+            Command::AcceptPage {
+                node: 1,
+                page: second
+            }
+        )
+        .await
+        .is_err()
+    );
+
+    // The unanswered attempt used the caller's quota, so the next request is not delivered.
+    client.write_all(b"y\r").await.unwrap();
+    read_until(&mut client, "The sysop is not available for paging.").await;
+    assert_eq!(page_id(&mut admin).await, None);
+    client.write_all(b"g\ry").await.unwrap();
+    read_until(&mut client, "Goodbye!").await;
+    assert_page_log(&daemon, caller_id, 3);
+    let audit = daemon
+        .database()
+        .read(|db| max_store::security::audit_entries(db, None, 10))
+        .unwrap();
+    assert_eq!(
+        audit
+            .iter()
+            .filter(|(_, entry)| entry.action == "node.chat")
+            .count(),
+        1
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn sysop_paging_fixture() -> (tempfile::TempDir, Daemon, TcpStream, i64) {
+    let root = system();
+    std::fs::write(
+        root.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Menu MAIN
+ Yell "" "Y Page"
+ Goodbye "" "G Goodbye"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("events00.bbs"),
+        "Event All 00:00 24:00 bells=1 maxyell=1\n",
+    )
+    .unwrap();
+    let misc = root.path().join("Misc");
+    std::fs::create_dir(&misc).unwrap();
+    std::fs::write(misc.join("NotIn.bbs"), b"\r\nPlease try again later.\r\n").unwrap();
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    let caller_id = add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    (root, daemon, client, caller_id)
+}
+
+fn assert_page_log(daemon: &Daemon, caller_id: i64, count: u32) {
+    let recent = daemon
+        .database()
+        .read(|db| callers::for_user(db, caller_id, 1))
+        .unwrap();
+    assert_eq!(recent[0].data.paged, count);
+    assert!(
+        recent[0]
+            .data
+            .flags
+            .contains(CallerFlags::PAGED_AFTER_HOURS)
+    );
+}
+
+async fn page_id(admin: &mut (impl AsyncRead + AsyncWrite + Unpin)) -> Option<u64> {
+    let max_admin::Reply::Nodes(nodes) = admin_request(admin, 1, max_admin::Command::Nodes).await
+    else {
+        panic!("expected nodes");
+    };
+    nodes
+        .iter()
+        .find(|node| node.number == 1)
+        .and_then(|node| node.sysop_page)
 }
 
 #[tokio::test]

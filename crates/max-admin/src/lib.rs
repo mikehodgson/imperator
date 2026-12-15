@@ -74,6 +74,13 @@ pub enum Command {
         /// Live call identity from the snoop subscription response.
         session: u64,
     },
+    /// Answer a pending sysop page on a dedicated operator chat connection.
+    AcceptPage {
+        /// Target node number.
+        node: u16,
+        /// Pending page identity from the node snapshot.
+        page: u64,
+    },
     /// Submit a line on an operator chat connection.
     ChatLine {
         /// Line of text.
@@ -175,6 +182,9 @@ pub struct Node {
     /// Remaining call time in seconds.
     #[serde(default)]
     pub remaining_seconds: Option<u64>,
+    /// Pending sysop page identity, if the caller is still waiting for an answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sysop_page: Option<u64>,
 }
 
 /// An event sent after a client subscribes.

@@ -126,7 +126,14 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &State, selected: usize) {
         Constraint::Length(1),
     ])
     .areas(frame.area());
+    let mut help = "Up/Down Select node   Enter Snoop   q Quit".to_owned();
     if let State::Online { status, nodes, log } = state {
+        if let Some(page) = nodes.iter().find(|node| node.sysop_page.is_some()) {
+            help = format!(
+                "PAGE: node {} | Select its row and press a to answer",
+                page.number
+            );
+        }
         frame.render_widget(
             Paragraph::new(format!(
                 "Maximus {} | up {}s | {}/{} nodes | {}",
@@ -144,7 +151,11 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &State, selected: usize) {
                 node.number.to_string(),
                 clean(node.user.as_deref().unwrap_or("-")),
                 clean(node.location.as_deref().unwrap_or("-")),
-                clean(node.activity.as_deref().unwrap_or("-")),
+                if node.sysop_page.is_some() {
+                    "Sysop page".into()
+                } else {
+                    clean(node.activity.as_deref().unwrap_or("-"))
+                },
                 node.remaining_seconds.map_or_else(
                     || "-".to_owned(),
                     |left| format!("{}:{:02}", left / 60, left % 60),
@@ -202,16 +213,52 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &State, selected: usize) {
         };
         frame.render_widget(Paragraph::new(message), header);
     }
-    frame.render_widget(
-        Paragraph::new("Up/Down Select node   Enter Snoop   q Quit"),
-        footer,
-    );
+    frame.render_widget(Paragraph::new(help), footer);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use max_admin::AdminListener;
+
+    #[test]
+    fn pending_page_is_visible_without_opening_snoop() -> Result<()> {
+        let state = State::Online {
+            status: Status {
+                version: "test".into(),
+                uptime_seconds: 0,
+                node_capacity: 32,
+                nodes_in_use: 1,
+                listeners: vec![],
+            },
+            nodes: vec![Node {
+                number: 7,
+                transport: "Telnet".into(),
+                peer: "127.0.0.1:40000".into(),
+                connected_seconds: 12,
+                user: Some("Caller".into()),
+                location: None,
+                activity: Some("In chat".into()),
+                remaining_seconds: Some(60),
+                sysop_page: Some(3),
+            }],
+            log: vec![],
+        };
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24))?;
+        terminal.draw(|frame| draw(frame, &state, 0))?;
+        let output: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(ratatui::buffer::Cell::symbol)
+            .collect();
+        assert!(
+            output.contains("PAGE: node 7") && output.contains("press a to answer"),
+            "{output}"
+        );
+        Ok(())
+    }
 
     async fn mock(listener: &mut AdminListener, uptime: u64) -> Result<()> {
         let mut stream = listener.accept().await?;

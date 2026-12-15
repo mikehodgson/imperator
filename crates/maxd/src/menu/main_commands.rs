@@ -1,26 +1,31 @@
+use std::time::Duration;
+
 use anyhow::Result;
 use jiff::ZonedDateTime;
-use max_config::{MaxCtlSettings, MenuCommand, MessageStyleFlag, SessionKeyword};
+use max_config::{MaxCtlSettings, MenuCommand, MessageStyleFlag, SessionKeyword, SystemPath};
 use max_display::language::{Param, StringId};
 use max_store::{
-    callers,
+    callers::{self, CallerFlags},
     messages::{self, Attributes, MessageData},
     users::{self, ListOptions, User},
 };
 use max_term::{Echo, Key};
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::time::{self, Instant};
 
 use crate::login::{Login, LoginIo};
+use crate::operator::Action;
 
 use super::{
     Session,
     change::{ask, rejected, saved},
-    encoder, find_area,
+    encoder, find_area, show_broadcast, show_file,
 };
 
 pub(super) struct Settings {
     comment_area: Option<String>,
     sysop: String,
+    misc_path: String,
 }
 
 impl Settings {
@@ -44,6 +49,15 @@ impl Settings {
                 .sysop
                 .clone()
                 .unwrap_or_else(|| "Sysop".to_owned()),
+            misc_path: settings
+                .system
+                .paths
+                .iter()
+                .rev()
+                .find_map(|(kind, path)| (*kind == SystemPath::Misc).then_some(path.as_str()))
+                .unwrap_or("Misc")
+                .trim_end_matches(['\\', '/'])
+                .to_owned(),
         }
     }
 }
@@ -92,16 +106,7 @@ impl Session<'_> {
                 )
                 .await?;
             }
-            MenuCommand::Yell => {
-                tracing::info!(user_id = user.id, node = self.node, "sysop page requested");
-                io.prompt(
-                    displays,
-                    StringId::SysopPage,
-                    &[],
-                    b"\r\nYour page request was logged.\r\n",
-                )
-                .await?;
-            }
+            MenuCommand::Yell => self.yell(login, io, user).await?,
             MenuCommand::LeaveComment => self.comment(login, io, user).await?,
             MenuCommand::Statistics => {
                 let stats = login
@@ -127,6 +132,114 @@ impl Session<'_> {
             _ => unreachable!("dispatcher only sends main commands"),
         }
         Ok(false)
+    }
+
+    async fn yell<R, W>(&mut self, login: &Login, io: &mut LoginIo<R, W>, user: &User) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        tracing::info!(user_id = user.id, node = self.node, "sysop page requested");
+        if let Some(activity) = &self.call_activity {
+            activity.page();
+        }
+        let window = login
+            .limits
+            .yell_window(&ZonedDateTime::now())
+            .filter(|window| window.max_yells == 0 || self.yells < u32::from(window.max_yells));
+        let Some(bells) = window.and_then(|window| window.bells) else {
+            self.record_caller_flag(CallerFlags::PAGED_AFTER_HOURS);
+            return self
+                .page_outcome(
+                    login,
+                    io,
+                    user,
+                    "YELL",
+                    StringId::SysopPageUnavailable,
+                    b"\r\nThe sysop is not available for paging.\r\n",
+                )
+                .await;
+        };
+        let expires = Instant::now() + Duration::from_secs(u64::from(bells.clamp(1, 6)) * 5);
+        let Some(mut page) = login.chat.sysop_page(self.node, expires) else {
+            return io
+                .prompt(
+                    &login.displays,
+                    StringId::SysopPageUnavailable,
+                    &[],
+                    b"\r\nThe sysop is not available for paging.\r\n",
+                )
+                .await;
+        };
+        self.yells = self.yells.saturating_add(1);
+        io.prompt(
+            &login.displays,
+            StringId::SysopPageWaiting,
+            &[],
+            b"\r\nPaging the sysop. Press Escape to cancel.\r\n",
+        )
+        .await?;
+        let answer = loop {
+            tokio::select! {
+                biased;
+                () = time::sleep_until(expires) => break None,
+                answer = &mut page.answer => break Some(answer?),
+                Some(message) = io.broadcasts.recv() => show_broadcast(io, &message).await?,
+                key = io.keys.read_key() => {
+                    let key = key?;
+                    io.snoop.key(key);
+                    if key == Key::Escape {
+                        drop(page);
+                        return io.prompt(&login.displays, StringId::SysopPageCancelled, &[],
+                            b"\r\nPage cancelled.\r\n").await;
+                    }
+                }
+            }
+        };
+        if let Some(answer) = answer
+            && let Some(answer) = answer.authorize(&login.database, self.node, user.id).await
+            && let Action::Chat(peer) = answer.action
+            && answer.response.send(Ok(())).is_ok()
+        {
+            self.reset_yell_quota();
+            return super::chat::operator_chat(login, io, peer).await;
+        }
+        drop(page);
+        self.page_outcome(
+            login,
+            io,
+            user,
+            "NOTIN",
+            StringId::SysopPageUnanswered,
+            b"\r\nThe sysop did not answer.\r\n",
+        )
+        .await
+    }
+
+    async fn page_outcome<R, W>(
+        &self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &User,
+        name: &str,
+        message: StringId,
+        fallback: &[u8],
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
+        let misc = &self.system.main.misc_path;
+        let path = if misc.is_empty() {
+            name.to_owned()
+        } else {
+            format!(r"{misc}\{name}")
+        };
+        if show_file(&login.displays, io, user, &path).await? {
+            Ok(())
+        } else {
+            io.prompt(&login.displays, message, &[], fallback).await
+        }
     }
 
     async fn comment<R, W>(

@@ -4,8 +4,10 @@ use std::{
 };
 
 use max_store::users::User;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, oneshot};
 use tokio::time::Instant;
+
+use crate::operator;
 
 const MAX_QUEUED_LINES: usize = 32;
 
@@ -54,6 +56,7 @@ enum Mode {
     Waiting(u16),
     Private(u16),
     Channel(u8),
+    Sysop,
     Ended,
 }
 
@@ -74,7 +77,8 @@ struct Node {
     lines: VecDeque<Arc<Line>>,
     deadline: Instant,
     snoop: Option<Arc<crate::snoop::Tap>>,
-    operator: Option<crate::operator::Handle>,
+    operator: Option<operator::Handle>,
+    sysop_page: Option<PendingPage>,
 }
 
 impl Node {
@@ -93,7 +97,7 @@ impl Node {
         caller.available &= self.mode == Mode::Menu;
         if matches!(
             self.mode,
-            Mode::Waiting(_) | Mode::Private(_) | Mode::Channel(_)
+            Mode::Waiting(_) | Mode::Private(_) | Mode::Channel(_) | Mode::Sysop
         ) {
             caller.activity = Activity::Chat;
         }
@@ -133,6 +137,7 @@ impl ChatHub {
                 deadline,
                 snoop: None,
                 operator: None,
+                sysop_page: None,
             },
         );
         Presence {
@@ -160,7 +165,7 @@ impl ChatHub {
         ))
     }
 
-    pub(crate) fn operator(&self, node: u16, session: u64) -> Option<crate::operator::Handle> {
+    pub(crate) fn operator(&self, node: u16, session: u64) -> Option<operator::Handle> {
         self.nodes()
             .get(&node)?
             .operator
@@ -169,7 +174,7 @@ impl ChatHub {
             .cloned()
     }
 
-    pub(crate) fn status(&self) -> BTreeMap<u16, (Caller, u64)> {
+    pub(crate) fn status(&self) -> BTreeMap<u16, (Caller, u64, Option<u64>)> {
         let now = Instant::now();
         self.nodes()
             .iter()
@@ -179,10 +184,57 @@ impl ChatHub {
                     (
                         node.status(),
                         node.deadline.saturating_duration_since(now).as_secs(),
+                        node.sysop_page
+                            .as_ref()
+                            .filter(|page| now < page.expires)
+                            .map(|page| page.id),
                     ),
                 )
             })
             .collect()
+    }
+
+    pub(crate) fn sysop_page(&self, id: u16, expires: Instant) -> Option<SysopPage<'_>> {
+        let mut nodes = self.nodes();
+        let node = nodes.get_mut(&id).filter(|node| node.mode == Mode::Menu)?;
+        let (send, answer) = oneshot::channel();
+        node.sysop_page = Some(PendingPage {
+            id: rand::random(),
+            expires,
+            send,
+        });
+        node.enter(Mode::Sysop);
+        Some(SysopPage {
+            hub: self,
+            node: id,
+            answer,
+        })
+    }
+
+    pub(crate) fn answer_sysop_page(
+        &self,
+        node: u16,
+        page: u64,
+        request: operator::Request,
+    ) -> Result<(), String> {
+        let mut nodes = self.nodes();
+        let sender =
+            nodes
+                .get_mut(&node)
+                .and_then(|node| {
+                    if node.sysop_page.as_ref().is_some_and(|pending| {
+                        pending.id == page && Instant::now() < pending.expires
+                    }) {
+                        node.sysop_page.take()
+                    } else {
+                        None
+                    }
+                })
+                .ok_or_else(|| format!("no matching pending page on node {node}"))?;
+        sender
+            .send
+            .send(request)
+            .map_err(|_| format!("the caller on node {node} is no longer waiting"))
     }
 
     pub(crate) fn page(&self, from: u16, to: u16) -> Option<Chat<'_>> {
@@ -232,7 +284,7 @@ fn release(nodes: &mut BTreeMap<u16, Node>, mode: Mode) {
     let (peer, next) = match mode {
         Mode::Paged { from, .. } | Mode::Private(from) => (from, Mode::Ended),
         Mode::Waiting(to) => (to, Mode::Menu),
-        Mode::Menu | Mode::Channel(_) | Mode::Ended => return,
+        Mode::Menu | Mode::Channel(_) | Mode::Sysop | Mode::Ended => return,
     };
     if let Some(peer) = nodes.get_mut(&peer) {
         if next == Mode::Ended {
@@ -240,6 +292,27 @@ fn release(nodes: &mut BTreeMap<u16, Node>, mode: Mode) {
             peer.signal.notify_one();
         } else {
             peer.enter(next);
+        }
+    }
+}
+
+struct PendingPage {
+    id: u64,
+    expires: Instant,
+    send: oneshot::Sender<operator::Request>,
+}
+
+pub(crate) struct SysopPage<'a> {
+    hub: &'a ChatHub,
+    node: u16,
+    pub(crate) answer: oneshot::Receiver<operator::Request>,
+}
+
+impl Drop for SysopPage<'_> {
+    fn drop(&mut self) {
+        if let Some(node) = self.hub.nodes().get_mut(&self.node) {
+            node.sysop_page = None;
+            node.enter(Mode::Menu);
         }
     }
 }
@@ -255,11 +328,7 @@ impl Presence<'_> {
     pub(crate) const fn node(&self) -> u16 {
         self.node
     }
-    pub(crate) fn enable_console(
-        &self,
-        tap: Arc<crate::snoop::Tap>,
-        operator: crate::operator::Handle,
-    ) {
+    pub(crate) fn enable_console(&self, tap: Arc<crate::snoop::Tap>, operator: operator::Handle) {
         if let Some(node) = self.hub.nodes().get_mut(&self.node) {
             node.snoop = Some(tap);
             node.operator = Some(operator);

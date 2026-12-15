@@ -684,7 +684,7 @@ where
     let mut menu = login.menus.session(&call.user);
     if let Some(menu) = &mut menu {
         menu.set_node(node);
-        menu.set_caller_flags(call.caller_flags());
+        menu.set_call_activity(call.activity());
     }
     if let Ok(result) = time::timeout_at(deadline, welcome(login, io, &call.user)).await {
         result?;
@@ -812,20 +812,12 @@ where
         let _ = request.response.send(Err("caller has no menu".into()));
         return Ok(None);
     }
-    if let Err(error) = operator::audit(
-        &login.database,
-        presence.node(),
-        call.user.id,
-        &request.action,
-    )
-    .await
-    {
-        tracing::error!(%error, "could not audit operator action");
-        let _ = request
-            .response
-            .send(Err(format!("operator action was not recorded: {error}")));
+    let Some(request) = request
+        .authorize(&login.database, presence.node(), call.user.id)
+        .await
+    else {
         return Ok(None);
-    }
+    };
     match request.action {
         Action::Control(NodeAction::Kick | NodeAction::Lockout) => {
             let _ = request.response.send(Ok(()));
@@ -839,6 +831,9 @@ where
         }
         Action::Chat(peer) => {
             let _ = request.response.send(Ok(()));
+            if let Some(menu) = menu {
+                menu.reset_yell_quota();
+            }
             let (deadline, _) = call.boundary()?;
             presence.update(&call.user, chat::Activity::Chat, deadline);
             if let Ok(result) =
