@@ -142,7 +142,13 @@ impl Menus {
             message: areas,
             file: file_areas,
             ..
-        } = if definitions.menus.is_empty() {
+        } = if definitions.menus.is_empty()
+            && !settings
+                .v4
+                .event_actions
+                .iter()
+                .any(|action| matches!(action.kind, max_config::EventActionKind::Maintenance))
+        {
             AreaDefinitions::default()
         } else {
             AreaDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?
@@ -209,6 +215,14 @@ impl Menus {
             file_dates: file_desk::FileDateStyle::load(settings),
             barricades,
         })
+    }
+
+    pub(crate) fn message_retention(&self) -> Vec<(String, max_config::MessageRenum)> {
+        let mut plans = Vec::new();
+        message_areas::visit(&self.areas, &mut |area| {
+            plans.push((area.name.clone(), area.renum.clone()));
+        });
+        plans
     }
 
     pub(crate) fn is_enabled(&self) -> bool {

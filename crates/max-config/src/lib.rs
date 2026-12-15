@@ -36,9 +36,9 @@ pub use lexer::{Diagnostic, Severity, SourceLocation, Token, lex};
 pub use loader::{ConfigItem, Directive, Section, SectionKind, SystemConfig};
 pub use ltf::{LtfError, LtfFile, LtfSummary};
 pub use maxctl::{
-    DisplayFileKeyword, LogMode, MatrixKeyword, MaxCtlSettings, NodelistVersion, ParsedSetting,
-    SessionKeyword, SshGuest, SystemFile, SystemKeyword, SystemPath, SystemSettings, Transport,
-    V4Settings,
+    DisplayFileKeyword, EventAction, EventActionKind, LogMode, MatrixKeyword, MaxCtlSettings,
+    NodelistVersion, ParsedSetting, SessionKeyword, SshGuest, SystemFile, SystemKeyword,
+    SystemPath, SystemSettings, TossDirection, Transport, V4Settings,
 };
 pub use menus::{
     AreaTypes, DisplayLevels, MenuCommand, MenuDefinition, MenuDefinitions, MenuDisplayFile,

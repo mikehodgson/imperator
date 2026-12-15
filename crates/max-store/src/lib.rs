@@ -18,6 +18,7 @@
 pub mod callers;
 mod db;
 mod error;
+pub mod events;
 pub mod files;
 pub mod messages;
 pub mod meta;

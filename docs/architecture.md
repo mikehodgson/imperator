@@ -168,8 +168,10 @@ format and removes the file when the invocation ends.
 `maxtoss` mirrors Squish's verbs: `in` (toss), `out` (scan), `squash`
 (pack/bundle), `link`. It reads `squish.cfg`/`AREAS.BBS` plus `max.ctl`
 addresses, and operates on the same SQLite DB. It uses `BEGIN IMMEDIATE`
-transactions so it can run while `maxd` is online. `maxd` can also run it as
-a scheduled event.
+transactions so it can run while `maxd` is online. The event runner launches
+`max-tools maxtoss <in|out> --system <entry-control-file>` (or a compatible
+executable) under the daemon's account. This dispatch contract is implemented
+in M8-E03; the native tosser is implemented separately in M11-E03.
 
 ## 10. Testing
 

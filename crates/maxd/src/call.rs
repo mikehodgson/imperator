@@ -1,7 +1,6 @@
 //! Authenticated call limits and elapsed-time accounting.
 
 use std::collections::HashSet;
-use std::io;
 use std::sync::{
     Arc, Mutex, PoisonError,
     atomic::{AtomicU16, AtomicU32, Ordering},
@@ -10,13 +9,14 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use jiff::{ZonedDateTime, civil::DateTime};
-use max_config::{AccessDefinitions, Event, EventFile};
+use max_config::AccessDefinitions;
 use max_net::ConnectionInfo;
-use max_paths::SysPath;
 use max_store::callers::{self, CallerData, CallerFlags, Session};
 use max_store::users::{self, Stats, User, UserId};
 use max_store::{Database, Error};
 use tokio::time::Instant;
+
+use crate::schedule::Schedule;
 
 const EXPIRY_DATE: u8 = 0x01;
 const EXPIRY_MINUTES: u8 = 0x02;
@@ -25,38 +25,30 @@ const EXPIRY_HANGUP: u8 = 0x08;
 
 pub(crate) struct CallLimits {
     access: AccessDefinitions,
-    events: Vec<Event>,
+    pub(crate) schedule: Schedule,
     active: Mutex<HashSet<UserId>>,
 }
 
 impl CallLimits {
-    pub(crate) fn load(access: AccessDefinitions, paths: &SysPath, task: u8) -> Result<Self> {
-        let name = EventFile::file_name(task);
-        let path = paths
-            .resolve(&name)
-            .with_context(|| format!("invalid {name} path"))?;
-        let events = match EventFile::load(&path) {
-            Ok(file) => {
-                for diagnostic in &file.diagnostics {
-                    crate::log_diagnostic(diagnostic);
-                }
-                file.events
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(error) => return Err(error).with_context(|| format!("cannot read {name}")),
-        };
-        Ok(Self {
+    pub(crate) fn new(access: AccessDefinitions, schedule: Schedule) -> Self {
+        Self {
             access,
-            events,
+            schedule,
             active: Mutex::default(),
-        })
+        }
     }
 
-    pub(crate) async fn begin(&self, db: &Database, id: UserId) -> Result<Option<Call<'_>>> {
+    pub(crate) async fn begin(
+        &self,
+        db: &Database,
+        id: UserId,
+        event: Option<Instant>,
+    ) -> Result<Option<Call<'_>>> {
         let lease = self.reserve(id);
         let Some(lease) = lease else {
             return Ok(None);
         };
+        let started = Instant::now();
         let now = ZonedDateTime::now();
         let today = now.date();
         let Some(user) = db
@@ -83,27 +75,18 @@ impl CallLimits {
         };
         let starting_stats = user.stats.clone();
         Ok(Some(Call {
-            event: next_exit(&self.events, &now)?,
+            event,
             subscription: subscription_deadline(&user, &now)?,
             user,
             starting_stats,
             activity: Arc::default(),
             login_at: now.datetime(),
-            started: Instant::now(),
+            started,
             record: None,
             expired: false,
             operator_minutes: 0,
             lease,
         }))
-    }
-
-    pub(crate) fn yell_window(&self, now: &ZonedDateTime) -> Option<&Event> {
-        let weekday = now.date().weekday().to_sunday_zero_offset().unsigned_abs();
-        let minute =
-            u32::from(now.hour().unsigned_abs()) * 60 + u32::from(now.minute().unsigned_abs());
-        self.events
-            .iter()
-            .find(|event| event.is_yell() && event.is_active(weekday, minute))
     }
 
     fn reserve(&self, id: UserId) -> Option<CallLease<'_>> {
@@ -188,7 +171,7 @@ pub(crate) struct Call<'a> {
     expired: bool,
     operator_minutes: i16,
     record: Option<CallerData>,
-    event: Option<Duration>,
+    event: Option<Instant>,
     subscription: Option<Duration>,
     lease: CallLease<'a>,
 }
@@ -254,7 +237,11 @@ impl Call<'_> {
             allowance.saturating_add(adjustment)
         };
         let mut limit = (allowance, Boundary::Time);
-        if let Some(event) = self.event.filter(|event| *event <= limit.0) {
+        if let Some(event) = self
+            .event
+            .map(|at| at.saturating_duration_since(self.started))
+            .filter(|event| *event <= limit.0)
+        {
             limit = (event, Boundary::Event);
         }
         if let Some(expiry) = self.subscription.filter(|expiry| *expiry <= limit.0) {
@@ -408,83 +395,12 @@ fn subscription_deadline(user: &User, now: &ZonedDateTime) -> Result<Option<Dura
     Ok(limit)
 }
 
-fn next_exit(events: &[Event], now: &ZonedDateTime) -> Result<Option<Duration>> {
-    for date in now.date().series(jiff::Span::new().days(1)).take(8) {
-        let weekday = date.weekday().to_sunday_zero_offset().unsigned_abs();
-        let mut first = None;
-        for event in events.iter().filter(|event| {
-            event.exit_errorlevel.is_some() && !event.is_yell() && event.on_day(weekday)
-        }) {
-            let (Ok(hour @ 0..=23), Ok(minute @ 0..=59)) = (
-                i8::try_from(event.start.hour),
-                i8::try_from(event.start.minute),
-            ) else {
-                continue;
-            };
-            let at = date
-                .at(hour, minute, 0, 0)
-                .to_zoned_datetime(now.time_zone().clone())?;
-            if at >= *now {
-                let until = Duration::try_from(now.duration_until(&at))?;
-                first = Some(first.map_or(until, |existing: Duration| existing.min(until)));
-            }
-        }
-        if first.is_some() {
-            return Ok(first);
-        }
-    }
-    Ok(None)
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
     use max_store::password::PasswordHash;
-    use std::path::Path;
-
-    #[test]
-    fn next_exit_crosses_midnight_and_ignores_yell_and_past_events() {
-        let now = "2026-07-12T23:59:30+00:00[UTC]".parse().unwrap();
-        let file = EventFile::parse(
-            b"Event sun 00:01 exit=8\nEvent mon 00:00 00:30 bells=4\n\
-              Event mon 03:00 exit=1\nEvent mon 00:01 exit=2\n",
-            Path::new("events00.bbs"),
-        );
-        assert_eq!(
-            next_exit(&file.events, &now).unwrap(),
-            Some(Duration::from_secs(90))
-        );
-    }
-
-    #[test]
-    fn yell_uses_the_first_active_window_with_an_exclusive_end() {
-        let file = EventFile::parse(
-            b"Event All 10:00 12:00 exit=2\n\
-              Event Sun 10:00 11:00 bells=1\n\
-              Event Sun 10:00 12:00 bells=2\n",
-            Path::new("events00.bbs"),
-        );
-        let limits = CallLimits {
-            access: AccessDefinitions::default(),
-            events: file.events,
-            active: Mutex::default(),
-        };
-        for (now, bells) in [
-            ("2026-07-12T09:59:59+00:00[UTC]", None),
-            ("2026-07-12T10:00:00+00:00[UTC]", Some(1)),
-            ("2026-07-12T11:00:00+00:00[UTC]", Some(2)),
-            ("2026-07-12T12:00:00+00:00[UTC]", None),
-            ("2026-07-13T10:00:00+00:00[UTC]", None),
-        ] {
-            let now = now.parse().unwrap();
-            assert_eq!(
-                limits.yell_window(&now).and_then(|event| event.bells),
-                bells
-            );
-        }
-    }
 
     #[test]
     fn class_caps_and_daily_credits_apply_only_to_the_call_day() {
@@ -498,7 +414,7 @@ mod tests {
         let (config, _) = max_config::SystemConfig::load(&path).unwrap();
         let limits = CallLimits {
             access: AccessDefinitions::parse(&config).unwrap(),
-            events: Vec::new(),
+            schedule: Schedule::default(),
             active: Mutex::default(),
         };
         let now = "2026-07-12T10:00:00".parse().unwrap();
@@ -550,7 +466,7 @@ mod tests {
         let db = Database::open(dir.path().join("max.db")).unwrap();
         let limits = CallLimits {
             access: AccessDefinitions::default(),
-            events: Vec::new(),
+            schedule: Schedule::default(),
             active: Mutex::default(),
         };
         let mut user = User::new(
@@ -562,7 +478,7 @@ mod tests {
         user.expiry.flags = EXPIRY_DEMOTE | EXPIRY_MINUTES;
         user.expiry.priv_level = Some(10);
         let id = db.write(|tx| users::insert(tx, &user)).unwrap();
-        let mut call = limits.begin(&db, id).await.unwrap().unwrap();
+        let mut call = limits.begin(&db, id, None).await.unwrap().unwrap();
         assert!(call.already_expired());
         assert!(call.expire(&db).await.unwrap());
         assert_eq!(call.boundary().unwrap().1, Boundary::Time);
@@ -570,5 +486,26 @@ mod tests {
         assert_eq!(stored.priv_level, 10);
         assert!(!stored.is_deleted());
         assert_eq!(stored.expiry.flags, 0);
+    }
+
+    #[tokio::test]
+    async fn added_operator_time_cannot_extend_a_call_past_its_event() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(dir.path().join("max.db")).unwrap();
+        let limits = CallLimits::new(AccessDefinitions::default(), Schedule::default());
+        let user = User::new(
+            "Caller",
+            PasswordHash::LegacyMd5([0; 16]),
+            "2026-07-12T10:00:00".parse().unwrap(),
+        );
+        let id = db.write(|tx| users::insert(tx, &user)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(90);
+        let mut call = limits
+            .begin(&db, id, Some(deadline))
+            .await
+            .unwrap()
+            .unwrap();
+        call.adjust_time(120);
+        assert_eq!(call.boundary().unwrap(), (deadline, Boundary::Event));
     }
 }

@@ -145,6 +145,7 @@ impl Session<'_> {
         }
         let window = login
             .limits
+            .schedule
             .yell_window(&ZonedDateTime::now())
             .filter(|window| window.max_yells == 0 || self.yells < u32::from(window.max_yells));
         let Some(bells) = window.and_then(|window| window.bells) else {

@@ -111,7 +111,7 @@ impl Barricades {
     }
 }
 
-fn visit(entries: &[AreaEntry<MessageArea>], f: &mut impl FnMut(&MessageArea)) {
+pub(super) fn visit(entries: &[AreaEntry<MessageArea>], f: &mut impl FnMut(&MessageArea)) {
     for entry in entries {
         match entry {
             AreaEntry::Area(area) => f(area),

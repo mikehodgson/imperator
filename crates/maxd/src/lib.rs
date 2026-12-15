@@ -5,10 +5,12 @@ pub mod admin;
 mod application;
 mod call;
 mod chat;
+mod event_actions;
 mod login;
 mod login_display;
 mod menu;
 mod operator;
+mod schedule;
 mod snoop;
 mod ssh_auth;
 mod transfer;
@@ -21,6 +23,7 @@ use std::time::Duration;
 use admin::{AdminService, AdminState, ShutdownRequest};
 use anyhow::{Context, Result, anyhow, bail};
 use call::{Boundary, Call};
+use event_actions::Runner;
 use login::{Login, LoginIo};
 use max_admin::{AdminListener, Endpoint};
 use max_config::{
@@ -38,7 +41,7 @@ use max_store::users::User;
 use max_term::{
     Capabilities, ColourDepth, Detection, Key, KeyDecoder, KeyReader, OutputCharset, ProbeOptions,
 };
-use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, DuplexStream};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -56,6 +59,7 @@ pub struct Daemon {
     admin: AdminService,
     admin_shutdown: watch::Receiver<Option<ShutdownRequest>>,
     database: Database,
+    runner: Option<Runner>,
 }
 
 impl Daemon {
@@ -96,6 +100,7 @@ impl Daemon {
         }
         let resolver = system_resolver(&config, Some(&settings))
             .with_context(|| format!("cannot use {} as the system directory", system.display()))?;
+        let event_root = resolver.resolve(".")?;
         let v4 = &settings.v4;
 
         let database_path = resolver
@@ -121,7 +126,9 @@ impl Daemon {
         };
 
         let name: Arc<str> = settings.system.name.as_deref().unwrap_or("Maximus").into();
-        let login = Arc::new(Login::new(&config, &settings, resolver, database.clone()).await?);
+        let login =
+            Arc::new(Login::new(&config, &settings, resolver.clone(), database.clone()).await?);
+        let event_login = Arc::clone(&login);
         let console = (Arc::clone(&login.chat), login.log_path.clone());
         let ssh = ssh.map(|ssh| ssh.with_file_transfers(login.menus.is_enabled()));
         let server = Server::new(
@@ -154,6 +161,13 @@ impl Daemon {
         if !local && listeners.is_empty() {
             bail!("no listeners are enabled; add a Listen line to max.ctl");
         }
+        let runner = Runner::start(
+            event_login,
+            resolver,
+            event_root,
+            config.entry,
+            settings.system.task,
+        );
         let (shutdown_tx, admin_shutdown) = watch::channel(None);
         let admin_state = Arc::new(
             AdminState::new(server.clone(), listeners.clone(), shutdown_tx)
@@ -167,6 +181,7 @@ impl Daemon {
             admin,
             admin_shutdown,
             database,
+            runner,
         })
     }
 
@@ -215,6 +230,9 @@ impl Daemon {
     /// up to `grace` for them to finish, and closes the rest. Returns the
     /// number of sessions that had to be closed.
     pub async fn shutdown(self, message: &str, grace: Duration) -> usize {
+        if let Some(runner) = &self.runner {
+            runner.stop();
+        }
         self.admin.stop().await;
         let closed = self.server.shutdown(message, grace).await;
         if closed != 0
@@ -227,6 +245,9 @@ impl Daemon {
         }
         for task in self.accept_tasks {
             let _ = task.await;
+        }
+        if let Some(runner) = self.runner {
+            runner.join().await;
         }
         closed
     }
@@ -373,9 +394,22 @@ impl Ending {
 }
 
 #[allow(clippy::too_many_lines)]
-async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
+async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
+    let admission = match login.limits.schedule.admit() {
+        Ok(Some(admission)) => admission,
+        Ok(None) => {
+            deny_during_event(&login, &mut session).await;
+            return;
+        }
+        Err(error) => {
+            tracing::error!(%error, "could not check scheduled event admission");
+            return;
+        }
+    };
     if session.connection.info.ssh_file.is_some() {
-        if let Err(error) = menu::run_ssh_files(login, session).await {
+        if let Err(error) =
+            menu::run_ssh_files(Arc::clone(&login), session, admission.deadline).await
+        {
             tracing::warn!(%error, "SSH file session failed");
         }
         return;
@@ -395,6 +429,14 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         rip: login.displays.check_rip,
         ..ProbeOptions::default()
     };
+    let event_timeout = async {
+        if let Some(deadline) = admission.deadline {
+            time::sleep_until(deadline).await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    tokio::pin!(event_timeout);
     let local = transport == Transport::Local;
     let detection = if local {
         Detection {
@@ -409,7 +451,12 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
             other_input: Vec::new(),
         }
     } else {
-        match max_term::detect(&mut reader, &mut writer, &info, &options).await {
+        let result = tokio::select! {
+            biased;
+            () = &mut event_timeout => return,
+            result = max_term::detect(&mut reader, &mut writer, &info, &options) => result,
+        };
+        match result {
             Ok(detection) => detection,
             Err(error) => {
                 tracing::debug!(%error, "terminal detection ended");
@@ -479,6 +526,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
             .await
     };
     let authenticated = tokio::select! {
+        () = &mut event_timeout => Err(Ending::Limit(Boundary::Event)),
         result = start => match result {
             Ok(Some(user)) => Ok(user),
             Ok(None) => Err(Ending::Key),
@@ -493,7 +541,11 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     };
     let (ending, caller) = match authenticated {
         Err(ending) => (ending, None),
-        Ok(user) => match login.limits.begin(&login.database, user.id).await {
+        Ok(user) => match login
+            .limits
+            .begin(&login.database, user.id, admission.deadline)
+            .await
+        {
             Ok(Some(mut call)) => {
                 let mut online = Online {
                     connection: &connection.info,
@@ -544,6 +596,31 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     }
 }
 
+async fn deny_during_event(login: &Login, session: &mut Session) {
+    tracing::info!("caller admission blocked by scheduled event");
+    if session.connection.info.ssh_file.is_some() {
+        return;
+    }
+    let result = time::timeout(Duration::from_secs(2), async {
+        let notice = login.displays.text(
+            max_display::language::StringId::ScheduledEventClosed,
+            &[],
+            b"\r\nThe system is closed for a scheduled event. Please call back later.\r\n",
+            &Capabilities::default(),
+            OutputCharset::Cp437,
+        )?;
+        session.connection.stream.write_all(&notice).await?;
+        Ok::<_, anyhow::Error>(())
+    })
+    .await;
+    if let Err(error) = result
+        .context("event notice timed out")
+        .and_then(std::convert::identity)
+    {
+        tracing::debug!(%error, "could not send scheduled event notice");
+    }
+}
+
 async fn farewell<R, W>(
     login: &Login,
     io: &mut LoginIo<R, W>,
@@ -570,7 +647,19 @@ where
         Ending::Idle => "You have been idle too long. Goodbye!".to_owned(),
         Ending::LogonTimeout => "Login time has expired. Goodbye!".to_owned(),
         Ending::Kick => "You have been disconnected by the SysOp.".to_owned(),
-        Ending::Limit(Boundary::Event) => "A scheduled event is due. Goodbye!".to_owned(),
+        Ending::Limit(Boundary::Event) => {
+            if io.caps.rip.is_some() {
+                io.write(max_term::rip::RIP_RESET.as_bytes()).await?;
+            }
+            return io
+                .prompt(
+                    &login.displays,
+                    max_display::language::StringId::ScheduledEventDue,
+                    &[],
+                    b"\r\nA scheduled event is due. Goodbye!\r\n",
+                )
+                .await;
+        }
         Ending::Limit(_) => "Your call time limit has been reached. Goodbye!".to_owned(),
         Ending::Expired => "Your account subscription has expired. Goodbye!".to_owned(),
         Ending::Shutdown(message) => message,
@@ -607,7 +696,10 @@ where
         return Ok(Ending::Expired);
     }
     let (deadline, boundary) = call.boundary()?;
-    if boundary != Boundary::Subscription && deadline <= call.started {
+    if boundary == Boundary::Event && deadline <= time::Instant::now() {
+        return Ok(Ending::Limit(boundary));
+    }
+    if boundary == Boundary::Time && deadline <= call.started {
         let _ = time::timeout(Duration::from_secs(2), async {
             io.show(
                 &login.displays,
@@ -730,7 +822,7 @@ where
             }
             () = time::sleep_until(warning), if !warned => {
                 warned = true;
-                if let Ok(result) = time::timeout_at(deadline, show_time_warning(login, io, &call.user)).await {
+                if let Ok(result) = time::timeout_at(deadline, show_time_warning(login, io, &call.user, boundary)).await {
                     result?;
                 }
             }
@@ -933,11 +1025,26 @@ where
     .await
 }
 
-async fn show_time_warning<R, W>(login: &Login, io: &mut LoginIo<R, W>, user: &User) -> Result<()>
+async fn show_time_warning<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    user: &User,
+    boundary: Boundary,
+) -> Result<()>
 where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
+    if boundary == Boundary::Event {
+        return io
+            .prompt(
+                &login.displays,
+                max_display::language::StringId::ScheduledEventWarning,
+                &[],
+                b"\r\nA scheduled event will end this call within five minutes.\r\n",
+            )
+            .await;
+    }
     if !io
         .show(&login.displays, DisplayFileKeyword::TimeWarn, Some(user))
         .await
