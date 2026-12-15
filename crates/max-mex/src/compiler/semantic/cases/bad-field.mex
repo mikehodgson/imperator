@@ -1,0 +1,8 @@
+struct mine {
+  int: item;
+};
+
+int main() {
+  struct mine: value;
+  return value.item2;
+}

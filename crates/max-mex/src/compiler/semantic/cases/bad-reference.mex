@@ -1,0 +1,4 @@
+void change(ref int: number);
+void main() {
+  change(3);
+}

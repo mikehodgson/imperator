@@ -1,0 +1,5 @@
+void main() {
+  { goto done; }
+  { done: ; }
+  done: return;
+}

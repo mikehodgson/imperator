@@ -1,0 +1,34 @@
+struct record {
+  char: tag;
+  int: count;
+  array[2..3] of string: names;
+};
+array[4..6] of struct record: records;
+
+int change(ref void: erased, array[4..] of struct record: rows, ref int: next) {
+  char: marker;
+  {
+    unsigned long: scratch;
+    rows[5].count := next;
+  }
+  {
+    string: marker;
+  }
+  return rows[5].count;
+}
+
+int main() {
+  int: n;
+  n := 11;
+  return change(records, records, n);
+}
+
+int visit(...);
+
+int __visitSTRUCT_RECORD(ref struct record: item) {
+  return item.count;
+}
+
+int inspect() {
+  return visit(records[4]);
+}

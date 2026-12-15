@@ -1,0 +1,18 @@
+void print(...);
+int __printCHAR(char: x);
+int __printINT(int: x);
+int __printUNSIGNED_INT(int: x);
+int __printLONG(long: x);
+int __printUNSIGNED_LONG(long: x);
+
+int bump() {
+  return 7;
+}
+
+void main() {
+  int: a;
+  unsigned long: b;
+  a := 0 and bump();
+  print('a', 1U, 32768, 0x80000000L, (long)(-32768), b + a, (long)a, (a := 3));
+  return;
+}
