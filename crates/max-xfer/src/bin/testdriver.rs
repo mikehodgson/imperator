@@ -38,9 +38,12 @@ fn main() -> ExitCode {
 
 fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (handle, action, target) = match args.as_slice() {
-        [handle, action] => (handle, action.as_str(), ""),
-        [handle, action, target] => (handle, action.as_str(), target.as_str()),
+    let (handle, action, target, receive) = match args.as_slice() {
+        [handle, action] => (handle, action.as_str(), "", ""),
+        [handle, action, target] => (handle, action.as_str(), target.as_str(), ""),
+        [handle, action, target, receive] if action == "exchange" => {
+            (handle, action.as_str(), target.as_str(), receive.as_str())
+        }
         _ => return Err("usage: max-xfer-testdriver <handle|-> send|recv|hang [target]".into()),
     };
     let log = std::env::var_os("DSZLOG").ok_or("DSZLOG is not set")?;
@@ -59,9 +62,20 @@ fn run() -> Result<()> {
         .append(true)
         .open(log)?;
     match action {
-        "send" => {
+        "send" | "exchange" => {
             let list = std::fs::read_to_string(target.trim_start_matches('@'))?;
+            let exchange = action == "exchange";
+            if exchange && !list.starts_with("Port ") {
+                return Err("missing Opus control header".into());
+            }
             for path in list.lines().filter(|line| !line.trim().is_empty()) {
+                if exchange
+                    && ["Port ", "Baud ", "Time ", "Uploads ", "Downloads "]
+                        .iter()
+                        .any(|header| path.starts_with(header))
+                {
+                    continue;
+                }
                 let data = std::fs::read(path)?;
                 let name = Path::new(path)
                     .file_name()
@@ -69,33 +83,62 @@ fn run() -> Result<()> {
                     .to_string_lossy();
                 link.send(format!("{name}\n{}\n", data.len()).as_bytes())?;
                 link.send(&data)?;
-                writeln!(log, "{}", dsz_line('z', data.len(), path))?;
+                if !exchange || !name.starts_with("NOLOG") {
+                    writeln!(
+                        log,
+                        "{}",
+                        dsz_line('z', data.len(), if exchange { &name } else { path })
+                    )?;
+                }
             }
             link.send(b"\n")?;
             if link.line()? != "ok" {
                 return Err("receiver did not acknowledge".into());
             }
-        }
-        "recv" => {
-            loop {
-                let name = link.line()?;
-                if name.is_empty() {
-                    break;
-                }
-                let length: usize = link.line()?.parse()?;
-                let data = link.bytes(length)?;
-                let path = Path::new(target).join(&name);
-                std::fs::write(&path, data)?;
-                writeln!(log, "{}", dsz_line('Z', length, &path.to_string_lossy()))?;
+            if exchange {
+                receive_files(&mut link, &mut log, receive, true)?;
             }
-            link.send(b"ok\n")?;
         }
+        "recv" | "recv-menu" => receive_files(&mut link, &mut log, target, action == "recv-menu")?,
         "hang" => std::thread::sleep(std::time::Duration::from_secs(60)),
         _ => return Err(format!("unknown action `{action}`").into()),
     }
     Ok(())
 }
 
+fn receive_files(link: &mut Link, log: &mut impl Write, target: &str, menu: bool) -> Result<()> {
+    let mut fail = false;
+    loop {
+        let name = link.line()?;
+        if name.is_empty() {
+            break;
+        }
+        if !max_xfer::zmodem::safe_name(&name) {
+            return Err("unsafe fixture filename".into());
+        }
+        let length: usize = link.line()?.parse()?;
+        let data = link.bytes(length)?;
+        let path = Path::new(target).join(&name);
+        std::fs::write(&path, data)?;
+        if menu {
+            if !name.starts_with("NOLOG") {
+                writeln!(
+                    log,
+                    "{} Confirmed in protocol log",
+                    dsz_line('Z', length, &name)
+                )?;
+            }
+            fail |= name == "ERROR.DAT";
+        } else {
+            writeln!(log, "{}", dsz_line('Z', length, &path.to_string_lossy()))?;
+        }
+    }
+    link.send(b"ok\n")?;
+    if fail {
+        return Err("fixture exit failure".into());
+    }
+    Ok(())
+}
 fn dsz_line(letter: char, length: usize, path: &str) -> String {
     format!("{letter} {length:6} 38400 bps 3840 cps   0 errors     0 1024 {path} -1")
 }

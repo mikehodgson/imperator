@@ -94,6 +94,43 @@ Event Action 21 outbound exclusive maxtoss out bin/my-tosser
 Event Action 30 pack exclusive maintenance
 ```
 
+Errorlevels and action names must be unique (names are case-insensitive).
+Shared jobs do not limit call time. Exclusive jobs cap calls at their start.
+Use a later end time to keep the system closed to callers for a fixed window
+(for example `Event All 03:00 03:30 exit=30`); `24:00` means midnight ending
+that day. Calls warn of the event within their last five minutes at a prompt.
+Unmapped errorlevels are logged but do not limit calls. `bells=` paging
+windows continue to work independently. See
+[ADR-0014](decisions/0014-named-scheduled-actions.md).
+
+Jobs run one at a time in start order, in the system directory under the
+daemon's account. Commands receive literal arguments and no stdin. Use an
+executable resolved through the system's configured paths (`.exe` on Windows;
+use the native filename on Linux). Commands that do not exit within one hour
+are terminated and failures are logged. Exclusive jobs prevent new calls
+throughout their configured window, and until the job finishes even if it runs
+longer. Keep the executable in the foreground until its work is done; the
+scheduler does not track detached processes. The local admin endpoint remains
+available.
+
+`maxtoss in` and `maxtoss out` invoke the `max-tools` executable installed
+beside `maxd`, or the specified compatible replacement, with
+`maxtoss <in|out> --system <entry-control-file>`. The scheduler supports both
+directions now; the built-in FTN tosser is tracked in
+[M11-E03-S03](https://github.com/mikehodgson/maximus4/issues/138).
+
+`maintenance` packs configured SQLite message areas and renumbers messages
+without changing UIDs or last-read pointers. `Renum Max` keeps the newest
+messages by number, and `Renum Days` prunes older messages by arrival time
+(or written time if no arrival time is available). Zero or omitted limits
+disable that kind of pruning. Undated messages are not expired by age.
+
+On startup, only still-open windows are eligible for catch-up. Existing
+SQLite run claims prevent repeats on the same local date, including after
+a failed job. Avoid reordering event lines mid-day: their positions identify
+run claims. Review the daemon log before manually retrying an action. Restart
+`maxd` after editing the event file or mappings.
+
 ### Native doors
 
 Define `Door Profile <name> <stdio|socket|telnet> <format> <exe> [args...]` and
@@ -138,42 +175,25 @@ the Session section run that profile before or after a door, without
 recursing. Ordinary `Uses Leaving` and `Uses Returning` display files
 remain supported. A successful chain ends the call instead of returning.
 
-Errorlevels and action names must be unique (names are case-insensitive).
-Shared jobs do not limit call time. Exclusive jobs cap calls at their start.
-Use a later end time to keep the system closed to callers for a fixed window
-(for example `Event All 03:00 03:30 exit=30`); `24:00` means midnight ending
-that day. Calls warn of the event within their last five minutes at a prompt.
-Unmapped errorlevels are logged but do not limit calls. `bells=` paging
-windows continue to work independently. See
-[ADR-0014](decisions/0014-named-scheduled-actions.md).
+### External file transfers
 
-Jobs run one at a time in start order, in the system directory under the
-daemon's account. Commands receive literal arguments and no stdin. Use an
-executable resolved through the system's configured paths (`.exe` on Windows;
-use the native filename on Linux). Commands that do not exit within one hour
-are terminated and failures are logged. Exclusive jobs prevent new calls
-throughout their configured window, and until the job finishes even if it runs
-longer. Keep the executable in the foreground until its work is done; the
-scheduler does not track detached processes. The local admin endpoint remains
-available.
+Include `protocol.ctl` with an active `Protocol` block to make it available
+from the file desk and the caller's protocol preference. See the
+[SEXYZ example](v3-reference/transfer-config.md#protocolctl). Install a
+native executable within the system tree (or an explicit `Path Remap`).
+The daemon does not invoke a shell or search `PATH` for file-menu drivers.
 
-`maxtoss in` and `maxtoss out` invoke the `max-tools` executable installed
-beside `maxd`, or the specified compatible replacement, with
-`maxtoss <in|out> --system <entry-control-file>`. The scheduler supports both
-directions now; the built-in FTN tosser is tracked in
-[M11-E03-S03](https://github.com/mikehodgson/maximus4/issues/138).
+Configure `LogFile`, `FilenameWord`, and the appropriate direction keywords.
+An exit status alone does not credit any files. `Type Errorlevel` also
+requires exit code zero; `Type Bi` can report both directions. A Bi download
+must run in an upload-enabled area. `%v` and `%V` point to an invocation's
+private receive directory, not the public area. Only files reported in the
+log pass to the usual upload validation and accounting.
 
-`maintenance` packs configured SQLite message areas and renumbers messages
-without changing UIDs or last-read pointers. `Renum Max` keeps the newest
-messages by number, and `Renum Days` prunes older messages by arrival time
-(or written time if no arrival time is available). Zero or omitted limits
-disable that kind of pruning. Undated messages are not expired by age.
-
-On startup, only still-open windows are eligible for catch-up. Existing
-SQLite run claims prevent repeats on the same local date, including after
-a failed job. Avoid reordering event lines mid-day: their positions identify
-run claims. Review the daemon log before manually retrying an action. Restart
-`maxd` after editing the event file or mappings.
+The daemon serializes external transfers to keep shared legacy log and
+control files from colliding. `%K` and `%k` still use the configured `Task`.
+Every `%P`/`%p` program gets its own Telnet-framed socket regardless of how
+the caller connected. Programs without a socket token get binary pipes.
 
 ## Example
 
@@ -202,7 +222,7 @@ and events. Each diagnostic has one of three levels:
 |---|---|
 | `error` | The file cannot be used, for example a syntax error, a missing include, or a missing language file. |
 | `warning` | Accepted but probably not what was intended, for example an unknown keyword or a `Display_Menu` pointing at an undefined menu. |
-| `ignored` | A v3 feature v4 does not use, for example modem settings or `Xtern_Erlvl`, `Xtern_Chain`, and `Xtern_Concur` menu options. |
+| `ignored` | A v3 feature v4 does not use, for example modem settings or `Xtern_Concur` menu options. |
 
 The command exits with status `1` when any error is reported and `0` when
 there are only warnings or ignored features. Paths are resolved with the same

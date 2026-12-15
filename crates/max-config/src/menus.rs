@@ -39,13 +39,13 @@ pub enum MenuCommand {
     LinkMenu = 113,
     /// `Return`: return to the menu that issued `Link_Menu`.
     Return = 114,
-    /// `Xtern_Erlvl`: exit to the caller with an errorlevel (unsupported in v4).
+    /// `Xtern_Erlvl`: dispatch a named or numbered shared command action.
     XternErlvl = 201,
-    /// `Xtern_Dos` (aliases `Xtern_OS2`, `Xtern_Shell`): run an external command via the shell.
+    /// `Xtern_Dos` (aliases `Xtern_OS2`, `Xtern_Shell`): run an external program.
     XternDos = 202,
     /// `Xtern_Run`: run an external program.
     XternRun = 203,
-    /// `Xtern_Chain`: chain to another program (unsupported in v4).
+    /// `Xtern_Chain`: run an external program and end the call on success.
     XternChain = 204,
     /// `Xtern_Concur`: run a concurrent program (unsupported in v4).
     XternConcur = 205,

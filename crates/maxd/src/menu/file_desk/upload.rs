@@ -16,7 +16,7 @@ use max_store::{
     files::{self, EntryData, FileData},
     users::{self, User},
 };
-use max_xfer::{xmodem, ymodem, zmodem};
+use max_xfer::{Direction, xmodem, ymodem, zmodem};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     process::Command,
@@ -28,7 +28,7 @@ use crate::login::{Login, LoginIo};
 use super::{super::Session as MenuSession, prompt_line, safe_line, unavailable};
 
 pub(in crate::menu) const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
-const MAX_UPLOAD_FILES: usize = 32;
+pub(super) const MAX_UPLOAD_FILES: usize = 32;
 pub(in crate::menu) const MAX_DIZ_BYTES: u64 = 16 * 1024;
 const MAX_DESCRIPTION_LINES: usize = 32;
 pub(in crate::menu) const TRANSFER_LIMIT: Duration = Duration::from_secs(120);
@@ -72,9 +72,27 @@ impl MenuSession<'_> {
         {
             return unavailable(login, io).await;
         }
-        let Some(protocol) = self.download_protocol(login, io, user).await? else {
+        let Some(protocol) = self
+            .file_protocol(login, io, user, Direction::Upload)
+            .await?
+        else {
             return unavailable(login, io).await;
         };
+        if protocol >= 0 {
+            return Box::pin(self.external_files(
+                login,
+                io,
+                user,
+                super::external::Request {
+                    protocol,
+                    direction: Direction::Upload,
+                    area,
+                    selected: Vec::new(),
+                    requested: argument,
+                },
+            ))
+            .await;
+        }
         let started = Instant::now();
         let received = self
             .receive_upload(login, io, upload, argument, protocol)
@@ -82,14 +100,41 @@ impl MenuSession<'_> {
         let Some(received) = received else {
             return unavailable(login, io).await;
         };
-        let elapsed = started.elapsed();
+        self.finish_uploads(
+            login,
+            io,
+            user,
+            area,
+            received.into_iter().map(|file| (file, None)).collect(),
+            started.elapsed(),
+        )
+        .await
+    }
+
+    pub(super) async fn finish_uploads<R, W>(
+        &mut self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &mut User,
+        area: &FileArea,
+        received: Vec<(zmodem::StagedFile, Option<String>)>,
+        elapsed: Duration,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
         let mut uploaded = 0usize;
         let mut reward_elapsed = elapsed;
-        for staged in received {
+        for (staged, description) in received {
             match self
                 .system
                 .publish_upload(login, user, area, staged, reward_elapsed, async || {
-                    upload_description_prompt(login, io).await.map(Some)
+                    if let Some(lines) = description.as_deref().and_then(clean_description) {
+                        Ok(Some(lines))
+                    } else {
+                        upload_description_prompt(login, io).await.map(Some)
+                    }
                 })
                 .await?
             {

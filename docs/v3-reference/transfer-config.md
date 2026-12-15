@@ -39,25 +39,30 @@ v3 expands the `%` codes in `LogFile`, `ControlFile`, and both commands with its
 **v4 behaviour:** external protocols are offered alongside the built-in ones. They are parsed into [`ExternalProtocol`](../../crates/max-config/src/protocols.rs), and the parser warns when a definition can never work:
 
 - it has no `DownloadCmd` or `UploadCmd`;
-- it has no `LogFile` and is not `Type Errorlevel`, so a transfer can never be confirmed;
+- it has no `LogFile`, so a transfer can never be confirmed;
 - it writes control lines (or is `Type Opus`) but has no `ControlFile`.
 
 [`ExternalTransfer`](../../crates/max-xfer/src/external.rs) in `max-xfer` runs a protocol the way v3 did:
 
 1. It expands the `%` codes in `LogFile`, `ControlFile`, and the command. The transfer codes are `%K`/`%k` (task), `%P`/`%p` (handle), `%v`/`%V` (upload path), `%F`, `%Q`, `%m`/`%z` (first file), `%t` (minutes left), and `%b`/`%W` (speed). Any other code comes from the caller's session.
 2. It deletes any old log and writes the control file: one `DownloadString`/`UploadString` line per file (`%s` is the name), after the `Port`/`Baud`/`Time`/`Uploads`/`Downloads` header for `Type Opus`.
-3. It runs the command from the system directory with `DSZLOG` set to the log. A bare program name found in that directory is used before `PATH`.
+3. It runs the command from the system directory with `DSZLOG` set to the log. The file menus resolve the executable through the system resolver, not `PATH`, and expand each argument after tokenization.
 4. It reads the log. Only the files the log reports are credited. Both files are deleted when at least one file is reported, and kept for inspection otherwise.
 
-A command containing `%P` or `%p` runs in **socket** mode, and the token expands to an inherited socket handle (Windows) or file descriptor (Linux). The program always sees a Telnet-framed stream. A Telnet caller's own socket is handed over directly. RLogin and SSH callers are bridged through a private loopback socket, with Telnet framing added and removed by v4.
+A command containing `%P` or `%p` runs in **socket** mode, and the token expands to an inherited socket handle (Windows) or file descriptor (Linux). In the daemon the program always sees a private Telnet-framed loopback stream: the original Telnet, RLogin or SSH transport remains owned by the daemon.
 
 Any other command runs in **stdio** mode: the caller is bridged to the program's standard input and output as plain 8-bit data, with Telnet framing removed and added by v4. A PTY is never used, because transfers need an 8-bit clean channel.
 
 The program is stopped when the caller's time runs out or the caller hangs up. Its standard error is kept for the system log.
 
-`Type Errorlevel` protocols ran from a batch file after v3 exited. v4 simply runs the command and waits for it, so the batch file is not needed.
+`Type Errorlevel` selected the same outside-program exit-and-restart path as `Xtern_Erlvl`; it did not identify files by itself. After resuming, both file menus still read the protocol's log (`max/f_down.c`, `max/f_up.c`, `max/max_prot.c`). v4 runs the command in place. A zero exit code is required for an `Errorlevel` protocol, but is never a substitute for a file receipt.
 
-While a socket-mode program starts, the caller's socket is briefly inheritable. Any other program the BBS starts at that moment could inherit it too, so the server must start programs one at a time. That, and offering these protocols in the file menus, is story M10-E01-S05 (REQ-FILE-09).
+The legacy menus write the staged paths (or the receive directory when no name is requested) to the control file. A bidirectional download can report uploads as well as sends. v4 treats uploads as candidates for its normal staging, scanning, access and accounting checks; it never trusts an external log to make an unoffered file eligible for download credit.
+
+The shared process-launch lock ensures no other child starts while the
+protocol socket is inheritable. The file desk uses bounded queues between
+the async caller stream and the transfer worker and runs only one external
+transfer at a time to protect legacy artifact names such as `%Ksexyz.log`.
 
 For example, [SEXYZ](https://www.synchro.net/docs/sexyz.txt) (Synchronet's socket-based X/Y/Zmodem driver) can be set up like this:
 

@@ -147,7 +147,7 @@ fn check_usable(protocol: &ExternalProtocol, diagnostics: &mut Vec<Diagnostic>) 
             format!("external protocol `{name}` has no DownloadCmd or UploadCmd"),
         ));
     }
-    if protocol.log_file.is_none() && !protocol.has_type(ProtocolType::Errorlevel) {
+    if protocol.log_file.is_none() {
         diagnostics.push(warning(
             &protocol.location,
             format!(
@@ -206,8 +206,10 @@ fn parse_protocol(header: &Directive, body: &[Directive]) -> Result<ExternalProt
             "type" => protocol.types.push(protocol_type(directive)?),
             "logfile" => protocol.log_file = first,
             "controlfile" => protocol.control_file = first,
-            "downloadcmd" => protocol.download_command = Some(value),
-            "uploadcmd" => protocol.upload_command = Some(value),
+            "downloadcmd" => {
+                protocol.download_command = Some(command_template(&directive.arguments));
+            }
+            "uploadcmd" => protocol.upload_command = Some(command_template(&directive.arguments)),
             "downloadstring" => protocol.download_string = Some(value),
             "uploadstring" => protocol.upload_string = Some(value),
             "downloadkeyword" => protocol.download_keyword = Some(value),
@@ -259,4 +261,26 @@ fn joined(tokens: &[Token]) -> String {
         .map(|token| token.text.as_str())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn command_template(tokens: &[Token]) -> String {
+    let mut command = String::new();
+    let mut end = None;
+    for token in tokens {
+        if end.is_some_and(|end| end != token.location.column) {
+            command.push(' ');
+        }
+        let quotes = if token.quoted {
+            command.push('"');
+            2
+        } else {
+            0
+        };
+        command.push_str(&token.text);
+        if token.quoted {
+            command.push('"');
+        }
+        end = Some(token.location.column + token.text.chars().count() + quotes);
+    }
+    command
 }

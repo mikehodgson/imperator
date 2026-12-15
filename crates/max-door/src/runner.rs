@@ -402,6 +402,6 @@ mod tests {
         assert_eq!(super::console_output(&mut pending), b"\x1b[31m");
         pending.extend(b"\xa9\xe2\x82Q");
         assert_eq!(super::console_output(&mut pending), b"\x82?Q");
-        assert!(pending.is_empty());
+        assert_eq!(pending, [] as [u8; 0]);
     }
 }

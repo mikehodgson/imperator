@@ -10,6 +10,7 @@ authors.workspace = true
 publish.workspace = true
 
 [features]
+# Run daemon integration tests against the workspace's native driver binaries.
 test-drivers = []
 
 [dependencies]

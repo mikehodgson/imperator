@@ -40,6 +40,15 @@ pub enum CallerLink<'a> {
         /// Whether the stream carries Telnet framing.
         telnet: bool,
     },
+    /// A decoded session stream bridged through a bounded Tokio channel.
+    Session {
+        /// Caller data from the daemon. Closing it signals lost carrier.
+        input: &'a mut Receiver<Vec<u8>>,
+        /// Notified when a chunk has been dequeued.
+        input_space: &'a tokio::sync::Notify,
+        /// Bounded sink for data going to the caller.
+        output: &'a mut (dyn Write + Send),
+    },
 }
 
 /// One run of an external protocol.
@@ -129,6 +138,21 @@ impl ExternalTransfer<'_> {
     /// Returns an error when the protocol has no command for the direction, a file name
     /// cannot be resolved, or the program cannot be started.
     pub fn run(&self, link: CallerLink<'_>) -> Result<TransferReport, TransferError> {
+        self.run_cancellable(link, &AtomicBool::new(false))
+    }
+
+    /// Runs on a blocking worker, checking cancellation independently of stream I/O.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::run`], or an interrupted I/O error if
+    /// cancellation prevented launch.
+    pub fn run_cancellable(
+        &self,
+        link: CallerLink<'_>,
+        cancel: &AtomicBool,
+    ) -> Result<TransferReport, TransferError> {
+        let session = matches!(&link, CallerLink::Session { .. });
         let upload = self.direction == Direction::Upload;
         let template = if upload {
             self.protocol.upload_command.as_deref()
@@ -156,30 +180,35 @@ impl ExternalTransfer<'_> {
         let (mut child, program_side) = {
             let _launch =
                 max_core::process::spawn_guard().map_err(io_error("reserving process launch"))?;
+            if cancel.load(Ordering::Acquire) {
+                return Err(io_error("starting protocol")(ErrorKind::Interrupted.into()));
+            }
             let handoff = Handoff::prepare(io, &link)?;
             values.handle.clone_from(&handoff.handle);
-            let command_line = expand(template, &values);
-            let child = self::command_line(&command_line, &self.work_dir)
-                .ok_or_else(|| TransferError::EmptyCommand(name.clone()))
-                .and_then(|mut command| {
-                    command.current_dir(&self.work_dir).stderr(Stdio::piped());
-                    if let Some(log) = &log_path {
-                        command.env("DSZLOG", log);
-                    }
-                    command.stdin(if io == ProtocolIo::Stdio {
-                        Stdio::piped()
-                    } else {
-                        Stdio::null()
-                    });
-                    command.stdout(Stdio::piped());
-                    command
-                        .spawn()
-                        .map_err(io_error(format!("starting `{command_line}`")))
-                });
-            (child?, handoff.finish_spawn())
+            let mut command = if session {
+                self.session_command(template, &values)?
+            } else {
+                command_line(&expand(template, &values), &self.work_dir)
+                    .ok_or_else(|| TransferError::EmptyCommand(name.clone()))?
+            };
+            command.current_dir(&self.work_dir).stderr(Stdio::piped());
+            command.env_remove("DSZLOG");
+            if let Some(log) = &log_path {
+                command.env("DSZLOG", log);
+            }
+            command.stdin(if io == ProtocolIo::Stdio {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            });
+            let child = command
+                .stdout(Stdio::piped())
+                .spawn()
+                .map_err(io_error(format!("starting protocol {name:?}")))?;
+            (child, handoff.finish_spawn())
         };
 
-        let outcome = supervise(&mut child, program_side, link, self.time_limit)?;
+        let outcome = supervise(&mut child, program_side, link, self.time_limit, cancel)?;
 
         let files = match &log_path {
             Some(log) => match std::fs::read(log) {
@@ -206,6 +235,35 @@ impl ExternalTransfer<'_> {
             caller_hung_up: outcome.caller_hung_up,
             output: outcome.output,
         })
+    }
+
+    fn session_command(
+        &self,
+        template: &str,
+        values: &CommandValues,
+    ) -> Result<Command, TransferError> {
+        let mut args = command_words(template).into_iter();
+        let name = args
+            .next()
+            .ok_or_else(|| TransferError::EmptyCommand(self.protocol.name.clone()))?;
+        let name = expand(&name, values);
+        let mut program = self.paths.resolve_existing(&name);
+        if cfg!(windows) && Path::new(&name).extension().is_none() && program.is_err() {
+            program = self.paths.resolve_existing(&format!("{name}.exe"));
+        }
+        let program = program.map_err(|source| TransferError::Path { name, source })?;
+        #[cfg(windows)]
+        if !program
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+        {
+            return Err(io_error("external protocol must be an .exe")(
+                ErrorKind::InvalidInput.into(),
+            ));
+        }
+        let mut command = Command::new(program);
+        command.args(args.map(|arg| expand(&arg, values)));
+        Ok(command)
     }
 
     fn resolve(
@@ -316,10 +374,15 @@ fn add_arguments(command: &mut Command, rest: &str) {
 
 #[cfg(not(windows))]
 fn add_arguments(command: &mut Command, rest: &str) {
+    command.args(command_words(rest));
+}
+
+fn command_words(line: &str) -> Vec<String> {
+    let mut args = Vec::new();
     let mut word = String::new();
     let mut in_word = false;
     let mut quoted = false;
-    for c in rest.chars() {
+    for c in line.chars() {
         match c {
             '"' => {
                 quoted = !quoted;
@@ -327,7 +390,7 @@ fn add_arguments(command: &mut Command, rest: &str) {
             }
             c if c.is_whitespace() && !quoted => {
                 if in_word {
-                    command.arg(std::mem::take(&mut word));
+                    args.push(std::mem::take(&mut word));
                     in_word = false;
                 }
             }
@@ -338,8 +401,9 @@ fn add_arguments(command: &mut Command, rest: &str) {
         }
     }
     if in_word {
-        command.arg(word);
+        args.push(word);
     }
+    args
 }
 
 /// How the program reaches the caller, set up before the program starts.
@@ -459,9 +523,13 @@ fn supervise(
     program_side: ProgramSide,
     link: CallerLink<'_>,
     time_limit: Duration,
+    cancel: &AtomicBool,
 ) -> Result<Outcome, TransferError> {
-    let stop = AtomicBool::new(false);
-    let hung_up = AtomicBool::new(false);
+    let state = BridgeState {
+        stop: false.into(),
+        hung_up: false.into(),
+        cancel,
+    };
     let stdin = child.stdin.take();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -472,7 +540,7 @@ fn supervise(
         let output = match program_side {
             ProgramSide::Direct => {
                 let output = scope.spawn(|| capture(stdout));
-                let status = wait(child, deadline, &stop, &hung_up);
+                let status = wait(child, deadline, &state);
                 (status, output.join().unwrap_or_default())
             }
             ProgramSide::Loopback(socket) => {
@@ -483,14 +551,13 @@ fn supervise(
                     ProgramStream::Socket(socket),
                     child,
                     deadline,
-                    &stop,
-                    &hung_up,
+                    &state,
                 );
                 (status, output.join().unwrap_or_default())
             }
             ProgramSide::Stdio => {
                 let program = ProgramStream::Pipes(stdin, stdout);
-                let status = bridge(scope, link, program, child, deadline, &stop, &hung_up);
+                let status = bridge(scope, link, program, child, deadline, &state);
                 (status, String::new())
             }
         };
@@ -501,7 +568,7 @@ fn supervise(
         Ok(Outcome {
             status: status.0,
             timed_out: status.1,
-            caller_hung_up: hung_up.load(Ordering::Relaxed),
+            caller_hung_up: state.hung_up.load(Ordering::Relaxed),
             output: text,
         })
     })
@@ -517,12 +584,17 @@ fn capture(stream: Option<impl Read>) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+struct BridgeState<'a> {
+    stop: AtomicBool,
+    hung_up: AtomicBool,
+    cancel: &'a AtomicBool,
+}
+
 /// Waits for the program, stopping it when time runs out or the caller hangs up.
 fn wait(
     child: &mut Child,
     deadline: Instant,
-    stop: &AtomicBool,
-    hung_up: &AtomicBool,
+    state: &BridgeState<'_>,
 ) -> Result<(Option<ExitStatus>, bool), TransferError> {
     let result = loop {
         match child.try_wait() {
@@ -531,14 +603,18 @@ fn wait(
             Err(error) => break Err(io_error("waiting for the protocol")(error)),
         }
         let timed_out = Instant::now() >= deadline;
-        if timed_out || hung_up.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let status = child.wait().ok();
-            break Ok((status.filter(|_| !timed_out), timed_out));
+        if timed_out
+            || state.hung_up.load(Ordering::Relaxed)
+            || state.cancel.load(Ordering::Acquire)
+        {
+            let result = child.kill().and_then(|()| child.wait());
+            break result
+                .map(|status| ((!timed_out).then_some(status), timed_out))
+                .map_err(io_error("stopping protocol"));
         }
         std::thread::sleep(POLL);
     };
-    stop.store(true, Ordering::Relaxed);
+    state.stop.store(true, Ordering::Relaxed);
     result
 }
 
@@ -605,7 +681,22 @@ fn caller_side(link: CallerLink<'_>) -> Result<CallerSide<'_>, TransferError> {
             input,
             output,
             telnet,
-        } => (telnet, CallerInput::Channel(input), Box::new(output), None),
+        } => (
+            telnet,
+            CallerInput::Channel(input, None),
+            Box::new(output),
+            None,
+        ),
+        CallerLink::Session {
+            input,
+            input_space,
+            output,
+        } => (
+            false,
+            CallerInput::Channel(input, Some(input_space)),
+            Box::new(output),
+            None,
+        ),
     })
 }
 
@@ -616,8 +707,7 @@ fn bridge<'scope, 'link: 'scope>(
     program: ProgramStream,
     child: &mut Child,
     deadline: Instant,
-    stop: &'scope AtomicBool,
-    hung_up: &'scope AtomicBool,
+    state: &'scope BridgeState<'_>,
 ) -> Result<(Option<ExitStatus>, bool), TransferError> {
     let program_telnet = matches!(program, ProgramStream::Socket(_));
     let (mut program_in, mut program_out) = program_halves(program)?;
@@ -629,12 +719,12 @@ fn bridge<'scope, 'link: 'scope>(
         let to_program = Framing::new(program_telnet);
         let mut data = Vec::new();
         let mut framed = Vec::new();
-        while !stop.load(Ordering::Relaxed) {
+        while !state.stop.load(Ordering::Relaxed) {
             let chunk = match caller_in.next() {
                 Input::Data(chunk) => chunk,
                 Input::Idle => continue,
                 Input::Closed => {
-                    hung_up.store(true, Ordering::Relaxed);
+                    state.hung_up.store(true, Ordering::Relaxed);
                     break;
                 }
             };
@@ -664,7 +754,7 @@ fn bridge<'scope, 'link: 'scope>(
                 Ok(0) => break,
                 Ok(count) => count,
                 Err(error) if is_timeout(&error) => {
-                    if stop.load(Ordering::Relaxed) {
+                    if state.stop.load(Ordering::Relaxed) {
                         break;
                     }
                     continue;
@@ -681,13 +771,13 @@ fn bridge<'scope, 'link: 'scope>(
                 .and_then(|()| caller_out.flush())
                 .is_err()
             {
-                hung_up.store(true, Ordering::Relaxed);
+                state.hung_up.store(true, Ordering::Relaxed);
                 break;
             }
         }
     });
 
-    let status = wait(child, deadline, stop, hung_up);
+    let status = wait(child, deadline, state);
     let _ = outbound.join();
     let _ = inbound.join();
     if let Some((stream, previous)) = restore {
@@ -700,7 +790,7 @@ fn bridge<'scope, 'link: 'scope>(
 
 enum CallerInput<'a> {
     Socket(&'a TcpStream),
-    Channel(&'a mut Receiver<Vec<u8>>),
+    Channel(&'a mut Receiver<Vec<u8>>, Option<&'a tokio::sync::Notify>),
 }
 
 enum Input {
@@ -726,8 +816,13 @@ impl CallerInput<'_> {
                     Err(_) => Input::Closed,
                 }
             }
-            Self::Channel(input) => match input.recv_timeout(POLL) {
-                Ok(data) => Input::Data(data),
+            Self::Channel(input, space) => match input.recv_timeout(POLL) {
+                Ok(data) => {
+                    if let Some(space) = space {
+                        space.notify_one();
+                    }
+                    Input::Data(data)
+                }
                 Err(RecvTimeoutError::Timeout) => Input::Idle,
                 Err(RecvTimeoutError::Disconnected) => Input::Closed,
             },

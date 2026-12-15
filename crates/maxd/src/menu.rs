@@ -112,6 +112,7 @@ pub(crate) struct Menus {
     sysop_level: Option<u16>,
     upload_scan_command: Option<String>,
     doors: doors::Settings,
+    external_transfers: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Menus {
@@ -211,6 +212,7 @@ impl Menus {
             sysop_level,
             upload_scan_command,
             doors: doors::Settings::load(settings)?,
+            external_transfers: Arc::default(),
             paths,
             areas,
             file_areas,

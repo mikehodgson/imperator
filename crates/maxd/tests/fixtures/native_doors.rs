@@ -26,7 +26,7 @@ async fn account(root: &Path, name: &str) {
         .unwrap();
 }
 
-async fn login<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S, name: &str) {
+pub(super) async fn login<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S, name: &str) {
     read_until(stream, "Name: ").await;
     stream
         .write_all(format!("{name}\r").as_bytes())
