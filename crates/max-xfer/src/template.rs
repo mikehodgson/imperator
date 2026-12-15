@@ -57,6 +57,11 @@ fn without_trailing_separator(path: &str) -> String {
 
 /// Expands every `%` code in `template`. A lone `%` at the end ends the expansion.
 pub fn expand(template: &str, values: &CommandValues) -> String {
+    expand_door(template, values, None)
+}
+
+/// Expands legacy codes and the optional v4 `%{dropfile}` argument.
+pub fn expand_door(template: &str, values: &CommandValues, dropfile: Option<&str>) -> String {
     let mut out = String::with_capacity(template.len());
     let mut chars = template.chars();
     while let Some(c) = chars.next() {
@@ -64,10 +69,12 @@ pub fn expand(template: &str, values: &CommandValues) -> String {
             out.push(c);
             continue;
         }
-        let Some(code) = chars.next() else {
-            break;
-        };
-        out.push_str(&values.lookup(code));
+        if let Some((path, rest)) = dropfile.zip(chars.as_str().strip_prefix("{dropfile}")) {
+            out.push_str(path);
+            chars = rest.chars();
+        } else if let Some(code) = chars.next() {
+            out.push_str(&values.lookup(code));
+        }
     }
     out
 }
@@ -135,5 +142,22 @@ mod tests {
             "Send a b.zip 100% %d"
         );
         assert_eq!(control_line("", "x"), "");
+    }
+
+    #[test]
+    fn door_path_and_caller_values_do_not_reexpand() {
+        let mut values = CommandValues {
+            task: 10,
+            ..CommandValues::default()
+        };
+        values.other.insert('n', "Ada %K Lovelace".into());
+        assert_eq!(
+            super::expand_door(
+                "%n|%K|%k|%e|%%{dropfile}|%{dropfile}",
+                &values,
+                Some("C:\\Door Files\\%n")
+            ),
+            "Ada %K Lovelace|0a|10||%{dropfile}|C:\\Door Files\\%n"
+        );
     }
 }

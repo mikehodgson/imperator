@@ -5,6 +5,7 @@ mod archivers;
 mod areas;
 mod check;
 mod colors;
+pub mod doors;
 mod events;
 mod language;
 mod lexer;

@@ -28,6 +28,7 @@ use crate::login::{Login, LoginIo};
 mod change;
 pub(crate) mod chat;
 mod dispatch;
+mod doors;
 mod file_desk;
 mod main_commands;
 mod maxed;
@@ -42,6 +43,7 @@ mod mex;
 mod sftp;
 mod user_editor;
 
+pub(crate) use doors::ProgramEndedCall;
 pub(crate) use sftp::run as run_ssh_files;
 
 #[derive(Clone, Copy)]
@@ -109,6 +111,7 @@ pub(crate) struct Menus {
     sysop_name: String,
     sysop_level: Option<u16>,
     upload_scan_command: Option<String>,
+    doors: doors::Settings,
 }
 
 impl Menus {
@@ -207,6 +210,7 @@ impl Menus {
             main: main_commands::Settings::new(settings),
             sysop_level,
             upload_scan_command,
+            doors: doors::Settings::load(settings)?,
             paths,
             areas,
             file_areas,

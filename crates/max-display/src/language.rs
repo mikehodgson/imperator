@@ -372,6 +372,8 @@ pub enum StringId {
     ScheduledEventDue = 0xf0a3,
     /// An exclusive scheduled event is preventing new calls.
     ScheduledEventClosed = 0xf0a4,
+    /// A native door could not run successfully.
+    DoorFailed = 0xf0a5,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -415,6 +417,7 @@ impl StringId {
             Self::ScheduledEventWarning => "v4_scheduled_event_warning",
             Self::ScheduledEventDue => "v4_scheduled_event_due",
             Self::ScheduledEventClosed => "v4_scheduled_event_closed",
+            Self::DoorFailed => "v4_door_failed",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

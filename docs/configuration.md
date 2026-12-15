@@ -94,6 +94,50 @@ Event Action 21 outbound exclusive maxtoss out bin/my-tosser
 Event Action 30 pack exclusive maintenance
 ```
 
+### Native doors
+
+Define `Door Profile <name> <stdio|socket|telnet> <format> <exe> [args...]` and
+refer to it from a menu by `@name`. For example:
+
+```text
+Door Profile trivia socket doordrop.ini bin/trivia.exe "%{dropfile}"
+Door Profile goodbye stdio none bin/goodbye.exe
+Door Share trivia location
+
+Menu Main
+Xtern_Run "@trivia" Normal "Trivia"
+Xtern_Chain "@goodbye" Normal "Goodbye door"
+End Menu
+```
+
+Use the native executable (an `.exe` on Windows). The executable is resolved
+with the system path rules. Format choices are `none`, `door.sys`, `dorinfo`,
+`chain.txt`, `door32.sys`, `bbsdev.drp`, `doordrop.ini`, and `doordrop-utf8`.
+DOOR32 uses `telnet` framing even when the caller uses SSH or RLogin. INI
+`telnet` mode is only for a Telnet caller; use `socket` for decoded bytes on
+any transport. BBSDEV uses `stdio` or decoded `socket`. DOOR.SYS and DORINFO
+are native-local only until a DOSBox COM profile is available.
+
+A door with a drop file starts in its private invocation directory under
+`Path Temp` (default `Temp`). It is removed after the process is reaped. Pass
+separate persistent data paths to games that need to retain state. BBSDEV
+and INI also provide `BBSDEV_DRP` and `DOORDROP_INI`, respectively. An
+explicit `Door Share` permits `realname`, `location`, `birthdate`, `gender`
+or `ip`; none are disclosed by default. `%r` also requires `realname`.
+`%{dropfile}` passes an absolute path as a single argument; neither legacy
+substitutions nor caller names can add command arguments.
+
+Inline `Xtern_Run` and `Xtern_Dos` launch a native executable via stdio,
+with legacy underscores treated as spaces. Use a profile for paths or
+arguments needing literal underscores or spaces. There is no implicit
+shell, `Ctl`-generated command file, DOS batch restart, or change to the
+daemon's working directory. `Xtern_Erlvl` accepts a shared `Event Action`
+of kind `command`, by numeric level or name; it does not dispatch exclusive
+jobs. `Uses Leaving Door @profile` and `Uses Returning Door @profile` in
+the Session section run that profile before or after a door, without
+recursing. Ordinary `Uses Leaving` and `Uses Returning` display files
+remain supported. A successful chain ends the call instead of returning.
+
 Errorlevels and action names must be unique (names are case-insensitive).
 Shared jobs do not limit call time. Exclusive jobs cap calls at their start.
 Use a later end time to keep the system closed to callers for a fixed window

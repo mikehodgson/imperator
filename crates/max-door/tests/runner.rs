@@ -20,6 +20,7 @@ const DRIVER: &str = env!("CARGO_BIN_EXE_max-door-testdriver");
 
 fn console() -> Console<'static> {
     Console {
+        caller_encoding: max_door::dropfile::Encoding::Utf8,
         size: (80, 24),
         windows_host: Path::new(DRIVER),
     }

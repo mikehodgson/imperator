@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 
+use max_core::charset::{Charset, ControlMode};
 use max_core::telnet::Framing;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -52,6 +53,8 @@ pub struct Console<'a> {
     pub size: (u16, u16),
     /// Executable capable of handling [`CONSOLE_CHILD`] (Windows only).
     pub windows_host: &'a Path,
+    /// Encoding used by the caller; Windows translates CP437 at its UTF-8 console boundary.
+    pub caller_encoding: crate::dropfile::Encoding,
 }
 
 /// The reason a supervised program returned control.
@@ -79,6 +82,13 @@ pub struct Limits {
 const REAP_GRACE: Duration = Duration::from_secs(2);
 const FLUSH_GRACE: Duration = Duration::from_millis(250);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wire {
+    Plain,
+    Telnet,
+    ConsoleCp437,
+}
+
 /// Runs an executable attached to a Linux PTY or Windows `ConPTY`. Input and
 /// output must be terminal bytes, not the original transport framing. A Windows
 /// console speaks UTF-8 at its host boundary; a Linux PTY preserves the bytes.
@@ -104,8 +114,13 @@ where
     let (mut child, reader, writer) = platform::terminal(command, console)?;
     #[cfg(windows)]
     let (mut child, reader, writer) = platform::terminal(command, console).await?;
+    let wire = if cfg!(windows) && console.caller_encoding == crate::dropfile::Encoding::Cp437 {
+        Wire::ConsoleCp437
+    } else {
+        Wire::Plain
+    };
     supervise(
-        &mut child, caller_in, caller_out, reader, writer, limits, false,
+        &mut child, caller_in, caller_out, reader, writer, limits, wire,
     )
     .await
 }
@@ -186,7 +201,11 @@ impl Socket {
             reader,
             writer,
             limits,
-            self.telnet,
+            if self.telnet {
+                Wire::Telnet
+            } else {
+                Wire::Plain
+            },
         )
         .await
     }
@@ -199,14 +218,14 @@ async fn supervise<R, W>(
     mut child_out: impl AsyncRead + Unpin,
     mut child_in: impl AsyncWrite + Unpin,
     limits: Limits,
-    telnet: bool,
+    wire: Wire,
 ) -> io::Result<Outcome>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    let mut out = Box::pin(drain(&mut child_out, caller_out, telnet));
-    let inbound = feed(caller_in, &mut child_in, limits.idle, telnet);
+    let mut out = Box::pin(drain(&mut child_out, caller_out, wire));
+    let inbound = feed(caller_in, &mut child_in, limits.idle, wire);
     tokio::pin!(inbound);
     let mut out_done = false;
     let result = loop {
@@ -243,9 +262,11 @@ where
 async fn drain(
     from: &mut (impl AsyncRead + Unpin),
     to: &mut (impl AsyncWrite + Unpin),
-    telnet: bool,
+    wire: Wire,
 ) -> io::Result<()> {
-    if telnet {
+    if wire == Wire::Plain {
+        tokio::io::copy(from, to).await?;
+    } else if wire == Wire::Telnet {
         let mut decoder = Framing::new(true);
         let mut buffer = [0; 4096];
         let mut plain = Vec::with_capacity(buffer.len());
@@ -260,7 +281,21 @@ async fn drain(
             plain.clear();
         }
     } else {
-        tokio::io::copy(from, to).await?;
+        let mut buffer = [0; 4096];
+        let mut pending = Vec::with_capacity(buffer.len() + 3);
+        loop {
+            let count = from.read(&mut buffer).await?;
+            if count == 0 {
+                if !pending.is_empty() {
+                    to.write_all(b"?").await?;
+                }
+                break;
+            }
+            pending.extend_from_slice(&buffer[..count]);
+            let output = console_output(&mut pending);
+            to.write_all(&output).await?;
+            to.flush().await?;
+        }
     }
     to.flush().await
 }
@@ -269,7 +304,7 @@ async fn feed(
     from: &mut (impl AsyncRead + Unpin),
     to: &mut (impl AsyncWrite + Unpin),
     idle: Option<Duration>,
-    telnet: bool,
+    wire: Wire,
 ) -> io::Result<Outcome> {
     let mut buffer = [0; 4096];
     let mut encoded = Vec::new();
@@ -280,12 +315,20 @@ async fn feed(
         if count == 0 {
             return Ok(Outcome::Hangup);
         }
-        let data: &[u8] = if telnet {
-            encoded.clear();
-            max_core::telnet::escape(&buffer[..count], &mut encoded);
-            &encoded
-        } else {
-            &buffer[..count]
+        let text;
+        let data: &[u8] = match wire {
+            Wire::Telnet => {
+                encoded.clear();
+                max_core::telnet::escape(&buffer[..count], &mut encoded);
+                &encoded
+            }
+            Wire::ConsoleCp437 => {
+                text = Charset::Cp437
+                    .decode(&buffer[..count], ControlMode::Text)
+                    .map_err(io::Error::other)?;
+                text.as_bytes()
+            }
+            Wire::Plain => &buffer[..count],
         };
         match with_idle(idle, to.write_all(data)).await {
             Ok(Some(())) => {}
@@ -296,6 +339,36 @@ async fn feed(
             Err(error) => return Err(error),
         }
     }
+}
+
+fn console_output(pending: &mut Vec<u8>) -> Vec<u8> {
+    let mut output = Vec::with_capacity(pending.len());
+    let mut prefix = [0; 3];
+    let mut keep = 0;
+    let mut chunks = pending.utf8_chunks().peekable();
+    while let Some(chunk) = chunks.next() {
+        for ch in chunk.valid().chars() {
+            let mut utf8 = [0; 4];
+            match Charset::Cp437.encode(ch.encode_utf8(&mut utf8), ControlMode::Text) {
+                Ok(bytes) => output.extend(bytes),
+                Err(_) => output.push(b'?'),
+            }
+        }
+        let invalid = chunk.invalid();
+        if !invalid.is_empty() {
+            if chunks.peek().is_none()
+                && std::str::from_utf8(invalid).is_err_and(|error| error.error_len().is_none())
+            {
+                keep = invalid.len();
+                prefix[..keep].copy_from_slice(invalid);
+            } else {
+                output.push(b'?');
+            }
+        }
+    }
+    pending.clear();
+    pending.extend_from_slice(&prefix[..keep]);
+    output
 }
 
 async fn with_idle<T>(
@@ -316,6 +389,19 @@ async fn wait(child: &mut platform::Process) -> io::Result<ExitStatus> {
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }
+
         time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn console_conversion_preserves_controls_and_carries_only_incomplete_utf8() {
+        let mut pending = b"\x1b[31m\xc3".to_vec();
+        assert_eq!(super::console_output(&mut pending), b"\x1b[31m");
+        pending.extend(b"\xa9\xe2\x82Q");
+        assert_eq!(super::console_output(&mut pending), b"\x82?Q");
+        assert!(pending.is_empty());
     }
 }

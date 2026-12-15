@@ -92,7 +92,7 @@ records (`MenuCommand::code`). Aliases map to the same command.
 | `MEX` | 112 | yes: program [args] | Run a MEX program. |
 | `Link_Menu` | 113 | yes: menu name | Enter a menu, remembering the return point. |
 | `Return` | 114 | no | Return from `Link_Menu`. |
-| `Xtern_Erlvl` | 201 | yes: errorlevel | Exit with an errorlevel. Not supported in v4; warns at runtime. |
+| `Xtern_Erlvl` | 201 | yes: errorlevel | Exit with an errorlevel in v3. In v4, a configured shared command action runs without stopping the daemon. |
 | `Xtern_Dos`, `Xtern_OS2`, `Xtern_Shell` | 202 | yes: command | Run a command through the shell. Underscores in the argument stand for spaces. |
 | `Xtern_Run` | 203 | yes: command | Run an external program. |
 | `Xtern_Chain` | 204 | yes: command | Chain to a program. Not supported in v4. |

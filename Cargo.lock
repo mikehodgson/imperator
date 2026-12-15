@@ -1551,6 +1551,7 @@ dependencies = [
  "russh",
  "russh-sftp",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "zip",

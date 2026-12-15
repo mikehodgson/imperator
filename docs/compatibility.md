@@ -104,10 +104,10 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status | Notes |
 |---|---|---|---|
-| `xtern_erlvl` | M10-E01-S04 | TODO | Errorlevel becomes a named action |
-| `xtern_dos` (aliases `xtern_os2`, `xtern_shell`) | M10-E01-S04 | TODO | |
-| `xtern_run` | M10-E01-S04 | TODO | |
-| `xtern_chain` | M10-E01-S04 | TODO | |
+| `xtern_erlvl` | M10-E01-S04 | IMPLEMENTED | Runs a shared `Event Action` command by name or number without exiting the daemon. |
+| `xtern_dos` (aliases `xtern_os2`, `xtern_shell`) | M10-E01-S04 | IMPLEMENTED | Runs an explicit executable, with no implicit DOS or host shell. |
+| `xtern_run` | M10-E01-S04 | IMPLEMENTED | Runs a profile or supervised inline executable and returns to the menu. |
+| `xtern_chain` | M10-E01-S04 | IMPLEMENTED | Ends the current call on successful exit; does not replace the daemon. |
 | `xtern_concur` | M10-E01-S04 | TODO | Not in the keyword table; the enum value exists only |
 
 ### Main block

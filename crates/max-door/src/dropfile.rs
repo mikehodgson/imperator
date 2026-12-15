@@ -314,6 +314,50 @@ pub struct DropFile {
     format: Format,
 }
 
+/// Encoded metadata ready to be written on a filesystem worker.
+pub struct Prepared {
+    format: Format,
+    node: u16,
+    bytes: Vec<u8>,
+}
+
+impl Prepared {
+    /// Validates and encodes the drop file without touching the filesystem.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for inconsistent metadata or unsupported I/O.
+    pub fn new(format: Format, mode: DoorIo, session: &Session<'_>) -> Result<Self, Error> {
+        Ok(Self {
+            format,
+            node: session.node,
+            bytes: encode::encode(format, mode, session)?,
+        })
+    }
+
+    /// Writes and closes the file in a new private invocation directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the directory or file could not be created.
+    pub fn write(self, node_dir: &Path) -> Result<DropFile, Error> {
+        let dir =
+            std::path::absolute(node_dir)?.join(format!("door-{:032x}", rand::random::<u128>()));
+        fs::create_dir_all(node_dir)?;
+        crate::private_dir::create(&dir)?;
+        let dropfile = DropFile {
+            path: dir.join(self.format.filename(self.node)),
+            dir,
+            format: self.format,
+        };
+        let mut file = File::create_new(&dropfile.path)?;
+        file.write_all(&self.bytes)?;
+        file.flush()?;
+        drop(file);
+        Ok(dropfile)
+    }
+}
+
 impl DropFile {
     /// Creates a private invocation directory under a trusted, resolved node path.
     /// The file is fully written and closed on return.
@@ -327,21 +371,7 @@ impl DropFile {
         mode: DoorIo,
         session: &Session<'_>,
     ) -> Result<Self, Error> {
-        let bytes = encode::encode(format, mode, session)?;
-        let dir =
-            std::path::absolute(node_dir)?.join(format!("door-{:032x}", rand::random::<u128>()));
-        fs::create_dir_all(node_dir)?;
-        crate::private_dir::create(&dir)?;
-        let dropfile = Self {
-            path: dir.join(format.filename(session.node)),
-            dir,
-            format,
-        };
-        let mut file = File::create_new(&dropfile.path)?;
-        file.write_all(&bytes)?;
-        file.flush()?;
-        drop(file);
-        Ok(dropfile)
+        Prepared::new(format, mode, session)?.write(node_dir)
     }
 
     /// Absolute platform-native filename, suitable for a command argument as-is.

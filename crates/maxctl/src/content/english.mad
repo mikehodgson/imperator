@@ -1424,6 +1424,7 @@ v4_confirm_logoff = "\r\nLog off now? [y/N] ";
 v4_menu_select = "Select an option: ";
 v4_menu_invalid = "\r\nThat option is not available.\r\n";
 v4_menu_unavailable = "\r\nThis command is not available yet.\r\n";
+v4_door_failed = "\r\nThe external program could not complete.\r\n";
 v4_menu_message = "\r\nMessage areas\r\n";
 v4_menu_file = "\r\nFile areas\r\n";
 v4_menu_change = "\r\nAccount settings\r\n";

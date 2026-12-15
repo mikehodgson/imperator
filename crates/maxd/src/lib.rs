@@ -493,6 +493,9 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
         caps: capabilities,
         charset,
         local,
+        transport: connection.info.transport,
+        peer,
+        idle_timeout,
         language: 0,
         control: Some(connection.control.clone()),
         broadcasts,
@@ -871,8 +874,16 @@ where
                 if let Some(menu) = &mut menu {
                     if let Ok(result) = time::timeout_at(
                         deadline, menu.accept(login, io, &mut call.user, key)
-                    ).await && result? {
-                        return Ok(Ending::Logoff);
+                    ).await {
+                        match result {
+                            Ok(true) => return Ok(Ending::Logoff),
+                            Ok(false) => {}
+                            Err(error) => return match error.downcast::<menu::ProgramEndedCall>() {
+                                Ok(menu::ProgramEndedCall::Idle) => Ok(Ending::Idle),
+                                Ok(menu::ProgramEndedCall::Hangup) => Ok(Ending::Hangup),
+                                Err(error) => Err(error),
+                            },
+                        }
                     }
                     continue;
                 }

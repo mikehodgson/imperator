@@ -157,7 +157,7 @@ impl<'a> Session<'a> {
         entries
     }
 
-    fn current_file_area(&self, user: &User) -> Option<&FileArea> {
+    pub(super) fn current_file_area(&self, user: &User) -> Option<&FileArea> {
         let mut areas = self.file_entries(user).into_iter().filter_map(area);
         if user.file_area.is_empty() {
             areas.find(|area| !has_flag(area, FileAreaFlag::Hidden))

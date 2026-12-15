@@ -53,6 +53,10 @@ fn main() -> io::Result<()> {
             println!("read {}", key[0]);
         }
         Some("socket") => socket_fixture::run(&mut args)?,
+        Some("menu-line") => {
+            let args = args.collect::<Vec<_>>();
+            println!("door argv: {args:?}");
+        }
         _ => return Err(missing_arg()),
     }
     Ok(())

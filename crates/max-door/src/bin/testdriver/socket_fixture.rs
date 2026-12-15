@@ -24,7 +24,8 @@ pub(super) fn run(args: &mut impl Iterator<Item = OsString>) -> io::Result<()> {
     let handle: usize = handle
         .and_then(|v| v.parse().ok())
         .ok_or_else(|| io::Error::other("missing socket"))?;
-    let foreign = args.next().and_then(|v| v.to_str()?.parse().ok());
+    let check = args.next();
+    let foreign = check.as_ref().and_then(|v| v.to_str()?.parse().ok());
     // Rust initializes WinSock when first creating a socket in this process.
     #[cfg(windows)]
     drop(std::net::TcpListener::bind((
@@ -40,6 +41,9 @@ pub(super) fn run(args: &mut impl Iterator<Item = OsString>) -> io::Result<()> {
         return Err(io::Error::other("drop file handle is not an open socket"));
     }
     let mut socket = inherited_socket(handle)?;
+    if check.as_deref().is_some_and(|arg| arg == "--ready") {
+        socket.write_all(b"door ready\r\n")?;
+    }
     let mut input = [0; 4];
     let expected = if telnet {
         b"P\0\xff\xff".as_slice()

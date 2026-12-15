@@ -57,3 +57,26 @@ and numeric record ID. The database allocates the key once, never assigning an
 old value after purge. Restoring a database backup must restore its sequence
 alongside the users. File times and durations are sampled together; the runner
 enforces the actual call deadline separately, without granting rounded-up time.
+
+## Menu launch and command templates
+
+`max/max_xtrn.c` and `util/s_sessio.c` show that the outside-program path
+applies `Uses Leaving` before starting and `Uses Returning` after returning.
+`Xtern_Run` runs a program, `Xtern_Dos` delegates to the DOS command interpreter,
+`Xtern_Chain` replaces the BBS process, and the DOS `Xtern_Erlvl` exits with
+the number read by the supervising batch file. v4 never replaces or exits the
+multi-node daemon: it supervises a child, ends only the current call for a
+successful chain, and looks up a configured action for an errorlevel. There
+is no implicit command interpreter.
+
+The scanner in `max/max_ocmd.c` substitutes case-sensitive `%` codes. `%K`
+and `%k` print the node in hex or decimal, `%t` and `%T` are minutes and
+seconds left, `%n` is the display name and `%r` the real name. `%N`, `%S`
+and `%s` supply board and sysop names; `%o` and `%u` give access and user
+number. `%F`/`%Q`, `%v`/`%V`, and `%M`/`%q` are download, upload and message
+paths with and without trailing separators. `%m` and `%z` are the first
+queued file, `%P`/`%p` the communication endpoint, and `%%` a literal percent.
+v4 expands values after separating arguments, so text such as a username
+cannot manufacture more arguments. There is deliberately no `%e` password
+substitution, and no fabricated drive or modem parameters. v4 adds
+`%{dropfile}` (an absolute, native path in one argument).
