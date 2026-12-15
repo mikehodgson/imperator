@@ -33,6 +33,7 @@ pub(crate) struct Login {
     pub(crate) database: Database,
     pub(crate) time_limit: Duration,
     pub(crate) limits: CallLimits,
+    pub(crate) chat: crate::chat::ChatHub,
     pub(crate) menus: crate::menu::Menus,
     log: Option<Arc<SysLog>>,
     names: NamePolicy,
@@ -90,6 +91,7 @@ impl Login {
             database,
             time_limit: Duration::from_secs(u64::from(settings.logon_time_limit_minutes) * 60),
             limits,
+            chat: crate::chat::ChatHub::default(),
             menus,
             log,
             names,
@@ -369,6 +371,7 @@ pub(crate) struct LoginIo<R, W> {
     pub(crate) charset: OutputCharset,
     pub(crate) language: u8,
     pub(crate) control: Option<max_net::Control>,
+    pub(crate) broadcasts: tokio::sync::mpsc::Receiver<String>,
 }
 
 impl<R, W> LoginIo<R, W>

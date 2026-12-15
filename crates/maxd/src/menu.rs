@@ -5,7 +5,8 @@ use max_config::{
     MenuOption, OptionModifier,
 };
 use max_core::access::{AccessContext, AccessEvaluator};
-use max_term::{Attribute, Key, TerminalEncoder, VideoMode};
+use max_core::charset::{Charset, ControlMode};
+use max_term::{Attribute, Key, OutputCharset, TerminalEncoder, VideoMode};
 use std::{
     collections::VecDeque,
     sync::{
@@ -34,6 +35,7 @@ use crate::{
 };
 
 mod change;
+pub(crate) mod chat;
 mod dispatch;
 mod file_desk;
 mod main_commands;
@@ -320,7 +322,75 @@ fn encoder<R, W>(io: &LoginIo<R, W>) -> TerminalEncoder {
     TerminalEncoder::new(io.caps.video_mode(), io.charset).with_colour(io.caps.colour_depth, false)
 }
 
+fn cp437_text(text: &str) -> String {
+    text.chars()
+        .map(|ch| {
+            if ch.is_ascii()
+                || Charset::Cp437
+                    .encode(ch.encode_utf8(&mut [0; 4]), ControlMode::Text)
+                    .is_ok()
+            {
+                ch
+            } else {
+                '?'
+            }
+        })
+        .collect()
+}
+
+async fn write_terminal_text<R, W>(io: &mut LoginIo<R, W>, text: &str) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    let encoder = encoder(io);
+    let bytes = if io.charset == OutputCharset::Cp437 {
+        encoder.encode_text(&cp437_text(text))?
+    } else {
+        encoder.encode_text(text)?
+    };
+    Ok(io.write(&bytes).await?)
+}
+
+pub(crate) async fn show_broadcast<R, W>(io: &mut LoginIo<R, W>, message: &str) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    let message = message
+        .lines()
+        .map(message_reader::safe_line)
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    write_terminal_text(io, &format!("\r\n{message}\r\n")).await
+}
+
+async fn echo_input<R, W>(io: &mut LoginIo<R, W>, text: &str) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    if !text.is_empty() {
+        let encoder = encoder(io);
+        let bytes = if io.caps.rip.is_some() {
+            encoder.encode_text(&text.replace('|', " "))?
+        } else {
+            encoder.encode_text(text)?
+        };
+        io.write(&bytes).await?;
+    }
+    Ok(())
+}
+
 impl Session<'_> {
+    pub(crate) const fn chat_activity(&self) -> crate::chat::Activity {
+        match self.section {
+            Section::Message => crate::chat::Activity::Messages,
+            Section::File => crate::chat::Activity::Files,
+            Section::Other => crate::chat::Activity::Menu,
+        }
+    }
+
     pub(crate) fn set_node(&mut self, node: u16) {
         self.node = node;
     }
@@ -335,6 +405,10 @@ impl Session<'_> {
     }
     pub(crate) fn queued(&self) -> Option<Key> {
         self.stacked.0.front().copied()
+    }
+
+    pub(crate) fn refresh(&mut self) {
+        self.redraw = true;
     }
 
     pub(crate) async fn show<R, W>(
@@ -402,7 +476,7 @@ impl Session<'_> {
                 io.write(&encoder(io).set_attribute(Attribute::from_dos(colour)))
                     .await?;
             }
-            return Ok(());
+            return echo_input(io, &self.line).await;
         }
         let caller = Caller {
             access: &self.system.access,
@@ -419,7 +493,7 @@ impl Session<'_> {
             io.prompt(displays, StringId::MenuSelect, &[], b"Select an option: ")
                 .await?;
         }
-        Ok(())
+        echo_input(io, &self.line).await
     }
 
     pub(crate) async fn accept<R, W>(
@@ -551,9 +625,8 @@ impl Session<'_> {
                 Ok(None)
             }
             Key::Char(ch) if self.line.len() < 256 => {
-                let encoded = encoder(io).encode_text(&ch.to_string())?;
+                echo_input(io, ch.encode_utf8(&mut [0; 4])).await?;
                 self.line.push(ch);
-                io.write(&encoded).await?;
                 Ok(None)
             }
             _ => Ok(None),

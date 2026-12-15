@@ -1020,6 +1020,336 @@ async fn add_account(daemon: &Daemon) -> i64 {
         .unwrap()
 }
 
+async fn chat_fixture(menus: &str) -> (tempfile::TempDir, Daemon) {
+    let root = system();
+    let config = MAX_CTL.replace("    Name Test BBS", "    Name Test BBS\n    Nodes 4");
+    std::fs::write(root.path().join("max.ctl"), format!("{config}\n{menus}")).unwrap();
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    daemon
+        .database()
+        .write_async(|db| {
+            for (name, hidden) in [
+                ("Ada Lovelace", false),
+                ("Grace Hopper", false),
+                ("Alan Turing", false),
+                ("Hidden Caller", true),
+            ] {
+                let mut user = User::new(
+                    name,
+                    PasswordHash::hash("chat-password")?,
+                    "2026-01-01T00:00:00".parse().unwrap(),
+                );
+                user.flags.hidden = hidden;
+                users::insert(db, &user)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (root, daemon)
+}
+
+async fn chat_caller(daemon: &Daemon, name: &str) -> TcpStream {
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    client
+        .write_all(format!("{name}\r").as_bytes())
+        .await
+        .unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"chat-password\r").await.unwrap();
+    read_until(&mut client, "Select an option: ").await;
+    client
+}
+
+#[tokio::test]
+async fn who_is_on_shows_live_activity_without_listing_hidden_callers() {
+    let (_root, daemon) = chat_fixture(
+        r#"
+Menu MAIN
+ Who_Is_On "" "W Who is on"
+ File "" "F File area"
+End Menu
+Menu FILE
+ Who_Is_On "" "W Who is on"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let _hidden = chat_caller(&daemon, "Hidden Caller").await;
+    grace.write_all(b"f\r").await.unwrap();
+    read_until(&mut grace, "Select an option: ").await;
+    ada.write_all(b"w\r").await.unwrap();
+    let output = read_until(&mut ada, "Select an option: ").await;
+    assert!(
+        output.contains("Node 1: Ada Lovelace | At a menu | Available"),
+        "{output}"
+    );
+    assert!(
+        output.contains("Node 2: Grace Hopper | File area | Available"),
+        "{output}"
+    );
+    assert!(!output.contains("Hidden Caller"), "{output}");
+    drop(grace);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            ada.write_all(b"w\r").await.unwrap();
+            if !read_until(&mut ada, "Select an option: ")
+                .await
+                .contains("Grace Hopper")
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn private_chat_pages_accepts_exchanges_lines_and_releases_nodes() {
+    let (_root, daemon) = chat_fixture(
+        r#"
+Menu MAIN
+ Chat_Page "" "P Page"
+ Chat_Pvt "" "A Answer"
+ Chat_Toggle "" "T Toggle availability"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let _hidden = chat_caller(&daemon, "Hidden Caller").await;
+    grace.write_all(b"t\r").await.unwrap();
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(reply.contains("no longer accepting chat pages"));
+    assert!(
+        daemon
+            .database()
+            .read(|db| users::find_by_name(db, "Grace Hopper"))
+            .unwrap()
+            .unwrap()
+            .flags
+            .chat_unavailable
+    );
+    for node in [1, 2, 3] {
+        ada.write_all(b"p\r").await.unwrap();
+        read_until(&mut ada, "Node to page").await;
+        ada.write_all(format!("{node}\r").as_bytes()).await.unwrap();
+        let reply = read_until(&mut ada, "Select an option: ").await;
+        assert!(reply.contains("That node cannot be paged."), "{reply}");
+    }
+    grace.write_all(b"t\r").await.unwrap();
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(reply.contains("now accepting chat pages"));
+
+    for cancel in [true, false] {
+        ada.write_all(b"p\r").await.unwrap();
+        read_until(&mut ada, "Node to page").await;
+        ada.write_all(b"2\r").await.unwrap();
+        read_until(&mut ada, "Page sent.").await;
+        let reply = read_until(&mut grace, "Select an option: ").await;
+        assert!(
+            reply.contains("Chat page from node 1 (Ada Lovelace)"),
+            "{reply}"
+        );
+        if cancel {
+            ada.write_all(b"/q\r").await.unwrap();
+            read_until(&mut ada, "Select an option: ").await;
+            grace.write_all(b"a\r").await.unwrap();
+            let reply = read_until(&mut grace, "Select an option: ").await;
+            assert!(reply.contains("There is no pending chat page."), "{reply}");
+        }
+    }
+    grace.write_all(b"a\r").await.unwrap();
+    read_until(&mut grace, "Chat connected.").await;
+    read_until(&mut ada, "Chat connected.").await;
+    ada.write_all(b"Hello Grace\r").await.unwrap();
+    read_until(&mut grace, "Ada Lovelace: Hello Grace").await;
+    grace.write_all(b"Hello Ada\r/q\r").await.unwrap();
+    let reply = read_until(&mut ada, "Select an option: ").await;
+    assert!(reply.contains("Grace Hopper: Hello Ada"), "{reply}");
+    assert!(reply.contains("Chat ended."), "{reply}");
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(reply.contains("Chat ended."), "{reply}");
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn chat_notifications_redraw_partial_menu_and_chat_input() {
+    use max_admin::Command as AdminCommand;
+
+    let (root, daemon) = chat_fixture(
+        r#"
+Menu MAIN
+ Who_Is_On "" "W Who is on"
+ Chat_Page "" "P Page"
+ Chat_Pvt "" "A Answer"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+
+    grace.write_all(b"w").await.unwrap();
+    read_until(&mut grace, "w").await;
+    ada.write_all(b"p\r").await.unwrap();
+    read_until(&mut ada, "Node to page").await;
+    ada.write_all(b"2\r").await.unwrap();
+    let reply = read_until(&mut grace, "Select an option: w").await;
+    assert!(
+        reply.contains("Chat page from node 1 (Ada Lovelace)"),
+        "{reply}"
+    );
+
+    chat_admin_request(
+        &mut admin,
+        1,
+        AdminCommand::Broadcast {
+            message: "Scheduled maintenance tonight".to_owned(),
+        },
+    )
+    .await;
+    let reply = read_until(&mut grace, "Select an option: w").await;
+    assert!(reply.contains("Scheduled maintenance tonight"), "{reply}");
+    grace.write_all(b"\r").await.unwrap();
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(
+        reply.contains("Who's on") && reply.contains("Grace Hopper"),
+        "{reply}"
+    );
+
+    grace.write_all(b"a\r").await.unwrap();
+    read_until(&mut grace, "Chat connected.").await;
+    read_until(&mut ada, "Chat connected.").await;
+    grace.write_all(b"Hello").await.unwrap();
+    read_until(&mut grace, "Hello").await;
+    chat_admin_request(
+        &mut admin,
+        2,
+        AdminCommand::Broadcast {
+            message: "Network service announcement".to_owned(),
+        },
+    )
+    .await;
+    let reply = read_until(&mut grace, "> Hello").await;
+    assert!(reply.contains("Network service announcement"), "{reply}");
+    grace.write_all(b" Ada\r").await.unwrap();
+    read_until(&mut ada, "Grace Hopper: Hello Ada").await;
+
+    chat_admin_request(&mut admin, 3, AdminCommand::Kick { node: 1 }).await;
+    read_until(&mut ada, "You have been disconnected by the SysOp.").await;
+    let reply = read_until(&mut grace, "Select an option: ").await;
+    assert!(reply.contains("Chat ended."), "{reply}");
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn chat_admin_request(
+    admin: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    id: u64,
+    command: max_admin::Command,
+) {
+    use max_admin::{Message, PROTOCOL_VERSION, Reply, Request, Response, read_frame, write_frame};
+
+    write_frame(
+        admin,
+        &Message::Request(Request {
+            version: PROTOCOL_VERSION,
+            id,
+            command,
+        }),
+    )
+    .await
+    .unwrap();
+    let reply = tokio::time::timeout(Duration::from_secs(5), read_frame(admin))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        reply,
+        Some(Message::Response(Response {
+            version: PROTOCOL_VERSION,
+            id: reply_id,
+            result: Ok(Reply::Accepted { .. }),
+        })) if reply_id == id
+    ));
+}
+
+#[tokio::test]
+async fn cb_chat_tracks_three_callers_and_isolates_channels() {
+    let (_root, daemon) = chat_fixture(
+        r#"
+Menu MAIN
+ Chat_CB "" "C Join a channel"
+End Menu
+"#,
+    )
+    .await;
+    let mut ada = chat_caller(&daemon, "Ada Lovelace").await;
+    let mut grace = chat_caller(&daemon, "Grace Hopper").await;
+    let mut alan = chat_caller(&daemon, "Alan Turing").await;
+    let mut hidden = chat_caller(&daemon, "Hidden Caller").await;
+    for (client, input, expected) in [
+        (&mut alan, "256", "Choose a channel from 1 through 255."),
+        (&mut hidden, "1", "You cannot join a CB channel right now."),
+    ] {
+        client.write_all(b"c\r").await.unwrap();
+        read_until(client, "CB channel (1-255").await;
+        client
+            .write_all(format!("{input}\r").as_bytes())
+            .await
+            .unwrap();
+        let output = read_until(client, "Select an option: ").await;
+        assert!(output.contains(expected), "{output}");
+    }
+    for (client, channel) in [(&mut ada, 1), (&mut grace, 1), (&mut alan, 255)] {
+        join_chat_channel(client, channel).await;
+    }
+
+    ada.write_all(b"Channel one only\r").await.unwrap();
+    read_until(&mut grace, "Ada Lovelace: Channel one only").await;
+    alan.write_all(b"/w\r").await.unwrap();
+    let roster = read_until(&mut alan, "Node 3: Alan Turing").await;
+    assert!(!roster.contains("Ada Lovelace"), "{roster}");
+    assert!(!roster.contains("Grace Hopper"), "{roster}");
+
+    alan.write_all(b"/q\r").await.unwrap();
+    read_until(&mut alan, "Select an option: ").await;
+    join_chat_channel(&mut alan, 1).await;
+    ada.write_all(b"/w\r").await.unwrap();
+    let roster = read_until(&mut ada, "Node 3: Alan Turing").await;
+    assert!(roster.contains("Node 1: Ada Lovelace"), "{roster}");
+    assert!(roster.contains("Node 2: Grace Hopper"), "{roster}");
+
+    alan.write_all(b"Everybody in channel one\r").await.unwrap();
+    for client in [&mut ada, &mut grace] {
+        read_until(client, "Alan Turing: Everybody in channel one").await;
+    }
+    grace.write_all(b"/q\r").await.unwrap();
+    read_until(&mut grace, "Select an option: ").await;
+    ada.write_all(b"/w\r").await.unwrap();
+    let roster = read_until(&mut ada, "Node 3: Alan Turing").await;
+    assert!(!roster.contains("Grace Hopper"), "{roster}");
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+async fn join_chat_channel(client: &mut TcpStream, channel: u8) {
+    client.write_all(b"c\r").await.unwrap();
+    read_until(client, "CB channel (1-255").await;
+    client
+        .write_all(format!("{channel}\r").as_bytes())
+        .await
+        .unwrap();
+    read_until(client, &format!("Joined CB channel {channel}.")).await;
+}
+
 #[tokio::test]
 async fn logoff_and_carrier_loss_record_one_call_each() {
     let system = system();

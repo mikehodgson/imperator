@@ -6,6 +6,7 @@
 pub mod admin;
 mod application;
 mod call;
+mod chat;
 mod login;
 mod login_display;
 mod menu;
@@ -386,6 +387,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
     let mut keys = KeyReader::new(reader, decoder);
     keys.push_front(pending);
     let peer = connection.info.peer.ip();
+    let (broadcast_tx, broadcasts) = mpsc::channel(32);
     let mut io = LoginIo {
         keys,
         writer,
@@ -395,6 +397,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         charset,
         language: 0,
         control: Some(connection.control.clone()),
+        broadcasts,
     };
     let start = async {
         if let Some(version) = io.caps.rip.take() {
@@ -449,6 +452,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
                     idle_timeout,
                     shutdown,
                     events,
+                    broadcast_tx,
                 };
                 let ending = match run_call(&login, &mut io, &mut call, &mut online).await {
                     Ok(ending) => ending,
@@ -536,6 +540,7 @@ struct Online<'a> {
     idle_timeout: Duration,
     shutdown: ShutdownSignal,
     events: mpsc::UnboundedReceiver<SessionEvent>,
+    broadcast_tx: mpsc::Sender<String>,
 }
 
 async fn run_call<R, W>(
@@ -573,13 +578,34 @@ where
         login.aliases,
     )
     .await?;
+    let presence = login
+        .chat
+        .join(online.node, &call.user, login.aliases, chat::Activity::Menu);
     tracing::info!(user = call.user.id, "caller authenticated");
     tokio::select! {
         biased;
         message = online.shutdown.wait() => Ok(Ending::Shutdown(message)),
         () = online.control.idle(online.idle_timeout) => Ok(Ending::Idle),
-        ending = wait_online(login, io, call, deadline, online.node, &mut online.events) => ending,
+        ending = handle_admin(&mut online.events, &online.broadcast_tx) => Ok(ending),
+        ending = wait_online(login, io, call, deadline, online.node, &presence) => ending,
     }
+}
+
+async fn handle_admin(
+    events: &mut mpsc::UnboundedReceiver<SessionEvent>,
+    broadcasts: &mpsc::Sender<String>,
+) -> Ending {
+    while let Some(event) = events.recv().await {
+        match event {
+            SessionEvent::Kick => return Ending::Kick,
+            SessionEvent::Broadcast(message) => {
+                if let Err(error) = broadcasts.try_send(message) {
+                    tracing::warn!(%error, "could not queue broadcast for caller");
+                }
+            }
+        }
+    }
+    Ending::Hangup
 }
 
 async fn wait_online<R, W>(
@@ -588,7 +614,7 @@ async fn wait_online<R, W>(
     call: &mut Call<'_>,
     deadline: time::Instant,
     node: u16,
-    events: &mut mpsc::UnboundedReceiver<SessionEvent>,
+    presence: &chat::Presence<'_>,
 ) -> Result<Ending>
 where
     R: AsyncRead + Unpin + Send,
@@ -606,6 +632,11 @@ where
     let mut confirming = false;
     loop {
         let (deadline, boundary) = call.boundary()?;
+        presence.update(
+            &call.user,
+            menu.as_ref()
+                .map_or(chat::Activity::Menu, menu::Session::chat_activity),
+        );
         let warning = deadline
             .checked_sub(Duration::from_mins(5))
             .unwrap_or(call.started);
@@ -641,13 +672,27 @@ where
                     result?;
                 }
             }
-            read = async {
-                if let Some(key) = menu.as_ref().and_then(menu::Session::queued) {
-                    Ok(key)
-                } else {
-                    io.keys.read_key().await
+            caller = presence.page_notice(), if menu.is_some() => {
+                if let Ok(result) = time::timeout_at(deadline, menu::chat::page_notice(login, io, &caller)).await {
+                    result?;
                 }
-            } => {
+                if let Some(menu) = &mut menu {
+                    menu.refresh();
+                }
+            }
+            Some(message) = io.broadcasts.recv() => {
+                if let Ok(result) = time::timeout_at(deadline, async {
+                    menu::show_broadcast(io, &message).await?;
+                    if confirming { logoff_prompt(login, io, false).await?; }
+                    Ok::<_, anyhow::Error>(())
+                }).await {
+                    result?;
+                }
+                if let Some(menu) = &mut menu {
+                    menu.refresh();
+                }
+            }
+            read = next_online_key(menu.as_ref(), &mut io.keys) => {
                 let key = match read {
                     Ok(key) => key,
                     Err(error) => {
@@ -663,29 +708,44 @@ where
                     }
                     continue;
                 }
-                match (confirming, key) {
-                    (true, Key::Char('y' | 'Y')) => return Ok(Ending::Logoff),
-                    (true, Key::Enter | Key::Escape | Key::Char('n' | 'N')) | (false, _) => {
-                        if let Ok(result) = time::timeout_at(deadline, logoff_prompt(login, io, confirming)).await {
-                            result?;
-                        }
-                        confirming = !confirming;
-                    }
-                    (true, _) => {}
+                if let Ok(result) = time::timeout_at(deadline, poll_logoff(login, io, &mut confirming, key)).await
+                    && result? {
+                    return Ok(Ending::Logoff);
                 }
-            }
-            event = events.recv() => match event {
-                Some(SessionEvent::Broadcast(message)) => {
-                    if let Ok(result) = time::timeout_at(deadline, io.write(
-                        format!("\r\n{message}\r\n").as_bytes(),
-                    )).await {
-                        result?;
-                    }
-                }
-                Some(SessionEvent::Kick) => return Ok(Ending::Kick),
-                None => return Ok(Ending::Hangup),
             }
         }
+    }
+}
+
+async fn poll_logoff<R, W>(
+    login: &Login,
+    io: &mut LoginIo<R, W>,
+    confirming: &mut bool,
+    key: Key,
+) -> Result<bool>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    match (*confirming, key) {
+        (true, Key::Char('y' | 'Y')) => return Ok(true),
+        (true, Key::Enter | Key::Escape | Key::Char('n' | 'N')) | (false, _) => {
+            logoff_prompt(login, io, *confirming).await?;
+            *confirming = !*confirming;
+        }
+        (true, _) => {}
+    }
+    Ok(false)
+}
+
+async fn next_online_key<R: AsyncRead + Unpin>(
+    menu: Option<&menu::Session<'_>>,
+    keys: &mut KeyReader<R>,
+) -> std::result::Result<Key, max_term::TerminalError> {
+    if let Some(key) = menu.and_then(menu::Session::queued) {
+        Ok(key)
+    } else {
+        keys.read_key().await
     }
 }
 

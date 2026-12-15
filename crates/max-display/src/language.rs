@@ -304,6 +304,58 @@ pub enum StringId {
     FileOverridePathPrompt = 0xf080,
     /// Confirm completion of a sysop file operation.
     FileOperationComplete = 0xf081,
+    /// Heading for the online caller list.
+    WhoHeading = 0xf082,
+    /// An online caller (node, name, activity, availability).
+    WhoRow = 0xf083,
+    /// The caller is at a menu.
+    ChatActivityMenu = 0xf084,
+    /// The caller is in a message area.
+    ChatActivityMessages = 0xf085,
+    /// The caller is in a file area.
+    ChatActivityFiles = 0xf086,
+    /// The caller is connected with an SSH file client.
+    ChatActivityTransfer = 0xf087,
+    /// The caller is available for chat.
+    ChatAvailable = 0xf088,
+    /// The caller is not available for chat.
+    ChatUnavailable = 0xf089,
+    /// The caller is waiting for or participating in chat.
+    ChatActivityChat = 0xf08a,
+    /// Ask which node to page.
+    ChatPageNode = 0xf08b,
+    /// The target node cannot be paged.
+    ChatPageFailed = 0xf08c,
+    /// Confirm the page and wait for a response.
+    ChatPageWaiting = 0xf08d,
+    /// Incoming page, with sender's node and name.
+    ChatPageNotice = 0xf08e,
+    /// There is no page to accept.
+    ChatNoPage = 0xf08f,
+    /// The caller now accepts chat pages.
+    ChatToggleOn = 0xf090,
+    /// The caller no longer accepts chat pages.
+    ChatToggleOff = 0xf091,
+    /// The other caller joined private chat.
+    ChatJoined = 0xf092,
+    /// Line-mode chat input prompt.
+    ChatPrompt = 0xf093,
+    /// Chat ended or the page was cancelled.
+    ChatEnded = 0xf095,
+    /// List of line-mode chat commands.
+    ChatHelp = 0xf096,
+    /// Participant's node and name.
+    ChatParticipant = 0xf097,
+    /// The chat message could not be delivered.
+    ChatNotDelivered = 0xf098,
+    /// Ask which CB channel to join.
+    ChatChannelPrompt = 0xf099,
+    /// The requested channel is out of range.
+    ChatChannelInvalid = 0xf09a,
+    /// This caller cannot join a CB channel.
+    ChatChannelUnavailable = 0xf09b,
+    /// Confirm entry to a CB channel.
+    ChatChannelJoined = 0xf09c,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -313,6 +365,32 @@ impl StringId {
     #[expect(clippy::too_many_lines, reason = "one mapping per language identifier")]
     pub const fn symbol(self) -> &'static str {
         match self {
+            Self::WhoHeading => "v4_who_heading",
+            Self::WhoRow => "v4_who_row",
+            Self::ChatActivityMenu => "v4_chat_activity_menu",
+            Self::ChatActivityMessages => "v4_chat_activity_messages",
+            Self::ChatActivityFiles => "v4_chat_activity_files",
+            Self::ChatActivityTransfer => "v4_chat_activity_transfer",
+            Self::ChatAvailable => "v4_chat_available",
+            Self::ChatUnavailable => "v4_chat_unavailable",
+            Self::ChatActivityChat => "v4_chat_activity_chat",
+            Self::ChatPageNode => "v4_chat_page_node",
+            Self::ChatPageFailed => "v4_chat_page_failed",
+            Self::ChatPageWaiting => "v4_chat_page_waiting",
+            Self::ChatPageNotice => "v4_chat_page_notice",
+            Self::ChatNoPage => "v4_chat_no_page",
+            Self::ChatToggleOn => "v4_chat_toggle_on",
+            Self::ChatToggleOff => "v4_chat_toggle_off",
+            Self::ChatJoined => "v4_chat_joined",
+            Self::ChatPrompt => "v4_chat_prompt",
+            Self::ChatEnded => "v4_chat_ended",
+            Self::ChatHelp => "v4_chat_help",
+            Self::ChatParticipant => "v4_chat_participant",
+            Self::ChatNotDelivered => "v4_chat_not_delivered",
+            Self::ChatChannelPrompt => "v4_chat_channel_prompt",
+            Self::ChatChannelInvalid => "v4_chat_channel_invalid",
+            Self::ChatChannelUnavailable => "v4_chat_channel_unavailable",
+            Self::ChatChannelJoined => "v4_chat_channel_joined",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

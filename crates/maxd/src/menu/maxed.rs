@@ -430,6 +430,7 @@ mod tests {
             charset: OutputCharset::Utf8,
             language: 0,
             control: None,
+            broadcasts: tokio::sync::mpsc::channel(1).1,
         };
         let mut draft = Draft {
             original: Some(Message {

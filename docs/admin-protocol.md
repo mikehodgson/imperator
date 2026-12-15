@@ -40,7 +40,7 @@ versions preserve the JSON representation.
 |---|---|
 | `status` | Server version, uptime, listener addresses, and node use/capacity. |
 | `nodes` | Active node number, transport, peer address, and connected duration. |
-| `broadcast` | Displays a message to every active session and reports the recipient count. Messages are limited to 1024 UTF-8 bytes. |
+| `broadcast` | Queues a plain-text message for active sessions and reports the number that accepted the request. Signed-in terminal callers see it at the next safe menu or chat prompt, with unfinished input restored. Messages are limited to 1024 UTF-8 bytes. |
 | `kick` | Disconnects one active node; an inactive node is an error. |
 | `reload` | Records a reload request and emits an event. Runtime listener/configuration changes still require restarting `maxd`; the response says so explicitly. |
 | `shutdown` | Sends a caller-facing warning, then requests a graceful shutdown with the supplied grace period. |
