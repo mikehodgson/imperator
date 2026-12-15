@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M10"
 title = "Doors and external programs"
-goal = "Run classic and modern doors over Telnet, RLogin, and SSH with standard drop files."
+goal = "Run native doors and 16-bit DOS doors over Telnet, RLogin, and SSH on Windows and Linux, with standard drop files and DOSBox virtual COM/FOSSIL support."
 
 [[milestone.epic]]
 id = "M10-E01"
@@ -70,4 +70,61 @@ ac = [
   "E2E: SEXYZ (or max-xfer-testdriver) sends and receives files from the file menus over Telnet, RLogin, and SSH on Linux and Windows",
   "Transfer accounting credits exactly the files the log reports, for downloads, uploads, and Bi protocols",
   "Program launches are serialised while a caller's socket is inheritable",
+]
+
+[[milestone.epic]]
+id = "M10-E02"
+title = "16-bit DOS doors under DOSBox"
+labels = ["area:door"]
+summary = "Launch unmodified DOS doors from the BBS. Bridge each caller to an emulated COM port and support guest FOSSIL calls without adding a host modem listener."
+
+[[milestone.epic.story]]
+id = "M10-E02-S01"
+title = "Verify the DOSBox serial and FOSSIL interfaces"
+summary = "Select a supported DOSBox build and a compatible guest FOSSIL strategy. Probe existing components before deciding which adapters v4 must supply."
+reqs = ["REQ-DOOR-08", "REQ-DOOR-09"]
+v3 = []
+deps = []
+ac = [
+  "Record tested versions, setup, licensing and redistribution limits for Windows and Linux; keep proprietary binaries out of the repository",
+  "Use reproducible DOS probes to exercise direct UART I/O and FOSSIL detection/init, status, send, receive and carrier loss; record gaps and the implementation path for each",
+]
+
+[[milestone.epic.story]]
+id = "M10-E02-S02"
+title = "Launch DOSBox with guest-visible door files"
+summary = "Add an explicit DOSBox door profile to the Xtern runner. Configure the emulator, DOS command, COM port, guest paths and mounts without changing native door defaults."
+reqs = ["REQ-DOOR-08", "REQ-DOOR-01", "REQ-DOOR-04"]
+v3 = ["max/max_xtrn.c"]
+deps = ["M10-E02-S01", "M10-E01-S01", "M10-E01-S04"]
+ac = [
+  "On both hosts a 16-bit test door starts from a menu, reads its configured legacy drop file by DOS path, and finds the expected node, COM port and speed",
+  "Mount only the configured door data and node workspace; preserve game saves across launches and remove only invocation-specific files",
+  "Missing executable, invalid mount or launch failure logs the affected door and returns control to the session",
+]
+
+[[milestone.epic.story]]
+id = "M10-E02-S03"
+title = "Bridge the caller to virtual COM and guest FOSSIL"
+summary = "Connect decoded session bytes to the emulated serial interface over per-invocation loopback TCP. Configure or implement the serial adapter and guest FOSSIL support identified by the probes."
+reqs = ["REQ-DOOR-09", "REQ-DOOR-02"]
+v3 = []
+deps = ["M10-E02-S01", "M10-E02-S02"]
+ac = [
+  "Both guest I/O modes exchange bytes in both directions, including NUL, high-bit CP437 and 0xFF, without Telnet negotiation or SSH framing reaching the guest",
+  "Two concurrent nodes cannot attach to or receive each other's streams or drop files; no serial endpoint listens on an external interface",
+  "On disconnect the guest observes carrier loss; on timeout, partial startup or unresponsive guest, bounded teardown reaps the emulator and releases its endpoint. Normal exit resumes the menu",
+]
+
+[[milestone.epic.story]]
+id = "M10-E02-S04"
+title = "Prove DOS door compatibility and document sysop setup"
+summary = "Exercise the menu-to-door-to-menu path with a direct-COM door and a FOSSIL door. Publish a reproducible installation and troubleshooting guide."
+reqs = ["REQ-DOOR-08", "REQ-DOOR-09"]
+v3 = []
+deps = ["M10-E02-S03"]
+ac = [
+  "Record passing interactive launch, input, output and return for both door types over Telnet, RLogin and SSH on 64-bit Windows and Linux. Use freely redistributable fixtures or document reproducible manual checks where licensing prevents CI",
+  "Verify concurrent calls, caller hangup, deadline expiry and a subsequent clean launch; demonstrate that persistent game data survives cleanup",
+  "Document supported DOSBox and driver versions, installation, example menu and door profiles, drop files, mount permissions, and troubleshooting for missing COM or FOSSIL support",
 ]

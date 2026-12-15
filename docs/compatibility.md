@@ -66,6 +66,7 @@ The status column uses these values:
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |
 | `DOOR.SYS`, `DORINFOx.DEF`, `CHAIN.TXT` | Per-node temporary directory | Generate legacy drop files before launching doors. | M10-E01-S01 | TODO |
 | `DOOR32.SYS` | `door32.sys` on case-sensitive systems | Revision 1 writer and socket handoff with Telnet framing. | M10-E01-S01, M10-E01-S03 | TODO |
+| 16-bit DOS serial and FOSSIL doors | `Xtern_*` menu entry with DOSBox door configuration | External DOSBox on Windows and Linux; guest COM or `INT 14h` over private TCP, with a guest-visible legacy drop file. | M10-E02 | PLANNED |
 | `BBSDEV.DRP` (new in v4) | `BBSDEV_DRP` environment variable | Version 1.0 writer; socket mode carries decoded terminal bytes. | M10-E01-S01, M10-E01-S03 | TODO |
 | `DOORDROP.INI` (new in v4) | `DOORDROP_INI` environment variable or command-line path | Version 1.0 writer; supports both decoded `socket` and distinct Telnet-framed `telnet` mode. | M10-E01-S01, M10-E01-S03 | TODO |
 | QWK `.QWK` / `.REP` | | RENDERED | M6-E03 | IMPLEMENTED: [QWK downloads and ZIP REP uploads](v3-reference/qwk.md) over Zmodem and authenticated SFTP |
