@@ -13,6 +13,7 @@ publish.workspace = true
 jiff.workspace = true
 max-config.workspace = true
 max-core.workspace = true
+max-mex.workspace = true
 max-paths.workspace = true
 max-store.workspace = true
 max-xfer.workspace = true

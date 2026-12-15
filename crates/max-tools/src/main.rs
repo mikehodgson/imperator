@@ -27,8 +27,12 @@ enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Compile MEX scripts (`.mex`) into VM images (`.vm`).
-    Mex,
+    /// Inspect a compiled MEX script (`.vm`).
+    Mex {
+        /// Disassemble a VM image.
+        #[arg(long, value_name = "IMAGE")]
+        disasm: PathBuf,
+    },
     /// Maintain file-area indexes (`FILES.BBS`).
     Maxfb(maxfb::Options),
     /// Run a built-in file transfer over local binary stdin/stdout.
@@ -42,12 +46,32 @@ fn main() -> Result<()> {
     max_core::telemetry::init("info")?;
     let name = match cli.command {
         Command::Mecca { source, output } => return mecca(&source, output.as_deref()),
-        Command::Mex => "mex",
+        Command::Mex { disasm } => return disassemble(&disasm),
         Command::Maxfb(options) => return maxfb::run(&options),
         Command::Transfer(options) => return transfer::run(&options),
         Command::Maxtoss => "maxtoss",
     };
     bail!("`max-tools {name}` is not implemented yet")
+}
+
+fn disassemble(path: &Path) -> Result<()> {
+    use std::io::{Read as _, Write as _};
+
+    const MAX_IMAGE: u64 = 16 * 1024 * 1024;
+    let mut image = Vec::new();
+    std::fs::File::open(path)
+        .with_context(|| format!("open {}", path.display()))?
+        .take(MAX_IMAGE + 1)
+        .read_to_end(&mut image)?;
+    if image.len() as u64 > MAX_IMAGE {
+        bail!("MEX image {} exceeds 16 MiB", path.display());
+    }
+    let program =
+        max_mex::Program::parse(&image).with_context(|| format!("load {}", path.display()))?;
+    let mut listing = String::new();
+    program.disassemble(&mut listing)?;
+    std::io::stdout().lock().write_all(listing.as_bytes())?;
+    Ok(())
 }
 
 fn mecca(source: &Path, output: Option<&Path>) -> Result<()> {
