@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncWriteExt, DuplexStream};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::{AbortHandle, JoinHandle};
@@ -304,8 +304,7 @@ impl Server {
     ///
     /// # Errors
     ///
-    /// Returns an error if `transport` is SSH and no SSH settings were
-    /// given.
+    /// Returns an error for a local transport or SSH without SSH settings.
     pub fn serve(
         &self,
         transport: Transport,
@@ -313,6 +312,11 @@ impl Server {
     ) -> std::io::Result<JoinHandle<()>> {
         if transport == Transport::Ssh && self.inner.settings.ssh.is_none() {
             return Err(std::io::Error::other("SSH is not configured"));
+        }
+        if transport == Transport::Local {
+            return Err(std::io::Error::other(
+                "local nodes do not use a TCP listener",
+            ));
         }
         let server = self.clone();
         let mut shutdown = self.shutdown_signal();
@@ -331,6 +335,16 @@ impl Server {
                 }
             }
         }))
+    }
+
+    /// Starts a console call and returns its terminal byte stream.
+    pub fn open_local(&self, window_size: (u16, u16)) -> DuplexStream {
+        let (connection, terminal) = Connection::local(window_size);
+        let server = self.clone();
+        self.inner.tasks.spawn(async move {
+            server.run_connection(connection).await;
+        });
+        terminal
     }
 
     fn admit(&self, transport: Transport, stream: TcpStream, peer: SocketAddr) {
@@ -357,14 +371,18 @@ impl Server {
                 Some(ssh) => ssh.accept(stream, peer).await,
                 None => return,
             },
+            Transport::Local => return,
         };
-        let mut connection = match connection {
-            Ok(connection) => connection,
-            Err(error) => {
-                tracing::info!(?transport, %peer, %error, "connection setup failed");
-                return;
-            }
-        };
+        match connection {
+            Ok(connection) => self.run_connection(connection).await,
+            Err(error) => tracing::info!(?transport, %peer, %error, "connection setup failed"),
+        }
+    }
+
+    async fn run_connection(&self, mut connection: Connection) {
+        let settings = &self.inner.settings;
+        let Connection { info, .. } = &connection;
+        let (transport, peer) = (info.transport, info.peer);
         let Some(node) = self.inner.nodes.allocate(transport, peer) else {
             tracing::info!(?transport, %peer, "all nodes busy");
             if connection.info.ssh_file.is_some() {

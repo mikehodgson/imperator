@@ -1020,6 +1020,70 @@ async fn add_account(daemon: &Daemon) -> i64 {
         .unwrap()
 }
 
+#[tokio::test]
+async fn local_node_uses_bbs_login_and_menus_without_network_listeners() {
+    use max_admin::{Command, Reply};
+    use max_store::callers;
+
+    let root = system();
+    std::fs::write(
+        root.path().join("max.ctl"),
+        format!(
+            r#"{MAX_CTL}
+Menu MAIN
+ UsrLocal Version "" "V Local version"
+ UsrRemote Version "" "R Remote version"
+ Goodbye "" "G Goodbye"
+End Menu
+"#
+        ),
+    )
+    .unwrap();
+    let (daemon, mut client) = Daemon::start_local(root.path(), (24, 80)).await.unwrap();
+    assert_eq!(daemon.listeners(), []);
+    assert!(
+        !root.path().join("keys").exists(),
+        "no SSH key should be generated"
+    );
+    let user = add_account(&daemon).await;
+    let name = read_until(&mut client, "Name: ").await;
+    assert!(
+        name.contains("Local") && !name.contains("Enable RIP graphics?"),
+        "{name}"
+    );
+    client.write_all(b"Ada Lovelace\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(
+        menu.contains("Local version") && !menu.contains("Remote version"),
+        "{menu}"
+    );
+    assert!(!menu.contains("analytical-engine"));
+
+    let endpoint = max_admin::Endpoint::for_system(root.path(), None).unwrap();
+    let mut admin = max_admin::connect(&endpoint).await.unwrap();
+    let Reply::Nodes(nodes) = admin_request(&mut admin, 1, Command::Nodes).await else {
+        panic!("expected a node snapshot");
+    };
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].transport, "Local");
+    assert_eq!(nodes[0].user.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(nodes[0].peer, "-");
+
+    client.write_all(b"v\r").await.unwrap();
+    read_until(&mut client, concat!("Maximus v", env!("CARGO_PKG_VERSION"))).await;
+    client.write_all(b"g\ry").await.unwrap();
+    read_until(&mut client, "Goodbye!").await;
+    let log = daemon
+        .database()
+        .read(|db| callers::for_user(db, user, 1))
+        .unwrap();
+    assert_eq!(log[0].data.transport.as_deref(), Some("local"));
+    assert_eq!(log[0].data.remote_addr, None);
+    assert_eq!(daemon.shutdown("Done", Duration::from_secs(2)).await, 0);
+}
+
 async fn chat_fixture(menus: &str) -> (tempfile::TempDir, Daemon) {
     let root = system();
     let config = MAX_CTL.replace("    Name Test BBS", "    Name Test BBS\n    Nodes 4");

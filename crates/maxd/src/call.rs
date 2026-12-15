@@ -202,7 +202,8 @@ impl Call<'_> {
         data.city.clone_from(&self.user.city);
         data.logon_priv = self.user.priv_level;
         data.logon_xkeys = self.user.keys;
-        data.remote_addr = Some(connection.peer.to_string());
+        data.remote_addr = (connection.transport != max_net::Transport::Local)
+            .then(|| connection.peer.to_string());
         data.transport = Some(crate::transport_name(connection.transport).to_ascii_lowercase());
         let session = Session {
             node,

@@ -1,4 +1,6 @@
-//! The Maximus v4 server: loads configuration and hosts every node over Telnet, RLogin, and SSH.
+//! The Maximus v4 server: hosts nodes over Telnet, RLogin, SSH, or a local console.
+
+mod local;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,6 +15,9 @@ struct Cli {
     /// The system directory, or its entry control file.
     #[arg(long, short, default_value = ".")]
     system: PathBuf,
+    /// Run one interactive local call without opening network listeners.
+    #[arg(long)]
+    local: bool,
     /// Seconds that sessions get to finish after the shutdown warning.
     #[arg(long, default_value_t = 30)]
     grace: u64,
@@ -20,7 +25,7 @@ struct Cli {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    max_core::telemetry::init("info")?;
+    max_core::telemetry::init(if cli.local { "warn" } else { "info" })?;
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
@@ -28,6 +33,9 @@ fn main() -> Result<()> {
 }
 
 async fn run(cli: Cli) -> Result<()> {
+    if cli.local {
+        return local::run(&cli.system, Duration::from_secs(cli.grace)).await;
+    }
     let mut daemon = Daemon::start(&cli.system).await?;
     tracing::info!("ready");
     let (message, grace) = tokio::select! {

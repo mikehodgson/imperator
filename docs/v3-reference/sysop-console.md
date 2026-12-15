@@ -12,6 +12,8 @@ the caller.
 `Alt-C` starts operator chat. The operator can disconnect the caller,
 adjust their remaining call time, or change the privilege of the
 running session without making an account edit (`v3/max/max_locl.c`).
+The `-k` switch starts a local call instead of waiting for a remote
+connection (`v3/max/max_args.c`).
 
 ## v4 mapping
 
@@ -38,3 +40,12 @@ Temporary privilege changes affect menu access; explicit account-level
 checks and durable permissions still use the real account. Lockout
 disables the account using the existing soft-delete mechanism and kicks
 the caller; the user editor can restore a locked-out account.
+
+Run `maxd --local --system <directory-or-max.ctl>` in an interactive
+ANSI/UTF-8 terminal to start one local node without any TCP listeners or
+SSH host key. Stop any running daemon for that system first. The local
+node uses the same account sign-in, menus, and caller accounting as a
+remote node. `UsrLocal` and `UsrRemote` menu modifiers distinguish the
+two. The protected admin endpoint remains available to `maxcon`. The
+process exits when the call ends; Ctrl-C disconnects the local terminal.
+Use a remote connection for client-side binary file transfers.

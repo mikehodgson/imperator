@@ -489,7 +489,7 @@ impl Session<'_> {
             access: &self.system.access,
             context: &self.menu_access(user),
             area: self.section.area(self.system, user),
-            local: false,
+            local: io.local,
             rip,
         };
         let body = generated(menu, &title, &caller, self.help, columns, encoder(io))?;
@@ -528,7 +528,7 @@ impl Session<'_> {
             access: &self.system.access,
             context: &context,
             area: self.section.area(self.system, user),
-            local: false,
+            local: io.local,
             rip: io.caps.rip.is_some(),
         };
         let options: Vec<_> = self

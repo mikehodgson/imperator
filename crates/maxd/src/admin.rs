@@ -464,7 +464,7 @@ fn status(state: &AdminState) -> Status {
         listeners: state
             .listeners
             .iter()
-            .map(|(transport, address)| format!("{} {address}", transport_name(*transport)))
+            .map(|(transport, address)| format!("{} {address}", crate::transport_name(*transport)))
             .collect(),
     }
 }
@@ -495,8 +495,12 @@ fn nodes(state: &AdminState) -> Vec<Node> {
                 });
             Node {
                 number: node.node,
-                transport: transport_name(node.transport).to_owned(),
-                peer: node.peer.to_string(),
+                transport: crate::transport_name(node.transport).to_owned(),
+                peer: if node.transport == Transport::Local {
+                    "-".into()
+                } else {
+                    node.peer.to_string()
+                },
                 connected_seconds: now.duration_since(node.since).unwrap_or_default().as_secs(),
                 user,
                 location,
@@ -532,14 +536,6 @@ fn read_tail(path: &Path) -> io::Result<Vec<String>> {
     let mut tail: Vec<_> = text.lines().rev().take(40).map(str::to_owned).collect();
     tail.reverse();
     Ok(tail)
-}
-
-const fn transport_name(transport: Transport) -> &'static str {
-    match transport {
-        Transport::Telnet => "Telnet",
-        Transport::RLogin => "RLogin",
-        Transport::Ssh => "SSH",
-    }
 }
 
 #[cfg(test)]

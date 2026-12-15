@@ -368,6 +368,7 @@ pub(crate) fn has_setting(
 }
 
 pub(crate) struct LoginIo<R, W> {
+    pub(crate) local: bool,
     pub(crate) keys: KeyReader<R>,
     pub(crate) writer: W,
     pub(crate) rip_assets_sent: HashSet<String>,
@@ -434,7 +435,7 @@ where
 
     pub(crate) async fn apply_terminal(&mut self, user: &User) -> io::Result<()> {
         self.language = user.settings.language;
-        if !user.flags.configured {
+        if self.local || !user.flags.configured {
             return Ok(());
         }
         if user.settings.video != 3 && self.caps.rip.take().is_some() {

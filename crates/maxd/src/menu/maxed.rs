@@ -422,6 +422,7 @@ mod tests {
             ..Capabilities::default()
         };
         let mut io = LoginIo {
+            local: false,
             keys: KeyReader::new(reader, KeyDecoder::new(OutputCharset::Utf8)),
             writer,
             rip_assets_sent: std::collections::HashSet::new(),

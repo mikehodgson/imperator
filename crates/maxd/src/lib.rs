@@ -1,7 +1,5 @@
 //! The Maximus v4 server: loads a system's configuration, opens its
-//! database, and serves callers over Telnet, RLogin, and SSH.
-//!
-//! Authenticated callers currently reach a placeholder until the menu engine is ready.
+//! database, and serves callers over Telnet, RLogin, SSH, or a local console.
 
 pub mod admin;
 mod application;
@@ -37,8 +35,10 @@ use max_net::{
 use max_store::Database;
 use max_store::callers::{self, CallerFlags};
 use max_store::users::User;
-use max_term::{ColourDepth, Key, KeyDecoder, KeyReader, OutputCharset, ProbeOptions};
-use tokio::io::{AsyncRead, AsyncWrite};
+use max_term::{
+    Capabilities, ColourDepth, Detection, Key, KeyDecoder, KeyReader, OutputCharset, ProbeOptions,
+};
+use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -68,6 +68,26 @@ impl Daemon {
     /// Returns an error if the configuration is invalid, the database or
     /// SSH host key cannot be opened, or a listener cannot be bound.
     pub async fn start(system: &Path) -> Result<Self> {
+        Self::start_mode(system, false).await
+    }
+
+    /// Opens one console call using the system database and admin endpoint,
+    /// without binding any TCP listeners. `window_size` is (rows, columns).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the system or database cannot be opened, or
+    /// if the protected admin endpoint cannot be bound.
+    pub async fn start_local(
+        system: &Path,
+        window_size: (u16, u16),
+    ) -> Result<(Self, DuplexStream)> {
+        let daemon = Self::start_mode(system, true).await?;
+        let terminal = daemon.server.open_local(window_size);
+        Ok((daemon, terminal))
+    }
+
+    async fn start_mode(system: &Path, local: bool) -> Result<Self> {
         let (config, diagnostics) =
             SystemConfig::load(system).map_err(|error| diagnostic_error(&error))?;
         let settings = MaxCtlSettings::parse(&config).map_err(|error| diagnostic_error(&error))?;
@@ -94,7 +114,11 @@ impl Daemon {
             .write_async(|tx| callers::clear_sessions(tx))
             .await?;
 
-        let ssh = ssh_server(v4, &resolver, &database)?;
+        let ssh = if local {
+            None
+        } else {
+            ssh_server(v4, &resolver, &database)?
+        };
 
         let name: Arc<str> = settings.system.name.as_deref().unwrap_or("Maximus").into();
         let login = Arc::new(Login::new(&config, &settings, resolver, database.clone()).await?);
@@ -102,7 +126,7 @@ impl Daemon {
         let ssh = ssh.map(|ssh| ssh.with_file_transfers(login.menus.is_enabled()));
         let server = Server::new(
             ServerSettings {
-                nodes: v4.nodes,
+                nodes: if local { 1 } else { v4.nodes },
                 idle_timeout: v4.idle_timeout,
                 gate: GateSettings::from_config(v4)
                     .context("invalid Ban Deny or Ban Allow entry")?,
@@ -114,7 +138,7 @@ impl Daemon {
 
         let mut listeners = Vec::new();
         let mut accept_tasks = Vec::new();
-        for &(transport, address) in &v4.listeners {
+        for &(transport, address) in v4.listeners.iter().filter(|_| !local) {
             let Some(address) = address else { continue };
             let listener = TcpListener::bind(address).await.with_context(|| {
                 format!(
@@ -127,7 +151,7 @@ impl Daemon {
             accept_tasks.push(server.serve(transport, listener)?);
             listeners.push((transport, address));
         }
-        if listeners.is_empty() {
+        if !local && listeners.is_empty() {
             bail!("no listeners are enabled; add a Listen line to max.ctl");
         }
         let (shutdown_tx, admin_shutdown) = watch::channel(None);
@@ -320,6 +344,7 @@ pub const fn transport_name(transport: Transport) -> &'static str {
         Transport::Telnet => "Telnet",
         Transport::RLogin => "RLogin",
         Transport::Ssh => "SSH",
+        Transport::Local => "Local",
     }
 }
 
@@ -370,11 +395,26 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         rip: login.displays.check_rip,
         ..ProbeOptions::default()
     };
-    let detection = match max_term::detect(&mut reader, &mut writer, &info, &options).await {
-        Ok(detection) => detection,
-        Err(error) => {
-            tracing::debug!(%error, "terminal detection ended");
-            return;
+    let local = transport == Transport::Local;
+    let detection = if local {
+        Detection {
+            capabilities: Capabilities {
+                ansi: true,
+                utf8: Some(true),
+                colour_depth: ColourDepth::Classic16,
+                screen_size: info.window_size,
+                ..Capabilities::default()
+            },
+            replies: Vec::new(),
+            other_input: Vec::new(),
+        }
+    } else {
+        match max_term::detect(&mut reader, &mut writer, &info, &options).await {
+            Ok(detection) => detection,
+            Err(error) => {
+                tracing::debug!(%error, "terminal detection ended");
+                return;
+            }
         }
     };
     let capabilities = detection.capabilities;
@@ -403,6 +443,7 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, session: Session) {
         detected: capabilities.clone(),
         caps: capabilities,
         charset,
+        local,
         language: 0,
         control: Some(connection.control.clone()),
         broadcasts,
@@ -912,12 +953,7 @@ where
     Ok(())
 }
 
-fn logo(
-    name: &str,
-    node: u16,
-    transport: Transport,
-    capabilities: &max_term::Capabilities,
-) -> String {
+fn logo(name: &str, node: u16, transport: Transport, capabilities: &Capabilities) -> String {
     let (title, reset) = if capabilities.ansi {
         ("\x1b[0;1;36m", "\x1b[0m")
     } else {
@@ -950,7 +986,7 @@ mod tests {
 
     #[test]
     fn logo_names_the_node_and_transport() {
-        let capabilities = max_term::Capabilities::default();
+        let capabilities = Capabilities::default();
         let text = logo("Test BBS", 3, Transport::RLogin, &capabilities);
         assert!(text.contains("Test BBS"));
         assert!(text.contains("node 3, connected by RLogin"));
