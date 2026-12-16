@@ -61,6 +61,7 @@ impl Login {
             AccessDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?;
         let application = Application::new(settings, &access)?;
         let menus = crate::menu::Menus::load(config, settings, paths.clone(), &access)?;
+        menus.flush_echo_toss(&database).await;
         let displays = LoginDisplays::new(config, settings, paths.clone(), &access).await?;
         let mode = match settings.system.log_mode {
             LogMode::Terse => Severity::TERSE,

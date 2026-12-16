@@ -72,6 +72,17 @@ pub enum FtnAddressError {
 }
 
 impl FtnAddress {
+    /// Matches the numeric address and, when both wire addresses supply it, the domain.
+    #[must_use]
+    pub fn matches_aka(&self, other: &Self) -> bool {
+        (self.zone, self.net, self.node, self.point)
+            == (other.zone, other.net, other.node, other.point)
+            && match (&self.domain, &other.domain) {
+                (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+                _ => true,
+            }
+    }
+
     /// Parses a complete address. A 2D `net/node` address uses zone zero;
     /// use [`Self::parse_relative`] to inherit missing components.
     ///

@@ -1331,9 +1331,12 @@ dependencies = [
 name = "max-ftn"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "max-config",
  "max-core",
  "max-paths",
+ "max-store",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1549,6 +1552,7 @@ dependencies = [
  "max-core",
  "max-display",
  "max-door",
+ "max-ftn",
  "max-legacy",
  "max-mex",
  "max-net",

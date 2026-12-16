@@ -54,10 +54,22 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0013_user_door_keys",
         include_str!("../migrations/0013_user_door_keys.sql"),
     ),
+    (
+        "0014_ftn_inbound",
+        include_str!("../migrations/0014_ftn_inbound.sql"),
+    ),
+    (
+        "0015_ftn_netmail",
+        include_str!("../migrations/0015_ftn_netmail.sql"),
+    ),
+    (
+        "0016_ftn_local_export",
+        include_str!("../migrations/0016_ftn_local_export.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 13;
+pub const SCHEMA_VERSION: u32 = 16;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

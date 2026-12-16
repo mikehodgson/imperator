@@ -2,7 +2,7 @@ use anyhow::Result;
 use max_config::MessageArea;
 use max_display::language::{Param, StringId};
 use max_session::qwk::{self, Reply};
-use max_store::{Database, rusqlite::Connection, users::Stats};
+use max_store::{Database, rusqlite::Transaction, users::Stats};
 
 use super::{
     AsyncRead, AsyncWrite, Attributes, Draft, Login, LoginIo, MessageData, Notice, Purpose,
@@ -142,6 +142,9 @@ impl Session<'_> {
                 Ok(Some(ReplyReport { posted, rejected, stats: current.stats }))
             })
             .await?;
+        if report.as_ref().is_some_and(|report| report.posted > 0) {
+            self.system.flush_echo_toss(database).await;
+        }
         Ok(report)
     }
 }
@@ -158,7 +161,7 @@ struct PostPolicy<'a> {
 impl PostPolicy<'_> {
     fn post(
         &self,
-        db: &Connection,
+        db: &Transaction<'_>,
         user: &mut User,
         reply: Reply,
     ) -> max_store::Result<Result<(), Notice>> {
@@ -190,7 +193,8 @@ impl PostPolicy<'_> {
         if !debit(user, cost) {
             return Ok(Err(Notice::NoCredit));
         }
-        append_post(db, self.area, &mut data, None)?;
+        let export = self.settings.export_target(self.config, &data);
+        append_post(db, self.area, &mut data, None, export)?;
         Ok(Ok(()))
     }
 

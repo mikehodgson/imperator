@@ -59,7 +59,7 @@ directives instead.
 | `Path NetInfo <path>` | Nodelist directory. |
 | `FidoUser <path>` | SysOp lookup-list path. |
 | `Nodelist Version <5\|6\|7\|FD>` | Nodelist format; v3 defaults to version `6`. |
-| `Log EchoMail [<path>]` | EchoMail toss-log setting. |
+| `Log EchoMail <path>` | Optional [legacy export notification file](echotoss.md). |
 | `After Edit\|EchoMail\|Local Exit <number>` | Legacy exit-level hooks. |
 | `Message Show Ctl_A\|Seenby\|Private to <privilege>` | Message display access. |
 | `Message Send Unlisted <privilege> <cost>` | Unlisted netmail access and cost. |
