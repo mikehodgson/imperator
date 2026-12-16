@@ -48,7 +48,10 @@ The status column uses these values:
 | CP437 text and FTN `CHRS` charset | users, messages, file descriptions | Decoded to UTF-8 on import (a message's `CHRS` kludge selects CP437/CP850/Latin-1/UTF-8; unknown charsets fall back to CP437 with a warning). Session output is converted back to CP437 (or sent as UTF-8) per caller by `max-term`. | M0-E03-S02, M2-E03, M3-E01-S02 | IMPORTED |
 | DOS-style paths and drive remaps | `.CTL` and `.CFG` paths | Resolved through confined, case-insensitive `SysPath` | M0-E03-S03, M1-E02 | TODO (resolver exists; config integration pending) |
 | `access.ctl` classes and ACS | `access.ctl`, `menus.ctl`, area files | Core evaluator handles privilege, class, key, and name/alias terms | M0-E03-S04, M1-E04 | TODO (evaluator exists; config/session integration pending) |
-| FTN address text | `Address` lines, message kludges, `squish.cfg` | Core type parses 2D–5D, partial forms, and v3 `-1`/`All`/`World` wildcards | M0-E03-S05, M11-E01 | TODO (type exists; config/packet integration pending) |
+| FTN address text | `Address` lines, message kludges, `squish.cfg` | Core type parses 2D–5D, partial forms, and v3 `-1`/`All`/`World` wildcards | M0-E03-S05, M11-E01 | Core type and packet integration verified |
+| FTN packets (`.PKT`) | | [Type-2, Type-2+, and Type-2.2 codec](v3-reference/ftn-packets.md), including routing metadata | M11-E01-S01 | Codec verified; tossing separate |
+| ARCmail bundles (`*.MO?`–`*.SU?`) | Inbound/spool | [Built-in ZIP and `compress.cfg` archivers](v3-reference/ftn-bundles.md) | M11-E01-S02 | Pack/unpack verified |
+| BSO (`*.?UT`, `*.?LO`, `*.BSY`) | Outbound/spool | [Zone and point paths, flows, busy flags](v3-reference/bso.md) | M11-E01-S03 | Paths and locking verified |
 | `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format (UTF-8), plus tracing logs. Writer and format: [logging.md](v3-reference/logging.md) (M0-E01-S03). `MaxCtlSettings` now exposes `Log File`/`Log Mode`; runtime sink wiring remains pending. | M0-E01-S03, M1-E02 | TODO |
 | Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED. Fresh installs ship original TTY/ANSI screens plus RIP variants for login, signup, help, and session notices. | M4-E01-S01..S03, M4-E03-S02 | Decoder, interpreter, and confined mode/language lookup |
 | MECCA sources `*.mec`, `*.mer` | `Hlp\`, `Misc\`, `Rip\` | RENDERED after `max-tools mecca` compiles them. Setup installs source and compiled versions of starter displays, including `Misc\Bad_Pwd`. | M4-E01-S04 | Reference byte parity for all 84 fixture sources |
@@ -60,7 +63,7 @@ The status column uses these values:
 | MEX `*.mex`, `max.mh` | `M\` | [`max-tools mex`](v3-reference/mex-codegen.md) compiles v3 source and headers into the packed `.VM` format; existing compiled scripts still run unchanged. | M9-E03 | IMPLEMENTED |
 | `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | Replaced by the in-process [ChatHub](v3-reference/multinode.md); legacy IPC files are not read or written. | M8-E01-S01 | REPLACED |
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
-| `squish.cfg`, `AREAS.BBS` | | PARSED | M11-E01-S04 | TODO |
+| `squish.cfg`, `AREAS.BBS`, `ROUTE.CFG` | System root | [Squish settings, route and area parsing, BBS tag linkage](v3-reference/squish-config.md) | M11-E01-S04 | Core settings parsed; unsupported directives warn |
 | FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
 | Fresh installation (new in v4; v3 had its own installer) | `maxctl init` | Creates a runnable server skeleton, default caller class, sysop account, original control files, English language, and original TTY/ANSI/RIP display content in the v3 layout. Detects existing systems and offers an explicit [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init). Menus and areas follow in M5-E03. | M3-E04, M4-E03, M5-E03 | TODO (skeleton, upgrade, language, and screens done) |
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |

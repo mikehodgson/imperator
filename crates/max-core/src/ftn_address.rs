@@ -4,6 +4,21 @@ use std::fmt;
 use std::fmt::Write as _;
 use std::str::FromStr;
 
+/// FTN outbound delivery priority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FtnFlavour {
+    /// Regular delivery.
+    Normal,
+    /// Prompt delivery.
+    Crash,
+    /// Wait for pickup.
+    Hold,
+    /// Deliver directly.
+    Direct,
+    /// Deliver immediately.
+    Immediate,
+}
+
 /// A complete FTN address.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FtnAddress {
