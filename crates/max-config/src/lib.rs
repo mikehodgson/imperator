@@ -15,6 +15,7 @@ mod maxctl;
 mod menus;
 mod protocols;
 mod reader;
+pub mod squish;
 
 pub use access::{AccessClass, AccessDefinitions, AccessFlag, AccessFlags, MailFlag, MailFlags};
 pub use archivers::{ArchiveSignature, Archiver, ArchiverCommand, ArchiverDefinitions};

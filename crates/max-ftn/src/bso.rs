@@ -5,32 +5,16 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use max_core::ftn_address::FtnAddress;
+pub use max_core::ftn_address::FtnFlavour as Flavour;
 use max_paths::{PathError, SysPath};
 
-/// BSO delivery priority.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Flavour {
-    /// Regular delivery.
-    Normal,
-    /// Prompt delivery.
-    Crash,
-    /// Wait for pickup.
-    Hold,
-    /// Deliver directly.
-    Direct,
-    /// Deliver immediately.
-    Immediate,
-}
-
-impl Flavour {
-    const fn extensions(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Normal => ("out", "flo"),
-            Self::Crash => ("cut", "clo"),
-            Self::Hold => ("hut", "hlo"),
-            Self::Direct => ("dut", "dlo"),
-            Self::Immediate => ("iut", "ilo"),
-        }
+const fn extensions(flavour: Flavour) -> (&'static str, &'static str) {
+    match flavour {
+        Flavour::Normal => ("out", "flo"),
+        Flavour::Crash => ("cut", "clo"),
+        Flavour::Hold => ("hut", "hlo"),
+        Flavour::Direct => ("dut", "dlo"),
+        Flavour::Immediate => ("iut", "ilo"),
     }
 }
 
@@ -118,7 +102,7 @@ impl<'a> Destination<'a> {
     ///
     /// Returns path resolution errors.
     pub fn packet(&self, flavour: Flavour) -> Result<PathBuf, Error> {
-        self.file(flavour.extensions().0)
+        self.file(extensions(flavour).0)
     }
 
     /// Returns the flow file path, respecting existing filename case.
@@ -127,7 +111,7 @@ impl<'a> Destination<'a> {
     ///
     /// Returns path resolution errors.
     pub fn flow(&self, flavour: Flavour) -> Result<PathBuf, Error> {
-        self.file(flavour.extensions().1)
+        self.file(extensions(flavour).1)
     }
 
     /// Acquires the destination flag exclusively, creating the spool directories as needed.
