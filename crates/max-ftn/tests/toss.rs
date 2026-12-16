@@ -10,7 +10,9 @@ use max_ftn::bundle::{self, Member};
 use max_ftn::packet::{Header, Kind, Message, NetNode, Packet, Password};
 use max_ftn::toss::{Counts, Error, Tosser};
 use max_paths::SysPath;
-use max_store::{Database, messages};
+use max_store::Database;
+use max_store::ftn::{self, NetmailDelivery};
+use max_store::messages::{self, Attributes};
 
 fn config() -> SquishConfig {
     let mut config = SquishConfig::parse(
@@ -191,4 +193,97 @@ fn rolls_back_failed_packet_and_replays_committed_packet_only_once() {
             .next_uid,
         3
     );
+}
+
+#[test]
+fn delivers_to_local_akas_and_durably_queues_transit_using_message_addresses() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("test.db");
+    let config = SquishConfig::parse(
+                Path::new("squish.cfg"),
+                b"Address 2:244/2 3:500/12.3@fidonet\nPassword 2:244/1 LinkKey\nNetArea MATRIX net\nNetArea ZONE4 net4 -p4:200/1\n",
+            ).unwrap();
+    let make_netmail = |subject, text: &str| Message {
+        text: text.as_bytes().to_vec(),
+        // A sender cannot make incoming mail look like a local post.
+        attributes: u16::try_from(Attributes::LOCAL.bits()).unwrap(),
+        ..message("unused", subject, "unused")
+    };
+    let bytes = packet(
+        b"linkkey",
+        vec![
+            make_netmail(
+                "secondary AKA",
+                "\x01TOPT 3\r\x01INTL 3:500/12@fidonet 4:200/9\r\x01FMPT 7\rHello\r",
+            ),
+            make_netmail(
+                "transit",
+                "\x01INTL 3:500/12@fidonet 4:200/9\r\x01TOPT: 4\rForward\r",
+            ),
+            make_netmail("local 2D", "No addressing kludges\r"),
+            make_netmail("invalid", "\x01INTL\rBroken address\r"),
+            make_netmail("incomplete", "\x01INTL 3:500/ 4:200/9\rMissing node\r"),
+        ],
+    );
+
+    let db = Database::open(&path).unwrap();
+    let counts = Tosser::new(&db, &config).toss_packet(&bytes).unwrap();
+    assert_eq!(
+        counts,
+        Counts {
+            accepted: 3,
+            local_netmail: 2,
+            transit_netmail: 1,
+            bad: 2,
+            ..Counts::default()
+        }
+    );
+    drop(db);
+
+    let db = Database::open(path).unwrap();
+    assert_eq!(
+        Tosser::new(&db, &config)
+            .toss_packet(&bytes)
+            .unwrap()
+            .replayed_packets,
+        1
+    );
+    db.read(|conn| {
+        let zone4 = messages::area_by_tag(conn, "ZONE4")?.unwrap();
+        let local = messages::by_uid(conn, zone4.id, 1)?.unwrap();
+        let transit = messages::by_uid(conn, zone4.id, 2)?.unwrap();
+        assert_eq!(
+            local.data.dest,
+            Some(FtnAddress::parse("3:500/12.3@fidonet").unwrap())
+        );
+        assert_eq!(
+            local.data.orig,
+            Some(FtnAddress::parse("4:200/9.7").unwrap())
+        );
+        assert!(
+            !local
+                .data
+                .attributes
+                .intersects(Attributes::LOCAL | Attributes::IN_TRANSIT)
+        );
+        assert_eq!(transit.data.dest.unwrap().point, 4);
+        assert!(transit.data.attributes.contains(Attributes::IN_TRANSIT));
+        assert_eq!(
+            ftn::netmail_delivery(conn, local.id)?,
+            Some(NetmailDelivery::Local)
+        );
+        assert_eq!(ftn::pending_netmail(conn)?, [transit.id]);
+        let default = messages::area_by_tag(conn, "MATRIX")?.unwrap();
+        let plain = messages::by_uid(conn, default.id, 1)?.unwrap();
+        assert_eq!(
+            ftn::netmail_delivery(conn, plain.id)?,
+            Some(NetmailDelivery::Local)
+        );
+        assert_eq!(
+            messages::area_by_tag(conn, "BAD_MSGS")?.unwrap().next_uid,
+            3
+        );
+        Ok(())
+    })
+    .unwrap();
 }

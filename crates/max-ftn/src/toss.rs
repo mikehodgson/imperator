@@ -11,7 +11,8 @@ use max_core::charset::{Charset, CharsetError, ControlMode};
 use max_core::ftn_address::FtnAddress;
 use max_core::timestamp::FtsDate;
 use max_paths::{PathError, SysPath};
-use max_store::messages::{self, Attributes, MessageData};
+use max_store::ftn::NetmailDelivery;
+use max_store::messages::{self, Attributes, MessageData, MessageKey};
 use max_store::rusqlite::Transaction;
 use max_store::{Database, ftn};
 use sha2::{Digest, Sha256};
@@ -38,9 +39,6 @@ pub enum Error {
     /// The packet is too large to stage.
     #[error("inbound FTN file exceeds {MAX_INBOUND_BYTES} bytes")]
     Limit,
-    /// Netmail is not yet supported by the echomail tosser.
-    #[error("packet contains netmail; netmail toss is not available")]
-    Netmail,
     /// Invalid packet framing.
     #[error(transparent)]
     Packet(#[from] packet::Error),
@@ -74,6 +72,10 @@ pub struct Counts {
     pub skipped: usize,
     /// Byte-identical packets previously committed.
     pub replayed_packets: usize,
+    /// Accepted netmail for a local AKA, also included in `accepted`.
+    pub local_netmail: usize,
+    /// Accepted netmail queued for routing, also included in `accepted`.
+    pub transit_netmail: usize,
 }
 
 impl Counts {
@@ -83,6 +85,8 @@ impl Counts {
         self.bad += other.bad;
         self.skipped += other.skipped;
         self.replayed_packets += other.replayed_packets;
+        self.local_netmail += other.local_netmail;
+        self.transit_netmail += other.transit_netmail;
     }
 }
 
@@ -191,7 +195,16 @@ impl<'a> Tosser<'a> {
                 let mut item = decode_message(message, &packet.header)?;
                 item.data.arrived_at = Some(arrived);
                 if item.tag.is_none() && item.problem.is_none() {
-                    return Err(Error::Netmail);
+                    if let Err(problem) = netmail_addresses(&mut item.data) {
+                        item.problem = Some(problem);
+                    } else if !item.data.dest.as_ref().is_some_and(|dest| {
+                        self.config
+                            .addresses
+                            .iter()
+                            .any(|aka| matches_link(aka, dest))
+                    }) {
+                        item.data.attributes |= Attributes::IN_TRANSIT;
+                    }
                 }
                 Ok(item)
             })
@@ -208,7 +221,11 @@ impl<'a> Tosser<'a> {
                 }
                 let mut counts = Counts::default();
                 for item in &items {
-                    self.store_echo(tx, item, link, no_echo, &mut counts)?;
+                    if item.tag.is_some() {
+                        self.store_echo(tx, item, link, no_echo, &mut counts)?;
+                    } else {
+                        self.store_netmail(tx, item, link, &mut counts)?;
+                    }
                 }
                 Ok(counts)
             })
@@ -295,13 +312,7 @@ impl<'a> Tosser<'a> {
         });
         if let Some(problem) = problem {
             counts.bad += 1;
-            return store_message(
-                tx,
-                self.special(AreaKind::Bad, "BAD_MSGS"),
-                item,
-                link,
-                Some(problem),
-            );
+            return self.store_bad(tx, item, link, problem);
         }
         let area = area.ok_or(max_store::Error::NotFound("configured FTN echo"))?;
         let dedupe = &self.config.duplicates;
@@ -341,6 +352,61 @@ impl<'a> Tosser<'a> {
             link,
             None,
         )
+        .map(|_| ())
+    }
+
+    fn store_netmail(
+        &self,
+        tx: &Transaction<'_>,
+        item: &Incoming,
+        link: &FtnAddress,
+        counts: &mut Counts,
+    ) -> max_store::Result<()> {
+        if let Some(problem) = item.problem {
+            counts.bad += 1;
+            return self.store_bad(tx, item, link, problem);
+        }
+        let mut netmail = self
+            .config
+            .areas
+            .iter()
+            .filter(|area| area.kind == AreaKind::Net);
+        let zone = item.data.orig.as_ref().map(|orig| orig.zone);
+        let area = netmail
+            .clone()
+            .find(|area| Some(area.primary.zone) == zone)
+            .or_else(|| netmail.next());
+        let destination = area.map_or("NETMAIL", |area| {
+            area.message_area.as_deref().unwrap_or(&area.tag)
+        });
+        let delivery = if item.data.attributes.contains(Attributes::IN_TRANSIT) {
+            counts.transit_netmail += 1;
+            NetmailDelivery::Transit
+        } else {
+            counts.local_netmail += 1;
+            NetmailDelivery::Local
+        };
+        let stored = store_message(tx, destination, item, link, None)?;
+        ftn::record_netmail(tx, stored.id, delivery)?;
+        counts.accepted += 1;
+        Ok(())
+    }
+
+    fn store_bad(
+        &self,
+        tx: &Transaction<'_>,
+        item: &Incoming,
+        link: &FtnAddress,
+        problem: &str,
+    ) -> max_store::Result<()> {
+        store_message(
+            tx,
+            self.special(AreaKind::Bad, "BAD_MSGS"),
+            item,
+            link,
+            Some(problem),
+        )
+        .map(|_| ())
     }
 
     fn special(&self, kind: AreaKind, fallback: &'static str) -> &str {
@@ -500,8 +566,13 @@ fn decode_message(message: &packet::Message, header: &packet::Header) -> Result<
 
 fn kludge_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     let (key, value) = line.split_at_checked(name.len())?;
-    key.eq_ignore_ascii_case(name)
-        .then_some(value)?
+    if !key.eq_ignore_ascii_case(name) {
+        return None;
+    }
+    if value.is_empty() {
+        return Some(value);
+    }
+    value
         .strip_prefix(|ch: char| ch == ':' || ch.is_ascii_whitespace())
         .map(str::trim)
 }
@@ -514,6 +585,69 @@ fn message_address(address: packet::NetNode, envelope: &FtnAddress) -> FtnAddres
         point: 0,
         domain: envelope.domain.clone(),
     }
+}
+
+fn netmail_addresses(data: &mut MessageData) -> Result<(), &'static str> {
+    let (Some(mut origin), Some(mut destination)) = (data.orig.clone(), data.dest.clone()) else {
+        return Err("missing netmail address");
+    };
+    let mut intl = None;
+    let mut from_point = None;
+    let mut to_point = None;
+    for kludge in &data.kludges {
+        if let Some(value) = kludge_value(kludge, "INTL") {
+            let mut parts = value.split_ascii_whitespace();
+            let to = parts
+                .next()
+                .and_then(|part| intl_address(part, &destination));
+            let from = parts.next().and_then(|part| intl_address(part, &origin));
+            let (Some(to), Some(from), None, None) = (to, from, parts.next(), &intl) else {
+                return Err("invalid or repeated INTL");
+            };
+            intl = Some((to, from));
+        } else if let Some(value) = kludge_value(kludge, "FMPT") {
+            read_point(value, &mut from_point).map_err(|()| "invalid or repeated FMPT")?;
+        } else if let Some(value) = kludge_value(kludge, "TOPT") {
+            read_point(value, &mut to_point).map_err(|()| "invalid or repeated TOPT")?;
+        }
+    }
+    if let Some((to, from)) = intl {
+        destination = to;
+        origin = from;
+    }
+    if let Some(point) = from_point {
+        origin.point = point;
+    }
+    if let Some(point) = to_point {
+        destination.point = point;
+    }
+    data.orig = Some(origin);
+    data.dest = Some(destination);
+    Ok(())
+}
+
+fn intl_address(value: &str, fallback: &FtnAddress) -> Option<FtnAddress> {
+    let numeric = value.split_once('@').map_or(value, |(address, _)| address);
+    let (zone, rest) = numeric.split_once(':')?;
+    let (net, node) = rest.split_once('/')?;
+    if zone.is_empty() || net.is_empty() || node.split('.').any(str::is_empty) {
+        return None;
+    }
+    let mut address = FtnAddress::parse(value)
+        .ok()
+        .filter(|address| address.zone != 0)?;
+    if address.zone == fallback.zone && address.domain.is_none() {
+        address.domain.clone_from(&fallback.domain);
+    }
+    Some(address)
+}
+
+fn read_point(value: &str, point: &mut Option<u16>) -> Result<(), ()> {
+    if point.is_some() {
+        return Err(());
+    }
+    *point = Some(value.parse().map_err(|_| ())?);
+    Ok(())
 }
 
 fn header_hash(data: &MessageData, long: bool) -> [u8; 32] {
@@ -547,7 +681,7 @@ fn store_message(
     item: &Incoming,
     link: &FtnAddress,
     rejection: Option<&str>,
-) -> max_store::Result<()> {
+) -> max_store::Result<MessageKey> {
     let area = messages::ensure_area(tx, destination)?;
     let stored = messages::append(tx, area, &item.data)?;
     ftn::record_received(
@@ -556,5 +690,6 @@ fn store_message(
         &link.to_string(),
         item.tag.as_deref(),
         rejection,
-    )
+    )?;
+    Ok(stored)
 }

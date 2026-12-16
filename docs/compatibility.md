@@ -65,6 +65,7 @@ The status column uses these values:
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
 | `squish.cfg`, `AREAS.BBS`, `ROUTE.CFG` | System root | [Squish settings, route and area parsing, BBS tag linkage](v3-reference/squish-config.md) | M11-E01-S04 | Core settings parsed; unsupported directives warn |
 | Inbound echomail | Configured `NetFile` directories | [Authenticated packet transactions, bad mail and dupes](v3-reference/ftn-toss.md) | M11-E02-S01 | SQLite toss; legacy dupe files are not reused |
+| Inbound netmail | Configured `NetFile` directories | [AKA delivery and durable transit queue](v3-reference/ftn-toss.md) | M11-E02-S02 | Queues transit mail; routing is separate |
 | FTN packets, bundles, BSO | inbound/outbound | RENDERED (toss and scan) | M11 | TODO |
 | Fresh installation (new in v4; v3 had its own installer) | `maxctl init` | Creates a runnable server skeleton, default caller class, sysop account, original control files, English language, and original TTY/ANSI/RIP display content in the v3 layout. Detects existing systems and offers an explicit [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init). Menus and areas follow in M5-E03. | M3-E04, M4-E03, M5-E03 | TODO (skeleton, upgrade, language, and screens done) |
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | v4 feature; links and subscriptions are seeded from `squish.cfg` | M11-E05 | TODO |

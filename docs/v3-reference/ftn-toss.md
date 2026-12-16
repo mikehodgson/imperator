@@ -33,4 +33,18 @@ packet is a no-op even if its echo fingerprints have aged out. Receipts
 persist across process restarts. A bundle has one transaction per packet,
 not one transaction for the whole archive.
 
+Netmail has no `AREA:` marker. `INTL` supplies the logical destination and
+origin, and `TOPT`/`FMPT` supply the points. When absent, use the packed
+net/node, the corresponding envelope zone/domain, and point zero, not the
+envelope's destination node or point. Invalid addressing kludges go to
+the bad-message area rather than being routed under a guessed address.
+Select the first `NetArea` with the sender's zone, otherwise the first
+declared netmail area (or `NETMAIL` without a declaration).
+
+Netmail addressed to a local AKA is marked for local delivery. Mail for
+another address is tagged `IN_TRANSIT` and queued by message ID in the
+same transaction. Incoming messages never claim the `LOCAL` attribute,
+which means *written* here. The queue is durable; actual routing is a
+later operation.
+
 Observed legacy behavior: `squish/s_toss.c` and `squish/s_dupe.c`.

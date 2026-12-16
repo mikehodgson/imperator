@@ -1,6 +1,6 @@
 //! Durable state for FTN mail jobs.
 
-use rusqlite::{Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::Result;
 
@@ -77,4 +77,63 @@ pub fn record_received(
         params![id, link, echo_tag, rejection],
     )?;
     Ok(())
+}
+
+/// Disposition of a received netmail message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NetmailDelivery {
+    /// Destined for a local AKA.
+    Local,
+    /// Waiting for an outbound routing decision.
+    Transit,
+}
+
+/// Persists local delivery or queues a message for routing.
+///
+/// # Errors
+///
+/// Returns a database error if the disposition cannot be written.
+pub fn record_netmail(tx: &Transaction<'_>, id: i64, delivery: NetmailDelivery) -> Result<()> {
+    tx.execute(
+        "INSERT INTO ftn_netmail_delivery (message_id, routing_pending) VALUES (?1, ?2)",
+        params![id, delivery == NetmailDelivery::Transit],
+    )?;
+    Ok(())
+}
+
+/// Reads the delivery disposition for a received netmail message.
+///
+/// # Errors
+///
+/// Returns a database error if the disposition cannot be read.
+pub fn netmail_delivery(conn: &Connection, id: i64) -> Result<Option<NetmailDelivery>> {
+    Ok(conn
+        .query_row(
+            "SELECT routing_pending FROM ftn_netmail_delivery WHERE message_id = ?1",
+            [id],
+            |row| {
+                row.get::<_, bool>(0).map(|pending| {
+                    if pending {
+                        NetmailDelivery::Transit
+                    } else {
+                        NetmailDelivery::Local
+                    }
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Lists the message IDs waiting for outbound netmail routing in intake order.
+///
+/// # Errors
+///
+/// Returns a database error if the queue cannot be read.
+pub fn pending_netmail(conn: &Connection) -> Result<Vec<i64>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT message_id FROM ftn_netmail_delivery WHERE routing_pending = 1 ORDER BY message_id",
+    )?;
+    Ok(statement
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }

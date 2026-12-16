@@ -58,10 +58,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0014_ftn_inbound",
         include_str!("../migrations/0014_ftn_inbound.sql"),
     ),
+    (
+        "0015_ftn_netmail",
+        include_str!("../migrations/0015_ftn_netmail.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 14;
+pub const SCHEMA_VERSION: u32 = 15;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 
