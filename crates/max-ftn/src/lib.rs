@@ -1,4 +1,5 @@
 //! FidoNet technology: packets, bundles, BinkleyTerm-Style Outbound, tossing, scanning, routing,
 //! dupe checking, and AreaFix.
 
+pub mod bundle;
 pub mod packet;
