@@ -20,6 +20,7 @@ mod db;
 mod error;
 pub mod events;
 pub mod files;
+pub mod ftn;
 pub mod messages;
 pub mod meta;
 mod migrate;
