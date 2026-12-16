@@ -9,8 +9,10 @@ use max_config::{
 use max_core::{access::AccessEvaluator, charset::Charset, ftn_address::FtnAddress};
 use max_display::language::{Param, StringId};
 use max_store::{
-    callers,
+    Database, callers,
+    ftn::{self, ExportKind},
     messages::{self, AreaId, Attachment, Attributes, Message, MessageData},
+    rusqlite::Transaction,
     users::{self, User},
 };
 use max_term::Echo;
@@ -19,7 +21,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use crate::login::{Login, LoginIo};
 
 use super::{
-    Session,
+    Menus, Session,
     change::saved,
     message_actions::{Purpose, can_copy, editable, locked, same_access, same_source},
     message_reader::{safe_line, visible},
@@ -45,7 +47,8 @@ struct Gate {
 
 #[derive(Clone)]
 pub(super) struct Settings {
-    address: Option<FtnAddress>,
+    addresses: Vec<FtnAddress>,
+    echo_toss_log: Option<String>,
     system_name: String,
     pub(super) editor_menu: String,
     pub(super) charset: Charset,
@@ -63,7 +66,8 @@ impl Settings {
         evaluator: &AccessEvaluator,
     ) -> Self {
         let mut settings = Self {
-            address: None,
+            addresses: Vec::new(),
+            echo_toss_log: None,
             system_name: ctl.system.name.clone().unwrap_or_else(|| "Maximus".into()),
             editor_menu: "EDIT".into(),
             charset: ctl.v4.charset_default,
@@ -87,13 +91,12 @@ impl Settings {
         for entry in &ctl.matrix {
             let args = &entry.arguments;
             match (&entry.keyword, args.as_slice()) {
-                (MatrixKeyword::Address, [address, ..]) if settings.address.is_none() => {
-                    match FtnAddress::parse(&address.text) {
-                        Ok(address) => settings.address = Some(address),
-                        Err(error) => {
-                            tracing::warn!(%error, "ignoring non-concrete Matrix Address");
-                        }
-                    }
+                (MatrixKeyword::Address, [address, ..]) => settings.add_aka(&address.text),
+                (MatrixKeyword::EchoMailLog, [path]) if !path.text.is_empty() => {
+                    settings.echo_toss_log = Some(path.text.clone());
+                }
+                (MatrixKeyword::EchoMailLog, _) => {
+                    tracing::warn!(location = %entry.location, "Log EchoMail requires one filename");
                 }
                 (MatrixKeyword::Message, [verb, name, class, cost, ..])
                     if verb.is_keyword("send") && name.is_keyword("unlisted") =>
@@ -178,20 +181,42 @@ impl Settings {
     fn address(&self, origin: Option<&OriginAddress>) -> Result<Option<FtnAddress>> {
         match origin {
             Some(OriginAddress::Address(address)) => {
-                Ok(Some(if let Some(primary) = &self.address {
+                Ok(Some(if let Some(primary) = self.addresses.first() {
                     FtnAddress::parse_relative(address, primary)?
                 } else {
                     FtnAddress::parse(address)?
                 }))
             }
-            _ => Ok(self.address.clone()),
+            _ => Ok(self.addresses.first().cloned()),
         }
     }
 
+    fn add_aka(&mut self, address: &str) {
+        let parsed = match self.addresses.first() {
+            Some(primary) => FtnAddress::parse_relative(
+                address,
+                &FtnAddress {
+                    point: 0,
+                    ..primary.clone()
+                },
+            ),
+            None => FtnAddress::parse(address),
+        };
+        match parsed {
+            Ok(address) => self.addresses.push(address),
+            Err(error) => tracing::warn!(%error, "ignoring non-concrete Matrix Address"),
+        }
+    }
+
+    fn is_local(&self, dest: &FtnAddress) -> bool {
+        self.addresses.iter().any(|aka| aka.matches_aka(dest))
+    }
+
     fn charge(&self, caller: &User, dest: &FtnAddress) -> Option<u32> {
-        if self.address.as_ref() == Some(dest) {
+        if self.is_local(dest) {
             return Some(0);
         }
+
         let cost = match self.unlisted {
             Some((level, cost)) if permitted(caller, level) => cost,
             Some(_) => return None,
@@ -224,6 +249,42 @@ impl Settings {
         }
         privacy(area, &mut data.attributes);
         self.charge(caller, data.dest.as_ref()?)
+    }
+
+    fn export_target<'a>(
+        &self,
+        area: &'a MessageArea,
+        data: &MessageData,
+    ) -> Option<(&'a str, ExportKind)> {
+        let kind = if style(area, Style::Netmail) {
+            let dest = data.dest.as_ref()?;
+            if self.is_local(dest) {
+                return None;
+            }
+            ExportKind::Netmail
+        } else if style(area, Style::EchoMail) {
+            ExportKind::Echo
+        } else {
+            return None;
+        };
+        Some((
+            area.tag
+                .as_deref()
+                .filter(|tag| !tag.is_empty())
+                .unwrap_or(&area.name),
+            kind,
+        ))
+    }
+}
+
+impl Menus {
+    pub(crate) async fn flush_echo_toss(&self, database: &Database) {
+        if let Some(path) = &self.writer.echo_toss_log
+            && let Err(error) =
+                max_ftn::export::flush_legacy_log(database, self.paths.clone(), path.clone()).await
+        {
+            tracing::warn!(%error, %path, "cannot update echotoss log; local export remains queued");
+        }
     }
 }
 
@@ -686,6 +747,11 @@ impl Session<'_> {
             data.attributes |= Attributes::FILE_ATTACH;
         }
         let tag = area.name.clone();
+        let export = self
+            .system
+            .writer
+            .export_target(area, &data)
+            .map(|(tag, kind)| (tag.to_owned(), kind));
         let node = self.node;
         let result = login
             .database
@@ -736,7 +802,8 @@ impl Session<'_> {
                     {
                         data.reply_to_uid = Some(parent.uid);
                     }
-                    append_post(db, area, &mut data, attachment.as_ref())?;
+                    let export = export.as_ref().map(|(tag, kind)| (tag.as_str(), *kind));
+                    append_post(db, area, &mut data, attachment.as_ref(), export)?;
                     current.stats.msgs_posted = current.stats.msgs_posted.saturating_add(1);
                     callers::add_activity(db, node, 1, 0, 0)?;
                 }
@@ -751,6 +818,7 @@ impl Session<'_> {
                 return Ok(false);
             }
         };
+        self.system.flush_echo_toss(&login.database).await;
         saved(&login.displays, io).await?;
         Ok(true)
     }
@@ -867,10 +935,11 @@ fn parse_destination(address: &str, mut baseline: FtnAddress) -> Option<FtnAddre
 }
 
 fn append_post(
-    db: &max_store::rusqlite::Connection,
+    db: &Transaction<'_>,
     area: AreaId,
     data: &mut MessageData,
     attachment: Option<&Attachment>,
+    export: Option<(&str, ExportKind)>,
 ) -> max_store::Result<()> {
     if let Some(orig) = &data.orig {
         let serial = messages::next_msgid_serial(db)?;
@@ -882,6 +951,9 @@ fn append_post(
     }
     if let Some(parent_uid) = data.reply_to_uid {
         messages::add_reply(db, area, parent_uid, new.uid)?;
+    }
+    if let Some((tag, kind)) = export {
+        ftn::queue_local_export(db, new.id, tag, kind)?;
     }
     Ok(())
 }

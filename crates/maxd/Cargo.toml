@@ -23,6 +23,7 @@ max-admin.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
 max-display.workspace = true
 max-door.workspace = true
+max-ftn.workspace = true
 max-legacy.workspace = true
 max-mex.workspace = true
 max-net.workspace = true

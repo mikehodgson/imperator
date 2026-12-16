@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-use crate::Result;
+use crate::{Error, Result};
 
 /// Records a packet inside its write transaction. Returns false if already committed.
 ///
@@ -136,4 +136,99 @@ pub fn pending_netmail(conn: &Connection) -> Result<Vec<i64>> {
     Ok(statement
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Kind of locally written mail queued for export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportKind {
+    /// Echomail.
+    Echo,
+    /// Outbound netmail.
+    Netmail,
+}
+
+/// A pending local post, independent of legacy notification delivery.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalExport {
+    /// Row ID of the message.
+    pub message_id: i64,
+    /// FTN tag of the message's area.
+    pub tag: String,
+    /// Mail category.
+    pub kind: ExportKind,
+}
+
+/// Marks a newly saved network post for export in the same transaction.
+///
+/// # Errors
+///
+/// Returns an error if the tag is invalid or the write fails.
+pub fn queue_local_export(
+    tx: &Transaction<'_>,
+    id: i64,
+    tag: &str,
+    kind: ExportKind,
+) -> Result<()> {
+    if tag.is_empty() || tag != tag.trim() || tag.contains(['\r', '\n', '\0', '\x1a']) {
+        return Err(Error::Invalid {
+            field: "export area tag",
+            reason: "expected a nonempty single-line tag".into(),
+        });
+    }
+    tx.execute(
+        "INSERT INTO ftn_local_exports (message_id, tag, netmail) VALUES (?1, ?2, ?3)",
+        params![id, tag, kind == ExportKind::Netmail],
+    )?;
+    Ok(())
+}
+
+/// Lists local posts that are waiting for native export in posting order.
+///
+/// # Errors
+///
+/// Returns a database error if the queue cannot be read.
+pub fn local_exports(conn: &Connection) -> Result<Vec<LocalExport>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT message_id, tag, netmail FROM ftn_local_exports ORDER BY message_id",
+    )?;
+    Ok(statement
+        .query_map([], |row| {
+            Ok(LocalExport {
+                message_id: row.get(0)?,
+                tag: row.get(1)?,
+                kind: if row.get::<_, bool>(2)? {
+                    ExportKind::Netmail
+                } else {
+                    ExportKind::Echo
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Gets the distinct tags not yet delivered to the configured legacy notification file.
+///
+/// # Errors
+///
+/// Returns a database error if the pending tags cannot be read.
+pub fn unlogged_tags(tx: &Transaction<'_>) -> Result<Vec<String>> {
+    let mut statement = tx.prepare_cached(
+        "SELECT DISTINCT tag FROM ftn_local_exports WHERE logged = 0 ORDER BY tag",
+    )?;
+    Ok(statement
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Marks all notifications selected within this transaction as delivered.
+///
+/// # Errors
+///
+/// Returns a database error if the notification state cannot be written.
+pub fn mark_exports_logged(tx: &Transaction<'_>) -> Result<()> {
+    tx.execute(
+        "UPDATE ftn_local_exports SET logged = 1 WHERE logged = 0",
+        [],
+    )?;
+    Ok(())
 }

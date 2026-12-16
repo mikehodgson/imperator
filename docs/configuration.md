@@ -222,6 +222,14 @@ control files from colliding. `%K` and `%k` still use the configured `Task`.
 Every `%P`/`%p` program gets its own Telnet-framed socket regardless of how
 the caller connected. Programs without a socket token get binary pipes.
 
+## EchoMail export notices
+
+Set `Log EchoMail echotoss.log` inside the `Matrix` section to notify a
+legacy external scanner of new local network posts. The filename is
+resolved relative to the system root and honors path remaps. Without it,
+posts still enter the SQLite export queue. See the [echotoss log
+reference](v3-reference/echotoss.md) for retry and rotation behavior.
+
 ## Example
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings

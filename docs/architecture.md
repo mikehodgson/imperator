@@ -187,7 +187,12 @@ addresses, and operates on the same SQLite DB. It uses `BEGIN IMMEDIATE`
 transactions so it can run while `maxd` is online. The event runner launches
 `max-tools maxtoss <in|out> --system <entry-control-file>` (or a compatible
 executable) under the daemon's account. This dispatch contract is implemented
-in M8-E03; the native tosser is implemented separately in M11-E03.
+in M8-E03. The inbound library authenticates batches and commits one packet
+at a time with its replay receipt, echo history, and any transit queue
+entries. Local echo and outbound netmail posts are queued in their message
+transaction instead. The optional `echotoss.log` is a post-commit
+notification for external tools. The CLI and outbound scanning/routing are
+implemented separately in M11-E03.
 
 ## 10. Testing
 

@@ -3698,6 +3698,7 @@ End Menu
     reason = "posts to three area types and verifies atomic netmail charging"
 )]
 async fn message_entry_saves_local_echo_and_netmail() {
+    use max_store::ftn::{self, ExportKind};
     use max_store::messages::{self, Attributes};
 
     let system = system();
@@ -3713,6 +3714,8 @@ Access Sysop
 End Access
 Matrix Section
   Address 1:234/5
+  Address 1:234/8
+  Log EchoMail echotoss.log
   Message Edit Ask Crash Sysop
   Message Edit Ask Hold Normal
   Message Send Unlisted Normal 25
@@ -3722,6 +3725,7 @@ MsgArea LOCAL
 End MsgArea
 MsgArea ECHO
   Style Echo Public Real
+  Tag NETWORK.TEST
   Origin 1:234/9 . "Test echo origin"
 End MsgArea
 MsgArea NET
@@ -3757,22 +3761,23 @@ End Menu
         .unwrap();
     let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
     menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
-    for (area, subject, netmail) in [
-        ("LOCAL", "Local note", false),
-        ("ECHO", "Echo note", false),
-        ("NET", "Net note", true),
-        ("NET", "Over balance", true),
+    for (area, subject, destination) in [
+        ("LOCAL", "Local note", None),
+        ("ECHO", "Echo note", None),
+        ("NET", "Net note", Some("234/11")),
+        ("NET", "Secondary local AKA", Some("234/8")),
+        ("NET", "Over balance", Some("234/11")),
     ] {
         send_line(&mut client, "e").await;
         read_until(&mut client, "To (Enter cancels)").await;
         send_line(&mut client, "Test Recipient").await;
-        if netmail {
+        if let Some(destination) = destination {
             read_until(&mut client, "FTN destination").await;
-            send_line(&mut client, "234/11").await;
+            send_line(&mut client, destination).await;
         }
         read_until(&mut client, "Subject (Enter cancels)").await;
         send_line(&mut client, subject).await;
-        if netmail {
+        if destination.is_some() {
             let options = read_until(&mut client, "Set Hold").await;
             assert!(!options.contains("Set Crash"));
             send_line(&mut client, "y").await;
@@ -3811,17 +3816,36 @@ End Menu
         .database()
         .read_async(move |db| {
             let mut entries = Vec::new();
-            for name in ["LOCAL", "ECHO", "NET"] {
+            for (name, count) in [("LOCAL", 1), ("ECHO", 1), ("NET", 2)] {
                 let area = messages::area_by_tag(db, name)?.unwrap().id;
-                assert_eq!(messages::count(db, area)?, 1);
-                entries.push(messages::by_number(db, area, 1)?.unwrap().data);
+                assert_eq!(messages::count(db, area)?, count);
+                entries.push(messages::by_number(db, area, 1)?.unwrap());
             }
             let user = users::get_active(db, id)?;
-            assert_eq!((user.stats.msgs_posted, user.stats.netmail_debit), (3, 25));
-            Ok((entries.remove(0), entries.remove(0), entries.remove(0)))
+            assert_eq!((user.stats.msgs_posted, user.stats.netmail_debit), (4, 25));
+            let queued = ftn::local_exports(db)?;
+            assert_eq!(
+                queued
+                    .iter()
+                    .map(|item| (item.message_id, item.tag.as_str(), item.kind))
+                    .collect::<Vec<_>>(),
+                [
+                    (entries[1].id, "NETWORK.TEST", ExportKind::Echo),
+                    (entries[2].id, "NET", ExportKind::Netmail),
+                ]
+            );
+            Ok((
+                entries.remove(0).data,
+                entries.remove(0).data,
+                entries.remove(0).data,
+            ))
         })
         .await
         .unwrap();
+    assert_eq!(
+        std::fs::read(system.path().join("echotoss.log")).unwrap(),
+        b"NETWORK.TEST\r\nNET\r\n"
+    );
     assert_eq!(local.from_name, "Enigma");
     assert_eq!(local.author_id, Some(id));
     assert_eq!(local.body, "Draft text");

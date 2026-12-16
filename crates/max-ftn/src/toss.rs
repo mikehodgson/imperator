@@ -201,7 +201,7 @@ impl<'a> Tosser<'a> {
                         self.config
                             .addresses
                             .iter()
-                            .any(|aka| matches_link(aka, dest))
+                            .any(|aka| aka.matches_aka(dest))
                     }) {
                         item.data.attributes |= Attributes::IN_TRANSIT;
                     }
@@ -243,7 +243,7 @@ impl<'a> Tosser<'a> {
             .config
             .addresses
             .iter()
-            .any(|aka| matches_link(aka, &header.destination))
+            .any(|aka| aka.matches_aka(&header.destination))
         {
             return Err(Error::Recipient(header.destination.clone()));
         }
@@ -254,7 +254,7 @@ impl<'a> Tosser<'a> {
             for entry in passwords
                 .iter()
                 .rev()
-                .filter(|(address, _)| matches_link(address, link))
+                .filter(|(address, _)| address.matches_aka(link))
             {
                 if let Some((address, _)) = expected {
                     if address != &entry.0 {
@@ -304,7 +304,7 @@ impl<'a> Tosser<'a> {
             None => Some("unknown echo tag"),
             Some(area)
                 if self.config.options.contains(&SquishOption::Secure)
-                    && !area.links.iter().any(|peer| matches_link(peer, link)) =>
+                    && !area.links.iter().any(|peer| peer.matches_aka(link)) =>
             {
                 Some("echo link is not authorized")
             }
@@ -418,15 +418,6 @@ impl<'a> Tosser<'a> {
                 area.message_area.as_deref().unwrap_or(&area.tag)
             })
     }
-}
-
-fn matches_link(expected: &FtnAddress, actual: &FtnAddress) -> bool {
-    (expected.zone, expected.net, expected.node, expected.point)
-        == (actual.zone, actual.net, actual.node, actual.point)
-        && match (&expected.domain, &actual.domain) {
-            (Some(expected), Some(actual)) => expected.eq_ignore_ascii_case(actual),
-            _ => true,
-        }
 }
 
 fn files(paths: &SysPath, config: &Inbound) -> Result<Vec<(PathBuf, bool)>, Error> {

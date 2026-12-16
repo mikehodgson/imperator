@@ -1552,6 +1552,7 @@ dependencies = [
  "max-core",
  "max-display",
  "max-door",
+ "max-ftn",
  "max-legacy",
  "max-mex",
  "max-net",
