@@ -89,7 +89,7 @@ async fn scheduled_command_and_both_toss_directions_dispatch_once_across_restart
     let daemon = Daemon::start(&entry).await.unwrap();
     let address = daemon.address(Transport::Telnet).unwrap();
     let mut stream = TcpStream::connect(address).await.unwrap();
-    read_until(&mut stream, "Maximus").await;
+    read_until(&mut stream, "Imperator").await;
     drop(stream);
     let expected = format!(
         "two words\t%u\nmaxtoss\tin\t--system\t{path}\nmaxtoss\tout\t--system\t{path}\n",
