@@ -2,6 +2,8 @@
 
 These pages are clean-room descriptions of Maximus v3.02 file formats and behaviour, written in our own words. v4 code is implemented from them (see the clean-room rule in [AGENTS.md](../../AGENTS.md)). Each page has a **Status** line:
 
+The project is named Imperator. Maximus names and spellings on these pages are retained when they identify v3.02 artifacts, behavior, or compatibility interfaces; the product rename does not change those formats or contracts.
+
 - **UNVERIFIED**: seeded from a quick source survey. Offsets may be incomplete.
 - **SURVEYED**: a complete format or behaviour description derived from v3 headers/source and shipped configuration, and exercised by synthetic fixtures or focused tests. Not yet confirmed against files or runtime behaviour from a real v3 installation (see [fixture-generation.md](fixture-generation.md)).
 - **VERIFIED**: proved by fixture tests against authentic v3 output, which the page links to.

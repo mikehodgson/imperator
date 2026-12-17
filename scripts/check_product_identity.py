@@ -46,6 +46,11 @@ LEGACY_COMMANDS = {
 OLD_PRODUCT_IDENTIFIERS = re.compile(
     r"\bMaximus\s*(?:v?4|IV)\b|\bMaximus4\b", re.IGNORECASE
 )
+HISTORICAL_PRODUCT_MENTIONS = {
+    ("docs/requirements.md", "Replace Maximus/Maximus4 when they name this project"),
+    ("roadmap/M12-release.toml", "Replace Maximus/Maximus4 with Imperator"),
+    ("roadmap/M12-release.toml", "flags unapproved Maximus/Maximus4 product branding"),
+}
 OLD_CRATE_NAMES = re.compile(
     r"\bmax-(?:admin|config|core|display|door|ftn|import|legacy|mex|net|paths|"
     r"session|store|term|xfer|tools|v3-lab)\b|"
@@ -76,6 +81,11 @@ def findings_for(path: str, text: str) -> list[str]:
             OLD_ENVIRONMENT_VARIABLES,
         ):
             for match in pattern.finditer(line):
+                if pattern is OLD_PRODUCT_IDENTIFIERS and any(
+                    path == allowed_path and phrase in line
+                    for allowed_path, phrase in HISTORICAL_PRODUCT_MENTIONS
+                ):
+                    continue
                 findings.append(f"{path}:{line_number}: unapproved identifier {match[0]!r}")
         if path not in LEGACY_COMMANDS["maxfb"]:
             for match in re.finditer(r"\bmaxfb\b", line, re.IGNORECASE):

@@ -8,14 +8,14 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 
 **Goals**
 
-1. Re-create Maximus 3.02 BBS functionality in Rust for 64-bit Windows and
-   Linux (x86_64 first; aarch64 Linux should build).
+1. Implement the Maximus 3.02 BBS functionality in Rust as Imperator for
+   64-bit Windows and Linux (x86_64 first; aarch64 Linux should build).
 2. A fresh installation is the default. A new sysop can install v4 and run a
    working BBS with no v3 files, using v4's own default configuration and
    content in the familiar v3 layout and formats.
-3. Upgrading is an option: a v3 sysop can switch to v4 without losing data or
-   rewriting configuration. The `.CTL` files, display files, menus, language
-   files, MEX scripts, and directory layout keep working.
+3. Upgrading is an option: a Maximus 3.02 sysop can switch to Imperator
+   without losing data or rewriting configuration. The `.CTL` files, display
+   files, menus, language files, MEX scripts, and directory layout keep working.
 4. Replace modem/FOSSIL I/O with Telnet, RLogin, and SSH listeners.
 5. Keep FidoNet echomail and netmail processing (Squish-tosser equivalent).
 6. Support the terminals callers use today as well as classic ones:
@@ -31,17 +31,17 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 - Native execution of 16-bit DOS programs or building a DOS emulator.
   Running doors under a sysop-installed DOSBox is required (REQ-DOOR-08).
 - Writing data back into v3 formats (no v4 → v3 round trip).
-- Binary compatibility of v4's own database with any v3 tool.
+- Binary compatibility of Imperator's own database with any v3 tool.
 
 ## 2. Installation and upgrade (INST)
 
 | ID | Pri | Requirement |
 |---|---|---|
-| REQ-INST-01 | M | Fresh installation is the default. Every Windows and Linux distribution includes the tools and original default content needed for `impctl init <dir>` to produce a runnable system offline, without a v3 install, source checkout, or extra downloads. It installs `max.ctl`, its control files and menus, editable MECCA sources and compiled displays/help, RIP art and its referenced assets, the default language source and its includes, MEX sources and headers with runnable `.VM` images, and the database. v4 may compile these at install time or read their sources directly, as with `menus.ctl` and `.MAD`. |
+| REQ-INST-01 | M | Fresh installation is the default. Every Windows and Linux distribution includes the tools and original default content needed for `impctl init <dir>` to produce a runnable system offline, without a v3 install, source checkout, or extra downloads. It installs `max.ctl`, its control files and menus, editable MECCA sources and compiled displays/help, RIP art and its referenced assets, the default language source and its includes, MEX sources and headers with runnable `.VM` images, and the database. Imperator may compile these at install time or read their sources directly, as with `menus.ctl` and `.MAD`. |
 | REQ-INST-02 | M | All default content that v4 ships is original and MIT licensed (no v3 files). It uses the v3 directory layout and file formats, so a fresh system and an upgraded one are configured, customised, and documented the same way. |
 | REQ-INST-03 | M | Setup asks for the BBS name, sysop name and password, the listeners and ports, and the node count, and creates the sysop account. Every answer can also be given as a command-line option for scripted, non-interactive installs. |
 | REQ-INST-04 | M | A fresh system works out of the box. Stock v3 caller and sysop workflows in scope have working v4 defaults, including login success and failure, help, account settings, message and file areas, and shipped menu scripts. Equivalent native commands may replace stock scripts. It has TTY, ANSI, and RIP screens, and a caller can register, read and post messages, and list and download files without further setup. Document exceptions for out-of-scope platforms, optional examples, and deliberate security differences; do not silently omit a default workflow or bind a missing asset. |
-| REQ-INST-05 | M | Upgrading from v3 is optional. When `impctl init` finds an existing v3 system in the target directory, it never overwrites it. Instead it offers the upgrade path: add the v4 keywords to `max.ctl` and run the importer (REQ-COMPAT-10). |
+| REQ-INST-05 | M | Upgrading from v3 is optional. When `impctl init` finds an existing v3 system in the target directory, it never overwrites it. Instead it offers the upgrade path: add the v4-only keywords to `max.ctl` and run the importer (REQ-COMPAT-10). |
 | REQ-INST-06 | M | The Windows installer and the Linux packages perform a fresh installation by default, register the service, and offer the upgrade path when they find a v3 system. |
 
 ## 3. Compatibility (COMPAT)
@@ -142,7 +142,7 @@ The COMPAT requirements apply when an existing v3 system is upgraded (REQ-INST-0
 | REQ-FILE-04 | M | SFTP and SCP on the SSH listener expose the files a user may download (read-only, honouring access), and an upload area. Every transfer is counted against limits and logged. |
 | REQ-FILE-05 | M | Upload: duplicate check, description prompt and `FILE_ID.DIZ` extraction, an optional upload-scan command hook, upload reward, and offline-file handling. |
 | REQ-FILE-06 | M | Download accounting: ratios, daily limits, free files and areas, times-downloaded counters. |
-| REQ-FILE-07 | M | Sysop maintenance (`File_Kill`, `File_Hurl`, `File_Override`, `File_Raw`) and an FB-equivalent CLI to rescan files into the SQLite catalogue with explicit `FILES.BBS` import and export. |
+| REQ-FILE-07 | M | Sysop maintenance (`File_Kill`, `File_Hurl`, `File_Override`, `File_Raw`) and an FB-equivalent `imp-tools impfb` CLI to rescan files into the SQLite catalogue with explicit `FILES.BBS` import and export. |
 | REQ-FILE-08 | S | Archive handling via `compress.cfg` (external archivers), with built-in ZIP listing and extraction for `FILE_ID.DIZ`. |
 | REQ-FILE-09 | M | External transfer protocols from `protocol.ctl` (for example SEXYZ or lrzsz) are offered alongside the built-ins over Telnet, RLogin, and SSH. They are launched with a socket handle (`%P`) or stdio pipes, and their v3 control and log files are honoured for transfer accounting. |
 | REQ-FILE-10 | M | RIP icon and scene files in `Path RIP` are sent to RIP callers when a display file needs them and the client's cache does not already have them, as in v3. |
@@ -216,7 +216,7 @@ the door is not actually given.
 | REQ-SYSOP-02 | M | Snoop (watch a node's output live), break into chat, kick, add or remove time, and change privilege. |
 | REQ-SYSOP-03 | M | Local login: the sysop can use the BBS from the console as a local node (v3 `-k` equivalent). |
 | REQ-SYSOP-04 | M | Event scheduler: the v3 events files' semantics (time windows, errorlevel-style actions become named actions or external commands), and "time until event" limits on users. |
-| REQ-SYSOP-05 | M | CLI tools: `impctl` (status, broadcast, shutdown, user admin), `imp-import`, `mecca`, `mex`, `maxfb` (file index), and `maxtoss` (FTN). |
+| REQ-SYSOP-05 | M | CLI tools: `impctl` (status, broadcast, shutdown, user admin), `imp-import`, `mecca`, `mex`, `impfb` (file index), and `imptoss` (FTN). |
 
 ## 15. Non-functional (NFR)
 
@@ -231,3 +231,9 @@ the door is not actually given.
 | REQ-NFR-07 | M | Tests: unit tests and golden-fixture tests for every parser and codec, scripted end-to-end session tests over Telnet and SSH, and CI on Windows and Linux. |
 | REQ-NFR-08 | M | Clean room: v4 code is MIT. It must not copy or line-by-line translate GPL v3 source (see [AGENTS.md](../AGENTS.md)). |
 | REQ-NFR-09 | S | Internationalisation follows the v3 language-file mechanism. v4 adds new prompts as new language-file entries, never hard-coded English. |
+
+## 16. Product identity (PROD)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| REQ-PROD-01 | M | The product is named Imperator. New v4-only crates, Rust library identifiers, commands, package and service identifiers, install defaults, generated content, documentation, and release artifacts use Imperator or `imp` as the short form. Replace Maximus/Maximus4 when they name this project; retain Maximus only for historical references or identifiers required to interoperate with Maximus 3.02. Do not change v3.02 filenames, `.CTL` keywords or their meanings, file formats, protocol values, path-resolution behavior, or imported data. Document each retained Maximus/Max identifier with its compatibility reason, and test that rebranding leaves those interfaces unchanged. |

@@ -162,3 +162,89 @@ deps = ["M12-E01-S04"]
 ac = [
   "Followed end to end on clean Windows and Linux machines by someone other than the author",
 ]
+
+[[milestone.epic]]
+id = "M12-E04"
+title = "Imperator product identity"
+labels = ["area:release", "area:docs"]
+summary = "Rename the project, implementation namespace, user-facing product, documentation, and release identity to Imperator. Use `imp` as the short form, while keeping every Maximus 3.02 interoperability contract unchanged."
+
+[[milestone.epic.story]]
+id = "M12-E04-S01"
+title = "Rename user-facing product branding"
+summary = "Replace Maximus/Maximus4 with Imperator wherever it names this product in fresh-install screens, menus, language strings, prompts, and runtime notices. Keep historically accurate and technically required Maximus 3.02 references."
+reqs = ["REQ-PROD-01", "REQ-INST-01"]
+v3 = []
+deps = ["M12-E01-S03", "M12-E01-S04"]
+ac = [
+  "A freshly initialized system identifies itself as Imperator in every first-party caller- and sysop-facing screen, prompt, default language string, and runtime notice",
+  "Any Maximus name remaining in default user-facing content is a historical reference or a v3.02 compatibility identifier, with its reason documented",
+  "Fixture-based tests show that reading v3 configuration and importing v3 data are unaffected",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S02"
+title = "Rename Rust crate namespace"
+summary = "Rename first-party v4 Cargo packages, library crate identifiers, module imports, and related workspace/test references from the `max` namespace to `imp`, without renaming v3-format identifiers."
+reqs = ["REQ-PROD-01"]
+v3 = []
+deps = ["M0-E01-S01"]
+ac = [
+  "`cargo metadata` reports Imperator/`imp` names for all first-party v4 packages and library crates",
+  "Workspace imports, examples, snapshots, and developer commands use the new crate names and all targets build",
+  "Any retained `max` namespace identifier has a documented Maximus 3.02 compatibility reason",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S03"
+title = "Rename command-line tools"
+summary = "Rename v4 daemon, administration, import, console, and utility executable names and documented invocations to Imperator/`imp` names. Preserve v3 configuration filenames and syntax."
+reqs = ["REQ-PROD-01", "REQ-SYSOP-05"]
+v3 = []
+deps = ["M12-E04-S02"]
+ac = [
+  "All first-party v4 executables and documented invocations use Imperator/`imp` names, including daemon, administration, importer, console, and utility tools",
+  "Clean-install and upgrade workflows invoke the renamed tools successfully",
+  "Maximus 3.02 `.CTL` filenames, keyword spellings, and keyword meanings are unchanged",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S04"
+title = "Rebrand project documentation and metadata"
+summary = "Update project overview, contributor instructions, technical/user documentation, manifests, package descriptions, and repository links so Imperator is the product name. Preserve Maximus 3.02 terminology where it describes historical behavior or compatibility."
+reqs = ["REQ-PROD-01"]
+v3 = []
+deps = ["M12-E04-S01", "M12-E04-S03"]
+ac = [
+  "Project-facing documentation and metadata consistently identify the project as Imperator and use `imp` for new short-form identifiers",
+  "References to Maximus identify the historical Maximus 3.02 product or a specific compatibility contract, not this project",
+  "The migration guide explains that branding and v4 tool names change while existing v3 systems and their data remain usable",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S05"
+title = "Rebrand installers and release artifacts"
+summary = "Rename new-install directories, native package identifiers, service labels, archive names, checksums, and release display metadata to Imperator/`imp`; keep in-place upgrades operating on the existing v3 system directory."
+reqs = ["REQ-PROD-01", "REQ-INST-01", "REQ-INST-06"]
+v3 = []
+deps = ["M12-E04-S02", "M12-E04-S03", "M12-E01-S03", "M12-E01-S04"]
+ac = [
+  "Fresh-install packages and release archives, checksums, and displayed release names use Imperator/`imp`",
+  "Clean-install defaults use Imperator-named paths and service/package identities",
+  "An upgrade against the v3 fixture continues to use its existing system directory and does not rename or rewrite v3 compatibility files",
+  "Archive and package smoke tests pass using the renamed tools and assets",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S06"
+title = "Verify the Maximus 3.02 compatibility boundary"
+summary = "Audit the completed rename against compatibility requirements, document retained Maximus identifiers, and add regression checks ensuring the rebrand did not alter v3 file, configuration, data, path, or protocol contracts."
+reqs = ["REQ-PROD-01", "REQ-COMPAT-01", "REQ-COMPAT-03", "REQ-COMPAT-05", "REQ-COMPAT-10"]
+v3 = []
+deps = ["M12-E04-S01", "M12-E04-S02", "M12-E04-S03", "M12-E04-S04", "M12-E04-S05"]
+ac = [
+  "Every retained Maximus/`max` product identifier is listed with the v3.02 compatibility reason that requires it",
+  "Regression tests verify unchanged v3 `.CTL` names and meanings, representative legacy data fixtures, path behavior, and protocol values",
+  "`docs/compatibility.md` records that the product rename changes no v3.02 compatibility behavior, and `docs/v3-reference/` continues to describe v3 names and formats accurately",
+  "A repository check flags unapproved Maximus/Maximus4 product branding and `max` short-form names outside documented compatibility references",
+]
