@@ -198,6 +198,11 @@ success after publishing. A retry recognizes a delivery still in the
 spool; if a mailer consumes it before the database commit, delivery is
 at least once rather than exactly once.
 
+The optional binkp listener and `max-tools binkp` poll use the same
+BSO without opening the message database. Mailer sessions are separate
+from interactive nodes and hand completed files to the tosser via the
+inbound directory. See [ADR-0016](decisions/0016-binkp-bso-mailer.md).
+
 ## 10. Testing
 
 - **Golden fixtures** in `tests/fixtures/v3/`. Authentic v3 tools cannot be

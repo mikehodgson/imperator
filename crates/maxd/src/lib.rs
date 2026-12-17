@@ -3,6 +3,7 @@
 
 pub mod admin;
 mod application;
+mod binkp;
 mod call;
 mod chat;
 mod event_actions;
@@ -61,6 +62,7 @@ pub struct Daemon {
     admin_shutdown: watch::Receiver<Option<ShutdownRequest>>,
     database: Database,
     runner: Option<Runner>,
+    mailer: Option<binkp::Listener>,
 }
 
 impl Daemon {
@@ -103,6 +105,12 @@ impl Daemon {
             .with_context(|| format!("cannot use {} as the system directory", system.display()))?;
         let event_root = resolver.resolve(".")?;
         let v4 = &settings.v4;
+        let mailer = match v4.binkp.listen.filter(|_| !local) {
+            Some(address) => {
+                Some(binkp::Listener::bind(address, resolver.clone(), &v4.binkp).await?)
+            }
+            None => None,
+        };
 
         let database_path = resolver
             .resolve(&v4.database_path)
@@ -159,8 +167,8 @@ impl Daemon {
             accept_tasks.push(server.serve(transport, listener)?);
             listeners.push((transport, address));
         }
-        if !local && listeners.is_empty() {
-            bail!("no listeners are enabled; add a Listen line to max.ctl");
+        if !local && listeners.is_empty() && mailer.is_none() {
+            bail!("no listeners are enabled; add a Listen or Binkp Listen line to max.ctl");
         }
         let runner = Runner::start(
             event_login,
@@ -183,6 +191,7 @@ impl Daemon {
             admin_shutdown,
             database,
             runner,
+            mailer: mailer.map(binkp::Listener::start),
         })
     }
 
@@ -199,6 +208,12 @@ impl Daemon {
             .iter()
             .find(|(each, _)| *each == transport)
             .map(|&(_, address)| address)
+    }
+
+    /// The separately bound FTN mailer address, if enabled.
+    #[must_use]
+    pub fn binkp_address(&self) -> Option<SocketAddr> {
+        self.mailer.as_ref().map(binkp::Listener::address)
     }
 
     /// The server.
@@ -233,6 +248,9 @@ impl Daemon {
     pub async fn shutdown(self, message: &str, grace: Duration) -> usize {
         if let Some(runner) = &self.runner {
             runner.stop();
+        }
+        if let Some(mailer) = self.mailer {
+            mailer.stop().await;
         }
         self.admin.stop().await;
         let closed = self.server.shutdown(message, grace).await;

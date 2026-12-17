@@ -69,19 +69,19 @@ fn io_error<'a>(operation: &'static str, path: &'a Path) -> impl FnOnce(io::Erro
 /// A destination within a configured outbound base. Select the base for the
 /// address's domain before constructing this value.
 #[derive(Debug, Clone)]
-pub struct Destination<'a> {
-    paths: &'a SysPath,
+pub struct Destination {
+    paths: SysPath,
     stem: String,
 }
 
-impl<'a> Destination<'a> {
+impl Destination {
     /// Builds the queue prefix for a node or point.
     ///
     /// # Errors
     ///
     /// Rejects invalid base paths and non-primary zones above `0xfff`.
     pub fn new(
-        paths: &'a SysPath,
+        paths: &SysPath,
         base: &str,
         primary_zone: u16,
         address: &FtnAddress,
@@ -102,7 +102,10 @@ impl<'a> Destination<'a> {
         } else {
             format!("{node}.pnt/{:08x}", address.point)
         };
-        Ok(Self { paths, stem })
+        Ok(Self {
+            paths: paths.clone(),
+            stem,
+        })
     }
 
     fn file(&self, extension: &str) -> Result<PathBuf, Error> {
@@ -132,7 +135,7 @@ impl<'a> Destination<'a> {
     /// # Errors
     ///
     /// Returns [`Error::Busy`] if the flag exists or an error if it cannot be created.
-    pub fn lock(&self) -> Result<Busy<'a>, Error> {
+    pub fn lock(&self) -> Result<Busy, Error> {
         let flag = self.file("bsy")?;
         if let Some(parent) = flag.parent() {
             fs::create_dir_all(parent).map_err(io_error("create BSO directory", parent))?;
@@ -205,12 +208,12 @@ fn valid_flow_path(path: &str) -> bool {
 
 /// An owned `.bsy` flag. Release explicitly to receive cleanup errors.
 #[derive(Debug)]
-pub struct Busy<'a> {
-    destination: Destination<'a>,
+pub struct Busy {
+    destination: Destination,
     flag: Option<PathBuf>,
 }
 
-impl Busy<'_> {
+impl Busy {
     pub(crate) fn publish_packet(
         &self,
         flavour: Flavour,
@@ -370,7 +373,7 @@ impl Busy<'_> {
     }
 }
 
-impl Drop for Busy<'_> {
+impl Drop for Busy {
     fn drop(&mut self) {
         if let Err(error) = self.remove_flag() {
             tracing::warn!(%error, "could not release BSO destination");
