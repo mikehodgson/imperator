@@ -1,6 +1,7 @@
 //! Bridge between legacy Squish settings and the native subscription store.
 
 mod robot;
+mod uplink;
 pub use robot::Robot;
 
 use max_config::squish::{AreaKind, SquishConfig};

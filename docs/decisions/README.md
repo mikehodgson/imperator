@@ -20,5 +20,6 @@ Each ADR records one decision. To supersede a decision, add a new ADR that refer
 | [ADR-0014](0014-named-scheduled-actions.md) | Map scheduled errorlevels to named actions | Accepted |
 | [ADR-0015](0015-dosbox-client-serial.md) | Run DOS doors through DOSBox-X client-mode serial | Accepted |
 | [ADR-0016](0016-binkp-bso-mailer.md) | Exchange FidoNet mail through an optional BSO mailer | Accepted |
+| [ADR-0017](0017-areafix-area-authority.md) | Make SQLite authoritative for AreaFix state | Accepted |
 
 Template: copy any ADR and set its fields: Status (Proposed, Accepted, or Superseded by ADR-xxxx), Context, Decision, and Consequences.

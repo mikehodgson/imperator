@@ -38,3 +38,21 @@ causing unsolicited replies. Robot actions and replies commit with the
 packet receipt. Exact packet replays do not repeat actions, even after
 the packet password has changed. After initialization the link database
 also owns packet credentials and `Secure` echo sender authorization.
+
+With auto-create enabled, a literal subscription to an unknown area is
+forwarded to the first eligible configured uplink. The requester is
+subscribed when that uplink sends the first echomail, not when it sends a
+netmail reply. Further requests for the pending area share the same
+uplink request; `-TAG` cancels a pending subscription locally. The hub
+does not automatically send an upstream unlink when its last downlink
+leaves. The uplink password is injected into the outbound subject when
+the packet is encoded, not kept in the readable netmail record.
+
+Only a link with a verified nonempty packet password and explicit
+auto-create permission can introduce an unknown tag. Generated tags use
+1 to 64 ASCII letters, digits, dots, underscores or hyphens, beginning
+with a letter or digit. The generated BBS area name is `af_` followed by
+the hexadecimal bytes of the uppercase tag. The generated file is an
+ordinary v3-style `MsgArea` include. It is rewritten atomically from the
+authoritative database, and a file without the ownership marker is never
+replaced.

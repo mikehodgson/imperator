@@ -72,10 +72,11 @@ pub(super) fn run(options: &Options) -> Result<()> {
                     ensure!(!squish.addresses.is_empty(), "configure Address in squish.cfg");
                     ensure!(!squish.inbound.is_empty(), "configure NetFile in squish.cfg");
                     let robot = settings.v4.areafix.enabled.then(||
-                        max_ftn::areafix::Robot::load(&settings.v4.areafix, &paths)
+                        max_ftn::areafix::Robot::load(&settings.v4.areafix, &paths, &areas)
                     ).transpose().context("load AreaFix settings")?;
                     let mut tosser = Tosser::new(&db, &squish);
                     if let Some(robot) = &robot {
+                        robot.sync_include(&db).context("initialize AreaFix include")?;
                         tosser = tosser.with_robot(robot);
                     }
                     let report = tosser.toss_inbound(&paths, &archivers).await;
@@ -84,6 +85,9 @@ pub(super) fn run(options: &Options) -> Result<()> {
                             error = %failure.error, "FTN inbox input failed");
                     }
                     tracing::info!(counts = ?report.counts, failures = report.failures.len(), "FTN toss complete");
+                    if let Some(robot) = &robot {
+                        robot.sync_include(&db).context("update AreaFix include")?;
+                    }
                     ensure!(report.failures.is_empty(), "{} inbound FTN inputs failed", report.failures.len());
                 }
                 Job::Out | Job::Squash => {

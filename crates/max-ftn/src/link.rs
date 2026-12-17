@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use max_config::squish::{AreaKind, SquishConfig};
-use max_store::{Database, messages};
+use max_store::{Database, ftn_echoes, messages};
 
 use crate::toss::{kludge_value, normalize_id};
 
@@ -36,6 +36,11 @@ pub fn relink(db: &Database, config: &SquishConfig) -> max_store::Result<Report>
     if !config.areas.iter().any(|area| area.kind == AreaKind::Net) {
         tags.insert("netmail".to_owned());
     }
+    tags.extend(
+        db.read(|conn| ftn_echoes::list(conn, None))?
+            .into_iter()
+            .map(|echo| echo.area),
+    );
     let mut report = Report::default();
     for tag in tags {
         let area = db.write(|tx| {

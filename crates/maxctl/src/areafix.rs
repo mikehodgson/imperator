@@ -9,7 +9,7 @@ use max_config::{
 };
 use max_core::ftn_address::{FtnAddress, FtnFlavour};
 use max_store::{
-    Database, Error,
+    Database, Error, ftn_echoes,
     ftn_links::{self, Link},
 };
 
@@ -146,7 +146,10 @@ pub(crate) fn run(system: &Path, options: Options) -> Result<()> {
                         .areas
                         .iter()
                         .any(|area| area.kind == AreaKind::Echo
-                            && area.tag.eq_ignore_ascii_case(&tag)),
+                            && area.tag.eq_ignore_ascii_case(&tag))
+                        || !db
+                            .read(|conn| ftn_echoes::list(conn, Some(&tag)))?
+                            .is_empty(),
                     "unknown echo tag {tag}"
                 );
             }

@@ -2,18 +2,21 @@ use std::io::Read as _;
 
 use hmac::{Hmac, KeyInit, Mac};
 use max_config::{
+    AreaDefinitions,
     areafix::Settings,
     squish::{AreaKind, SquishConfig},
 };
 use max_core::ftn_address::FtnAddress;
 use max_paths::SysPath;
 use max_store::{
-    Result, ftn,
+    Database, Result, ftn, ftn_echoes,
     ftn_links::{self, Link},
     messages::{self, Attributes, MessageData},
     rusqlite::Transaction,
 };
 use sha2::Sha256;
+
+use super::uplink::{Uplinks, allowed};
 
 const HELP: &str = "+TAG (or TAG) links an echo; -TAG unlinks it.\r\
     * matches any text and ? matches one character.\r\
@@ -27,15 +30,24 @@ const MAX_REPORT: usize = 12000;
 pub struct Robot<'a> {
     settings: &'a Settings,
     help: Option<String>,
+    uplinks: Uplinks<'a>,
+}
+
+struct ReplyRoute<'a> {
+    netmail: &'a str,
+    local: &'a FtnAddress,
 }
 
 impl<'a> Robot<'a> {
-    /// Loads the robot's optional help from a system-relative UTF-8 file.
+    /// Loads the robot's optional help and uplink lists using system-relative paths.
     ///
     /// # Errors
-    /// Returns an error when the help path cannot be resolved, or the file is unreadable,
-    /// oversized, or not UTF-8.
-    pub fn load(settings: &'a Settings, paths: &SysPath) -> std::io::Result<Self> {
+    /// Returns an error for an invalid path, policy, or file.
+    pub fn load(
+        settings: &'a Settings,
+        paths: &SysPath,
+        areas: &'a AreaDefinitions,
+    ) -> std::io::Result<Self> {
         let help = settings
             .help
             .as_ref()
@@ -53,7 +65,30 @@ impl<'a> Robot<'a> {
                 Ok(help)
             })
             .transpose()?;
-        Ok(Self { settings, help })
+        let uplinks = Uplinks::load(settings, paths, areas)?;
+        Ok(Self {
+            settings,
+            help,
+            uplinks,
+        })
+    }
+
+    /// Atomically materializes the generated message-area include from committed state.
+    ///
+    /// # Errors
+    /// Returns a database or filesystem error; the database can be used to retry.
+    pub fn sync_include(&self, db: &Database) -> std::result::Result<(), crate::toss::Error> {
+        self.uplinks.sync_include(db)
+    }
+
+    pub(crate) fn auto_create(
+        &self,
+        tx: &Transaction<'_>,
+        tag: &str,
+        peer: &FtnAddress,
+        local: &FtnAddress,
+    ) -> Result<Option<ftn_echoes::Echo>> {
+        self.uplinks.auto_create(tx, tag, peer, local)
     }
 
     pub(crate) fn matches(&self, name: &str) -> bool {
@@ -94,7 +129,13 @@ impl<'a> Robot<'a> {
                 .is_some_and(|expected| password_matches(expected, provided))
         });
         let (recipient, report) = if let Some(link) = authenticated {
-            let report = self.commands(tx, config, link.clone(), &data.body)?;
+            let report = self.commands(
+                tx,
+                config,
+                &ReplyRoute { netmail, local },
+                link.clone(),
+                &data.body,
+            )?;
             tracing::info!(link = %link.address, "AreaFix request processed");
             (&link.address, report)
         } else {
@@ -122,12 +163,14 @@ impl<'a> Robot<'a> {
                 ..MessageData::default()
             },
         )
+        .map(|_| ())
     }
 
     fn commands(
         &self,
         tx: &Transaction<'_>,
         config: &SquishConfig,
+        route: &ReplyRoute<'_>,
         mut link: Link,
         body: &str,
     ) -> Result<String> {
@@ -142,11 +185,13 @@ impl<'a> Robot<'a> {
             report.line("AreaFix request exceeds the command limit; no changes made.");
             return Ok(report.text);
         }
+        let generated = ftn_echoes::list(tx, None)?;
         let tags = config
             .areas
             .iter()
             .filter(|area| area.kind == AreaKind::Echo)
             .map(|area| area.tag.as_str())
+            .chain(generated.iter().map(|area| area.tag.as_str()))
             .collect::<std::collections::BTreeSet<_>>();
         for line in lines() {
             let verb = line.split_ascii_whitespace().next().unwrap_or_default();
@@ -156,7 +201,7 @@ impl<'a> Robot<'a> {
                 list @ ("%LIST" | "%QUERY" | "%UNLINKED") if argument.is_empty() => {
                     report.line(list);
                     for &tag in &tags {
-                        if self.allowed(tag, &link)
+                        if allowed(self.settings, tag, &link)
                             && (list == "%LIST"
                                 || ftn_links::subscribed(tx, tag, &link.address)?
                                     == (list == "%QUERY"))
@@ -171,21 +216,13 @@ impl<'a> Robot<'a> {
                 _ if verb.starts_with('%') || !argument.is_empty() => {
                     report.line("Unknown AreaFix command.");
                 }
-                _ => self.change_subscriptions(tx, &link, &tags, verb, &mut report)?,
+                _ => self.change_subscriptions(tx, route, &link, &tags, verb, &mut report)?,
             }
         }
         if report.text.is_empty() {
             report.line("No AreaFix commands; use %HELP.");
         }
         Ok(report.text)
-    }
-
-    fn allowed(&self, tag: &str, link: &Link) -> bool {
-        self.settings.groups.get(tag).is_none_or(|required| {
-            link.groups
-                .split_ascii_whitespace()
-                .any(|group| group.eq_ignore_ascii_case(required))
-        })
     }
 
     fn change_password(
@@ -219,6 +256,7 @@ impl<'a> Robot<'a> {
     fn change_subscriptions(
         &self,
         tx: &Transaction<'_>,
+        route: &ReplyRoute<'_>,
         link: &Link,
         tags: &std::collections::BTreeSet<&str>,
         verb: &str,
@@ -235,6 +273,24 @@ impl<'a> Robot<'a> {
             return Ok(());
         }
         let wildcard = mask.contains(['*', '?']);
+        if !wildcard && !tags.contains(mask.as_str()) {
+            if !add && ftn_echoes::cancel(tx, &mask, &link.address)? {
+                report.line("Pending subscription canceled.");
+            } else if add && !allowed(self.settings, &mask, link) {
+                report.line("Echo area access denied.");
+            } else if add
+                && self
+                    .uplinks
+                    .forward(tx, route.netmail, route.local, link, &mask)?
+            {
+                report.line(&format!(
+                    "{mask}: requested from uplink; waiting for echomail."
+                ));
+            } else {
+                report.line("Unknown echo area.");
+            }
+            return Ok(());
+        }
         let mut matched = false;
         for &tag in tags {
             if !(if wildcard {
@@ -244,7 +300,7 @@ impl<'a> Robot<'a> {
             }) {
                 continue;
             }
-            if add && !self.allowed(tag, link) {
+            if add && !allowed(self.settings, tag, link) {
                 if !wildcard {
                     report.line(&format!("{tag}: access denied."));
                     return Ok(());
@@ -253,7 +309,7 @@ impl<'a> Robot<'a> {
             }
             if !add
                 && wildcard
-                && !self.allowed(tag, link)
+                && !allowed(self.settings, tag, link)
                 && !ftn_links::subscribed(tx, tag, &link.address)?
             {
                 continue;
@@ -269,20 +325,17 @@ impl<'a> Robot<'a> {
             report.line(&format!("{tag}: {status}."));
         }
         if !matched {
-            report.line(if wildcard {
-                "No accessible echoes matched."
-            } else {
-                "Unknown echo area."
-            });
+            report.line("No accessible echoes matched.");
         }
         Ok(())
     }
 }
 
-pub(super) fn queue(tx: &Transaction<'_>, netmail: &str, data: &MessageData) -> Result<()> {
+pub(super) fn queue(tx: &Transaction<'_>, netmail: &str, data: &MessageData) -> Result<i64> {
     let area = messages::ensure_area(tx, netmail)?;
     let reply = messages::append(tx, area, data)?;
-    ftn::queue_local_export(tx, reply.id, "NETMAIL", ftn::ExportKind::Netmail)
+    ftn::queue_local_export(tx, reply.id, "NETMAIL", ftn::ExportKind::Netmail)?;
+    Ok(reply.id)
 }
 
 fn password_matches(expected: &str, provided: &str) -> bool {

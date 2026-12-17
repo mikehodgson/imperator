@@ -14,7 +14,7 @@ use max_paths::{PathError, SysPath};
 use max_store::ftn::NetmailDelivery;
 use max_store::messages::{self, Attributes, MessageData, MessageKey};
 use max_store::rusqlite::{Connection, Transaction};
-use max_store::{Database, ftn, ftn_links};
+use max_store::{Database, ftn, ftn_echoes, ftn_links};
 use sha2::{Digest, Sha256};
 
 use crate::{areafix::Robot, bundle, packet};
@@ -217,9 +217,14 @@ impl<'a> Tosser<'a> {
             ftn::record_packet(tx, &digest)?;
             let mut counts = Counts::default();
             let link = &packet.header.origin;
+            let peer = PacketPeer {
+                address: link,
+                local: &packet.header.destination,
+                verified,
+            };
             for item in &items {
                 if item.tag.is_some() {
-                    self.store_echo(tx, item, link, no_echo, &mut counts)?;
+                    self.store_echo(tx, item, &peer, no_echo, &mut counts)?;
                 } else {
                     self.store_netmail(tx, item, link, verified, &mut counts)?;
                 }
@@ -325,62 +330,85 @@ impl<'a> Tosser<'a> {
             .transpose()
     }
 
-    fn echo_authorized(
-        conn: &Connection,
-        area: &max_config::squish::SquishArea,
-        peer: &FtnAddress,
-    ) -> max_store::Result<bool> {
-        if !ftn_links::initialized(conn)? {
-            return Ok(area.links.iter().any(|link| link.matches_aka(peer)));
-        }
+    fn subscribed(conn: &Connection, tag: &str, peer: &FtnAddress) -> max_store::Result<bool> {
         let links = ftn_links::list(conn)?;
         if let Some(link) = ftn_links::find(&links, peer)? {
-            ftn_links::subscribed(conn, &area.tag, &link.address)
+            ftn_links::subscribed(conn, tag, &link.address)
         } else {
             Ok(false)
         }
+    }
+
+    fn echo_target(
+        &self,
+        tx: &Transaction<'_>,
+        tag: &str,
+        peer: &PacketPeer<'_>,
+    ) -> max_store::Result<Option<(String, bool)>> {
+        if let Some(area) = self
+            .config
+            .areas
+            .iter()
+            .find(|area| area.kind == AreaKind::Echo && area.tag.eq_ignore_ascii_case(tag))
+        {
+            let authorized = if !self.config.options.contains(&SquishOption::Secure) {
+                true
+            } else if ftn_links::initialized(tx)? {
+                Self::subscribed(tx, tag, peer.address)?
+            } else {
+                area.links.iter().any(|link| link.matches_aka(peer.address))
+            };
+            let name = area.message_area.as_deref().unwrap_or(&area.tag).to_owned();
+            return Ok(Some((name, authorized)));
+        }
+        if let Some(echo) = ftn_echoes::list(tx, Some(tag))?.pop() {
+            return Ok(Some((echo.area, Self::subscribed(tx, tag, peer.address)?)));
+        }
+        if let Some(robot) = self.robot
+            && peer.verified
+        {
+            return Ok(robot
+                .auto_create(tx, tag, peer.address, peer.local)?
+                .map(|echo| (echo.area, true)));
+        }
+        Ok(None)
     }
 
     fn store_echo(
         &self,
         tx: &Transaction<'_>,
         item: &Incoming,
-        link: &FtnAddress,
+        peer: &PacketPeer<'_>,
         no_echo: bool,
         counts: &mut Counts,
     ) -> max_store::Result<()> {
-        if no_echo && item.tag.is_some() {
+        if no_echo {
             counts.skipped += 1;
             return Ok(());
         }
-        let area = self.config.areas.iter().find(|area| {
-            area.kind == AreaKind::Echo
-                && item
-                    .tag
-                    .as_deref()
-                    .is_some_and(|tag| area.tag.eq_ignore_ascii_case(tag))
-        });
-        let problem = if item.problem.is_some() {
-            item.problem
-        } else if let Some(area) = area {
-            (self.config.options.contains(&SquishOption::Secure)
-                && !Self::echo_authorized(tx, area, link)?)
-            .then_some("echo link is not authorized")
-        } else {
-            Some("unknown echo tag")
-        };
-        if let Some(problem) = problem {
+        if let Some(problem) = item.problem {
             counts.bad += 1;
-            return self.store_bad(tx, item, link, problem);
+            return self.store_bad(tx, item, peer.address, problem);
         }
-        let area = area.ok_or(max_store::Error::NotFound("configured FTN echo"))?;
+        let tag = item
+            .tag
+            .as_deref()
+            .ok_or(max_store::Error::NotFound("FTN echo tag"))?;
+        let Some((destination, authorized)) = self.echo_target(tx, tag, peer)? else {
+            counts.bad += 1;
+            return self.store_bad(tx, item, peer.address, "unknown echo tag");
+        };
+        if !authorized {
+            counts.bad += 1;
+            return self.store_bad(tx, item, peer.address, "echo link is not authorized");
+        }
         let dedupe = &self.config.duplicates;
         if dedupe.limit != 0 {
             let msgid = item.msgid.as_deref();
             let header = header_hash(&item.data, dedupe.long_header);
             let duplicate = ftn::is_duplicate(
                 tx,
-                &area.tag,
+                tag,
                 if dedupe.check == DupeCheck::Header {
                     None
                 } else {
@@ -395,23 +423,16 @@ impl<'a> Tosser<'a> {
                         tx,
                         self.special(AreaKind::Dupe, "DUPES"),
                         item,
-                        link,
+                        peer.address,
                         Some("duplicate echo"),
                     )?;
                 }
                 return Ok(());
             }
-            ftn::remember_echo(tx, &area.tag, msgid, &header, dedupe.limit)?;
+            ftn::remember_echo(tx, tag, msgid, &header, dedupe.limit)?;
         }
         counts.accepted += 1;
-        store_message(
-            tx,
-            area.message_area.as_deref().unwrap_or(&area.tag),
-            item,
-            link,
-            None,
-        )
-        .map(|_| ())
+        store_message(tx, &destination, item, peer.address, None).map(|_| ())
     }
 
     fn store_netmail(
@@ -550,6 +571,12 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, Error> {
         return Err(Error::Limit);
     }
     Ok(bytes)
+}
+
+struct PacketPeer<'a> {
+    address: &'a FtnAddress,
+    local: &'a FtnAddress,
+    verified: bool,
 }
 
 struct Incoming {

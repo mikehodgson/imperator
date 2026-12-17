@@ -21,6 +21,7 @@ mod error;
 pub mod events;
 pub mod files;
 pub mod ftn;
+pub mod ftn_echoes;
 pub mod ftn_links;
 pub mod messages;
 pub mod meta;
