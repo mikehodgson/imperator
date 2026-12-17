@@ -263,7 +263,10 @@ impl SquishConfig {
         if let Some(path) = &config.routing {
             let (file, bytes) = read(paths, path)?;
             for line in lex_squish(&file, &bytes)? {
-                if matches!(keyword(&line[0]).as_str(), "send" | "route" | "hostroute") {
+                if matches!(
+                    keyword(&line[0]).as_str(),
+                    "send" | "route" | "hostroute" | "gateroute" | "zonegate"
+                ) {
                     config.add_route(&line[0], &line[1..])?;
                 } else {
                     config.warn(&line[0], "unsupported route keyword");
@@ -409,7 +412,9 @@ impl SquishConfig {
             "dupecheck" => self.dupecheck(args),
             "killdupes" => self.duplicates.kill = true,
             "dupelongheader" => self.duplicates.long_header = true,
-            "gateroute" | "zonegate" => self.add_route(key, args)?,
+            "send" | "route" | "hostroute" | "gateroute" | "zonegate" => {
+                self.add_route(key, args)?;
+            }
             "password" => {
                 let node = address(arg(key, args, 0)?, self.primary())?;
                 let secret = arg(key, args, 1)?;

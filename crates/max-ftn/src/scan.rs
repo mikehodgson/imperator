@@ -21,7 +21,7 @@ use max_store::{
 };
 use sha2::{Digest, Sha256};
 
-use crate::{bso, bundle, packet, toss};
+use crate::{bso, bundle, packet, route, toss};
 
 /// Why an outbound operation failed.
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +35,15 @@ pub enum Error {
     /// There is no configured outbound base.
     #[error("no BSO outbound configured for {0}")]
     NoOutbound(FtnAddress),
+    /// Netmail has no complete logical origin or destination.
+    #[error("netmail needs a logical origin and destination with valid zones")]
+    MissingAddress,
+    /// A routing rule would deliver back here or to the inbound link.
+    #[error("netmail route loops through {0}")]
+    RouteLoop(FtnAddress),
+    /// File operations cannot be passed through as ordinary text netmail.
+    #[error("FTN file attaches, requests and updates are not supported by native routing")]
+    FileMail,
     /// Configured packer is unknown.
     #[error("unknown FTN packer {0}")]
     Packer(String),
@@ -134,13 +143,131 @@ impl<'a> Scanner<'a> {
         Ok(report)
     }
 
+    /// Routes new local and in-transit netmail to its next BSO hop.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if no pass can start or the database cannot list its queue.
+    pub async fn route_netmail(&self) -> Result<Report, Error> {
+        let _lock = self.lock()?;
+        self.primary()?;
+        let mut report = Report::default();
+        for (id, received_from) in self.db.read(ftn::netmail_exports)? {
+            let Some(mut message) = self.db.read(|conn| messages::by_id(conn, id))? else {
+                continue;
+            };
+            let mut hop = None;
+            match self
+                .send_netmail(&mut message, received_from.as_deref(), &mut hop)
+                .await
+            {
+                Ok(()) => {
+                    report.deliveries += 1;
+                    report.completed += 1;
+                }
+                Err(error) => report.failures.push(Failure {
+                    message_id: id,
+                    link: hop,
+                    error,
+                }),
+            }
+        }
+        Ok(report)
+    }
+
+    async fn send_netmail(
+        &self,
+        message: &mut Message,
+        received_from: Option<&str>,
+        hop: &mut Option<FtnAddress>,
+    ) -> Result<(), Error> {
+        let data = &message.data;
+        if data.attributes.intersects(
+            Attributes::FILE_ATTACH | Attributes::FILE_REQUEST | Attributes::FILE_UPDATE_REQUEST,
+        ) || self
+            .db
+            .read(|conn| messages::attachment(conn, message.id))?
+            .is_some()
+        {
+            return Err(Error::FileMail);
+        }
+        let recipient = data
+            .dest
+            .clone()
+            .filter(|address| address.zone != 0)
+            .ok_or(Error::MissingAddress)?;
+        let origin = data
+            .orig
+            .clone()
+            .filter(|address| address.zone != 0)
+            .ok_or(Error::MissingAddress)?;
+        let delivery = route::resolve(&self.config.routes, &recipient, data.attributes);
+        let link = &delivery.hop;
+        *hop = Some(link.clone());
+        let received_from = received_from.map(FtnAddress::parse).transpose()?;
+        if self.is_local(&recipient)
+            || self.is_local(link)
+            || received_from
+                .as_ref()
+                .is_some_and(|sender| sender.matches_aka(link))
+        {
+            return Err(Error::RouteLoop(link.clone()));
+        }
+        if received_from.is_none() {
+            self.set_ids(message, &origin)?;
+        }
+        let source = self
+            .config
+            .addresses
+            .iter()
+            .find(|aka| same_zone(aka, link))
+            .unwrap_or(self.primary()?);
+        let mut data = message.data.clone();
+        data.kludges.retain(|line| {
+            !["INTL", "FMPT", "TOPT"]
+                .iter()
+                .any(|keyword| toss::kludge_value(line, keyword).is_some())
+        });
+        let mut from = origin.clone();
+        let mut to = recipient.clone();
+        from.point = 0;
+        to.point = 0;
+        data.kludges.insert(0, format!("INTL {to} {from}"));
+        if origin.point != 0 {
+            data.kludges.push(format!("FMPT {}", origin.point));
+        }
+        if recipient.point != 0 {
+            data.kludges.push(format!("TOPT {}", recipient.point));
+        }
+        let payload = packed_message(&data, &origin, &recipient, "", &data.body, "")?;
+        let packet = self.packet(source, link, &data, payload)?;
+        let destination = self.destination(link)?;
+        let locked = destination.lock()?;
+        if !delivery.no_arc && self.packer(link).is_some() {
+            self.queue_bundle(
+                &locked,
+                delivery.flavour,
+                link,
+                timestamp(&data).date().weekday(),
+                message.id,
+                packet.encode()?,
+            )
+            .await?;
+        } else {
+            locked.publish_packet(delivery.flavour, packet)?;
+        }
+        self.db.write(|tx| ftn::finish_netmail(tx, message.id))?;
+        locked.release()?;
+        Ok(())
+    }
+
     fn lock(&self) -> Result<File, Error> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
-            .open(self.db.path().with_extension("ftn.lock"))
+            .open(self.db.path().with_added_extension("ftn.lock"))
             .map_err(Error::Lock)?;
         file.try_lock().map_err(|error| match error {
             std::fs::TryLockError::WouldBlock => Error::Busy,
@@ -440,15 +567,8 @@ impl<'a> Scanner<'a> {
         message_id: i64,
         bytes: Vec<u8>,
     ) -> Result<(), Error> {
-        let packer = self
-            .config
-            .pack
-            .iter()
-            .rev()
-            .find(|rule| rule.destinations.iter().any(|mask| mask.matches(link)))
-            .map(|rule| rule.archiver.as_str())
-            .or(self.config.default_packer.as_deref());
-        let archiver = packer
+        let archiver = self
+            .packer(link)
             .filter(|name| !name.eq_ignore_ascii_case("ZIP"))
             .map(|name| {
                 self.archivers
@@ -484,6 +604,16 @@ impl<'a> Scanner<'a> {
         .await?;
         locked.publish_bundle(flavour, &key, day, &archive)?;
         Ok(())
+    }
+
+    fn packer(&self, link: &FtnAddress) -> Option<&str> {
+        self.config
+            .pack
+            .iter()
+            .rev()
+            .find(|rule| rule.destinations.iter().any(|mask| mask.matches(link)))
+            .map(|rule| rule.archiver.as_str())
+            .or(self.config.default_packer.as_deref())
     }
 }
 

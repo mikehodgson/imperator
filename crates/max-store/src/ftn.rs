@@ -131,11 +131,52 @@ pub fn netmail_delivery(conn: &Connection, id: i64) -> Result<Option<NetmailDeli
 /// Returns a database error if the queue cannot be read.
 pub fn pending_netmail(conn: &Connection) -> Result<Vec<i64>> {
     let mut statement = conn.prepare_cached(
-        "SELECT message_id FROM ftn_netmail_delivery WHERE routing_pending = 1 ORDER BY message_id",
+        "SELECT message_id FROM ftn_netmail_delivery
+         WHERE routing_pending = 1 AND routed = 0 ORDER BY message_id",
     )?;
     Ok(statement
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Lists outbound and transit netmail, with the original transport sender for transit.
+///
+/// # Errors
+///
+/// Returns a database error if the queue cannot be read.
+pub fn netmail_exports(conn: &Connection) -> Result<Vec<(i64, Option<String>)>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT message_id, NULL FROM ftn_local_exports WHERE netmail = 1 AND exported = 0
+         UNION ALL
+         SELECT d.message_id, r.received_from FROM ftn_netmail_delivery d
+           JOIN ftn_received_messages r USING (message_id)
+           WHERE d.routing_pending = 1 AND d.routed = 0
+         ORDER BY message_id",
+    )?;
+    Ok(statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Records successful netmail publication without deleting the message or its disposition.
+///
+/// # Errors
+///
+/// Returns a database error if the export status cannot be written.
+pub fn finish_netmail(tx: &Transaction<'_>, id: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE messages SET attributes = attributes | ?2 WHERE id = ?1",
+        params![id, Attributes::SENT.bits()],
+    )?;
+    tx.execute(
+        "UPDATE ftn_local_exports SET exported = 1 WHERE message_id = ?1",
+        [id],
+    )?;
+    tx.execute(
+        "UPDATE ftn_netmail_delivery SET routed = 1 WHERE message_id = ?1",
+        [id],
+    )?;
+    Ok(())
 }
 
 /// Kind of locally written mail queued for export.

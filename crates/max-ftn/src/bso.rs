@@ -8,6 +8,8 @@ use max_core::ftn_address::FtnAddress;
 pub use max_core::ftn_address::FtnFlavour as Flavour;
 use max_paths::{PathError, SysPath};
 
+use crate::packet;
+
 const fn extensions(flavour: Flavour) -> (&'static str, &'static str) {
     match flavour {
         Flavour::Normal => ("out", "flo"),
@@ -30,6 +32,17 @@ pub enum Error {
     /// A flow entry is missing its path or cannot be represented on one line.
     #[error("invalid BSO flow path {0:?}")]
     FlowPath(String),
+    /// An existing packet belongs to different transport links or credentials.
+    #[error("incompatible BSO packet header in {0:?}")]
+    PacketHeader(PathBuf),
+    /// An existing packet is damaged or could not be encoded.
+    #[error("invalid BSO packet in {path:?}: {source}")]
+    Packet {
+        /// Affected packet file.
+        path: PathBuf,
+        /// Codec failure.
+        source: packet::Error,
+    },
     /// A configured spool or flow path is invalid.
     #[error(transparent)]
     Path(#[from] PathError),
@@ -198,6 +211,47 @@ pub struct Busy<'a> {
 }
 
 impl Busy<'_> {
+    pub(crate) fn publish_packet(
+        &self,
+        flavour: Flavour,
+        incoming: packet::Packet,
+    ) -> Result<(), Error> {
+        let path = self.destination.packet(flavour)?;
+        let invalid = |source| Error::Packet {
+            path: path.clone(),
+            source,
+        };
+        let bytes = Self::read_queue(&path)?;
+        let mut queued = if bytes.is_empty() {
+            return Self::replace_queue(&path, &incoming.encode().map_err(invalid)?);
+        } else {
+            packet::Packet::decode(&bytes).map_err(invalid)?
+        };
+        if !queued.header.origin.matches_aka(&incoming.header.origin)
+            || !queued
+                .header
+                .destination
+                .matches_aka(&incoming.header.destination)
+            || !queued
+                .header
+                .password
+                .as_bytes()
+                .eq_ignore_ascii_case(incoming.header.password.as_bytes())
+        {
+            return Err(Error::PacketHeader(path));
+        }
+        let unchanged = queued.messages.len();
+        for message in incoming.messages {
+            if !queued.messages.contains(&message) {
+                queued.messages.push(message);
+            }
+        }
+        if queued.messages.len() != unchanged {
+            Self::replace_queue(&path, &queued.encode().map_err(invalid)?)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn publish_bundle(
         &self,
         flavour: Flavour,
