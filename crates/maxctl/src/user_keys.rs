@@ -4,10 +4,9 @@ use std::fs::File;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, ensure};
 use clap::Subcommand;
-use max_config::{MaxCtlSettings, SystemConfig, system_resolver};
-use max_store::{Database, Error, ssh_keys, users};
+use max_store::{Error, ssh_keys, users};
 use russh::keys::{HashAlg, PublicKey};
 
 #[derive(Subcommand)]
@@ -34,16 +33,7 @@ pub(crate) enum Command {
 }
 
 pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
-    let (config, _) = SystemConfig::load(system)
-        .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;
-    let settings = MaxCtlSettings::parse(&config)
-        .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;
-    let paths = system_resolver(&config, Some(&settings))?;
-    let path = paths
-        .resolve(&settings.v4.database_path)
-        .context("invalid Path Database")?;
-    ensure!(path.is_file(), "no BBS database at {}", path.display());
-    let db = Database::open(path)?;
+    let db = super::system_database(system)?;
     let lookup = |tx: &_, name: &str| {
         users::find_by_login(tx, name)?
             .filter(|user| !user.is_deleted())

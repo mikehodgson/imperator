@@ -63,7 +63,38 @@ screen and MEX script with `max-tools`, and starts and stops the packaged
 server. It writes the named archive only after those checks pass. To use it,
 extract the archive and run `maxctl init` with a separate system directory.
 The archives do not include test fixtures, v3 files, or a pre-created board.
-Tag publishing and platform installers are tracked in [M12](docs/roadmap.md#m12-hardening-and-release).
+Tags such as `v4.0.0` run the test suite and archive smoke test on Windows
+x64 (MSVC) and Linux x86-64 (GNU and musl). Once all builds pass, the release
+workflow publishes the archives and a `SHA256SUMS` manifest. For a rehearsal,
+push a `dry-run-v4.0.0-<suffix>` tag instead: the same builds produce
+downloadable Actions artifacts and checksums without publishing a release.
+
+## Install a native package
+
+Install the matching MSI, DEB, or RPM from the release. Each creates a new board
+with the same defaults as `maxctl init` and registers, but does not start, its
+service. There is no default Sysop password. Set one before starting the service:
+
+**Windows (elevated PowerShell):**
+
+```powershell
+$maximus = Join-Path $env:ProgramFiles Maximus
+& "$maximus\maxctl.exe" --system "$maximus\Board" set-password Sysop
+Start-Service Maximus
+```
+
+**Linux (systemd):**
+
+```sh
+sudo -u maximus /usr/bin/maxctl --system /var/lib/maximus set-password Sysop
+sudo systemctl enable --now maximus.service
+```
+
+Connect locally over Telnet on port 2323 or SSH on port 2222. The installers
+preserve the board and its database on removal. If the destination contains a
+v3 board, the installer stops without changing it and directs you to the archive
+tools for an explicit upgrade preview. See [configuration](docs/configuration.md)
+for service and migration details.
 
 ## Documents
 

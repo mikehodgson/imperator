@@ -355,6 +355,98 @@ Use a trusted/private connection or tunnel, or use an external BSO mailer
 if you need additional binkp features. See the
 [wire and spool reference](v3-reference/binkp.md).
 
+## Native package installation
+
+Install the x64 MSI on Windows, or use `apt install ./maximus_..._amd64.deb`
+on Debian-family systems or `dnf install ./maximus-...x86_64.rpm` on
+RPM-based systems. Release packages are not signed. Verify downloaded packages
+against the release's `SHA256SUMS`; if your RPM policy requires a signature,
+install the verified local RPM with `rpm --install --nosignature <package>`
+after installing its required dependencies. Do not change global RPM policy.
+
+The MSI installs binaries in `%ProgramFiles%\Maximus` and
+the board in its `Board` subdirectory, writable by the service account but
+not by ordinary Windows users. Linux uses `/usr/bin` and `/var/lib/maximus`;
+the dedicated `maximus` account owns the board.
+
+The packages create a `Sysop` account with no known password and leave the
+registered service stopped. Before starting it, use `maxctl --system <board>
+set-password Sysop` at an elevated Windows terminal or as the dedicated Linux
+account. This prompts without echoing the password; automation may pass it on
+standard input using `--password-stdin`. Do not put passwords in install
+arguments. Stop the service before changing a password this way.
+
+The starter listeners bind only to loopback. Edit the board's `max.ctl` to
+choose different addresses, then start with `Start-Service Maximus` or
+`sudo systemctl enable --now maximus.service`. A native install over a board
+containing v3 `max.ctl` or `max.prm` refuses to overwrite it. Use the archive
+tools to run `maxctl init --upgrade <board> --dry-run` first. The packages
+only inspect the destination; boards in other directories are untouched.
+Uninstall removes the binaries and service registration, not the board,
+SQLite database, or Linux service account. Reinstalling keeps the existing
+v4 board, including its credentials.
+
+## Windows Service
+
+After initializing a board, run these commands from an elevated PowerShell:
+
+```powershell
+icacls.exe 'C:\ProgramData\Maximus\Board' /grant '*S-1-5-19:(OI)(CI)M'
+maxd service install --system 'C:\ProgramData\Maximus\Board'
+Start-Service Maximus
+Stop-Service Maximus
+maxd service uninstall
+```
+
+The service starts automatically on subsequent boots and runs as the
+low-privilege LocalService account. Grant it access to the board and any
+additional configured directories, not to the executable directory.
+Keep the executable and control files writable only by trusted operators
+and accounts that need access. For service status and stop, use Windows
+service tools. The protected Maximus admin pipe still only allows its
+owner and Local System; installing the service does not relax that ACL.
+
+The Application log uses the `Maximus` source. Stops run the same
+graceful shutdown as console mode; set `--grace` at installation to
+override the default 30 seconds. Removing the service preserves the
+board and the log source. Keep the executable available to render old
+Application events.
+
+To verify on a clean Windows machine, build `maxd` and `maxctl`, then
+run `.\scripts\TestWindowsService.ps1 -Bin .\target\debug` in an elevated
+PowerShell. It creates a disposable board at a path containing spaces,
+checks service transitions and event messages, removes the service, and
+verifies that the control file and database remain.
+
+## systemd service
+
+The sample [`maximus.service`](../packaging/systemd/maximus.service) runs `maxd`
+as a dedicated, unprivileged user. For an archive installation on a systemd
+host, install the release binaries on your PATH, then run:
+
+```sh
+sudo install -m 0755 ./maxd /usr/bin/maxd
+sudo useradd --system --user-group --home-dir /var/lib/maximus --shell /usr/sbin/nologin maximus
+sudo install -d -m 0750 -o maximus -g maximus /var/lib/maximus
+sudo -u maximus /usr/local/bin/maxctl init /var/lib/maximus
+sudo install -m 0644 ./maximus.service /etc/systemd/system/maximus.service
+sudo systemd-analyze verify /etc/systemd/system/maximus.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now maximus.service
+```
+
+Skip `useradd` if the dedicated account already exists; adjust the `maxctl`
+path to match where you installed it. For an existing board, use a copy
+owned by `maximus` rather than running `init` over its files. The unit makes
+the system read-only outside its state directory; use a systemd drop-in to
+grant explicit access to any additional paths you configure.
+
+`systemctl start` waits until the daemon has opened its listeners and admin
+socket. Use `journalctl -u maximus.service` for logs and
+`systemctl stop maximus.service` for graceful shutdown. To run admin commands
+against the service, run `maxctl` as the dedicated user. Socket activation is
+not supported: `maxd` binds the addresses in `max.ctl` itself.
+
 ## Example
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings

@@ -34,10 +34,12 @@ anyhow = "1.0.105"
 argon2 = { version = "0.6.0", features = ["getrandom"] }
 clap = { version = "4.6.10", features = ["derive"] }
 crossterm = "0.29"
+eventlog = "0.4"
 hex = "0.4.3"
 hmac = "0.13.0"
 insta = { version = "1.49.0", default-features = false }
 jiff = "1.1.1"
+log = "0.4"
 md-5 = "0.11.0"
 rand = "0.10"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
@@ -55,6 +57,7 @@ tokio = "1.54.2"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
 vt100 = "0.16"
+windows-service = "0.8.1"
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]

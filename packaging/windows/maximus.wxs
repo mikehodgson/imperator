@@ -1,0 +1,82 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Maximus BBS" Manufacturer="Maximus" Version="$(var.Version)"
+           UpgradeCode="8A493544-74C7-41A0-869B-BF281C3F832D" Scope="perMachine" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Maximus is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="LEGACYPRM">
+      <DirectorySearch Id="SearchPrm" Path="[ProgramFiles64Folder]Maximus\Board">
+        <FileSearch Id="FindPrm" Name="max.prm" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="EXISTINGCTL">
+      <DirectorySearch Id="SearchCtl" Path="[ProgramFiles64Folder]Maximus\Board">
+        <FileSearch Id="FindCtl" Name="max.ctl" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="EXISTINGDB">
+      <DirectorySearch Id="SearchDb" Path="[ProgramFiles64Folder]Maximus\Board">
+        <FileSearch Id="FindDb" Name="Maximus.db" />
+      </DirectorySearch>
+    </Property>
+    <Launch Condition="Installed OR (NOT LEGACYPRM AND NOT EXISTINGCTL) OR (EXISTINGCTL AND EXISTINGDB)"
+            Message="An existing v3 board was found in the Maximus Board directory. No files were changed. Use the archive tools and maxctl init --upgrade &lt;directory&gt; --dry-run to preview the upgrade." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="InstallDir" Name="Maximus">
+        <Component Id="Daemon">
+          <File Id="maxd" Source="$(var.BinDir)\maxd.exe" KeyPath="yes" />
+          <ServiceInstall Id="MaximusService" Name="Maximus" DisplayName="Maximus BBS"
+                          Type="ownProcess" Start="auto" ErrorControl="normal"
+                          Account="NT AUTHORITY\LocalService"
+                          Arguments="service run --system &quot;[BoardDir]max.ctl&quot;" />
+          <ServiceControl Id="StopMaximus" Name="Maximus" Stop="both" Remove="uninstall" Wait="yes" />
+          <RegistryValue Root="HKLM"
+                         Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\Maximus"
+                         Name="EventMessageFile" Type="string" Value="[#maxd]" />
+        </Component>
+        <Component Id="Control">
+          <File Id="maxctl" Source="$(var.BinDir)\maxctl.exe" />
+        </Component>
+        <Component Id="Import">
+          <File Source="$(var.BinDir)\max-import.exe" />
+        </Component>
+        <Component Id="Tools">
+          <File Source="$(var.BinDir)\max-tools.exe" />
+        </Component>
+        <Component Id="Console">
+          <File Source="$(var.BinDir)\maxcon.exe" />
+        </Component>
+        <Component Id="License">
+          <File Source="$(var.RepoDir)\LICENSE" />
+        </Component>
+        <Component Id="Readme">
+          <File Source="$(var.RepoDir)\README.md" />
+        </Component>
+        <Directory Id="BoardDir" Name="Board">
+          <Component Id="Board" Guid="BF8ACF7E-3089-4BDB-AC2B-11809011F82A" Permanent="yes">
+            <CreateFolder>
+              <PermissionEx Sddl="D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)" />
+            </CreateFolder>
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <CustomAction Id="InitBoard" FileRef="maxctl" Execute="deferred" Impersonate="no"
+                  Return="check" ExeCommand="init &quot;[BoardDir].&quot; --non-interactive --package" />
+    <InstallExecuteSequence>
+      <Custom Action="InitBoard" Before="InstallServices" Condition="NOT Installed" />
+    </InstallExecuteSequence>
+
+    <Feature Id="Maximus" Title="Maximus BBS" Level="1">
+      <ComponentRef Id="Daemon" />
+      <ComponentRef Id="Control" />
+      <ComponentRef Id="Import" />
+      <ComponentRef Id="Tools" />
+      <ComponentRef Id="Console" />
+      <ComponentRef Id="License" />
+      <ComponentRef Id="Readme" />
+      <ComponentRef Id="Board" />
+    </Feature>
+  </Package>
+</Wix>

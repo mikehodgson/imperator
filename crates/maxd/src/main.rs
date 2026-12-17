@@ -1,6 +1,10 @@
 //! The Maximus v4 server: hosts nodes over Telnet, RLogin, SSH, or a local console.
 
 mod local;
+#[cfg(target_os = "linux")]
+mod notify;
+#[cfg(windows)]
+mod service;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,14 +17,25 @@ use maxd::{Daemon, SHUTDOWN_MESSAGE};
 #[command(version, about)]
 struct Cli {
     /// The system directory, or its entry control file.
-    #[arg(long, short, default_value = ".")]
+    #[arg(long, short, default_value = ".", global = true)]
     system: PathBuf,
     /// Run one interactive local call without opening network listeners.
     #[arg(long)]
     local: bool,
     /// Seconds that sessions get to finish after the shutdown warning.
-    #[arg(long, default_value_t = 30)]
+    #[arg(long, default_value_t = 30, global = true)]
     grace: u64,
+    #[cfg(windows)]
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[cfg(windows)]
+#[derive(Debug, clap::Subcommand)]
+enum Command {
+    /// Install or remove the Windows service.
+    #[command(subcommand)]
+    Service(service::Command),
 }
 
 fn main() -> Result<()> {
@@ -35,6 +50,11 @@ fn main() -> Result<()> {
         }
     }
     let cli = Cli::parse();
+    #[cfg(windows)]
+    if let Some(Command::Service(command)) = cli.command {
+        anyhow::ensure!(!cli.local, "--local cannot be used with service commands");
+        return service::run(command, &cli.system, Duration::from_secs(cli.grace));
+    }
     max_core::telemetry::init(if cli.local { "warn" } else { "info" })?;
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -47,6 +67,8 @@ async fn run(cli: Cli) -> Result<()> {
         return local::run(&cli.system, Duration::from_secs(cli.grace)).await;
     }
     let mut daemon = Daemon::start(&cli.system).await?;
+    #[cfg(target_os = "linux")]
+    notify::systemd(b"READY=1").context("notify systemd that Maximus is ready")?;
     tracing::info!("ready");
     let (message, grace) = tokio::select! {
         result = maxd::shutdown_requested() => {
@@ -58,6 +80,10 @@ async fn run(cli: Cli) -> Result<()> {
             (request.message, request.grace)
         }
     };
+    #[cfg(target_os = "linux")]
+    if let Err(error) = notify::systemd(b"STOPPING=1") {
+        tracing::warn!(%error, "could not notify systemd that Maximus is stopping");
+    }
     tracing::info!(grace = grace.as_secs(), "shutting down");
     let closed = daemon.shutdown(&message, grace).await;
     tracing::info!(closed, "stopped");

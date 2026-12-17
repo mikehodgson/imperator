@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]*", "dry-run-v[0-9]*"]
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    name: Archive (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            archive: tar.gz
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_INCREMENTAL: 0
+      TARGET: ${{ matrix.target }}
+      ARCHIVE: ${{ matrix.archive }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: rustup target add ${{ matrix.target }}
+      - name: Install musl C toolchain
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Test, build and verify the archive
+        shell: bash
+        run: |
+          options=(--target "$TARGET" --locked)
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            options+=(--config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]')
+          elif [[ "$TARGET" == *-musl ]]; then
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+            export CC_x86_64_unknown_linux_musl=musl-gcc
+          fi
+          cargo test --workspace --all-features "${options[@]}"
+          cargo build --release -p maxctl -p maxd -p max-import -p max-tools -p maxcon "${options[@]}"
+          python scripts/package_release.py "target/$TARGET/release" "dist/maximus-$TARGET.$ARCHIVE"
+      - name: Select native package version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] ||
+             [[ "$GITHUB_REF_NAME" =~ ^dry-run-v([0-9]+\.[0-9]+\.[0-9]+)(-[a-zA-Z0-9.-]+)?$ ]]; then
+            echo "PACKAGE_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          else
+            echo "Use a vMAJOR.MINOR.PATCH or dry-run-vMAJOR.MINOR.PATCH[-suffix] tag." >&2
+            exit 1
+          fi
+      - name: Build the MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $wix = Join-Path $env:RUNNER_TEMP wix
+          dotnet tool install --tool-path $wix wix --version 5.0.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "$wix;$env:PATH"
+          $env:DOTNET_ROLL_FORWARD = 'Major'
+          python scripts/package_native.py msi "target/$env:TARGET/release" dist --version $env:PACKAGE_VERSION
+      - name: Build the DEB and RPM
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
+          python3 scripts/package_native.py deb "target/$TARGET/release" dist --version "$PACKAGE_VERSION"
+          python3 scripts/package_native.py rpm "target/$TARGET/release" dist --version "$PACKAGE_VERSION"
+      - name: Checksum the packages
+        shell: bash
+        run: |
+          cd dist
+          shopt -s nullglob
+          sha256sum maximus-* maximus_*.deb > "$TARGET.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maximus-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    if: startsWith(github.ref_name, 'v')
+    needs: archive
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: maximus-*
+          path: dist
+          merge-multiple: true
+      - name: Publish verified packages and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          cat ./*.sha256 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes --title "Maximus $GITHUB_REF_NAME" SHA256SUMS maximus-* maximus_*.deb
