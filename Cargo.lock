@@ -1600,6 +1600,7 @@ dependencies = [
  "max-store",
  "max-term",
  "maxd",
+ "rand",
  "rpassword",
  "russh",
  "sha2 0.11.3",

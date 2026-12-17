@@ -62,8 +62,40 @@ jobs:
       - name: Verify the systemd unit
         if: runner.os == 'Linux'
         run: |
-          sudo install -m 0755 target/debug/maxd /usr/bin/maxd
-          systemd-analyze verify packaging/systemd/maximus.service
+          root="$RUNNER_TEMP/maximus-systemd"
+          mkdir -p "$root/usr/lib/systemd"
+          cp -a /usr/lib/systemd/system "$root/usr/lib/systemd/"
+          install -D -m 0755 target/debug/maxd "$root/usr/bin/maxd"
+          install -m 0644 packaging/systemd/maximus.service "$root/usr/lib/systemd/system/"
+          systemd-analyze verify --root="$root" --man=no --generators=no maximus.service
+      - name: Exercise Windows Service install and stop
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/TestWindowsService.ps1 -Bin target/x86_64-pc-windows-msvc/debug
+      - name: Build and verify the MSI on the clean runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $wix = Join-Path $env:RUNNER_TEMP wix
+          dotnet tool install --tool-path $wix wix --version 5.0.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "$wix;$env:PATH"
+          $env:DOTNET_ROLL_FORWARD = 'Major'
+          python scripts/package_native.py msi target/x86_64-pc-windows-msvc/debug target/dist --version 0.1.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/test_native_package.py target/dist/maximus-0.1.0-x64.msi
+      - name: Build and verify the DEB and RPM packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm openssh-client
+          python3 scripts/package_native.py deb target/debug target/dist --version 0.1.0
+          python3 scripts/package_native.py rpm target/debug target/dist --version 0.1.0
+          sudo python3 scripts/test_native_package.py target/dist/maximus_0.1.0_amd64.deb
+          docker run --rm -v "$PWD:/repo:ro" fedora:latest bash -euxc '
+            dnf -y install python3 systemd openssh-clients shadow-utils util-linux findutils libgcc
+            python3 /repo/scripts/test_native_package.py /repo/target/dist/maximus-0.1.0-1.x86_64.rpm
+          '
       - name: Install independent transfer peers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y binkd lrzsz openssh-client
