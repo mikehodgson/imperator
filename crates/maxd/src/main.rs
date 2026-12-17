@@ -1,6 +1,8 @@
 //! The Maximus v4 server: hosts nodes over Telnet, RLogin, SSH, or a local console.
 
 mod local;
+#[cfg(target_os = "linux")]
+mod notify;
 #[cfg(windows)]
 mod service;
 
@@ -65,6 +67,8 @@ async fn run(cli: Cli) -> Result<()> {
         return local::run(&cli.system, Duration::from_secs(cli.grace)).await;
     }
     let mut daemon = Daemon::start(&cli.system).await?;
+    #[cfg(target_os = "linux")]
+    notify::systemd(b"READY=1").context("notify systemd that Maximus is ready")?;
     tracing::info!("ready");
     let (message, grace) = tokio::select! {
         result = maxd::shutdown_requested() => {
@@ -76,6 +80,10 @@ async fn run(cli: Cli) -> Result<()> {
             (request.message, request.grace)
         }
     };
+    #[cfg(target_os = "linux")]
+    if let Err(error) = notify::systemd(b"STOPPING=1") {
+        tracing::warn!(%error, "could not notify systemd that Maximus is stopping");
+    }
     tracing::info!(grace = grace.as_secs(), "shutting down");
     let closed = daemon.shutdown(&message, grace).await;
     tracing::info!(closed, "stopped");

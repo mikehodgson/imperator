@@ -387,6 +387,35 @@ PowerShell. It creates a disposable board at a path containing spaces,
 checks service transitions and event messages, removes the service, and
 verifies that the control file and database remain.
 
+## systemd service
+
+The sample [`maximus.service`](../packaging/systemd/maximus.service) runs `maxd`
+as a dedicated, unprivileged user. For an archive installation on a systemd
+host, install the release binaries on your PATH, then run:
+
+```sh
+sudo install -m 0755 ./maxd /usr/bin/maxd
+sudo useradd --system --user-group --home-dir /var/lib/maximus --shell /usr/sbin/nologin maximus
+sudo install -d -m 0750 -o maximus -g maximus /var/lib/maximus
+sudo -u maximus /usr/local/bin/maxctl init /var/lib/maximus
+sudo install -m 0644 ./maximus.service /etc/systemd/system/maximus.service
+sudo systemd-analyze verify /etc/systemd/system/maximus.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now maximus.service
+```
+
+Skip `useradd` if the dedicated account already exists; adjust the `maxctl`
+path to match where you installed it. For an existing board, use a copy
+owned by `maximus` rather than running `init` over its files. The unit makes
+the system read-only outside its state directory; use a systemd drop-in to
+grant explicit access to any additional paths you configure.
+
+`systemctl start` waits until the daemon has opened its listeners and admin
+socket. Use `journalctl -u maximus.service` for logs and
+`systemctl stop maximus.service` for graceful shutdown. To run admin commands
+against the service, run `maxctl` as the dedicated user. Socket activation is
+not supported: `maxd` binds the addresses in `max.ctl` itself.
+
 ## Example
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings

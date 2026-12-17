@@ -59,6 +59,11 @@ jobs:
             cargo build --locked "${packages[@]}"
             python3 scripts/package_release.py target/debug target/dist/maximus-linux.tar.gz
           fi
+      - name: Verify the systemd unit
+        if: runner.os == 'Linux'
+        run: |
+          sudo install -m 0755 target/debug/maxd /usr/bin/maxd
+          systemd-analyze verify packaging/systemd/maximus.service
       - name: Install independent transfer peers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y binkd lrzsz openssh-client
