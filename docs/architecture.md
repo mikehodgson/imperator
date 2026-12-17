@@ -203,6 +203,13 @@ BSO without opening the message database. Mailer sessions are separate
 from interactive nodes and hand completed files to the tosser via the
 inbound directory. See [ADR-0016](decisions/0016-binkp-bso-mailer.md).
 
+AreaFix updates subscriptions, queues replies and uplink requests, and
+creates new echoes in the inbound packet transaction. Once initialized,
+SQLite owns FTN links and memberships; Squish remains the source of
+static echoes, routing and spools. New echoes work immediately in the
+mail jobs and are exported as a derived `MsgArea` include for the daemon.
+See [ADR-0017](decisions/0017-areafix-area-authority.md).
+
 ## 10. Testing
 
 - **Golden fixtures** in `tests/fixtures/v3/`. Authentic v3 tools cannot be

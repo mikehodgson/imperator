@@ -16,6 +16,7 @@ jiff.workspace = true
 max-admin.workspace = true
 max-config.workspace = true
 max-display.workspace = true
+max-ftn.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
 max-import = { path = "../max-import" }
 max-mex.workspace = true

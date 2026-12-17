@@ -243,6 +243,8 @@ pub struct V4Settings {
     pub doors: Vec<crate::doors::DoorProfile>,
     /// Optional FidoNet mailer settings.
     pub binkp: crate::binkp::Settings,
+    /// Optional echo subscription manager.
+    pub areafix: crate::areafix::Settings,
 }
 
 impl Default for V4Settings {
@@ -274,6 +276,7 @@ impl Default for V4Settings {
             event_actions: Vec::new(),
             doors: Vec::new(),
             binkp: crate::binkp::Settings::default(),
+            areafix: crate::areafix::Settings::default(),
         }
     }
 }
@@ -924,7 +927,7 @@ fn validate_file_date(directive: &crate::Directive, arguments: &[Token]) -> Resu
 
 fn is_v4_root(directive: &crate::Directive) -> bool {
     match directive.keyword.text.to_ascii_lowercase().as_str() {
-        "listen" | "nodes" | "admin" | "door" | "binkp" => true,
+        "listen" | "nodes" | "admin" | "door" | "binkp" | "areafix" => true,
         "ssh" | "rlogin" | "idle" | "ban" | "charset" | "event" => {
             directive.arguments.first().is_some_and(|token| {
                 match directive.keyword.text.to_ascii_lowercase().as_str() {
@@ -979,6 +982,7 @@ fn parse_v4(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Dia
         "event" => parse_event_action(v4, directive),
         "door" => crate::doors::apply(&mut v4.doors, directive),
         "binkp" => crate::binkp::apply(&mut v4.binkp, directive),
+        "areafix" => crate::areafix::apply(&mut v4.areafix, directive),
         "admin" => {
             require_argument_count(directive, 2)?;
             v4.admin_socket = Some(nonempty_argument(directive, 1, "socket path")?.text.clone());

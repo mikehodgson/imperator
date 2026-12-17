@@ -57,6 +57,13 @@ pub(super) fn run(options: &Options) -> Result<()> {
         fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     }
     let db = Database::open(&location).with_context(|| format!("open {}", location.display()))?;
+    if settings.v4.areafix.enabled {
+        ensure!(
+            !squish.addresses.is_empty(),
+            "configure Address in squish.cfg"
+        );
+        max_ftn::areafix::seed(&db, &squish)?;
+    }
     tokio::runtime::Builder::new_current_thread().enable_all().build()?
         .block_on(async {
             match options.job {
@@ -64,12 +71,23 @@ pub(super) fn run(options: &Options) -> Result<()> {
                     let archivers = archivers(&paths, squish.compress.as_deref())?;
                     ensure!(!squish.addresses.is_empty(), "configure Address in squish.cfg");
                     ensure!(!squish.inbound.is_empty(), "configure NetFile in squish.cfg");
-                    let report = Tosser::new(&db, &squish).toss_inbound(&paths, &archivers).await;
+                    let robot = settings.v4.areafix.enabled.then(||
+                        max_ftn::areafix::Robot::load(&settings.v4.areafix, &paths, &areas)
+                    ).transpose().context("load AreaFix settings")?;
+                    let mut tosser = Tosser::new(&db, &squish);
+                    if let Some(robot) = &robot {
+                        robot.sync_include(&db).context("initialize AreaFix include")?;
+                        tosser = tosser.with_robot(robot);
+                    }
+                    let report = tosser.toss_inbound(&paths, &archivers).await;
                     for failure in &report.failures {
                         tracing::error!(path = %failure.path.display(), member = ?failure.member,
                             error = %failure.error, "FTN inbox input failed");
                     }
                     tracing::info!(counts = ?report.counts, failures = report.failures.len(), "FTN toss complete");
+                    if let Some(robot) = &robot {
+                        robot.sync_include(&db).context("update AreaFix include")?;
+                    }
                     ensure!(report.failures.is_empty(), "{} inbound FTN inputs failed", report.failures.len());
                 }
                 Job::Out | Job::Squash => {

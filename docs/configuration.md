@@ -260,6 +260,61 @@ the exit code and stderr before rotating the inbox. See the
 [`maxtoss` reference](v3-reference/maxtoss.md) for exit codes and
 links to the mail-processing behavior.
 
+### AreaFix link administration
+
+`AreaFix Enable On` in `System Section` opts in to the robot and imports
+link state on the first `maxtoss` run. You can also import and edit the
+state explicitly with `maxctl area-fix`:
+
+```text
+maxctl --system max.ctl area-fix list
+maxctl --system max.ctl area-fix set 2:244/1 --groups LOCAL --robot-password
+maxctl --system max.ctl area-fix subscribe 2:244/1 TEST
+maxctl --system max.ctl area-fix subscribe 2:244/1 TEST --remove
+```
+
+The database becomes authoritative for echo recipients once initialized.
+The first import combines `EchoArea` and `AREAS.BBS` links and imports
+Squish `Password` as the **packet** password only. Set a separate robot
+password to grant remote subscription management. Password options
+prompt without echo and `list` reports only whether each is set.
+Protect the database, mail spool and their backups: they may hold
+FTN passwords. See the [link reference](v3-reference/areafix.md).
+
+`AreaFix Names AreaFix AreaMgr` sets the accepted robot names (these
+are the defaults). `AreaFix Group <echo-tag> <group>` limits subscription
+and discovery to links granted that group. `AreaFix Help <path>` replaces
+the built-in `%HELP` text with a system-relative UTF-8 file. By default
+requests are not copied to the message base; `AreaFix Kill-Requests Off`
+retains a received netmail stub without the subject, command body or
+control lines. The original packets are still retained in the inbox.
+`AreaFix Change-Passwords On` allows remote `%PWD` and `%PKTPWD`;
+they are off by default. Packet-password changes take effect after the
+request packet; the reply will use the new packet password on a direct route.
+
+To let a hub acquire and create echoes, configure:
+
+```text
+AreaFix Enable On
+AreaFix Auto-Create On
+AreaFix Include msgarea-areafix.ctl
+AreaFix Uplink 2:244/9 uplink-echoes.txt
+```
+
+In `maxctl area-fix set`, grant the uplink `--auto-create true`, a
+nonempty `--packet-password`, and the `--robot-password` it expects in
+outbound requests. Uplinks are tried in configuration order; the optional
+list restricts which echoes each offers (one tag per line, optionally
+followed by a description; `;` and `#` start comment lines). Without
+a list the uplink is eligible for any valid tag. Set `AreaFix Group`
+and grant that group to the relevant uplinks and downlinks where needed.
+
+Run `maxtoss in` to initialize the generated file, then add
+`Include msgarea-areafix.ctl` at the top level of `max.ctl`. Restart
+`maxd` to show the new BBS areas. Do not edit the generated file. A
+subsequent inbound pass will refresh it from the database, and the
+tosser and scanner can use the generated areas before the daemon restarts.
+
 ### Optional binkp mailer
 
 Add these v4 directives to `System Section` to exchange BSO mail without an

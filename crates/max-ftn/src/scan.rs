@@ -7,7 +7,7 @@ use std::io;
 use jiff::civil::{DateTime, Weekday};
 use max_config::{
     ArchiverDefinitions,
-    squish::{AreaKind, SquishArea, SquishConfig},
+    squish::{AreaKind, SquishConfig},
 };
 use max_core::{
     charset::{Charset, CharsetError, ControlMode},
@@ -16,7 +16,7 @@ use max_core::{
 };
 use max_paths::SysPath;
 use max_store::{
-    Database, ftn,
+    Database, ftn, ftn_echoes, ftn_links,
     messages::{self, Attributes, Message, MessageData},
 };
 use sha2::{Digest, Sha256};
@@ -223,6 +223,12 @@ impl<'a> Scanner<'a> {
             .find(|aka| same_zone(aka, link))
             .unwrap_or(self.primary()?);
         let mut data = message.data.clone();
+        if let Some(subject) = self
+            .db
+            .read(|conn| ftn_echoes::uplink_subject(conn, message.id))?
+        {
+            data.subject = subject;
+        }
         data.kludges.retain(|line| {
             !["INTL", "FMPT", "TOPT"]
                 .iter()
@@ -294,12 +300,7 @@ impl<'a> Scanner<'a> {
         else {
             return Ok(());
         };
-        let area = self
-            .config
-            .areas
-            .iter()
-            .find(|area| area.kind == AreaKind::Echo && area.tag.eq_ignore_ascii_case(&pending.tag))
-            .ok_or_else(|| Error::Echo(pending.tag.clone()))?;
+        let area = self.echo_route(&pending.tag)?;
         let previous = pending
             .received_from
             .as_deref()
@@ -313,8 +314,9 @@ impl<'a> Scanner<'a> {
             seen.push(net_node(previous));
         }
         let seen_scope = previous.as_ref().unwrap_or(&area.primary);
-        let mut links = Vec::<&FtnAddress>::new();
-        for link in &area.links {
+        let mut links = Vec::<&(FtnAddress, bso::Flavour)>::new();
+        for recipient in &area.links {
+            let (link, _) = recipient;
             let seen_node =
                 link.point == 0 && same_zone(seen_scope, link) && seen.contains(&net_node(link));
             if self.is_local(link)
@@ -322,17 +324,17 @@ impl<'a> Scanner<'a> {
                     .as_ref()
                     .is_some_and(|sender| sender.matches_aka(link))
                 || seen_node
-                || links.iter().any(|other| other.matches_aka(link))
+                || links.iter().any(|(other, _)| other.matches_aka(link))
             {
                 continue;
             }
-            links.push(link);
+            links.push(recipient);
         }
         if previous.is_none() && !links.is_empty() {
             self.set_ids(&mut message, &area.primary)?;
         }
         let mut failed = false;
-        for &link in &links {
+        for &(link, flavour) in &links {
             if sent
                 .iter()
                 .any(|address| address.eq_ignore_ascii_case(&link.to_string()))
@@ -343,8 +345,9 @@ impl<'a> Scanner<'a> {
                 .send_echo(
                     &message,
                     EchoDelivery {
-                        area,
+                        area: &area,
                         link,
+                        flavour: *flavour,
                         seen_scope,
                         seen: &seen,
                         path: &path,
@@ -370,6 +373,51 @@ impl<'a> Scanner<'a> {
             report.completed += 1;
         }
         Ok(())
+    }
+
+    fn echo_route(&self, tag: &str) -> Result<EchoRoute, Error> {
+        let configured = self
+            .config
+            .areas
+            .iter()
+            .find(|area| area.kind == AreaKind::Echo && area.tag.eq_ignore_ascii_case(tag));
+        self.db
+            .read(|conn| {
+                let (tag, primary) = if let Some(area) = configured {
+                    (area.tag.clone(), area.primary.clone())
+                } else if let Some(echo) = ftn_echoes::list(conn, Some(tag))?.pop() {
+                    (echo.tag, echo.primary)
+                } else {
+                    return Ok(None);
+                };
+                if !ftn_links::initialized(conn)?
+                    && let Some(area) = configured
+                {
+                    let links = area
+                        .links
+                        .iter()
+                        .cloned()
+                        .map(|link| (link, bso::Flavour::Normal))
+                        .collect();
+                    return Ok(Some(EchoRoute {
+                        tag,
+                        primary,
+                        links,
+                    }));
+                }
+                let mut links = Vec::new();
+                for link in ftn_links::list(conn)? {
+                    if ftn_links::subscribed(conn, &tag, &link.address)? {
+                        links.push((link.address, link.flavour));
+                    }
+                }
+                Ok(Some(EchoRoute {
+                    tag,
+                    primary,
+                    links,
+                }))
+            })?
+            .ok_or_else(|| Error::Echo(tag.to_owned()))
     }
 
     fn is_local(&self, link: &FtnAddress) -> bool {
@@ -422,6 +470,7 @@ impl<'a> Scanner<'a> {
         let EchoDelivery {
             area,
             link,
+            flavour,
             seen_scope,
             seen,
             path,
@@ -437,8 +486,9 @@ impl<'a> Scanner<'a> {
         seen.extend(
             recipients
                 .iter()
+                .map(|(peer, _)| peer)
                 .filter(|peer| peer.point == 0 && same_zone(peer, link))
-                .map(|peer| net_node(peer)),
+                .map(net_node),
         );
         let primary_node = net_node(&area.primary);
         if area.primary.point == 0 {
@@ -483,15 +533,8 @@ impl<'a> Scanner<'a> {
         let packet = self.packet(&area.primary, link, &message.data, payload)?;
         let destination = self.destination(link)?;
         let locked = destination.lock()?;
-        self.queue_bundle(
-            &locked,
-            bso::Flavour::Normal,
-            link,
-            day,
-            message.id,
-            packet.encode()?,
-        )
-        .await?;
+        self.queue_bundle(&locked, flavour, link, day, message.id, packet.encode()?)
+            .await?;
         self.db
             .write(|tx| ftn::mark_echo_link(tx, message.id, &link.to_string()))?;
         locked.release()?;
@@ -524,7 +567,10 @@ impl<'a> Scanner<'a> {
             },
             origin: source.clone(),
             destination: link.clone(),
-            password: toss::Tosser::link_password(self.config, link)?.unwrap_or_default(),
+            password: self
+                .db
+                .read(|conn| Ok(toss::Tosser::link_password(conn, self.config, link)))??
+                .unwrap_or_default(),
             timestamp: (!domains).then_some([
                 clock.year().unsigned_abs(),
                 clock.month().unsigned_abs().saturating_sub(1).into(),
@@ -601,13 +647,20 @@ impl<'a> Scanner<'a> {
     }
 }
 
+struct EchoRoute {
+    tag: String,
+    primary: FtnAddress,
+    links: Vec<(FtnAddress, bso::Flavour)>,
+}
+
 struct EchoDelivery<'a> {
-    area: &'a SquishArea,
+    area: &'a EchoRoute,
     link: &'a FtnAddress,
+    flavour: bso::Flavour,
     seen_scope: &'a FtnAddress,
     seen: &'a [packet::NetNode],
     path: &'a [packet::NetNode],
-    recipients: &'a [&'a FtnAddress],
+    recipients: &'a [&'a (FtnAddress, bso::Flavour)],
     local: bool,
 }
 

@@ -101,6 +101,159 @@ const SQUISH: &str = "Address 2:244/2\nNetFile inbound\nOutbound spool\nSecure\n
      Password 2:244/1 PeerKey\nEchoArea TEST echo 2:244/1 2:244/4\nNetArea NETMAIL netmail\n";
 
 #[test]
+fn scan_uses_edited_subscriptions_and_does_not_restore_removed_links() {
+    use max_store::ftn_links::{self, Link};
+    let site = Site::new(SQUISH, " AreaFix Enable On\n");
+    fs::write(site.at("inbound").join("parent.pkt"), inbox_echo()).unwrap();
+    site.run("in");
+    let db = site.db();
+    db.write(|tx| {
+        ftn_links::subscribe(tx, "TEST", &address("2:244/4"), false)?;
+        let mut link = Link::new(address("2:244/7"));
+        link.flavour = Flavour::Crash;
+        ftn_links::put(tx, &link)?;
+        ftn_links::subscribe(tx, "TEST", &link.address, true)?;
+        Ok(())
+    })
+    .unwrap();
+    site.run("out");
+    assert!(site.at("spool").join("00f40007.clo").is_file());
+    assert!(!site.at("spool").join("00f40004.flo").exists());
+    assert!(db.read(ftn::pending_echoes).unwrap().is_empty());
+}
+
+fn areafix_request(site: &Site, name: &str, subject: &str, packet_password: &str, body: &str) {
+    let mut packet = Packet::decode(&inbox_echo()).unwrap();
+    packet.header.password = Password::new(packet_password.as_bytes()).unwrap();
+    let msg = &mut packet.messages[0];
+    msg.to = b"aReAmGr".to_vec();
+    msg.from = b"Peer Sysop".to_vec();
+    msg.subject = subject.as_bytes().to_vec();
+    msg.text = body.as_bytes().to_vec();
+    fs::write(site.at("inbound").join(name), packet.encode().unwrap()).unwrap();
+}
+
+fn grant_robot(site: &Site) {
+    use max_store::ftn_links::{self, Link};
+    site.run("in");
+    site.db()
+        .write(|tx| {
+            let links = ftn_links::list(tx)?;
+            let mut link: Link = ftn_links::find(&links, &address("2:244/1"))?
+                .unwrap()
+                .clone();
+            link.credentials.robot = Some("RobotOld".into());
+            ftn_links::put(tx, &link)
+        })
+        .unwrap();
+}
+
+#[test]
+fn areafix_commands_are_applied_and_a_redacted_report_is_routed_once() {
+    let site = Site::new(
+        &format!("{SQUISH}EchoArea TEST2 extra\nEchoArea SECRET restricted\n"),
+        " AreaFix Enable On\n AreaFix Group SECRET STAFF\n AreaFix Kill-Requests Off\n \
+         AreaFix Change-Passwords On\n AreaFix Help afhelp.txt\n",
+    );
+    fs::write(site.at("afhelp.txt"), "Local subscription help.").unwrap();
+    grant_robot(&site);
+    areafix_request(
+        &site,
+        "all.pkt",
+        "RobotOld",
+        "PeerKey",
+        "-TEST\r%UNLINKED\r+SECRET\r+MISSING\r+TE?T*\r%QUERY\r-TEST?\rTEST2\r%LIST\r%HELP\r\
+         %PWD RobotNew\r%PKTPWD Packet42\r",
+    );
+    assert!(!site.run("in").contains("RobotNew"));
+    assert!(site.run("in").contains("replayed_packets: 1"));
+    site.run("squash");
+    let packet = Packet::decode(&fs::read(site.at("spool").join("00f40001.out")).unwrap()).unwrap();
+    assert_eq!(packet.header.destination, address("2:244/1"));
+    assert_eq!(packet.header.password.as_bytes(), b"Packet42");
+    assert_eq!(packet.messages.len(), 1);
+    let message = &packet.messages[0];
+    assert_eq!(message.to, b"Peer Sysop");
+    let body = String::from_utf8_lossy(&message.text);
+    for text in [
+        "TEST: unlinked.",
+        "%UNLINKED\rTEST\rTEST2\r",
+        "SECRET: access denied.",
+        "Unknown echo area.",
+        "TEST: linked.",
+        "%QUERY\rTEST\rTEST2\r",
+        "TEST2: unlinked.",
+        "TEST2: linked.",
+        "%LIST\rTEST\rTEST2\r",
+        "Local subscription help.",
+        "AreaFix password changed.",
+        "Packet password changed.",
+    ] {
+        assert!(body.contains(text), "missing {text:?} in {body}");
+    }
+    for secret in ["RobotOld", "RobotNew", "Packet42"] {
+        assert!(!body.contains(secret));
+    }
+    site.db()
+        .read(|conn| {
+            let net = messages::area_by_tag(conn, "NETMAIL")?.unwrap();
+            let retained = messages::by_uid(conn, net.id, 2)?.unwrap().data;
+            assert_eq!(retained.subject, "AreaFix request (redacted)");
+            assert!(retained.body.is_empty() && retained.kludges.is_empty());
+            assert!(retained.attributes.contains(Attributes::RECEIVED));
+            Ok(())
+        })
+        .unwrap();
+    areafix_request(&site, "old-packet.pkt", "RobotNew", "PeerKey", "-TEST\r");
+    let rejected = site.cli("in");
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("packet password did not match"));
+}
+
+#[test]
+fn areafix_rejects_bad_credentials_without_bouncing_spoofed_mail() {
+    let site = Site::new(SQUISH, " AreaFix Enable On\n");
+    grant_robot(&site);
+    areafix_request(&site, "bad-secret.pkt", "Wrong", "PeerKey", "-TEST\r");
+    areafix_request(
+        &site,
+        "spoof.pkt",
+        "Wrong",
+        "PeerKey",
+        "\x01INTL 2:244/2 2:244/4\r-TEST\r",
+    );
+    areafix_request(
+        &site,
+        "policy.pkt",
+        "RobotOld",
+        "PeerKey",
+        "%PWD Nope\r%PKTPWD Nope\r",
+    );
+    site.run("in");
+    site.run("squash");
+    let packet = Packet::decode(&fs::read(site.at("spool").join("00f40001.out")).unwrap()).unwrap();
+    assert_eq!(packet.messages.len(), 2);
+    assert_eq!(packet.header.password.as_bytes(), b"PeerKey");
+    assert!(String::from_utf8_lossy(&packet.messages[0].text).contains("authentication failed"));
+    assert!(
+        String::from_utf8_lossy(&packet.messages[1].text).contains("password changes are disabled")
+    );
+    assert!(!site.at("spool").join("00f40004.out").exists());
+    site.db()
+        .read(|conn| {
+            let net = messages::area_by_tag(conn, "NETMAIL")?.unwrap();
+            assert!(messages::by_uid(conn, net.id, 3)?.is_none());
+            assert!(max_store::ftn_links::subscribed(
+                conn,
+                "TEST",
+                &address("2:244/1")
+            )?);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn cli_reports_partial_input_failures_and_completes_squash_and_link() {
     let site = Site::new(SQUISH, "");
     let inbox = site.at("inbound");
@@ -338,5 +491,170 @@ fn two_sites_exchange_echomail_replies_and_netmail_through_bso() {
     assert_eq!(
         first.db().read(ftn::pending_netmail).unwrap(),
         Vec::<i64>::new()
+    );
+}
+
+#[test]
+fn areafix_forwards_an_unknown_echo_then_creates_and_relays_it() {
+    use max_store::{ftn_echoes, ftn_links};
+
+    let hub = Site::new(
+        &format!("{SQUISH}Password 2:244/9 Shared\n"),
+        " AreaFix Enable On\n AreaFix Auto-Create On\n AreaFix Include areas-auto.ctl\n \
+         AreaFix Uplink 2:244/9 offered.txt\n",
+    );
+    let uplink = Site::new(
+        "Address 2:244/9\nNetFile inbound\nOutbound spool\nSecure\n\
+         Password 2:244/2 Shared\nEchoArea NEW.TEST newecho\nNetArea NETMAIL netmail\n",
+        " AreaFix Enable On\n",
+    );
+    fs::write(
+        hub.at("offered.txt"),
+        "new.test Available from the uplink\r\n",
+    )
+    .unwrap();
+    grant_robot(&hub);
+    uplink.run("in");
+    for (site, address, auto_create) in [
+        (&hub, address("2:244/9"), true),
+        (&uplink, address("2:244/2"), false),
+    ] {
+        site.db()
+            .write(|tx| {
+                let links = ftn_links::list(tx)?;
+                let mut link = ftn_links::find(&links, &address)?.unwrap().clone();
+                link.credentials.robot = Some("UpRobot".into());
+                link.auto_create = auto_create;
+                ftn_links::put(tx, &link)
+            })
+            .unwrap();
+    }
+
+    areafix_request(
+        &hub,
+        "start.pkt",
+        "RobotOld",
+        "PeerKey",
+        "+NEW.TEST\r+NOT.OFFERED\r",
+    );
+    areafix_request(&hub, "retry.pkt", "RobotOld", "PeerKey", "+new.test\r");
+    let mut untrusted = Packet::decode(&inbox_echo()).unwrap();
+    untrusted.messages[0].text = b"AREA:NEW.TEST\rUnapproved injection\r".to_vec();
+    fs::write(
+        hub.at("inbound").join("untrusted.pkt"),
+        untrusted.encode().unwrap(),
+    )
+    .unwrap();
+    let tossed = hub.run("in");
+    assert!(tossed.contains("bad: 1"));
+    hub.db()
+        .read(|conn| {
+            assert!(ftn_echoes::list(conn, None)?.is_empty());
+            assert_eq!(
+                ftn_echoes::requested_from(conn, "NEW.TEST")?,
+                Some(address("2:244/9"))
+            );
+            assert_eq!(ftn_echoes::requested_from(conn, "NOT.OFFERED")?, None);
+            Ok(())
+        })
+        .unwrap();
+    hub.run("squash");
+    let queue = hub.at("spool").join("00f40009.out");
+    let request = Packet::decode(&fs::read(&queue).unwrap()).unwrap();
+    assert_eq!(request.messages.len(), 1);
+    assert_eq!(request.messages[0].subject, b"UpRobot");
+    assert!(String::from_utf8_lossy(&request.messages[0].text).contains("+NEW.TEST\r"));
+    fs::copy(&queue, uplink.at("inbound").join("forwarded.pkt")).unwrap();
+    fs::remove_file(queue).unwrap();
+    uplink.run("in");
+    uplink
+        .db()
+        .write(|tx| {
+            assert!(ftn_links::subscribed(tx, "NEW.TEST", &address("2:244/2"))?);
+            let area = messages::ensure_area(tx, "NEW.TEST")?;
+            let msg = messages::append(
+                tx,
+                area,
+                &MessageData {
+                    from_name: "Uplink Sysop".into(),
+                    to_name: "All".into(),
+                    subject: "First auto-created echo".into(),
+                    body: "Welcome aboard.\r".into(),
+                    orig: Some(address("2:244/9")),
+                    ..MessageData::default()
+                },
+            )?;
+            ftn::queue_local_export(tx, msg.id, "NEW.TEST", ExportKind::Echo)
+        })
+        .unwrap();
+    uplink.run("out");
+    deliver_spool(&uplink, &hub, "2:244/2", Flavour::Normal);
+    hub.run("in");
+    verify_created_echo(&hub);
+}
+
+fn verify_created_echo(hub: &Site) {
+    use max_config::{AreaDefinitions, AreaEntry, MessageStyleFlag, SystemConfig};
+    use max_store::{ftn_echoes, ftn_links};
+
+    let name = hub
+        .db()
+        .read(|conn| {
+            let echoes = ftn_echoes::list(conn, Some("NEW.TEST"))?;
+            assert_eq!(echoes.len(), 1);
+            let echo = &echoes[0];
+            let area = messages::area_by_tag(conn, &echo.area)?.unwrap();
+            let msg = messages::by_uid(conn, area.id, 1)?.unwrap();
+            assert!(msg.data.body.starts_with("Welcome aboard.\r"));
+            assert!(ftn_links::subscribed(
+                conn,
+                "NEW.TEST",
+                &address("2:244/1")
+            )?);
+            assert!(ftn_links::subscribed(
+                conn,
+                "NEW.TEST",
+                &address("2:244/9")
+            )?);
+            assert!(ftn_echoes::requested_from(conn, "NEW.TEST")?.is_none());
+            Ok(echo.area.clone())
+        })
+        .unwrap();
+    hub.run("out");
+    assert!(hub.at("spool").join("00f40001.flo").is_file());
+    assert!(!hub.at("spool").join("00f40009.flo").exists());
+    assert!(!hub.at("spool").join("00f40009.out").exists());
+    let include = hub.at("areas-auto.ctl");
+    let expected = fs::read(&include).unwrap();
+    fs::remove_file(&include).unwrap();
+    hub.run("in");
+    assert_eq!(fs::read(&include).unwrap(), expected);
+    let (control, _) = SystemConfig::load(&include).unwrap();
+    let definitions = AreaDefinitions::parse(&control).unwrap();
+    assert!(
+        matches!(definitions.message.as_slice(), [AreaEntry::Area(area)]
+        if area.name == name && area.tag.as_deref() == Some("NEW.TEST")
+            && area.style.flags.contains(&MessageStyleFlag::EchoMail))
+    );
+    assert_eq!(definitions.diagnostics, []);
+}
+
+#[test]
+fn areafix_does_not_replace_an_operator_owned_include() {
+    let site = Site::new(
+        SQUISH,
+        " AreaFix Enable On\n AreaFix Auto-Create On\n AreaFix Include custom.ctl\n",
+    );
+    let path = site.at("custom.ctl");
+    fs::write(&path, "; existing user include\n").unwrap();
+    let result = site.cli("in");
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("refusing to overwrite an unmanaged AreaFix include")
+    );
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        "; existing user include\n"
     );
 }
