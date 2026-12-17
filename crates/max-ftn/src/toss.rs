@@ -546,13 +546,7 @@ fn decode_message(message: &packet::Message, header: &packet::Header) -> Result<
                     && let Some(value) = kludge_value(kludge, "MSGID")
                     && !value.is_empty()
                 {
-                    msgid = Some(
-                        value
-                            .split_ascii_whitespace()
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                            .to_ascii_lowercase(),
-                    );
+                    msgid = Some(normalize_id(value));
                 }
                 data.kludges.push(kludge.to_owned());
             }
@@ -566,6 +560,14 @@ fn decode_message(message: &packet::Message, header: &packet::Header) -> Result<
         msgid,
         problem,
     })
+}
+
+pub(crate) fn normalize_id(value: &str) -> String {
+    value
+        .split_ascii_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
 }
 
 pub(crate) fn kludge_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {

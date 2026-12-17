@@ -4,6 +4,7 @@
 pub mod bso;
 pub mod bundle;
 pub mod export;
+pub mod link;
 pub mod packet;
 pub mod route;
 pub mod scan;

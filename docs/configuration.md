@@ -230,6 +230,36 @@ resolved relative to the system root and honors path remaps. Without it,
 posts still enter the SQLite export queue. See the [echotoss log
 reference](v3-reference/echotoss.md) for retry and rotation behavior.
 
+## FidoNet mail jobs
+
+Put `squish.cfg` in the system directory. Its `Address` entries identify
+the local FTN AKAs; use the same addresses in the BBS `Matrix` section
+for locally authored mail. Set `NetFile` for inbound mail, `Outbound`
+for the BSO, `EchoArea` and `NetArea` for routing, and `Password` for
+links using packet authentication. The CLI matches echomail areas to
+the BBS by tag and opens its `Path Database`. Paths in `squish.cfg`
+and its sidecars resolve from the system root via `Path Remap`.
+
+```text
+max-tools maxtoss in --system max.ctl
+max-tools maxtoss out --system max.ctl
+max-tools maxtoss squash --system max.ctl
+max-tools maxtoss link --system max.ctl
+```
+
+`--system` also accepts a directory and defaults to the current
+directory. A direct invocation can override the default `squish.cfg`
+with `--squish`. Use `Compress` to select an alternate archiver
+definition file; otherwise `compress.cfg` in the system root is read if
+present. Built-in ZIP needs no external archiver.
+
+Schedule `in` and `out` using the [event actions above](#scheduled-events).
+`out` includes netmail, while `squash` routes netmail only. The tosser
+leaves input files in place; exact packet replays are skipped. Inspect
+the exit code and stderr before rotating the inbox. See the
+[`maxtoss` reference](v3-reference/maxtoss.md) for exit codes and
+links to the mail-processing behavior.
+
 ## Example
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings

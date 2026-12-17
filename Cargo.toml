@@ -27,6 +27,7 @@ max-session = { path = "crates/max-session" }
 max-store = { path = "crates/max-store" }
 max-term = { path = "crates/max-term" }
 max-xfer = { path = "crates/max-xfer" }
+maxd = { path = "crates/maxd" }
 
 # Third-party crates. Keep versions here; member crates use `.workspace = true`.
 anyhow = "1.0.105"

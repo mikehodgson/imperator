@@ -16,6 +16,7 @@ jiff.workspace = true
 max-config.workspace = true
 max-core = { workspace = true, features = ["subscriber"] }
 max-display.workspace = true
+max-ftn.workspace = true
 max-legacy.workspace = true
 max-mex.workspace = true
 max-paths.workspace = true
@@ -26,6 +27,7 @@ tokio = { workspace = true, features = ["io-std", "rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
+maxd.workspace = true
 tokio = { workspace = true, features = ["process"] }
 
 [lints]
