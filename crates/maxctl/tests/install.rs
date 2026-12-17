@@ -29,6 +29,59 @@ fn maxctl() -> Command {
     Command::new(env!("CARGO_BIN_EXE_maxctl"))
 }
 
+#[test]
+fn package_setup_preserves_legacy_and_initialized_boards() {
+    let temp = tempfile::tempdir().unwrap();
+    let system = temp.path();
+    let ctl = system.join("max.ctl");
+    let database = system.join("Maximus.db");
+    let init = || {
+        maxctl()
+            .arg("init")
+            .arg(system)
+            .args(["--package", "--non-interactive"])
+            .output()
+            .unwrap()
+    };
+    fs::write(&ctl, "legacy control file").unwrap();
+    let refused = init();
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("init --upgrade"));
+    assert_eq!(fs::read_to_string(&ctl).unwrap(), "legacy control file");
+    assert!(!database.exists());
+    fs::remove_file(&ctl).unwrap();
+    assert!(init().status.success());
+
+    let secret = "local package sysop password";
+    let mut reset = maxctl()
+        .arg("--system")
+        .arg(system)
+        .args(["set-password", "Sysop", "--password-stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(reset.stdin.take().unwrap(), "{secret}").unwrap();
+    let output = reset.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains(secret));
+
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&ctl)
+        .unwrap()
+        .write_all(b"\n; local changes\n")
+        .unwrap();
+    assert!(init().status.success());
+    assert!(
+        fs::read_to_string(&ctl)
+            .unwrap()
+            .ends_with("; local changes\n")
+    );
+    let db = max_store::Database::open(database).unwrap();
+    assert!(users::authenticate(&db, "Sysop", secret).unwrap().is_some());
+}
+
 #[tokio::test]
 async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     let temp = tempfile::tempdir().unwrap();

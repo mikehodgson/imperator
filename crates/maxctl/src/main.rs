@@ -11,9 +11,9 @@ use max_admin::{
     Command as AdminCommand, Endpoint, Message, PROTOCOL_VERSION, Reply, Request, Response,
     read_frame, write_frame,
 };
-#[cfg(unix)]
 use max_config::system_resolver;
 use max_config::{ConfigCheck, MaxCtlSettings, Severity, SystemConfig};
+use max_store::Database;
 
 mod areafix;
 mod install;
@@ -39,6 +39,14 @@ enum Command {
     /// Manage registered public keys for a BBS account.
     #[command(subcommand)]
     UserKeys(user_keys::Command),
+    /// Set an account password directly in the local database (stop the daemon first).
+    SetPassword {
+        /// BBS account name (not an alias).
+        user: String,
+        /// Read one line from standard input instead of prompting twice.
+        #[arg(long)]
+        password_stdin: bool,
+    },
     /// Manage local FTN links and echo subscriptions.
     AreaFix(areafix::Options),
     /// Show server and node status.
@@ -103,6 +111,13 @@ fn main() -> Result<ExitCode> {
             user_keys::run(&cli.system, command)?;
             Ok(ExitCode::SUCCESS)
         }
+        Command::SetPassword {
+            user,
+            password_stdin,
+        } => {
+            install::set_password(&cli.system, &user, password_stdin)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Command::AreaFix(options) => {
             areafix::run(&cli.system, options)?;
             Ok(ExitCode::SUCCESS)
@@ -164,6 +179,7 @@ async fn run_admin(system: &Path, command: Command) -> Result<()> {
         | Command::Events
         | Command::Init(_)
         | Command::UserKeys(_)
+        | Command::SetPassword { .. }
         | Command::AreaFix(_) => {
             bail!("invalid admin command")
         }
@@ -227,6 +243,19 @@ where
     )
     .await?;
     Ok(())
+}
+
+fn system_database(system: &Path) -> Result<Database> {
+    let (config, _) = SystemConfig::load(system)
+        .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;
+    let settings = MaxCtlSettings::parse(&config)
+        .map_err(|error| anyhow!("{}: {}", error.location, error.message))?;
+    let paths = system_resolver(&config, Some(&settings))?;
+    let path = paths
+        .resolve(&settings.v4.database_path)
+        .context("invalid Path Database")?;
+    anyhow::ensure!(path.is_file(), "no BBS database at {}", path.display());
+    Ok(Database::open(path)?)
 }
 
 fn resolve_endpoint(system: &Path) -> Result<Endpoint> {

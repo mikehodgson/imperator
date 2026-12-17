@@ -355,6 +355,32 @@ Use a trusted/private connection or tunnel, or use an external BSO mailer
 if you need additional binkp features. See the
 [wire and spool reference](v3-reference/binkp.md).
 
+## Native package installation
+
+Install the x64 MSI on Windows, or use `apt install ./maximus_..._amd64.deb`
+on Debian-family systems or `dnf install ./maximus-...x86_64.rpm` on
+RPM-based systems. The MSI installs binaries in `%ProgramFiles%\Maximus` and
+the board in its `Board` subdirectory, writable by the service account but
+not by ordinary Windows users. Linux uses `/usr/bin` and `/var/lib/maximus`;
+the dedicated `maximus` account owns the board.
+
+The packages create a `Sysop` account with no known password and leave the
+registered service stopped. Before starting it, use `maxctl --system <board>
+set-password Sysop` at an elevated Windows terminal or as the dedicated Linux
+account. This prompts without echoing the password; automation may pass it on
+standard input using `--password-stdin`. Do not put passwords in install
+arguments. Stop the service before changing a password this way.
+
+The starter listeners bind only to loopback. Edit the board's `max.ctl` to
+choose different addresses, then start with `Start-Service Maximus` or
+`sudo systemctl enable --now maximus.service`. A native install over a board
+containing v3 `max.ctl` or `max.prm` refuses to overwrite it. Use the archive
+tools to run `maxctl init --upgrade <board> --dry-run` first. The packages
+only inspect the destination; boards in other directories are untouched.
+Uninstall removes the binaries and service registration, not the board,
+SQLite database, or Linux service account. Reinstalling keeps the existing
+v4 board, including its credentials.
+
 ## Windows Service
 
 After initializing a board, run these commands from an elevated PowerShell:

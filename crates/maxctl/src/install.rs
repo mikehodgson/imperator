@@ -49,6 +49,7 @@ const CONTROL_FILES: &[(&str, &str)] = &[
 ];
 
 #[derive(Args)]
+#[expect(clippy::struct_excessive_bools, reason = "independent clap switches")]
 pub(crate) struct Init {
     /// New or empty system directory.
     #[arg(required_unless_present = "upgrade", conflicts_with = "upgrade")]
@@ -65,6 +66,10 @@ pub(crate) struct Init {
     /// Use flags and defaults instead of prompting.
     #[arg(long)]
     non_interactive: bool,
+    /// Initialize a native package without an initial login password.
+    #[arg(long, hide = true, requires = "non_interactive",
+        conflicts_with_all = ["upgrade", "password_stdin", "sysop_password"])]
+    package: bool,
     /// Name displayed to callers.
     #[arg(long, conflicts_with = "upgrade")]
     name: Option<String>,
@@ -144,26 +149,12 @@ pub(crate) fn run(options: Init) -> Result<()> {
         .directory
         .as_deref()
         .context("missing installation directory")?;
-    match fs::read_dir(directory) {
-        Ok(mut entries) => {
-            if upgrade::legacy_entry(directory)?.is_some() {
-                bail!(
-                    "{} contains an existing system (max.ctl or max.prm); no files were changed.\n\
-                     Choose a new or empty directory for a fresh install, or use \
-                     `maxctl init --upgrade <directory> --dry-run` to preview a v3 upgrade.",
-                    directory.display()
-                );
-            }
-            ensure!(
-                entries.next().transpose()?.is_none(),
-                "{} is not empty; choose a new or empty directory",
-                directory.display()
-            );
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(error).with_context(|| format!("cannot list {}", directory.display()));
-        }
+    if keep_existing(directory, options.package)? {
+        println!(
+            "Keeping the existing Maximus system in {}",
+            directory.display()
+        );
+        return Ok(());
     }
 
     let interactive = !options.non_interactive;
@@ -185,9 +176,15 @@ pub(crate) fn run(options: Init) -> Result<()> {
     .context("nodes must be a number from 1 to 65535")?;
     ensure!(nodes != 0, "nodes must be greater than zero");
     let listeners = options.listeners.directives(interactive)?;
-    let password = password(options.sysop_password, options.password_stdin, interactive)?;
-    let hash = PasswordHash::hash(&password)?;
-    drop(password);
+    let hash = if options.package {
+        package_password()?
+    } else {
+        PasswordHash::hash(&password(
+            options.sysop_password,
+            options.password_stdin,
+            interactive,
+        )?)?
+    };
     let mut user = User::new(sysop, hash, jiff::ZonedDateTime::now().datetime());
     user.priv_level = SYSOP_LEVEL;
     user.permanent = true;
@@ -232,6 +229,60 @@ pub(crate) fn run(options: Init) -> Result<()> {
         format!("\u{feff}{config}").as_bytes(),
     )?;
     println!("Installed Maximus in {}", directory.display());
+    Ok(())
+}
+
+fn keep_existing(directory: &Path, packaged: bool) -> Result<bool> {
+    let mut entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot list {}", directory.display()));
+        }
+    };
+    if let Some(entry) = upgrade::legacy_entry(directory)? {
+        if packaged
+            && entry
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("max.ctl"))
+            && directory.join(DATABASE).is_file()
+        {
+            return Ok(true);
+        }
+        bail!(
+            "{} contains an existing system (max.ctl or max.prm); no files were changed.\n\
+             Choose a new or empty directory for a fresh install, or use \
+             `maxctl init --upgrade <directory> --dry-run` to preview a v3 upgrade.",
+            directory.display()
+        );
+    }
+    ensure!(
+        entries.next().transpose()?.is_none(),
+        "{} is not empty; choose a new or empty directory",
+        directory.display()
+    );
+    Ok(false)
+}
+
+fn package_password() -> Result<PasswordHash> {
+    use rand::{TryRng, rngs::SysRng};
+
+    // Discard the random password; the operator sets one locally after installation.
+    let mut secret = [0u8; 32];
+    SysRng.try_fill_bytes(&mut secret)?;
+    Ok(PasswordHash::hash(&format!("{secret:02x?}"))?)
+}
+
+pub(crate) fn set_password(system: &Path, user: &str, password_stdin: bool) -> Result<()> {
+    let db = super::system_database(system)?;
+    let hash = PasswordHash::hash(&password(None, password_stdin, !password_stdin)?)?;
+    db.write(|tx| {
+        let user = users::find_by_name(tx, user)?
+            .filter(|user| !user.is_deleted())
+            .ok_or(max_store::Error::NotFound("active BBS account"))?;
+        users::set_password(tx, user.id, &hash, jiff::ZonedDateTime::now().datetime())
+    })?;
+    println!("Updated the password for {user}.");
     Ok(())
 }
 

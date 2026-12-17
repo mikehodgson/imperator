@@ -1,0 +1,11 @@
+board=/var/lib/maximus
+if ! id maximus >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir "$board" --shell /usr/sbin/nologin maximus
+fi
+if [ ! -e "$board" ]; then
+    install -d -m 0750 -o maximus -g maximus "$board"
+fi
+runuser -u maximus -- /usr/bin/maxctl init "$board" --package --non-interactive
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+fi
