@@ -13,11 +13,11 @@ mod language;
 mod lexer;
 mod loader;
 mod ltf;
-mod impctl;
 mod menus;
 mod protocols;
 mod reader;
 pub mod squish;
+mod v3_control;
 
 pub use access::{AccessClass, AccessDefinitions, AccessFlag, AccessFlags, MailFlag, MailFlags};
 pub use archivers::{ArchiveSignature, Archiver, ArchiverCommand, ArchiverDefinitions};
@@ -39,11 +39,6 @@ pub use language::{
 pub use lexer::{Diagnostic, Severity, SourceLocation, Token, lex};
 pub use loader::{ConfigItem, Directive, Section, SectionKind, SystemConfig};
 pub use ltf::{LtfError, LtfFile, LtfSummary};
-pub use impctl::{
-    DisplayFileKeyword, EventAction, EventActionKind, LogMode, MatrixKeyword, MaxCtlSettings,
-    NodelistVersion, ParsedSetting, SessionKeyword, SshGuest, SystemFile, SystemKeyword,
-    SystemPath, SystemSettings, TossDirection, Transport, V4Settings,
-};
 pub use menus::{
     AreaTypes, DisplayLevels, MenuCommand, MenuDefinition, MenuDefinitions, MenuDisplayFile,
     MenuHeader, MenuHotkey, MenuOption, OptionModifier, OptionModifiers,
@@ -52,3 +47,8 @@ pub use protocols::{
     ExternalProtocol, MAX_EXTERNAL_PROTOCOLS, ProtocolDefinitions, ProtocolIo, ProtocolType,
 };
 pub use reader::{MAX_PACKET_NAME, ReaderSettings};
+pub use v3_control::{
+    DisplayFileKeyword, EventAction, EventActionKind, LogMode, MatrixKeyword, MaxCtlSettings,
+    NodelistVersion, ParsedSetting, SessionKeyword, SshGuest, SystemFile, SystemKeyword,
+    SystemPath, SystemSettings, TossDirection, Transport, V4Settings,
+};

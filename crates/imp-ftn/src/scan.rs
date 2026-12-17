@@ -4,7 +4,6 @@ use std::fmt::Write as _;
 use std::fs::{File, OpenOptions};
 use std::io;
 
-use jiff::civil::{DateTime, Weekday};
 use imp_config::{
     ArchiverDefinitions,
     squish::{AreaKind, SquishConfig},
@@ -19,6 +18,7 @@ use imp_store::{
     Database, ftn, ftn_echoes, ftn_links,
     messages::{self, Attributes, Message, MessageData},
 };
+use jiff::civil::{DateTime, Weekday};
 use sha2::{Digest, Sha256};
 
 use crate::{bso, bundle, packet, route, toss};

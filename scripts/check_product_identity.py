@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Reject old v4 branding and namespaces outside documented v3 compatibility."""
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parent.parent
+LEGACY_COMMANDS = {
+    "maxfb": {
+        "crates/imp-tools/Cargo.toml",
+        "crates/imp-tools/src/main.rs",
+        "crates/imp-tools/tests/maxfb.rs",
+        "docs/architecture.md",
+        "docs/compatibility.md",
+        "docs/configuration.md",
+        "docs/decisions/0006-tools-binary.md",
+        "docs/decisions/0013-file-catalog-authority.md",
+        "docs/requirements.md",
+        "docs/roadmap.md",
+        "roadmap/M07-files-transfers.toml",
+        "scripts/test_native_package.py",
+    },
+    "maxtoss": {
+        "crates/imp-config/src/maxctl.rs",
+        "crates/imp-config/src/v3_control.rs",
+        "crates/imp-config/tests/maxctl.rs",
+        "crates/imp-tools/Cargo.toml",
+        "crates/imp-tools/src/main.rs",
+        "crates/imp-tools/tests/maxtoss.rs",
+        "crates/impd/src/event_actions.rs",
+        "crates/impd/tests/e2e.rs",
+        "docs/architecture.md",
+        "docs/compatibility.md",
+        "docs/configuration.md",
+        "docs/decisions/0006-tools-binary.md",
+        "docs/decisions/0016-binkp-bso-mailer.md",
+        "docs/requirements.md",
+        "docs/roadmap.md",
+        "roadmap/M08-chat-console-events.toml",
+        "roadmap/M11-fidonet.toml",
+    },
+}
+OLD_PRODUCT_IDENTIFIERS = re.compile(
+    r"\bMaximus\s*(?:v?4|IV)\b|\bMaximus4\b", re.IGNORECASE
+)
+OLD_CRATE_NAMES = re.compile(
+    r"\bmax-(?:admin|config|core|display|door|ftn|import|legacy|mex|net|paths|"
+    r"session|store|term|xfer|tools|v3-lab)\b|"
+    r"\bmax_(?:admin|config|core|display|door|ftn|import|legacy|mex|net|paths|"
+    r"session|store|term|xfer)\b",
+    re.IGNORECASE,
+)
+OLD_EXECUTABLES = re.compile(
+    r"\b(?:maxctl|maxd|maxcon|max-import|max-tools|max-v3-lab)\b", re.IGNORECASE
+)
+OLD_ENVIRONMENT_VARIABLES = re.compile(r"\bMAXIMUS_[A-Z0-9_]+\b")
+LEGACY_TOOL_NAMES = re.compile(r"\b(?:maxfb|maxtoss)\b", re.IGNORECASE)
+REFERENCE_ONLY_PREFIXES = ("docs/v3-reference/", "tests/fixtures/v3/")
+CHECKER_PATH = "scripts/check_product_identity.py"
+REQUIRED_COMPATIBILITY_ENTRIES = ("max.ctl", "MAXIMUS", "maxfb", "maxtoss", "Maximus.db")
+
+
+def findings_for(path: str, text: str) -> list[str]:
+    if path == CHECKER_PATH or path.startswith(REFERENCE_ONLY_PREFIXES):
+        return []
+
+    findings = []
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        for pattern in (
+            OLD_PRODUCT_IDENTIFIERS,
+            OLD_CRATE_NAMES,
+            OLD_EXECUTABLES,
+            OLD_ENVIRONMENT_VARIABLES,
+        ):
+            for match in pattern.finditer(line):
+                findings.append(f"{path}:{line_number}: unapproved identifier {match[0]!r}")
+        if path not in LEGACY_COMMANDS["maxfb"]:
+            for match in re.finditer(r"\bmaxfb\b", line, re.IGNORECASE):
+                findings.append(f"{path}:{line_number}: undocumented legacy command {match[0]!r}")
+        if path not in LEGACY_COMMANDS["maxtoss"]:
+            for match in re.finditer(r"\bmaxtoss\b", line, re.IGNORECASE):
+                findings.append(f"{path}:{line_number}: undocumented legacy command {match[0]!r}")
+    return findings
+
+
+def tracked_files() -> list[str]:
+    result = subprocess.run(
+        ["git", "ls-files", "-co", "--exclude-standard", "-z"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    return [
+        path.decode("utf-8")
+        for path in result.stdout.split(b"\0")
+        if path and not path.decode("utf-8").startswith(REFERENCE_ONLY_PREFIXES)
+    ]
+
+
+def main() -> int:
+    compatibility = (ROOT / "docs/compatibility.md").read_text(encoding="utf-8")
+    missing = [entry for entry in REQUIRED_COMPATIBILITY_ENTRIES if entry not in compatibility]
+    findings = [f"docs/compatibility.md: missing retained-identifier entry {entry!r}" for entry in missing]
+
+    for relative_path in tracked_files():
+        try:
+            text = (ROOT / relative_path).read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        findings.extend(findings_for(relative_path, text))
+
+    if findings:
+        print("\n".join(findings), file=sys.stderr)
+        return 1
+    print("Imperator product identity check passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

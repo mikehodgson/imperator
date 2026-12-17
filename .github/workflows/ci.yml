@@ -122,6 +122,8 @@ jobs:
       - uses: actions/checkout@v7
       # ubuntu-latest ships Python 3; the generator uses only the standard library.
       - run: python3 scripts/fixtures/gen_synthetic.py --check
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - run: python3 scripts/check_product_identity.py
 
   deny:
     name: cargo-deny

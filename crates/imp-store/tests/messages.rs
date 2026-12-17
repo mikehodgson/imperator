@@ -3,12 +3,12 @@
 use std::error::Error as StdError;
 use std::time::{Duration, Instant};
 
-use jiff::civil::date;
 use imp_core::ftn_address::FtnAddress;
 use imp_store::messages::{self, Attributes, Filter, LastRead, MessageData};
 use imp_store::password::PasswordHash;
 use imp_store::users::{self, User};
 use imp_store::{Database, Error, qwk};
+use jiff::civil::date;
 
 type TestResult = Result<(), Box<dyn StdError>>;
 

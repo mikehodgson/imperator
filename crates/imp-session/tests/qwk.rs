@@ -86,7 +86,7 @@ fn qwk_members_match_golden_packet() {
         entry.read_to_end(&mut contents).unwrap();
         assert_eq!(contents, expected, "{name}");
     }
-    if let Some(path) = std::env::var_os("MAXIMUS_QWK_FIXTURE") {
+    if let Some(path) = std::env::var_os("IMP_QWK_FIXTURE") {
         std::fs::write(path, bytes).unwrap();
     }
 }

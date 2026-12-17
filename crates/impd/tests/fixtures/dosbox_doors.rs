@@ -11,7 +11,7 @@ fn fixture_tool(name: &str) -> std::path::PathBuf {
 }
 
 fn install_emulator(root: &Path) -> String {
-    let emulator = fixture_tool("MAXIMUS_TEST_DOSBOX");
+    let emulator = fixture_tool("IMP_TEST_DOSBOX");
     let target = root.join("Emulator Files");
     std::fs::create_dir(&target).unwrap();
     let name = format!("dosbox-x{}", std::env::consts::EXE_SUFFIX);
@@ -41,7 +41,7 @@ fn assemble(source: &str, output: &Path, defines: &[&str]) {
         .join("fixtures")
         .join("dosbox")
         .join(source);
-    let built = Command::new(fixture_tool("MAXIMUS_TEST_NASM"))
+    let built = Command::new(fixture_tool("IMP_TEST_NASM"))
         .args(["-f", "bin"])
         .args(defines)
         .arg("-o")
@@ -188,7 +188,7 @@ fn serial_system(settings: &str) -> tempfile::TempDir {
     serial_game(root.path(), "Uart", 1, false);
     serial_game(root.path(), "Fossil", 2, true);
     std::fs::copy(
-        fixture_tool("MAXIMUS_TEST_FOSSIL"),
+        fixture_tool("IMP_TEST_FOSSIL"),
         root.path().join("wwivfoss.exe"),
     )
     .unwrap();

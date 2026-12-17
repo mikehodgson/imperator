@@ -1,7 +1,7 @@
 use std::fmt::Display;
 
-use jiff::civil::Date;
 use imp_core::charset::{Charset, ControlMode};
+use jiff::civil::Date;
 
 use super::{DoorIo, Encoding, Error, Format, Role, Session, Transport, Video};
 

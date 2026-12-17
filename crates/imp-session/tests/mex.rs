@@ -3,7 +3,6 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use jiff::civil::date;
 use imp_config::{
     AreaBarricade, FileArea, FileAreaFlag, FileAreaType, MessageArea, MessageBaseFormat,
     MessageRenum, MessageStyle, MessageStyleFlag, SourceLocation,
@@ -15,6 +14,7 @@ use imp_store::{
     password::PasswordHash,
     users::{self, User, UserId},
 };
+use jiff::civil::date;
 
 fn fixture(width: u8, spins: bool, user_size: u32) -> Arc<Program> {
     fn scalar(value: u32) -> [u8; 6] {

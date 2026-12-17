@@ -10,10 +10,6 @@ use std::time::Duration;
 use std::{fmt::Write as _, fs, path::PathBuf};
 
 use anyhow::{Result, bail, ensure};
-use jiff::{
-    Timestamp, ZonedDateTime,
-    civil::{Date, DateTime},
-};
 use imp_config::{
     AccessClass, AccessFlag, AreaEntry, DisplayFileKeyword, FileArea, FileAreaFlag, MaxCtlSettings,
     MenuCommand, MenuHotkey, SessionKeyword,
@@ -29,6 +25,10 @@ use imp_store::{
 };
 use imp_term::{Echo, Flow, PagedOutput, Terminal};
 use imp_xfer::{Direction, xmodem, ymodem, zmodem};
+use jiff::{
+    Timestamp, ZonedDateTime,
+    civil::{Date, DateTime},
+};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::login::{Login, LoginIo};

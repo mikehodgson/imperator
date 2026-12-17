@@ -398,7 +398,7 @@ async fn compare(
 #[test]
 #[ignore = "requires local v3 sources, compiler outputs and English MAD; see docs/v3-reference/mex-corpus.md"]
 fn all_shipped_scripts_run_in_seeded_scripted_sessions() {
-    let source = std::path::PathBuf::from(std::env::var_os("MAXIMUS_V3_MEX_DIR").unwrap());
+    let source = std::path::PathBuf::from(std::env::var_os("IMP_V3_MEX_DIR").unwrap());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()

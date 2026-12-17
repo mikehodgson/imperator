@@ -2,9 +2,9 @@
 //! `docs/v3-reference/`. Every check returns an error instead of panicking on bad data.
 
 use anyhow::{Result, anyhow, ensure};
-use jiff::civil::DateTime;
 use imp_core::charset::{Charset, ControlMode};
 use imp_core::timestamp::DosStamp;
+use jiff::civil::DateTime;
 
 /// Size of one `USER.BBS` record.
 pub const USER_LEN: usize = 460;

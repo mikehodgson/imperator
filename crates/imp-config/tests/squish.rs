@@ -147,9 +147,9 @@ fn rejects_malformed_recognized_statements_and_confines_sidecar_access() {
 }
 
 #[test]
-#[ignore = "set MAXIMUS_TEST_SQUISH_CFG to the published legacy sample"]
+#[ignore = "set IMP_TEST_SQUISH_CFG to the published legacy sample"]
 fn parses_published_squish_sample() {
-    let file = std::env::var_os("MAXIMUS_TEST_SQUISH_CFG").unwrap();
+    let file = std::env::var_os("IMP_TEST_SQUISH_CFG").unwrap();
     let file = Path::new(&file);
     let config = SquishConfig::parse(file, &fs::read(file).unwrap()).unwrap();
     assert_eq!(config.addresses.len(), 2);

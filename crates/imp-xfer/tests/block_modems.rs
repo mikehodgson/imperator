@@ -16,7 +16,7 @@ use tokio::{
 const LIMIT: Duration = Duration::from_secs(10);
 
 fn peer(name: &str) -> Command {
-    let path = std::env::var_os("MAXIMUS_LRZSZ_DIR")
+    let path = std::env::var_os("IMP_LRZSZ_DIR")
         .map_or_else(|| PathBuf::from(name), |dir| PathBuf::from(dir).join(name));
     let mut command = Command::new(path);
     command

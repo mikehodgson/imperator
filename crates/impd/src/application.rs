@@ -1,12 +1,12 @@
 //! New-user enrolment using the same display and line-input layers as login.
 
 use anyhow::{Context, Result};
-use jiff::ZonedDateTime;
 use imp_config::{AccessDefinitions, DisplayFileKeyword, MaxCtlSettings, SessionKeyword};
 use imp_display::language::{Param, StringId};
 use imp_store::password::PasswordHash;
 use imp_store::users::{self, User};
 use imp_term::{ColourDepth, Echo, OutputCharset, VideoMode};
+use jiff::ZonedDateTime;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::login::{Login, LoginIo, has_setting, normalize_name};

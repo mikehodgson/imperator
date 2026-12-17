@@ -1,4 +1,4 @@
-//! The v3 to v4 importer: reads a Maximus v3 system read-only and converts users, message areas,
+//! The Maximus v3 to Imperator importer: reads a v3 system read-only and converts users, message areas,
 //! file areas, and statistics into the v4 SQLite database.
 //!
 //! [`run`] loads the v3 control files, imports into a scratch database next to the target, and
@@ -19,10 +19,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use jiff::civil::DateTime;
 use imp_config::{Diagnostic, SystemConfig};
 use imp_store::Database;
 use imp_store::users::UserId;
+use jiff::civil::DateTime;
 
 pub use report::{Issue, Report, Step};
 use system::V3System;

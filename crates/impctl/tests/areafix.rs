@@ -65,7 +65,7 @@ fn import_is_visible_and_edits_survive_subsequent_loads() {
 }
 
 #[test]
-#[ignore = "set MAXIMUS_TEST_SQUISH_CFG to the published legacy sample"]
+#[ignore = "set IMP_TEST_SQUISH_CFG to the published legacy sample"]
 fn imports_published_squish_sample_with_site_sidecars() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();
@@ -75,7 +75,7 @@ fn imports_published_squish_sample_with_site_sidecars() {
     )
     .unwrap();
     fs::copy(
-        std::env::var_os("MAXIMUS_TEST_SQUISH_CFG").unwrap(),
+        std::env::var_os("IMP_TEST_SQUISH_CFG").unwrap(),
         root.join("squish.cfg"),
     )
     .unwrap();

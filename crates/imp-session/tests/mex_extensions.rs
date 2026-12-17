@@ -145,7 +145,7 @@ fn capabilities_masks_invalid_components_and_output_suppression() {
 #[test]
 #[ignore = "requires a locally compiled original v4colour.mex; see docs/mex-extensions.md"]
 fn original_compiler_colour_script_runs_at_every_depth() {
-    let path = std::env::var_os("MAXIMUS_MEX_COLOUR_VM").unwrap();
+    let path = std::env::var_os("IMP_MEX_COLOUR_VM").unwrap();
     let program = Program::parse(&std::fs::read(path).unwrap()).unwrap();
     for (ansi, depth, bits, expected) in [
         (false, ColourDepth::Classic16, 0, "X"),

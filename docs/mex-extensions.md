@@ -46,7 +46,7 @@ int main()
 
 The normal VM tests assert exact output at every depth, invalid components,
 capability bits, and output suppression. To additionally check a real legacy
-compiler, compile the example as `v4colour.vm`, set `MAXIMUS_MEX_COLOUR_VM` to
+compiler, compile the example as `v4colour.vm`, set `IMP_MEX_COLOUR_VM` to
 that local file, and run:
 
 ```text

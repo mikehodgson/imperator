@@ -37,7 +37,7 @@ System Section
     % Ban Duration 1h
     % Ban Deny 192.0.2.0/24
     % Ban Allow 192.0.2.10
-    % Admin Socket maximus-admin.sock
+    % Admin Socket imperator-admin.sock
 End System Section
 
 Matrix and EchoMail Section

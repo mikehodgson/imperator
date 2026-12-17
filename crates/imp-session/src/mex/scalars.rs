@@ -1,7 +1,7 @@
 //! Byte-string and local-clock MEX intrinsics, described in `mex-scalars.md`.
 
-use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 use imp_mex::{HostCall, Reference, VmError};
+use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 
 use super::arguments::Arguments;
 

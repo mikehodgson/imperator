@@ -4,9 +4,9 @@
 #[path = "support/mex_image.rs"]
 mod mex_image;
 
-use jiff::{Timestamp, civil::date, tz::TimeZone};
 use imp_mex::{HostCall, Intrinsics, Limits, Program, Vm, VmError};
 use imp_session::mex::scalars;
+use jiff::{Timestamp, civil::date, tz::TimeZone};
 use mex_image::Arg::{self, Byte, Dword, Ref, Text, Word};
 
 struct Scalars;

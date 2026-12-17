@@ -2,11 +2,11 @@
 
 use std::error::Error as StdError;
 
-use jiff::civil::date;
 use imp_store::files::{self, EntryData, FileData, FileFlags};
 use imp_store::password::PasswordHash;
 use imp_store::users::{self, User};
 use imp_store::{Database, Error};
+use jiff::civil::date;
 
 type TestResult = Result<(), Box<dyn StdError>>;
 

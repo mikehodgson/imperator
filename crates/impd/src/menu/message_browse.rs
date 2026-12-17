@@ -4,7 +4,6 @@ use std::{
 };
 
 use anyhow::Result;
-use jiff::civil::Date;
 use imp_config::{MenuCommand, MessageStyleFlag};
 use imp_display::language::{Param, StringId};
 use imp_store::{
@@ -15,6 +14,7 @@ use imp_term::{
     Echo, Terminal,
     pager::{Flow, PagedOutput},
 };
+use jiff::civil::Date;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::login::{Login, LoginIo};

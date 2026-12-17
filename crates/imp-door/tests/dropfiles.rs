@@ -4,11 +4,11 @@ use std::fs;
 use std::num::{NonZeroU8, NonZeroU32};
 use std::process::Command;
 
-use jiff::tz::TimeZone;
 use imp_door::dropfile::{
     Board, Caller, Disclosure, DoorIo, DropFile, Encoding, Format, Preferences, Role, Session,
     Terminal, Transport, Video,
 };
+use jiff::tz::TimeZone;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 

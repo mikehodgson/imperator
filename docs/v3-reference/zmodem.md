@@ -14,7 +14,7 @@ v3 code. Its driver supplies file bytes at requested offsets, retains
 unconsumed input between protocol actions, and sets a bounded deadline.
 Interop is verified with independent lrzsz tools, which are not shipped
 or linked with v4. Run `cargo test -p imp-xfer --test zmodem -- --ignored`
-with `rz` and `sz` on `PATH` (or set `MAXIMUS_LRZSZ_DIR` to their directory). The
+with `rz` and `sz` on `PATH` (or set `IMP_LRZSZ_DIR` to their directory). The
 loopback test resumes a 1 MiB file at 512 KiB, compares the final bytes,
 and requires the remaining transfer to finish within four seconds.
 

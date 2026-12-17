@@ -2,9 +2,9 @@
 
 use std::{collections::BTreeMap, io, io::Write as _};
 
-use jiff::civil::DateTime;
 use imp_core::charset::{Charset, ControlMode};
 use imp_store::messages::{Attributes, Message};
+use jiff::civil::DateTime;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const RECORD: usize = 128;

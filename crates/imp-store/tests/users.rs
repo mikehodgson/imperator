@@ -2,10 +2,10 @@
 
 use std::error::Error as StdError;
 
-use jiff::civil::{DateTime, date};
 use imp_store::password::{PasswordHash, Verification};
 use imp_store::users::{self, ListOptions, User};
 use imp_store::{Database, Error};
+use jiff::civil::{DateTime, date};
 use md5::{Digest, Md5};
 
 type TestResult = Result<(), Box<dyn StdError>>;

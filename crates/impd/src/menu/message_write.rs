@@ -1,7 +1,6 @@
 use std::fmt::Write as _;
 
 use anyhow::Result;
-use jiff::ZonedDateTime;
 use imp_config::{
     AccessDefinitions, MailFlag, MailFlags, MatrixKeyword, MaxCtlSettings, MessageArea,
     MessageStyleFlag as Style, OriginAddress, SessionKeyword,
@@ -16,6 +15,7 @@ use imp_store::{
     users::{self, User},
 };
 use imp_term::Echo;
+use jiff::ZonedDateTime;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::login::{Login, LoginIo};

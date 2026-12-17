@@ -48,4 +48,4 @@ References: v3 `prot/xmodem.h`, `max/max_prot.c`, and the independent
 
 The Linux CI runs both directions with `sx`/`rx` and `sb`/`rb`, including
 streaming from `sb`. Run `cargo test -p imp-xfer --test block_modems --
---ignored` with these tools on `PATH` or set `MAXIMUS_LRZSZ_DIR`.
+--ignored` with these tools on `PATH` or set `IMP_LRZSZ_DIR`.

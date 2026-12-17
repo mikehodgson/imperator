@@ -18,7 +18,7 @@ requires the matching group on the link. Robot handling is opt-in.
 The [published Squish sample](https://www.synchro.net/files/main/sbbs_arc/SQUISH.CFG)
 declares its echoes through a separate `AREAS.BBS`. The sample import test
 uses the original configuration with synthetic site sidecars. Set
-`MAXIMUS_TEST_SQUISH_CFG` to the downloaded sample and run
+`IMP_TEST_SQUISH_CFG` to the downloaded sample and run
 `cargo test -p impctl --test areafix imports_published_squish_sample_with_site_sidecars -- --ignored`.
 
 Send private netmail addressed to a local AKA and configured robot name.

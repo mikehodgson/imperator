@@ -4,7 +4,6 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use jiff::ZonedDateTime;
 use imp_config::ArchiverDefinitions;
 use imp_config::squish::{AreaKind, DupeCheck, Inbound, SquishConfig, SquishOption};
 use imp_core::charset::{Charset, CharsetError, ControlMode};
@@ -15,6 +14,7 @@ use imp_store::ftn::NetmailDelivery;
 use imp_store::messages::{self, Attributes, MessageData, MessageKey};
 use imp_store::rusqlite::{Connection, Transaction};
 use imp_store::{Database, ftn, ftn_echoes, ftn_links};
+use jiff::ZonedDateTime;
 use sha2::{Digest, Sha256};
 
 use crate::{areafix::Robot, bundle, packet};
