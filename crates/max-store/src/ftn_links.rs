@@ -135,6 +135,14 @@ pub fn valid_robot_password(value: &str) -> bool {
     (1..=64).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
+/// Validates the wire representation of a packet password.
+pub fn valid_packet_password(value: &str) -> bool {
+    use max_core::charset::{Charset, ControlMode};
+    Charset::Cp437
+        .encode(value, ControlMode::Text)
+        .is_ok_and(|bytes| bytes.len() <= 8 && !bytes.contains(&0))
+}
+
 /// Adds or edits a link without resetting subscriptions.
 ///
 /// # Errors
@@ -167,17 +175,16 @@ pub fn put(conn: &Connection, link: &Link) -> Result<()> {
             "use ASCII letters, numbers, dots, underscores or hyphens",
         ));
     }
-    if let Some(secret) = &link.credentials.packet {
-        use max_core::charset::{Charset, ControlMode};
-        if !Charset::Cp437
-            .encode(secret, ControlMode::Text)
-            .is_ok_and(|bytes| bytes.len() <= 8 && !bytes.contains(&0))
-        {
-            return Err(invalid(
-                "packet password",
-                "use at most eight non-NUL CP437 bytes",
-            ));
-        }
+    if link
+        .credentials
+        .packet
+        .as_deref()
+        .is_some_and(|secret| !valid_packet_password(secret))
+    {
+        return Err(invalid(
+            "packet password",
+            "use at most eight non-NUL CP437 bytes",
+        ));
     }
     let flavour = match link.flavour {
         FtnFlavour::Normal => 0,

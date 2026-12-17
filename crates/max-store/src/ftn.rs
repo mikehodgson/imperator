@@ -4,6 +4,18 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::{Error, Result, messages::Attributes};
 
+/// Checks whether this exact packet already committed.
+///
+/// # Errors
+/// Returns a database error if the receipt cannot be read.
+pub fn packet_committed(conn: &Connection, digest: &[u8; 32]) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM ftn_packet_receipts WHERE digest = ?1)",
+        [digest.as_slice()],
+        |row| row.get(0),
+    )?)
+}
+
 /// Records a packet inside its write transaction. Returns false if already committed.
 ///
 /// # Errors

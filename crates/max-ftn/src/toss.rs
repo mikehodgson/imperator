@@ -13,11 +13,11 @@ use max_core::timestamp::FtsDate;
 use max_paths::{PathError, SysPath};
 use max_store::ftn::NetmailDelivery;
 use max_store::messages::{self, Attributes, MessageData, MessageKey};
-use max_store::rusqlite::Transaction;
-use max_store::{Database, ftn};
+use max_store::rusqlite::{Connection, Transaction};
+use max_store::{Database, ftn, ftn_links};
 use sha2::{Digest, Sha256};
 
-use crate::{bundle, packet};
+use crate::{areafix::Robot, bundle, packet};
 
 const MAX_INBOUND_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -127,12 +127,24 @@ impl Report {
 pub struct Tosser<'a> {
     db: &'a Database,
     config: &'a SquishConfig,
+    robot: Option<&'a Robot<'a>>,
 }
 
 impl<'a> Tosser<'a> {
     /// Creates a tosser. Link the Squish areas to the BBS areas before constructing it.
     pub fn new(db: &'a Database, config: &'a SquishConfig) -> Self {
-        Self { db, config }
+        Self {
+            db,
+            config,
+            robot: None,
+        }
+    }
+
+    /// Enables local AreaFix processing with the already loaded site policy.
+    #[must_use]
+    pub fn with_robot(mut self, robot: &'a Robot<'a>) -> Self {
+        self.robot = Some(robot);
+        self
     }
 
     /// Tosses one loose packet. This is a blocking mail-job operation.
@@ -186,9 +198,39 @@ impl<'a> Tosser<'a> {
             return Err(Error::Limit);
         }
         let mut packet = packet::Packet::decode(bytes)?;
-        self.authenticate(&mut packet.header)?;
+        let digest = Sha256::digest(bytes).into();
+        self.db.write(|tx| {
+            if ftn::packet_committed(tx, &digest)? {
+                return Ok(Ok(Counts {
+                    replayed_packets: 1,
+                    ..Counts::default()
+                }));
+            }
+            let verified = match self.authenticate(tx, &mut packet.header) {
+                Ok(verified) => verified,
+                Err(error) => return Ok(Err(error)),
+            };
+            let items = match self.decode_items(&packet) {
+                Ok(items) => items,
+                Err(error) => return Ok(Err(error)),
+            };
+            ftn::record_packet(tx, &digest)?;
+            let mut counts = Counts::default();
+            let link = &packet.header.origin;
+            for item in &items {
+                if item.tag.is_some() {
+                    self.store_echo(tx, item, link, no_echo, &mut counts)?;
+                } else {
+                    self.store_netmail(tx, item, link, verified, &mut counts)?;
+                }
+            }
+            Ok(Ok(counts))
+        })?
+    }
+
+    fn decode_items(&self, packet: &packet::Packet) -> Result<Vec<Incoming>, Error> {
         let arrived = ZonedDateTime::now().datetime();
-        let items = packet
+        packet
             .messages
             .iter()
             .map(|message| {
@@ -208,31 +250,10 @@ impl<'a> Tosser<'a> {
                 }
                 Ok(item)
             })
-            .collect::<Result<Vec<_>, Error>>()?;
-        let digest = Sha256::digest(bytes).into();
-        let link = &packet.header.origin;
-        self.db
-            .write(|tx| {
-                if !ftn::record_packet(tx, &digest)? {
-                    return Ok(Counts {
-                        replayed_packets: 1,
-                        ..Counts::default()
-                    });
-                }
-                let mut counts = Counts::default();
-                for item in &items {
-                    if item.tag.is_some() {
-                        self.store_echo(tx, item, link, no_echo, &mut counts)?;
-                    } else {
-                        self.store_netmail(tx, item, link, &mut counts)?;
-                    }
-                }
-                Ok(counts)
-            })
-            .map_err(Error::from)
+            .collect()
     }
 
-    fn authenticate(&self, header: &mut packet::Header) -> Result<(), Error> {
+    fn authenticate(&self, conn: &Connection, header: &mut packet::Header) -> Result<bool, Error> {
         let primary = self.config.addresses.first().ok_or(Error::NoAddress)?;
         for address in [&mut header.origin, &mut header.destination] {
             if address.zone == 0 {
@@ -248,20 +269,36 @@ impl<'a> Tosser<'a> {
             return Err(Error::Recipient(header.destination.clone()));
         }
         let link = &header.origin;
-        if let Some(secret) = Self::link_password(self.config, link)?
-            && !secret
+        if let Some(secret) = Self::link_password(conn, self.config, link)? {
+            if !secret
                 .as_bytes()
                 .eq_ignore_ascii_case(header.password.as_bytes())
-        {
-            return Err(Error::Password(link.clone()));
+            {
+                return Err(Error::Password(link.clone()));
+            }
+            return Ok(!secret.as_bytes().is_empty());
         }
-        Ok(())
+        Ok(false)
     }
 
     pub(crate) fn link_password(
+        conn: &Connection,
         config: &SquishConfig,
         link: &FtnAddress,
     ) -> Result<Option<packet::Password>, Error> {
+        let encode = |secret: &str| {
+            Charset::Cp437
+                .encode(secret, ControlMode::Text)
+                .ok()
+                .and_then(|bytes| packet::Password::new(&bytes).ok())
+                .ok_or_else(|| Error::PasswordConfig(link.clone()))
+        };
+        if ftn_links::initialized(conn)? {
+            return ftn_links::find(&ftn_links::list(conn)?, link)?
+                .and_then(|link| link.credentials.packet.as_deref())
+                .map(encode)
+                .transpose();
+        }
         let mut expected = config
             .passwords
             .iter()
@@ -284,14 +321,24 @@ impl<'a> Tosser<'a> {
             }
         }
         expected
-            .map(|(_, secret)| {
-                Charset::Cp437
-                    .encode(secret.as_str(), ControlMode::Text)
-                    .ok()
-                    .and_then(|bytes| packet::Password::new(&bytes).ok())
-                    .ok_or_else(|| Error::PasswordConfig(link.clone()))
-            })
+            .map(|(_, secret)| encode(secret.as_str()))
             .transpose()
+    }
+
+    fn echo_authorized(
+        conn: &Connection,
+        area: &max_config::squish::SquishArea,
+        peer: &FtnAddress,
+    ) -> max_store::Result<bool> {
+        if !ftn_links::initialized(conn)? {
+            return Ok(area.links.iter().any(|link| link.matches_aka(peer)));
+        }
+        let links = ftn_links::list(conn)?;
+        if let Some(link) = ftn_links::find(&links, peer)? {
+            ftn_links::subscribed(conn, &area.tag, &link.address)
+        } else {
+            Ok(false)
+        }
     }
 
     fn store_echo(
@@ -313,16 +360,15 @@ impl<'a> Tosser<'a> {
                     .as_deref()
                     .is_some_and(|tag| area.tag.eq_ignore_ascii_case(tag))
         });
-        let problem = item.problem.or_else(|| match area {
-            None => Some("unknown echo tag"),
-            Some(area)
-                if self.config.options.contains(&SquishOption::Secure)
-                    && !area.links.iter().any(|peer| peer.matches_aka(link)) =>
-            {
-                Some("echo link is not authorized")
-            }
-            _ => None,
-        });
+        let problem = if item.problem.is_some() {
+            item.problem
+        } else if let Some(area) = area {
+            (self.config.options.contains(&SquishOption::Secure)
+                && !Self::echo_authorized(tx, area, link)?)
+            .then_some("echo link is not authorized")
+        } else {
+            Some("unknown echo tag")
+        };
         if let Some(problem) = problem {
             counts.bad += 1;
             return self.store_bad(tx, item, link, problem);
@@ -373,12 +419,9 @@ impl<'a> Tosser<'a> {
         tx: &Transaction<'_>,
         item: &Incoming,
         link: &FtnAddress,
+        verified: bool,
         counts: &mut Counts,
     ) -> max_store::Result<()> {
-        if let Some(problem) = item.problem {
-            counts.bad += 1;
-            return self.store_bad(tx, item, link, problem);
-        }
         let mut netmail = self
             .config
             .areas
@@ -392,6 +435,51 @@ impl<'a> Tosser<'a> {
         let destination = area.map_or("NETMAIL", |area| {
             area.message_area.as_deref().unwrap_or(&area.tag)
         });
+        if let Some(robot) = self.robot
+            && robot.matches(&item.data.to_name)
+            && item.data.dest.as_ref().is_some_and(|dest| {
+                self.config
+                    .addresses
+                    .iter()
+                    .any(|aka| aka.matches_aka(dest))
+            })
+        {
+            if item.problem.is_none() {
+                robot.handle(
+                    tx,
+                    self.config,
+                    destination,
+                    &item.data,
+                    verified.then_some(link),
+                )?;
+            } else {
+                tracing::warn!(%link, "malformed AreaFix request discarded");
+            }
+            if !robot.kill_requests() {
+                let mut data = item.data.clone();
+                data.attributes = Attributes::RECEIVED | Attributes::PRIVATE;
+                data.subject = "AreaFix request (redacted)".into();
+                data.body.clear();
+                data.kludges.clear();
+                data.seen_by.clear();
+                data.path.clear();
+                let request = Incoming {
+                    data,
+                    tag: None,
+                    msgid: None,
+                    problem: None,
+                };
+                let stored = store_message(tx, destination, &request, link, None)?;
+                ftn::record_netmail(tx, stored.id, NetmailDelivery::Local)?;
+            }
+            counts.local_netmail += 1;
+            counts.accepted += 1;
+            return Ok(());
+        }
+        if let Some(problem) = item.problem {
+            counts.bad += 1;
+            return self.store_bad(tx, item, link, problem);
+        }
         let delivery = if item.data.attributes.contains(Attributes::IN_TRANSIT) {
             counts.transit_netmail += 1;
             NetmailDelivery::Transit

@@ -543,7 +543,10 @@ impl<'a> Scanner<'a> {
             },
             origin: source.clone(),
             destination: link.clone(),
-            password: toss::Tosser::link_password(self.config, link)?.unwrap_or_default(),
+            password: self
+                .db
+                .read(|conn| Ok(toss::Tosser::link_password(conn, self.config, link)))??
+                .unwrap_or_default(),
             timestamp: (!domains).then_some([
                 clock.year().unsigned_abs(),
                 clock.month().unsigned_abs().saturating_sub(1).into(),

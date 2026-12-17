@@ -71,7 +71,14 @@ pub(super) fn run(options: &Options) -> Result<()> {
                     let archivers = archivers(&paths, squish.compress.as_deref())?;
                     ensure!(!squish.addresses.is_empty(), "configure Address in squish.cfg");
                     ensure!(!squish.inbound.is_empty(), "configure NetFile in squish.cfg");
-                    let report = Tosser::new(&db, &squish).toss_inbound(&paths, &archivers).await;
+                    let robot = settings.v4.areafix.enabled.then(||
+                        max_ftn::areafix::Robot::load(&settings.v4.areafix, &paths)
+                    ).transpose().context("load AreaFix settings")?;
+                    let mut tosser = Tosser::new(&db, &squish);
+                    if let Some(robot) = &robot {
+                        tosser = tosser.with_robot(robot);
+                    }
+                    let report = tosser.toss_inbound(&paths, &archivers).await;
                     for failure in &report.failures {
                         tracing::error!(path = %failure.path.display(), member = ?failure.member,
                             error = %failure.error, "FTN inbox input failed");

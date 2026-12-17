@@ -122,6 +122,137 @@ fn scan_uses_edited_subscriptions_and_does_not_restore_removed_links() {
     assert!(db.read(ftn::pending_echoes).unwrap().is_empty());
 }
 
+fn areafix_request(site: &Site, name: &str, subject: &str, packet_password: &str, body: &str) {
+    let mut packet = Packet::decode(&inbox_echo()).unwrap();
+    packet.header.password = Password::new(packet_password.as_bytes()).unwrap();
+    let msg = &mut packet.messages[0];
+    msg.to = b"aReAmGr".to_vec();
+    msg.from = b"Peer Sysop".to_vec();
+    msg.subject = subject.as_bytes().to_vec();
+    msg.text = body.as_bytes().to_vec();
+    fs::write(site.at("inbound").join(name), packet.encode().unwrap()).unwrap();
+}
+
+fn grant_robot(site: &Site) {
+    use max_store::ftn_links::{self, Link};
+    site.run("in");
+    site.db()
+        .write(|tx| {
+            let links = ftn_links::list(tx)?;
+            let mut link: Link = ftn_links::find(&links, &address("2:244/1"))?
+                .unwrap()
+                .clone();
+            link.credentials.robot = Some("RobotOld".into());
+            ftn_links::put(tx, &link)
+        })
+        .unwrap();
+}
+
+#[test]
+fn areafix_commands_are_applied_and_a_redacted_report_is_routed_once() {
+    let site = Site::new(
+        &format!("{SQUISH}EchoArea TEST2 extra\nEchoArea SECRET restricted\n"),
+        " AreaFix Enable On\n AreaFix Group SECRET STAFF\n AreaFix Kill-Requests Off\n \
+         AreaFix Change-Passwords On\n AreaFix Help afhelp.txt\n",
+    );
+    fs::write(site.at("afhelp.txt"), "Local subscription help.").unwrap();
+    grant_robot(&site);
+    areafix_request(
+        &site,
+        "all.pkt",
+        "RobotOld",
+        "PeerKey",
+        "-TEST\r%UNLINKED\r+SECRET\r+MISSING\r+TE?T*\r%QUERY\r-TEST?\rTEST2\r%LIST\r%HELP\r\
+         %PWD RobotNew\r%PKTPWD Packet42\r",
+    );
+    assert!(!site.run("in").contains("RobotNew"));
+    assert!(site.run("in").contains("replayed_packets: 1"));
+    site.run("squash");
+    let packet = Packet::decode(&fs::read(site.at("spool").join("00f40001.out")).unwrap()).unwrap();
+    assert_eq!(packet.header.destination, address("2:244/1"));
+    assert_eq!(packet.header.password.as_bytes(), b"Packet42");
+    assert_eq!(packet.messages.len(), 1);
+    let message = &packet.messages[0];
+    assert_eq!(message.to, b"Peer Sysop");
+    let body = String::from_utf8_lossy(&message.text);
+    for text in [
+        "TEST: unlinked.",
+        "%UNLINKED\rTEST\rTEST2\r",
+        "SECRET: access denied.",
+        "Unknown echo area.",
+        "TEST: linked.",
+        "%QUERY\rTEST\rTEST2\r",
+        "TEST2: unlinked.",
+        "TEST2: linked.",
+        "%LIST\rTEST\rTEST2\r",
+        "Local subscription help.",
+        "AreaFix password changed.",
+        "Packet password changed.",
+    ] {
+        assert!(body.contains(text), "missing {text:?} in {body}");
+    }
+    for secret in ["RobotOld", "RobotNew", "Packet42"] {
+        assert!(!body.contains(secret));
+    }
+    site.db()
+        .read(|conn| {
+            let net = messages::area_by_tag(conn, "NETMAIL")?.unwrap();
+            let retained = messages::by_uid(conn, net.id, 2)?.unwrap().data;
+            assert_eq!(retained.subject, "AreaFix request (redacted)");
+            assert!(retained.body.is_empty() && retained.kludges.is_empty());
+            assert!(retained.attributes.contains(Attributes::RECEIVED));
+            Ok(())
+        })
+        .unwrap();
+    areafix_request(&site, "old-packet.pkt", "RobotNew", "PeerKey", "-TEST\r");
+    let rejected = site.cli("in");
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("packet password did not match"));
+}
+
+#[test]
+fn areafix_rejects_bad_credentials_without_bouncing_spoofed_mail() {
+    let site = Site::new(SQUISH, " AreaFix Enable On\n");
+    grant_robot(&site);
+    areafix_request(&site, "bad-secret.pkt", "Wrong", "PeerKey", "-TEST\r");
+    areafix_request(
+        &site,
+        "spoof.pkt",
+        "Wrong",
+        "PeerKey",
+        "\x01INTL 2:244/2 2:244/4\r-TEST\r",
+    );
+    areafix_request(
+        &site,
+        "policy.pkt",
+        "RobotOld",
+        "PeerKey",
+        "%PWD Nope\r%PKTPWD Nope\r",
+    );
+    site.run("in");
+    site.run("squash");
+    let packet = Packet::decode(&fs::read(site.at("spool").join("00f40001.out")).unwrap()).unwrap();
+    assert_eq!(packet.messages.len(), 2);
+    assert_eq!(packet.header.password.as_bytes(), b"PeerKey");
+    assert!(String::from_utf8_lossy(&packet.messages[0].text).contains("authentication failed"));
+    assert!(
+        String::from_utf8_lossy(&packet.messages[1].text).contains("password changes are disabled")
+    );
+    assert!(!site.at("spool").join("00f40004.out").exists());
+    site.db()
+        .read(|conn| {
+            let net = messages::area_by_tag(conn, "NETMAIL")?.unwrap();
+            assert!(messages::by_uid(conn, net.id, 3)?.is_none());
+            assert!(max_store::ftn_links::subscribed(
+                conn,
+                "TEST",
+                &address("2:244/1")
+            )?);
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[test]
 fn cli_reports_partial_input_failures_and_completes_squash_and_link() {
     let site = Site::new(SQUISH, "");

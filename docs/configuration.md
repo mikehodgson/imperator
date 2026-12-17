@@ -281,6 +281,17 @@ prompt without echo and `list` reports only whether each is set.
 Protect the database, mail spool and their backups: they may hold
 FTN passwords. See the [link reference](v3-reference/areafix.md).
 
+`AreaFix Names AreaFix AreaMgr` sets the accepted robot names (these
+are the defaults). `AreaFix Group <echo-tag> <group>` limits subscription
+and discovery to links granted that group. `AreaFix Help <path>` replaces
+the built-in `%HELP` text with a system-relative UTF-8 file. By default
+requests are not copied to the message base; `AreaFix Kill-Requests Off`
+retains a received netmail stub without the subject, command body or
+control lines. The original packets are still retained in the inbox.
+`AreaFix Change-Passwords On` allows remote `%PWD` and `%PKTPWD`;
+they are off by default. Packet-password changes take effect after the
+request packet; the reply will use the new packet password on a direct route.
+
 ### Optional binkp mailer
 
 Add these v4 directives to `System Section` to exchange BSO mail without an
