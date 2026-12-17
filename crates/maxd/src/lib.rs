@@ -134,12 +134,7 @@ impl Daemon {
             ssh_server(v4, &resolver, &database)?
         };
 
-        let name: Arc<str> = settings
-            .system
-            .name
-            .as_deref()
-            .unwrap_or("Imperator")
-            .into();
+        let name: Arc<str> = Arc::from(settings.system.name.as_deref().unwrap_or("Imperator"));
         let login =
             Arc::new(Login::new(&config, &settings, resolver.clone(), database.clone()).await?);
         let event_login = Arc::clone(&login);
