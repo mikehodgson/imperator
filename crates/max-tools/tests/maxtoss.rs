@@ -9,11 +9,15 @@ use std::{
 };
 
 use max_core::ftn_address::FtnAddress;
-use max_ftn::packet::{Header, Kind, Message, NetNode, Packet, Password};
+use max_ftn::{
+    bso::{self, AfterSend, Destination, Flavour},
+    packet::{Header, Kind, Message, NetNode, Packet, Password},
+};
+use max_paths::SysPath;
 use max_store::{
     Database,
-    ftn::{self, ExportKind},
-    messages::{self, MessageData},
+    ftn::{self, ExportKind, NetmailDelivery},
+    messages::{self, Attributes, MessageData},
 };
 
 const CLI: &str = env!("CARGO_BIN_EXE_max-tools");
@@ -212,4 +216,127 @@ async fn daemon_event_invokes_the_actual_tosser_and_scanner() {
             Ok(())
         })
         .unwrap();
+}
+
+fn post_exchange(site: &Site, orig: &str, dest: &str, subject: &str, reply: Option<u32>) {
+    site.db()
+        .write(|tx| {
+            let echo = messages::ensure_area(tx, "discussion")?;
+            let net = messages::ensure_area(tx, "NETMAIL")?;
+            let mut data = MessageData {
+                from_name: "Sysop".into(),
+                to_name: "All".into(),
+                subject: subject.into(),
+                orig: Some(address(orig)),
+                body: format!("{subject} with caf\u{e9}.\r"),
+                reply_to_uid: reply,
+                ..MessageData::default()
+            };
+            let msg = messages::append(tx, echo, &data)?;
+            ftn::queue_local_export(tx, msg.id, "TEST", ExportKind::Echo)?;
+            data.dest = Some(address(dest));
+            data.to_name = "Other sysop".into();
+            data.body = format!("Private: {subject}.\r");
+            data.attributes = Attributes::PRIVATE;
+            data.reply_to_uid = None;
+            let msg = messages::append(tx, net, &data)?;
+            ftn::queue_local_export(tx, msg.id, "NETMAIL", ExportKind::Netmail)
+        })
+        .unwrap();
+}
+
+fn deliver_spool(source: &Site, receiver: &Site, hop: &str, flavour: Flavour) {
+    let paths = SysPath::new(source.0.path()).unwrap();
+    let dest = Destination::new(&paths, "spool", 2, &address(hop)).unwrap();
+    let busy = dest.lock().unwrap();
+    let flow = dest.flow(Flavour::Normal).unwrap();
+    let entries = bso::parse_flow(&fs::read_to_string(&flow).unwrap()).unwrap();
+    assert_eq!(entries.len(), 1, "one echo and no bounce");
+    for entry in entries {
+        assert_eq!(entry.after_send, AfterSend::Delete);
+        let archive = paths.resolve_existing(&entry.path).unwrap();
+        let inbound = receiver.at("inbound").join(archive.file_name().unwrap());
+        fs::copy(&archive, inbound).unwrap();
+        fs::remove_file(archive).unwrap();
+    }
+    let queue = dest.packet(flavour).unwrap();
+    let pkt = Packet::decode(&fs::read(&queue).unwrap()).unwrap();
+    assert_eq!(pkt.header.destination, address(hop));
+    assert_eq!(pkt.messages.len(), 1);
+    fs::copy(&queue, receiver.at("inbound").join("direct.pkt")).unwrap();
+    fs::remove_file(queue).unwrap();
+    fs::remove_file(flow).unwrap();
+    busy.release().unwrap();
+}
+
+fn exchanged_mail(site: &Site, uid: u32, orig: &str, dest: &str, subject: &str) -> MessageData {
+    site.db()
+        .read(|conn| {
+            let area = messages::area_by_tag(conn, "NETMAIL")?.unwrap();
+            let message = messages::by_uid(conn, area.id, uid)?.unwrap();
+            assert_eq!(message.data.orig, Some(address(orig)));
+            assert_eq!(message.data.dest, Some(address(dest)));
+            assert_eq!(message.data.body, format!("Private: {subject}.\r"));
+            assert_eq!(message.data.attributes, Attributes::PRIVATE);
+            assert_eq!(
+                ftn::netmail_delivery(conn, message.id)?,
+                Some(NetmailDelivery::Local)
+            );
+            let area = messages::area_by_tag(conn, "discussion")?.unwrap();
+            let echo = messages::by_uid(conn, area.id, uid)?.unwrap().data;
+            assert_eq!(echo.subject, subject);
+            assert!(
+                echo.body
+                    .starts_with(&format!("{subject} with caf\u{e9}.\r"))
+            );
+            assert_eq!(echo.seen_by, ["244/1 244/2"]);
+            Ok(echo)
+        })
+        .unwrap()
+}
+
+#[test]
+fn two_sites_exchange_echomail_replies_and_netmail_through_bso() {
+    let first = Site::new(
+        "Address 2:244/1\nNetFile inbound\nOutbound spool\nSecure\n\
+                 Password 2:244/2 Shared\nEchoArea TEST echo 2:244/2\nNetArea NETMAIL netmail\n\
+                 Route Hold NoArc 2:244/2 2:244/9.3\n",
+        "",
+    );
+    let second = Site::new(
+        "Address 2:244/2 2:244/9.3\nNetFile inbound\nOutbound spool\nSecure\n\
+                 Password 2:244/1 Shared\nEchoArea TEST echo 2:244/1\nNetArea NETMAIL netmail\n\
+                 Send Direct NoArc 2:244/1\n",
+        "",
+    );
+    post_exchange(&first, "2:244/1", "2:244/9.3", "First post", None);
+    first.run("out");
+    deliver_spool(&first, &second, "2:244/2", Flavour::Hold);
+    assert!(second.run("in").contains("accepted: 2"));
+    let sent = exchanged_mail(&second, 1, "2:244/1", "2:244/9.3", "First post");
+    assert_eq!(sent.path, ["244/1"]);
+    assert!(sent.kludges[0].starts_with("MSGID: 2:244/1 "));
+
+    post_exchange(&second, "2:244/2", "2:244/1", "Second replies", Some(1));
+    second.run("out");
+    deliver_spool(&second, &first, "2:244/1", Flavour::Direct);
+    assert!(first.run("in").contains("accepted: 2"));
+    first.run("link");
+    let reply = exchanged_mail(&first, 2, "2:244/2", "2:244/1", "Second replies");
+    assert_eq!(reply.path, ["244/2"]);
+    assert_eq!(reply.reply_to_uid, Some(1));
+    assert!(
+        reply
+            .kludges
+            .contains(&sent.kludges[0].replace("MSGID:", "REPLY:"))
+    );
+
+    assert!(first.run("in").contains("replayed_packets: 2"));
+    assert!(first.run("out").contains("deliveries=0"));
+    assert!(!first.at("spool").join("00f40002.flo").exists());
+    assert!(!first.at("spool").join("00f40002.hut").exists());
+    assert_eq!(
+        first.db().read(ftn::pending_netmail).unwrap(),
+        Vec::<i64>::new()
+    );
 }

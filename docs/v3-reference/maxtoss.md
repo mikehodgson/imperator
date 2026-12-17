@@ -21,3 +21,9 @@ Bad-message and duplicate classifications are logged as toss results.
 
 See [tossing](ftn-toss.md), [echo export](ftn-scan.md), and
 [netmail routing](ftn-routing.md) for wire and spool behavior.
+
+Verification: `cargo test -p max-tools --test maxtoss` runs the real
+CLI and an event-driven daemon. A two-site harness transfers flow-file
+bundles and flavoured loose packets between BSO and inbound directories
+without a mailer, checking `SEEN-BY`/`PATH`, reply IDs, delivery to a
+secondary AKA, and no bounce or duplicate after a replay.
