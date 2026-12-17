@@ -198,6 +198,42 @@ pub struct Busy<'a> {
 }
 
 impl Busy<'_> {
+    pub(crate) fn publish_bundle(
+        &self,
+        flavour: Flavour,
+        key: &str,
+        day: &str,
+        bytes: &[u8],
+    ) -> Result<(), Error> {
+        let (stem, directory) = key.split_at(8);
+        let archive = self.destination.paths.resolve(&format!(
+            "{}.arc/{directory}/{stem}.{day}0",
+            self.destination.stem,
+        ))?;
+        let path = archive
+            .to_str()
+            .filter(|path| valid_flow_path(path))
+            .ok_or_else(|| Error::FlowPath(archive.display().to_string()))?;
+        let entry = format!("^{path}");
+        let flow = self.destination.flow(flavour)?;
+        let mut queued = Self::read_queue(&flow)?;
+        if queued
+            .split(|&byte| matches!(byte, b'\r' | b'\n'))
+            .any(|line| line == entry.as_bytes())
+        {
+            return fs::metadata(&archive)
+                .map(|_| ())
+                .map_err(io_error("check queued bundle", &archive));
+        }
+        Self::replace_queue(&archive, bytes)?;
+        if !queued.is_empty() && !queued.ends_with(b"\n") {
+            queued.extend(b"\r\n");
+        }
+        queued.extend(entry.as_bytes());
+        queued.extend(b"\r\n");
+        Self::replace_queue(&flow, &queued)
+    }
+
     /// Appends a UTF-8 flow entry while holding the destination's busy flag.
     ///
     /// # Errors
@@ -229,6 +265,38 @@ impl Busy<'_> {
         };
         file.write_all(format!("{separator}{prefix}{}\r\n", entry.path).as_bytes())
             .map_err(io_error("append flow", &flow))
+    }
+
+    pub(crate) fn read_queue(path: &Path) -> Result<Vec<u8>, Error> {
+        match fs::read(path) {
+            Ok(bytes) => Ok(bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) => Err(io_error("read outbound queue", path)(error)),
+        }
+    }
+
+    pub(crate) fn replace_queue(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+        let parent = path
+            .parent()
+            .ok_or_else(|| Error::FlowPath(path.display().to_string()))?;
+        fs::create_dir_all(parent).map_err(io_error("create spool directory", parent))?;
+        let mut staged = tempfile::NamedTempFile::new_in(parent)
+            .map_err(io_error("stage outbound file", path))?;
+        staged
+            .write_all(bytes)
+            .map_err(io_error("write outbound file", path))?;
+        staged
+            .as_file()
+            .sync_all()
+            .map_err(io_error("sync outbound file", path))?;
+        staged
+            .persist(path)
+            .map_err(|error| io_error("publish outbound file", path)(error.error))?;
+        #[cfg(unix)]
+        File::open(parent)
+            .and_then(|directory| directory.sync_all())
+            .map_err(io_error("sync spool directory", parent))?;
+        Ok(())
     }
 
     /// Removes the flag.

@@ -538,6 +538,15 @@ pub fn by_uid(conn: &Connection, area_id: AreaId, uid: u32) -> Result<Option<Mes
     )
 }
 
+/// Fetches a message by its database row ID.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if the query fails.
+pub fn by_id(conn: &Connection, id: i64) -> Result<Option<Message>> {
+    fetch(conn, "SELECT * FROM messages WHERE id = ?1", [id])
+}
+
 /// Resolves a last-read UID to that message or the closest surviving earlier UID.
 ///
 /// # Errors

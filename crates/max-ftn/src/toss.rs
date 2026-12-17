@@ -248,10 +248,28 @@ impl<'a> Tosser<'a> {
             return Err(Error::Recipient(header.destination.clone()));
         }
         let link = &header.origin;
-        let passwords = &self.config.passwords;
-        let mut expected = passwords.iter().rev().find(|(address, _)| address == link);
+        if let Some(secret) = Self::link_password(self.config, link)?
+            && !secret
+                .as_bytes()
+                .eq_ignore_ascii_case(header.password.as_bytes())
+        {
+            return Err(Error::Password(link.clone()));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn link_password(
+        config: &SquishConfig,
+        link: &FtnAddress,
+    ) -> Result<Option<packet::Password>, Error> {
+        let mut expected = config
+            .passwords
+            .iter()
+            .rev()
+            .find(|(address, _)| address == link);
         if expected.is_none() {
-            for entry in passwords
+            for entry in config
+                .passwords
                 .iter()
                 .rev()
                 .filter(|(address, _)| address.matches_aka(link))
@@ -265,20 +283,15 @@ impl<'a> Tosser<'a> {
                 }
             }
         }
-        if let Some((_, secret)) = expected {
-            let secret = Charset::Cp437
-                .encode(secret.as_str(), ControlMode::Text)
-                .ok()
-                .and_then(|bytes| packet::Password::new(&bytes).ok())
-                .ok_or_else(|| Error::PasswordConfig(link.clone()))?;
-            if !secret
-                .as_bytes()
-                .eq_ignore_ascii_case(header.password.as_bytes())
-            {
-                return Err(Error::Password(link.clone()));
-            }
-        }
-        Ok(())
+        expected
+            .map(|(_, secret)| {
+                Charset::Cp437
+                    .encode(secret.as_str(), ControlMode::Text)
+                    .ok()
+                    .and_then(|bytes| packet::Password::new(&bytes).ok())
+                    .ok_or_else(|| Error::PasswordConfig(link.clone()))
+            })
+            .transpose()
     }
 
     fn store_echo(
@@ -555,7 +568,7 @@ fn decode_message(message: &packet::Message, header: &packet::Header) -> Result<
     })
 }
 
-fn kludge_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn kludge_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     let (key, value) = line.split_at_checked(name.len())?;
     if !key.eq_ignore_ascii_case(name) {
         return None;

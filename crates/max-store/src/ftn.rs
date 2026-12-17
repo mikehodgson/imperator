@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-use crate::{Error, Result};
+use crate::{Error, Result, messages::Attributes};
 
 /// Records a packet inside its write transaction. Returns false if already committed.
 ///
@@ -189,7 +189,8 @@ pub fn queue_local_export(
 /// Returns a database error if the queue cannot be read.
 pub fn local_exports(conn: &Connection) -> Result<Vec<LocalExport>> {
     let mut statement = conn.prepare_cached(
-        "SELECT message_id, tag, netmail FROM ftn_local_exports ORDER BY message_id",
+        "SELECT message_id, tag, netmail FROM ftn_local_exports
+         WHERE exported = 0 ORDER BY message_id",
     )?;
     Ok(statement
         .query_map([], |row| {
@@ -204,6 +205,86 @@ pub fn local_exports(conn: &Connection) -> Result<Vec<LocalExport>> {
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// An echo awaiting export, either locally written or received from an uplink.
+#[derive(Debug)]
+pub struct PendingEcho {
+    /// Row ID of the message.
+    pub id: i64,
+    /// FTN tag.
+    pub tag: String,
+    /// Transport sender, if received over FTN.
+    pub received_from: Option<String>,
+}
+
+/// Lists local echo exports and accepted inbound echoes not yet fully forwarded.
+///
+/// # Errors
+///
+/// Returns a database error if the queue cannot be read.
+pub fn pending_echoes(conn: &Connection) -> Result<Vec<PendingEcho>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT message_id, tag, NULL FROM ftn_local_exports WHERE netmail = 0 AND exported = 0
+         UNION ALL
+         SELECT r.message_id, r.echo_tag, r.received_from FROM ftn_received_messages r
+            JOIN messages m ON m.id = r.message_id
+            WHERE r.echo_tag IS NOT NULL AND r.rejection IS NULL AND (m.attributes & ?1) = 0
+         ORDER BY message_id",
+    )?;
+    Ok(statement
+        .query_map([Attributes::SCANNED.bits()], |row| {
+            Ok(PendingEcho {
+                id: row.get(0)?,
+                tag: row.get(1)?,
+                received_from: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Returns the links for which an echo is already in the outbound spool.
+///
+/// # Errors
+///
+/// Returns a database error if the receipts cannot be read.
+pub fn echo_links(conn: &Connection, id: i64) -> Result<Vec<String>> {
+    let mut statement =
+        conn.prepare_cached("SELECT link FROM ftn_echo_links WHERE message_id = ?1")?;
+    Ok(statement
+        .query_map([id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Records a successfully queued echo delivery.
+///
+/// # Errors
+///
+/// Returns a database error if the receipt cannot be written.
+pub fn mark_echo_link(conn: &Connection, id: i64, link: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO ftn_echo_links (message_id, link) VALUES (?1, ?2)",
+        params![id, link],
+    )?;
+    Ok(())
+}
+
+/// Marks an echo completely scanned without discarding its toss-log notification.
+///
+/// # Errors
+///
+/// Returns a database error if the status cannot be written.
+pub fn finish_echo(tx: &Transaction<'_>, id: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE messages SET attributes = attributes | ?2 WHERE id = ?1",
+        params![id, Attributes::SCANNED.bits()],
+    )?;
+    tx.execute(
+        "UPDATE ftn_local_exports SET exported = 1 WHERE message_id = ?1",
+        [id],
+    )?;
+    tx.execute("DELETE FROM ftn_echo_links WHERE message_id = ?1", [id])?;
+    Ok(())
 }
 
 /// Gets the distinct tags not yet delivered to the configured legacy notification file.
