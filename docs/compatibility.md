@@ -1,6 +1,8 @@
-# v3 → v4 compatibility matrix
+# Maximus 3.02 → Imperator compatibility matrix
 
-This is the living record of how v4 treats every v3 artifact and feature. **Update it in the same PR as the code.** The final audit (M12-E03-S03) requires that no row is left as `TODO`.
+This is the living record of how Imperator treats every Maximus 3.02 artifact and feature. **Update it in the same PR as the code.** The final audit (M12-E03-S03) requires that no row is left as `TODO`.
+
+The M12-E04 product rename changes v4-facing names only. The Maximus 3.02 filenames, configuration keywords and meanings, formats, protocol values, path behavior, and imported data recorded here remain compatibility contracts. Tool names in existing rows describe the current pre-rename implementation and are updated by their M12-E04 stories.
 
 The status column uses these values:
 
