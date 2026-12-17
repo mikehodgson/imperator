@@ -355,6 +355,38 @@ Use a trusted/private connection or tunnel, or use an external BSO mailer
 if you need additional binkp features. See the
 [wire and spool reference](v3-reference/binkp.md).
 
+## Windows Service
+
+After initializing a board, run these commands from an elevated PowerShell:
+
+```powershell
+icacls.exe 'C:\ProgramData\Maximus\Board' /grant '*S-1-5-19:(OI)(CI)M'
+maxd service install --system 'C:\ProgramData\Maximus\Board'
+Start-Service Maximus
+Stop-Service Maximus
+maxd service uninstall
+```
+
+The service starts automatically on subsequent boots and runs as the
+low-privilege LocalService account. Grant it access to the board and any
+additional configured directories, not to the executable directory.
+Keep the executable and control files writable only by trusted operators
+and accounts that need access. For service status and stop, use Windows
+service tools. The protected Maximus admin pipe still only allows its
+owner and Local System; installing the service does not relax that ACL.
+
+The Application log uses the `Maximus` source. Stops run the same
+graceful shutdown as console mode; set `--grace` at installation to
+override the default 30 seconds. Removing the service preserves the
+board and the log source. Keep the executable available to render old
+Application events.
+
+To verify on a clean Windows machine, build `maxd` and `maxctl`, then
+run `.\scripts\TestWindowsService.ps1 -Bin .\target\debug` in an elevated
+PowerShell. It creates a disposable board at a path containing spaces,
+checks service transitions and event messages, removes the service, and
+verifies that the control file and database remain.
+
 ## Example
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings

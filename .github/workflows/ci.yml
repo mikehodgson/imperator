@@ -53,6 +53,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             cargo build --locked "${packages[@]}" --target x86_64-pc-windows-msvc \
               --config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]'
+            target/x86_64-pc-windows-msvc/debug/maxd.exe service --help
             python scripts/package_release.py target/x86_64-pc-windows-msvc/debug target/dist/maximus-windows.zip
           else
             cargo build --locked "${packages[@]}"
