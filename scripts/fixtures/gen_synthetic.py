@@ -475,7 +475,7 @@ class FileEntry:
 
 
 FILE_ENTRIES = [
-    FileEntry("MAXIMUS.ZIP", "Imperator BBS archive", 1_234_567, stamp(2002, 3, 1, 12, 0, 0),
+    FileEntry("MAXIMUS.ZIP", "Maximus BBS archive", 1_234_567, stamp(2002, 3, 1, 12, 0, 0),
               flag=FF_FILE | FF_DLCTR, times_dl=12, uploader="Sysop Mike"),
     FileEntry("README.TXT", "Read me first. Explains the synthetic area.", 2048,
               stamp(2001, 1, 5, 14, 2, 0), flag=FF_FILE | FF_NOTIME),
@@ -489,7 +489,7 @@ FILE_ENTRIES = [
 def files_bbs() -> bytes:
     lines = [
         "-- Synthetic file area \u2550\u2550\u2550",
-        "MAXIMUS.ZIP  [12] Imperator BBS archive",
+        "MAXIMUS.ZIP  [12] Maximus BBS archive",
         "README.TXT   /t Read me first.",
         "             | Explains the synthetic area.",
         "GONE.ZIP     Listed but missing from disk",

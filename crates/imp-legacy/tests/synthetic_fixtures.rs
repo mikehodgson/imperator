@@ -315,7 +315,7 @@ fn file_base_matches_reference_layout() {
     assert_eq!(cstr(recs[0], 0, 13), b"MAXIMUS.ZIP");
     assert_eq!(
         dmp_string(&dmp, usize_at(recs[0], 42)),
-        b"Imperator BBS archive"
+        b"Maximus BBS archive"
     );
     assert_eq!(dmp_string(&dmp, usize_at(recs[0], 38)), b"Sysop Mike");
     assert_eq!(u32_at(recs[0], 22), 12, "times_dl");

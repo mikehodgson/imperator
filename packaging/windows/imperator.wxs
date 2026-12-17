@@ -5,23 +5,22 @@
     <MediaTemplate EmbedCab="yes" />
 
     <Property Id="LEGACYPRM">
-      <DirectorySearch Id="SearchPrm" Path="[ProgramFiles64Folder]Maximus\Board">
+      <DirectorySearch Id="SearchPrm" Path="[ProgramFiles64Folder]Imperator\Board">
         <FileSearch Id="FindPrm" Name="max.prm" />
       </DirectorySearch>
     </Property>
     <Property Id="EXISTINGCTL">
-      <DirectorySearch Id="SearchCtl" Path="[ProgramFiles64Folder]Maximus\Board">
+      <DirectorySearch Id="SearchCtl" Path="[ProgramFiles64Folder]Imperator\Board">
         <FileSearch Id="FindCtl" Name="max.ctl" />
       </DirectorySearch>
     </Property>
     <Property Id="EXISTINGDB">
-      <DirectorySearch Id="SearchDb" Path="[ProgramFiles64Folder]Maximus\Board">
-        <FileSearch Id="FindDb" Name="Maximus.db" />
+      <DirectorySearch Id="SearchDb" Path="[ProgramFiles64Folder]Imperator\Board">
         <FileSearch Id="FindImperatorDb" Name="Imperator.db" />
       </DirectorySearch>
     </Property>
     <Launch Condition="Installed OR (NOT LEGACYPRM AND NOT EXISTINGCTL) OR (EXISTINGCTL AND EXISTINGDB)"
-            Message="An existing v3 board was found in the Maximus Board directory. No files were changed. Use the archive tools and impctl init --upgrade &lt;directory&gt; --dry-run to preview the upgrade." />
+            Message="An existing v3 board was found in the Imperator Board directory. No files were changed. Use the archive tools and impctl init --upgrade &lt;directory&gt; --dry-run to preview the upgrade." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="InstallDir" Name="Imperator">

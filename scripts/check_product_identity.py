@@ -60,7 +60,7 @@ OLD_ENVIRONMENT_VARIABLES = re.compile(r"\bMAXIMUS_[A-Z0-9_]+\b")
 LEGACY_TOOL_NAMES = re.compile(r"\b(?:maxfb|maxtoss)\b", re.IGNORECASE)
 REFERENCE_ONLY_PREFIXES = ("docs/v3-reference/", "tests/fixtures/v3/")
 CHECKER_PATH = "scripts/check_product_identity.py"
-REQUIRED_COMPATIBILITY_ENTRIES = ("max.ctl", "MAXIMUS", "maxfb", "maxtoss", "Maximus.db")
+REQUIRED_COMPATIBILITY_ENTRIES = ("max.ctl", "MAXIMUS", "maxfb", "maxtoss")
 
 
 def findings_for(path: str, text: str) -> list[str]:

@@ -23,10 +23,8 @@ product branding.
 | `MAXIMUS` in QWK packet IDs and `MAXIMUS.QWK` / `MAXIMUS.REP` | These are legacy packet identifiers and filenames consumed by QWK clients. |
 | `Family::Maximus`, Maximus language IDs, and the Maximus MECCA/MEX family | These values select v3 display, language, and script behavior when interpreting existing artifacts. |
 | `maxfb` and `maxtoss` utility subcommands | Existing sysop scripts and scheduled jobs use these legacy utility command names; the owning executable is `imp-tools`. |
-| `Maximus 3.01` / `3.02` names and `MAXIMUS.*` fixture records | They accurately identify the historical release, provenance, or test data used to verify v3 import and format compatibility. |
+| `Maximus 3.01` / `3.02` names and `MAXIMUS.*` fixture records | They accurately identify the historical release, provenance, or synthetic v3 test data used to verify import and format compatibility. |
 | `MAXIMUS` in the DOSBox v3 lab | The authentic v3 executable reads this environment variable to locate its compiled configuration; it is confined to the compatibility lab. |
-| `%ProgramFiles%\Maximus\Board` and `/var/lib/maximus` | Install checks inspect legacy locations without moving or modifying an existing board. The latter also detects boards from earlier v4 packages. |
-| `Maximus.db` and its SQLite sidecars | Upgrade checks reserve this pre-rebrand database name to avoid overwriting a database from an earlier v4 installation. New systems use `Imperator.db`. |
 
 The status column uses these values:
 

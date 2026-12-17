@@ -238,10 +238,6 @@ fn ensure_no_upgrade_outputs(files: &[PathBuf]) -> Result<()> {
     for name in [
         BACKUP,
         DATABASE,
-        "Maximus.db",
-        "Maximus.db-wal",
-        "Maximus.db-shm",
-        "Maximus.db-journal",
         "Imperator.db-wal",
         "Imperator.db-shm",
         "Imperator.db-journal",

@@ -379,9 +379,7 @@ arguments. Stop the service before changing a password this way.
 The starter listeners bind only to loopback. Edit the board's `max.ctl` to
 choose different addresses, then start with `Start-Service Imperator` or
 `sudo systemctl enable --now imperator.service`. A native install over a board
-containing v3 `max.ctl` or `max.prm` refuses to overwrite it. Linux package
-checks the former `/var/lib/maximus` location as well as `/var/lib/imperator`
-so an existing v3 board is detected without moving it. Use the archive
+containing v3 `max.ctl` or `max.prm` refuses to overwrite it. Use the archive
 tools to run `impctl init --upgrade <board> --dry-run` first. The packages
 only inspect the destination; boards in other directories are untouched.
 Uninstall removes the binaries and service registration, not the board,

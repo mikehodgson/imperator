@@ -19,7 +19,6 @@ from package_release import ROOT, SUFFIX, verify_board
 WINDOWS = os.name == "nt"
 BIN = Path(os.environ["ProgramFiles"]) / "Imperator" if WINDOWS else Path("/usr/bin")
 BOARD = BIN / "Board" if WINDOWS else Path("/var/lib/imperator")
-LEGACY_BOARD = Path(os.environ["ProgramFiles"]) / "Maximus" / "Board" if WINDOWS else Path("/var/lib/maximus")
 TELNET_PORT = 2323
 SSH_PORT = 2222
 CALLER = "PackageSmoke"
@@ -240,17 +239,16 @@ def test_install(package, work):
         assert not Path("/usr/lib/systemd/system/imperator.service").exists()
     verify_preserved()
 
-    if LEGACY_BOARD.exists():
-        raise RuntimeError(f"refusing to test v3 detection over existing data at {LEGACY_BOARD}")
-    LEGACY_BOARD.mkdir(parents=True)
-    legacy = LEGACY_BOARD / "max.ctl"
+    shutil.rmtree(BOARD)
+    BOARD.mkdir(parents=True)
+    legacy = BOARD / "max.ctl"
     shutil.copyfile(ROOT / "tests" / "fixtures" / "v3" / "system" / "max.ctl", legacy)
     original = legacy.read_bytes()
     result = subprocess.run(install, capture_output=True, text=True, timeout=120)
     diagnostic = installer_log() if WINDOWS else result.stderr
     assert result.returncode != 0 and "init --upgrade" in diagnostic and "--dry-run" in diagnostic, diagnostic
-    assert legacy.read_bytes() == original and not (LEGACY_BOARD / "Imperator.db").exists()
-    shutil.rmtree(LEGACY_BOARD)
+    assert legacy.read_bytes() == original and not (BOARD / "Imperator.db").exists()
+    shutil.rmtree(BOARD)
     print(f"Verified fresh install, calling sessions, uninstall and v3 detection: {package.name}")
 
 
