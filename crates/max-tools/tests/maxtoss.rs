@@ -101,6 +101,28 @@ const SQUISH: &str = "Address 2:244/2\nNetFile inbound\nOutbound spool\nSecure\n
      Password 2:244/1 PeerKey\nEchoArea TEST echo 2:244/1 2:244/4\nNetArea NETMAIL netmail\n";
 
 #[test]
+fn scan_uses_edited_subscriptions_and_does_not_restore_removed_links() {
+    use max_store::ftn_links::{self, Link};
+    let site = Site::new(SQUISH, " AreaFix Enable On\n");
+    fs::write(site.at("inbound").join("parent.pkt"), inbox_echo()).unwrap();
+    site.run("in");
+    let db = site.db();
+    db.write(|tx| {
+        ftn_links::subscribe(tx, "TEST", &address("2:244/4"), false)?;
+        let mut link = Link::new(address("2:244/7"));
+        link.flavour = Flavour::Crash;
+        ftn_links::put(tx, &link)?;
+        ftn_links::subscribe(tx, "TEST", &link.address, true)?;
+        Ok(())
+    })
+    .unwrap();
+    site.run("out");
+    assert!(site.at("spool").join("00f40007.clo").is_file());
+    assert!(!site.at("spool").join("00f40004.flo").exists());
+    assert!(db.read(ftn::pending_echoes).unwrap().is_empty());
+}
+
+#[test]
 fn cli_reports_partial_input_failures_and_completes_squash_and_link() {
     let site = Site::new(SQUISH, "");
     let inbox = site.at("inbound");

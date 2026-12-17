@@ -74,10 +74,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0018_ftn_routed",
         include_str!("../migrations/0018_ftn_routed.sql"),
     ),
+    (
+        "0019_ftn_links",
+        include_str!("../migrations/0019_ftn_links.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 18;
+pub const SCHEMA_VERSION: u32 = 19;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

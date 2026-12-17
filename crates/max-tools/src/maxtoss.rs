@@ -57,6 +57,13 @@ pub(super) fn run(options: &Options) -> Result<()> {
         fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     }
     let db = Database::open(&location).with_context(|| format!("open {}", location.display()))?;
+    if settings.v4.areafix.enabled {
+        ensure!(
+            !squish.addresses.is_empty(),
+            "configure Address in squish.cfg"
+        );
+        max_ftn::areafix::seed(&db, &squish)?;
+    }
     tokio::runtime::Builder::new_current_thread().enable_all().build()?
         .block_on(async {
             match options.job {

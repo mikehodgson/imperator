@@ -1529,6 +1529,7 @@ dependencies = [
  "max-config",
  "max-core",
  "max-display",
+ "max-ftn",
  "max-import",
  "max-legacy",
  "max-mex",

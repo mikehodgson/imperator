@@ -15,6 +15,7 @@ use max_admin::{
 use max_config::system_resolver;
 use max_config::{ConfigCheck, MaxCtlSettings, Severity, SystemConfig};
 
+mod areafix;
 mod install;
 mod user_keys;
 
@@ -38,6 +39,8 @@ enum Command {
     /// Manage registered public keys for a BBS account.
     #[command(subcommand)]
     UserKeys(user_keys::Command),
+    /// Manage local FTN links and echo subscriptions.
+    AreaFix(areafix::Options),
     /// Show server and node status.
     Status,
     /// List active nodes.
@@ -100,6 +103,10 @@ fn main() -> Result<ExitCode> {
             user_keys::run(&cli.system, command)?;
             Ok(ExitCode::SUCCESS)
         }
+        Command::AreaFix(options) => {
+            areafix::run(&cli.system, options)?;
+            Ok(ExitCode::SUCCESS)
+        }
         command => {
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
@@ -153,7 +160,11 @@ async fn run_admin(system: &Path, command: Command) -> Result<()> {
             message,
             grace_seconds: grace,
         },
-        Command::Config(_) | Command::Events | Command::Init(_) | Command::UserKeys(_) => {
+        Command::Config(_)
+        | Command::Events
+        | Command::Init(_)
+        | Command::UserKeys(_)
+        | Command::AreaFix(_) => {
             bail!("invalid admin command")
         }
     };

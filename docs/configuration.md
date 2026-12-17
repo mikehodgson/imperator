@@ -260,6 +260,27 @@ the exit code and stderr before rotating the inbox. See the
 [`maxtoss` reference](v3-reference/maxtoss.md) for exit codes and
 links to the mail-processing behavior.
 
+### AreaFix link administration
+
+`AreaFix Enable On` in `System Section` opts in to the robot and imports
+link state on the first `maxtoss` run. You can also import and edit the
+state explicitly with `maxctl area-fix`:
+
+```text
+maxctl --system max.ctl area-fix list
+maxctl --system max.ctl area-fix set 2:244/1 --groups LOCAL --robot-password
+maxctl --system max.ctl area-fix subscribe 2:244/1 TEST
+maxctl --system max.ctl area-fix subscribe 2:244/1 TEST --remove
+```
+
+The database becomes authoritative for echo recipients once initialized.
+The first import combines `EchoArea` and `AREAS.BBS` links and imports
+Squish `Password` as the **packet** password only. Set a separate robot
+password to grant remote subscription management. Password options
+prompt without echo and `list` reports only whether each is set.
+Protect the database, mail spool and their backups: they may hold
+FTN passwords. See the [link reference](v3-reference/areafix.md).
+
 ### Optional binkp mailer
 
 Add these v4 directives to `System Section` to exchange BSO mail without an

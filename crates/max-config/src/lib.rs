@@ -2,6 +2,7 @@
 
 mod access;
 mod archivers;
+pub mod areafix;
 mod areas;
 pub mod binkp;
 mod check;

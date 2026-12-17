@@ -16,7 +16,7 @@ use max_core::{
 };
 use max_paths::SysPath;
 use max_store::{
-    Database, ftn,
+    Database, ftn, ftn_links,
     messages::{self, Attributes, Message, MessageData},
 };
 use sha2::{Digest, Sha256};
@@ -294,12 +294,14 @@ impl<'a> Scanner<'a> {
         else {
             return Ok(());
         };
-        let area = self
+        let mut area = self
             .config
             .areas
             .iter()
             .find(|area| area.kind == AreaKind::Echo && area.tag.eq_ignore_ascii_case(&pending.tag))
+            .cloned()
             .ok_or_else(|| Error::Echo(pending.tag.clone()))?;
+        let flavours = self.echo_flavours(&mut area)?;
         let previous = pending
             .received_from
             .as_deref()
@@ -343,8 +345,14 @@ impl<'a> Scanner<'a> {
                 .send_echo(
                     &message,
                     EchoDelivery {
-                        area,
+                        area: &area,
                         link,
+                        flavour: area
+                            .links
+                            .iter()
+                            .position(|candidate| candidate == link)
+                            .and_then(|index| flavours.get(index).copied())
+                            .unwrap_or(bso::Flavour::Normal),
                         seen_scope,
                         seen: &seen,
                         path: &path,
@@ -370,6 +378,23 @@ impl<'a> Scanner<'a> {
             report.completed += 1;
         }
         Ok(())
+    }
+
+    fn echo_flavours(&self, area: &mut SquishArea) -> Result<Vec<bso::Flavour>, Error> {
+        Ok(self.db.read(|conn| {
+            if !ftn_links::initialized(conn)? {
+                return Ok(Vec::new());
+            }
+            area.links.clear();
+            let mut flavours = Vec::new();
+            for link in ftn_links::list(conn)? {
+                if ftn_links::subscribed(conn, &area.tag, &link.address)? {
+                    area.links.push(link.address);
+                    flavours.push(link.flavour);
+                }
+            }
+            Ok(flavours)
+        })?)
     }
 
     fn is_local(&self, link: &FtnAddress) -> bool {
@@ -422,6 +447,7 @@ impl<'a> Scanner<'a> {
         let EchoDelivery {
             area,
             link,
+            flavour,
             seen_scope,
             seen,
             path,
@@ -483,15 +509,8 @@ impl<'a> Scanner<'a> {
         let packet = self.packet(&area.primary, link, &message.data, payload)?;
         let destination = self.destination(link)?;
         let locked = destination.lock()?;
-        self.queue_bundle(
-            &locked,
-            bso::Flavour::Normal,
-            link,
-            day,
-            message.id,
-            packet.encode()?,
-        )
-        .await?;
+        self.queue_bundle(&locked, flavour, link, day, message.id, packet.encode()?)
+            .await?;
         self.db
             .write(|tx| ftn::mark_echo_link(tx, message.id, &link.to_string()))?;
         locked.release()?;
@@ -604,6 +623,7 @@ impl<'a> Scanner<'a> {
 struct EchoDelivery<'a> {
     area: &'a SquishArea,
     link: &'a FtnAddress,
+    flavour: bso::Flavour,
     seen_scope: &'a FtnAddress,
     seen: &'a [packet::NetNode],
     path: &'a [packet::NetNode],
