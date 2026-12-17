@@ -13,10 +13,10 @@ system with original menus, MECCA screens and help, RIP art, English language
 source, MEX source and compiled scripts, and starter areas in the familiar
 v3 layout. These defaults are bundled in `impctl` and require no v3 files.
 
-**Upgrading from v3** is an option. A sysop points v4 at an existing v3 system
+**Upgrading from Maximus v3** is an option. A sysop points Imperator at an existing Maximus v3 system
 directory, keeps their `.CTL` configuration, display files, menus, language
 files, and MEX scripts, and runs a one-time importer. The importer moves users,
-message areas, file areas, and statistics into v4's SQLite database.
+message areas, file areas, and statistics into Imperator's SQLite database.
 
 Callers get TTY, ANSI, AVATAR, and **RIPscrip** graphics, plus **256-colour and
 24-bit ANSI colour** and modern terminal extensions where the terminal supports
@@ -24,7 +24,7 @@ them.
 
 > Status: the starter system supports registration, sign-in, local messages,
 > file transfers, and chat. See the [roadmap](docs/roadmap.md) for the remaining
-> v3 compatibility and platform installer work.
+> Maximus v3 compatibility and platform installer work.
 
 ## Try the current server
 
@@ -104,14 +104,14 @@ for service and migration details.
 | [AGENTS.md](AGENTS.md) | Rules and workflow for AI agents and contributors |
 | [docs/requirements.md](docs/requirements.md) | Functional and non-functional requirements (`REQ-*` IDs) |
 | [docs/architecture.md](docs/architecture.md) | Crate layout, runtime model, storage, and key flows |
-| [docs/compatibility.md](docs/compatibility.md) | Every v3 artefact and how Imperator treats it |
+| [docs/compatibility.md](docs/compatibility.md) | Every Maximus v3 artefact and how Imperator treats it |
 | [docs/terminal.md](docs/terminal.md) | The terminal layer: video modes, colour, paging, capabilities, RIP, and extensions |
 | [docs/network.md](docs/network.md) | Network transports: Telnet, RLogin, SSH, nodes, bans, and `impd` |
 | [docs/dosbox-doors.md](docs/dosbox-doors.md) | Install and troubleshoot DOSBox-X doors using virtual COM or FOSSIL |
 | [docs/admin-protocol.md](docs/admin-protocol.md) | Local admin endpoint, protocol framing, permissions, and `impctl` commands |
 | [docs/migration-guide.md](docs/migration-guide.md) | Optional: guided upgrade with `impctl init --upgrade` or manual import with `imp-import` |
 | [docs/decisions/](docs/decisions/) | Architecture decision records (ADRs) |
-| [docs/v3-reference/](docs/v3-reference/) | Notes on v3 formats and behaviour, verified against fixtures |
+| [docs/v3-reference/](docs/v3-reference/) | Notes on Maximus v3 formats and behaviour, verified against fixtures |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones, epics, and stories (generated from `roadmap/*.toml` by `scripts/sync_issues.py`) |
 
 ## Layout
@@ -124,9 +124,6 @@ v4/
   scripts/         Tooling (roadmap -> GitHub issues sync)
   tests/fixtures/  v3 sample systems and golden files
 ```
-
-The original v3 source lives beside this repository in `../v3`. It is a
-read-only reference; see the clean-room rule in [AGENTS.md](AGENTS.md).
 
 ## License
 
