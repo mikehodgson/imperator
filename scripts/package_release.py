@@ -95,6 +95,8 @@ def package(bin_dir, destination):
             shutil.copy2(source, payload / name)
         for document in ("README.md", "LICENSE"):
             shutil.copy2(ROOT / document, payload / document)
+        if os.name != "nt":
+            shutil.copy2(ROOT / "packaging" / "systemd" / "maximus.service", payload)
         archive = Path(shutil.make_archive(stage / "maximus", format_name, root_dir=payload))
         with TemporaryDirectory(prefix="maximus-release-") as work_dir:
             smoke_test(archive, Path(work_dir))

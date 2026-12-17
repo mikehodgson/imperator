@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]*", "dry-run-v[0-9]*"]
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    name: Archive (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            archive: tar.gz
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_INCREMENTAL: 0
+      TARGET: ${{ matrix.target }}
+      ARCHIVE: ${{ matrix.archive }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: rustup target add ${{ matrix.target }}
+      - name: Install musl C toolchain
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Test, build and verify the archive
+        shell: bash
+        run: |
+          options=(--target "$TARGET" --locked)
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            options+=(--config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]')
+          elif [[ "$TARGET" == *-musl ]]; then
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+          fi
+          cargo test --workspace --all-features "${options[@]}"
+          cargo build --release -p maxctl -p maxd -p max-import -p max-tools -p maxcon "${options[@]}"
+          python scripts/package_release.py "target/$TARGET/release" "dist/maximus-$TARGET.$ARCHIVE"
+          (cd dist && sha256sum "maximus-$TARGET.$ARCHIVE" > "$TARGET.sha256")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maximus-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    if: startsWith(github.ref_name, 'v')
+    needs: archive
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: maximus-*
+          path: dist
+          merge-multiple: true
+      - name: Publish verified packages and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          cat ./*.sha256 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes --title "Maximus $GITHUB_REF_NAME" SHA256SUMS maximus-*

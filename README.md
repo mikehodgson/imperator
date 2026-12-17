@@ -63,7 +63,11 @@ screen and MEX script with `max-tools`, and starts and stops the packaged
 server. It writes the named archive only after those checks pass. To use it,
 extract the archive and run `maxctl init` with a separate system directory.
 The archives do not include test fixtures, v3 files, or a pre-created board.
-Tag publishing and platform installers are tracked in [M12](docs/roadmap.md#m12-hardening-and-release).
+Tags such as `v4.0.0` run the test suite and archive smoke test on Windows
+x64 (MSVC) and Linux x86-64 (GNU and musl). Once all builds pass, the release
+workflow publishes the archives and a `SHA256SUMS` manifest. For a rehearsal,
+push a `dry-run-v4.0.0-<suffix>` tag instead: the same builds produce
+downloadable Actions artifacts and checksums without publishing a release.
 
 ## Documents
 
