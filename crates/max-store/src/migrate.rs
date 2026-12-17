@@ -66,10 +66,18 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0016_ftn_local_export",
         include_str!("../migrations/0016_ftn_local_export.sql"),
     ),
+    (
+        "0017_ftn_scanning",
+        include_str!("../migrations/0017_ftn_scanning.sql"),
+    ),
+    (
+        "0018_ftn_routed",
+        include_str!("../migrations/0018_ftn_routed.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 16;
+pub const SCHEMA_VERSION: u32 = 18;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 

@@ -538,6 +538,15 @@ pub fn by_uid(conn: &Connection, area_id: AreaId, uid: u32) -> Result<Option<Mes
     )
 }
 
+/// Fetches a message by its database row ID.
+///
+/// # Errors
+///
+/// Returns [`Error::Sqlite`] if the query fails.
+pub fn by_id(conn: &Connection, id: i64) -> Result<Option<Message>> {
+    fetch(conn, "SELECT * FROM messages WHERE id = ?1", [id])
+}
+
 /// Resolves a last-read UID to that message or the closest surviving earlier UID.
 ///
 /// # Errors
@@ -691,6 +700,60 @@ pub fn add_reply(conn: &Connection, area_id: AreaId, uid: u32, reply_uid: u32) -
          SELECT ?1, coalesce(max(position), -1) + 1, ?2
          FROM message_replies WHERE message_id = ?1",
         params![id, reply_uid],
+    )?;
+    Ok(())
+}
+
+/// Message identity and control fields needed to relink FTN reply chains.
+#[derive(Debug)]
+pub struct ReplyHeader {
+    /// Immutable area-local message ID.
+    pub uid: u32,
+    /// Existing parent link, if any.
+    pub parent: Option<u32>,
+    /// FTN control lines, without Ctrl-A prefixes.
+    pub kludges: String,
+}
+
+/// Reads reply-link metadata without loading message bodies or attachments.
+///
+/// # Errors
+///
+/// Returns a database error if the headers cannot be read.
+pub fn reply_headers(conn: &Connection, area: AreaId) -> Result<Vec<ReplyHeader>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT uid, reply_to_uid, kludges FROM messages WHERE area_id = ?1 ORDER BY uid",
+    )?;
+    Ok(statement
+        .query_map([area], |row| {
+            Ok(ReplyHeader {
+                uid: row.get(0)?,
+                parent: row.get(1)?,
+                kludges: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Sets a missing reply link and ensures the parent has the child in its reply list.
+///
+/// # Errors
+///
+/// Returns a database error if the relationship cannot be written.
+pub fn link_reply(tx: &Transaction<'_>, area: AreaId, child: u32, parent: u32) -> Result<()> {
+    if tx.execute(
+        "UPDATE messages SET reply_to_uid = ?3 WHERE area_id = ?1 AND uid = ?2 AND reply_to_uid IS NULL",
+        params![area, child, parent],
+    )? == 0 {
+        return Err(Error::NotFound("unlinked reply"));
+    }
+    let id = message_id(tx, area, parent)?.ok_or(Error::NotFound("reply parent"))?;
+    tx.execute(
+        "INSERT INTO message_replies (message_id, position, reply_uid)
+         SELECT ?1, coalesce(max(position), -1) + 1, ?2
+         FROM message_replies WHERE message_id = ?1
+         HAVING count(CASE WHEN reply_uid = ?2 THEN 1 END) = 0",
+        params![id, child],
     )?;
     Ok(())
 }

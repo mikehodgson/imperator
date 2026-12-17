@@ -454,7 +454,11 @@ impl Message {
     }
 }
 
-fn parse_route(name: &'static str, value: &[u8], out: &mut Vec<NetNode>) -> Result<(), Error> {
+pub(crate) fn parse_route(
+    name: &'static str,
+    value: &[u8],
+    out: &mut Vec<NetNode>,
+) -> Result<(), Error> {
     fn number(value: &[u8]) -> Option<u16> {
         if value.is_empty() || !value.iter().all(u8::is_ascii_digit) {
             return None;

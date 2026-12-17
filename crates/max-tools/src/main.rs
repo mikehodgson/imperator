@@ -8,6 +8,7 @@ use max_display::compiler::{SourceKind, compile};
 use max_paths::SysPath;
 
 mod maxfb;
+mod maxtoss;
 mod mex;
 mod transfer;
 
@@ -35,20 +36,19 @@ enum Command {
     /// Run a built-in file transfer over local binary stdin/stdout.
     Transfer(transfer::Options),
     /// Toss and scan FidoNet mail.
-    Maxtoss,
+    Maxtoss(maxtoss::Options),
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
     max_core::telemetry::init("info")?;
-    let name = match cli.command {
-        Command::Mecca { source, output } => return mecca(&source, output.as_deref()),
-        Command::Mex(options) => return mex::run(&options),
-        Command::Maxfb(options) => return maxfb::run(&options),
-        Command::Transfer(options) => return transfer::run(&options),
-        Command::Maxtoss => "maxtoss",
-    };
-    bail!("`max-tools {name}` is not implemented yet")
+    match cli.command {
+        Command::Mecca { source, output } => mecca(&source, output.as_deref()),
+        Command::Mex(options) => mex::run(&options),
+        Command::Maxfb(options) => maxfb::run(&options),
+        Command::Transfer(options) => transfer::run(&options),
+        Command::Maxtoss(options) => maxtoss::run(&options),
+    }
 }
 
 fn mecca(source: &Path, output: Option<&Path>) -> Result<()> {

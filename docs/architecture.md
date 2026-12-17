@@ -181,9 +181,10 @@ format and removes the file when the invocation ends.
 
 ## 9. FidoNet
 
-`maxtoss` mirrors Squish's verbs: `in` (toss), `out` (scan), `squash`
-(pack/bundle), `link`. It reads `squish.cfg`/`AREAS.BBS` plus `max.ctl`
-addresses, and operates on the same SQLite DB. It uses `BEGIN IMMEDIATE`
+`maxtoss` mirrors Squish's verbs: `in` (toss), `out` (scan and route),
+`squash` (netmail only), and `link` (reply chains). It reads FTN links
+and routing from `squish.cfg` and its sidecars, and uses `max.ctl` to
+locate the same SQLite DB as `maxd` and link areas. It uses `BEGIN IMMEDIATE`
 transactions so it can run while `maxd` is online. The event runner launches
 `max-tools maxtoss <in|out> --system <entry-control-file>` (or a compatible
 executable) under the daemon's account. This dispatch contract is implemented
@@ -191,8 +192,11 @@ in M8-E03. The inbound library authenticates batches and commits one packet
 at a time with its replay receipt, echo history, and any transit queue
 entries. Local echo and outbound netmail posts are queued in their message
 transaction instead. The optional `echotoss.log` is a post-commit
-notification for external tools. The CLI and outbound scanning/routing are
-implemented separately in M11-E03.
+notification for external tools. The outbound worker serializes its passes
+per database, uses BSO `.bsy` flags with external mailers, and records
+success after publishing. A retry recognizes a delivery still in the
+spool; if a mailer consumes it before the database commit, delivery is
+at least once rather than exactly once.
 
 ## 10. Testing
 

@@ -1,0 +1,342 @@
+//! Real CLI, shared database, and scheduled mail jobs.
+#![allow(clippy::unwrap_used)]
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+    time::Duration,
+};
+
+use max_core::ftn_address::FtnAddress;
+use max_ftn::{
+    bso::{self, AfterSend, Destination, Flavour},
+    packet::{Header, Kind, Message, NetNode, Packet, Password},
+};
+use max_paths::SysPath;
+use max_store::{
+    Database,
+    ftn::{self, ExportKind, NetmailDelivery},
+    messages::{self, Attributes, MessageData},
+};
+
+const CLI: &str = env!("CARGO_BIN_EXE_max-tools");
+
+struct Site(tempfile::TempDir);
+
+impl Site {
+    fn new(squish: &str, events: &str) -> Self {
+        let site = Self(tempfile::tempdir().unwrap());
+        fs::write(
+            site.at("max.ctl"),
+            format!(
+                "System Section\n Name Test BBS\n Listen Telnet 127.0.0.1:0\n \
+             Path Database data/mail.db\n{events}End System Section\n\
+             MsgArea discussion\n Style EchoMail\n Tag TEST\nEnd MsgArea\n",
+            ),
+        )
+        .unwrap();
+        fs::write(site.at("squish.cfg"), squish).unwrap();
+        for dir in ["data", "inbound"] {
+            fs::create_dir(site.at(dir)).unwrap();
+        }
+        site
+    }
+
+    fn at(&self, path: impl AsRef<Path>) -> PathBuf {
+        self.0.path().join(path)
+    }
+
+    fn db(&self) -> Database {
+        Database::open(self.at("data").join("mail.db")).unwrap()
+    }
+
+    fn cli(&self, command: &str) -> Output {
+        Command::new(CLI)
+            .args(["maxtoss", command, "--system"])
+            .arg(self.at("max.ctl"))
+            .env("MAX_LOG", "info")
+            .output()
+            .unwrap()
+    }
+
+    fn run(&self, command: &str) -> String {
+        let result = self.cli(command);
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(result.status.success(), "{command}: {stderr}");
+        stderr
+    }
+}
+
+fn address(raw: &str) -> FtnAddress {
+    FtnAddress::parse(raw).unwrap()
+}
+
+fn inbox_echo() -> Vec<u8> {
+    Packet {
+        header: Header {
+            kind: Kind::Type2Plus,
+            origin: address("2:244/1"),
+            destination: address("2:244/2"),
+            password: Password::new(b"PeerKey").unwrap(),
+            timestamp: Some([2026, 0, 3, 10, 0, 0]),
+            product: 0,
+            revision: [0; 2],
+        },
+        messages: vec![Message {
+            origin: NetNode { net: 244, node: 1 },
+            destination: NetNode { net: 244, node: 2 },
+            attributes: 0,
+            cost: 0,
+            date: *b"02 Jan 26  03:04:05",
+            to: b"All".to_vec(),
+            from: b"Remote writer".to_vec(),
+            subject: b"Parent".to_vec(),
+            text: b"AREA:TEST\r\x01MSGID: 2:244/1 0000abcd\rACCEPTED\rSEEN-BY: 244/1\r\x01PATH: 244/1\r".to_vec(),
+        }],
+    }.encode().unwrap()
+}
+
+const SQUISH: &str = "Address 2:244/2\nNetFile inbound\nOutbound spool\nSecure\n\
+     Password 2:244/1 PeerKey\nEchoArea TEST echo 2:244/1 2:244/4\nNetArea NETMAIL netmail\n";
+
+#[test]
+fn cli_reports_partial_input_failures_and_completes_squash_and_link() {
+    let site = Site::new(SQUISH, "");
+    let inbox = site.at("inbound");
+    fs::write(inbox.join("parent.pkt"), inbox_echo()).unwrap();
+    fs::write(inbox.join("broken.pkt"), b"broken").unwrap();
+    assert_eq!(site.cli("not-a-verb").status.code(), Some(2));
+    let failed = site.cli("in");
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("broken.pkt"));
+    assert!(inbox.join("parent.pkt").is_file() && inbox.join("broken.pkt").is_file());
+    fs::remove_file(inbox.join("broken.pkt")).unwrap();
+    assert!(site.run("in").contains("replayed_packets: 1"));
+    let db = site.db();
+    let area = db
+        .write(|tx| {
+            let area = messages::area_by_tag(tx, "discussion")?.unwrap().id;
+            messages::append(
+                tx,
+                area,
+                &MessageData {
+                    subject: "Reply".into(),
+                    kludges: vec!["REPLY: 2:244/1   0000ABCD".into()],
+                    ..MessageData::default()
+                },
+            )?;
+            messages::append(
+                tx,
+                area,
+                &MessageData {
+                    kludges: vec!["MSGID: SELF".into(), "REPLY: SELF".into()],
+                    ..MessageData::default()
+                },
+            )?;
+            let net = messages::ensure_area(tx, "NETMAIL")?;
+            let msg = messages::append(
+                tx,
+                net,
+                &MessageData {
+                    orig: Some(address("2:244/2")),
+                    dest: Some(address("2:244/3")),
+                    from_name: "Sysop".into(),
+                    to_name: "Friend".into(),
+                    body: "A private note".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            ftn::queue_local_export(tx, msg.id, "NETMAIL", ExportKind::Netmail)?;
+            Ok(area)
+        })
+        .unwrap();
+    site.run("link");
+    site.run("link");
+    db.read(|conn| {
+        assert_eq!(messages::by_uid(conn, area, 1)?.unwrap().data.replies, [2]);
+        assert_eq!(
+            messages::by_uid(conn, area, 2)?.unwrap().data.reply_to_uid,
+            Some(1)
+        );
+        assert_eq!(
+            messages::by_uid(conn, area, 3)?.unwrap().data.reply_to_uid,
+            None
+        );
+        Ok(())
+    })
+    .unwrap();
+    site.run("squash");
+    assert!(site.at("spool").join("00f40003.out").is_file());
+    assert!(!site.at("spool").join("00f40004.flo").exists());
+    site.run("out");
+    assert!(site.at("spool").join("00f40004.flo").is_file());
+}
+
+#[tokio::test]
+async fn daemon_event_invokes_the_actual_tosser_and_scanner() {
+    let name = format!("max-tools{}", std::env::consts::EXE_SUFFIX);
+    let site = Site::new(
+        SQUISH,
+        &format!(
+            " Event Action 20 inbound shared maxtoss in {name}\n\
+         Event Action 30 outbound shared maxtoss out {name}\n",
+        ),
+    );
+    fs::copy(CLI, site.at(&name)).unwrap();
+    fs::write(
+        site.at("events00.bbs"),
+        "Event All 00:00 24:00 exit=20\nEvent All 00:00 24:00 exit=30\n",
+    )
+    .unwrap();
+    fs::write(site.at("inbound").join("scheduled.pkt"), inbox_echo()).unwrap();
+    let daemon = maxd::Daemon::start(&site.at("max.ctl")).await.unwrap();
+    let forwarded = site.at("spool").join("00f40004.flo");
+    let completed = tokio::time::timeout(Duration::from_secs(15), async {
+        while !forwarded.is_file()
+            || !daemon
+                .database()
+                .read(ftn::pending_echoes)
+                .unwrap()
+                .is_empty()
+        {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await;
+    daemon
+        .shutdown("test complete", Duration::from_secs(2))
+        .await;
+    completed.unwrap();
+    site.db()
+        .read(|conn| {
+            let area = messages::area_by_tag(conn, "discussion")?.unwrap();
+            let message = messages::by_uid(conn, area.id, 1)?.unwrap();
+            assert_eq!(message.data.body, "ACCEPTED\r");
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn post_exchange(site: &Site, orig: &str, dest: &str, subject: &str, reply: Option<u32>) {
+    site.db()
+        .write(|tx| {
+            let echo = messages::ensure_area(tx, "discussion")?;
+            let net = messages::ensure_area(tx, "NETMAIL")?;
+            let mut data = MessageData {
+                from_name: "Sysop".into(),
+                to_name: "All".into(),
+                subject: subject.into(),
+                orig: Some(address(orig)),
+                body: format!("{subject} with caf\u{e9}.\r"),
+                reply_to_uid: reply,
+                ..MessageData::default()
+            };
+            let msg = messages::append(tx, echo, &data)?;
+            ftn::queue_local_export(tx, msg.id, "TEST", ExportKind::Echo)?;
+            data.dest = Some(address(dest));
+            data.to_name = "Other sysop".into();
+            data.body = format!("Private: {subject}.\r");
+            data.attributes = Attributes::PRIVATE;
+            data.reply_to_uid = None;
+            let msg = messages::append(tx, net, &data)?;
+            ftn::queue_local_export(tx, msg.id, "NETMAIL", ExportKind::Netmail)
+        })
+        .unwrap();
+}
+
+fn deliver_spool(source: &Site, receiver: &Site, hop: &str, flavour: Flavour) {
+    let paths = SysPath::new(source.0.path()).unwrap();
+    let dest = Destination::new(&paths, "spool", 2, &address(hop)).unwrap();
+    let busy = dest.lock().unwrap();
+    let flow = dest.flow(Flavour::Normal).unwrap();
+    let entries = bso::parse_flow(&fs::read_to_string(&flow).unwrap()).unwrap();
+    assert_eq!(entries.len(), 1, "one echo and no bounce");
+    for entry in entries {
+        assert_eq!(entry.after_send, AfterSend::Delete);
+        let archive = paths.resolve_existing(&entry.path).unwrap();
+        let inbound = receiver.at("inbound").join(archive.file_name().unwrap());
+        fs::copy(&archive, inbound).unwrap();
+        fs::remove_file(archive).unwrap();
+    }
+    let queue = dest.packet(flavour).unwrap();
+    let pkt = Packet::decode(&fs::read(&queue).unwrap()).unwrap();
+    assert_eq!(pkt.header.destination, address(hop));
+    assert_eq!(pkt.messages.len(), 1);
+    fs::copy(&queue, receiver.at("inbound").join("direct.pkt")).unwrap();
+    fs::remove_file(queue).unwrap();
+    fs::remove_file(flow).unwrap();
+    busy.release().unwrap();
+}
+
+fn exchanged_mail(site: &Site, uid: u32, orig: &str, dest: &str, subject: &str) -> MessageData {
+    site.db()
+        .read(|conn| {
+            let area = messages::area_by_tag(conn, "NETMAIL")?.unwrap();
+            let message = messages::by_uid(conn, area.id, uid)?.unwrap();
+            assert_eq!(message.data.orig, Some(address(orig)));
+            assert_eq!(message.data.dest, Some(address(dest)));
+            assert_eq!(message.data.body, format!("Private: {subject}.\r"));
+            assert_eq!(message.data.attributes, Attributes::PRIVATE);
+            assert_eq!(
+                ftn::netmail_delivery(conn, message.id)?,
+                Some(NetmailDelivery::Local)
+            );
+            let area = messages::area_by_tag(conn, "discussion")?.unwrap();
+            let echo = messages::by_uid(conn, area.id, uid)?.unwrap().data;
+            assert_eq!(echo.subject, subject);
+            assert!(
+                echo.body
+                    .starts_with(&format!("{subject} with caf\u{e9}.\r"))
+            );
+            assert_eq!(echo.seen_by, ["244/1 244/2"]);
+            Ok(echo)
+        })
+        .unwrap()
+}
+
+#[test]
+fn two_sites_exchange_echomail_replies_and_netmail_through_bso() {
+    let first = Site::new(
+        "Address 2:244/1\nNetFile inbound\nOutbound spool\nSecure\n\
+                 Password 2:244/2 Shared\nEchoArea TEST echo 2:244/2\nNetArea NETMAIL netmail\n\
+                 Route Hold NoArc 2:244/2 2:244/9.3\n",
+        "",
+    );
+    let second = Site::new(
+        "Address 2:244/2 2:244/9.3\nNetFile inbound\nOutbound spool\nSecure\n\
+                 Password 2:244/1 Shared\nEchoArea TEST echo 2:244/1\nNetArea NETMAIL netmail\n\
+                 Send Direct NoArc 2:244/1\n",
+        "",
+    );
+    post_exchange(&first, "2:244/1", "2:244/9.3", "First post", None);
+    first.run("out");
+    deliver_spool(&first, &second, "2:244/2", Flavour::Hold);
+    assert!(second.run("in").contains("accepted: 2"));
+    let sent = exchanged_mail(&second, 1, "2:244/1", "2:244/9.3", "First post");
+    assert_eq!(sent.path, ["244/1"]);
+    assert!(sent.kludges[0].starts_with("MSGID: 2:244/1 "));
+
+    post_exchange(&second, "2:244/2", "2:244/1", "Second replies", Some(1));
+    second.run("out");
+    deliver_spool(&second, &first, "2:244/1", Flavour::Direct);
+    assert!(first.run("in").contains("accepted: 2"));
+    first.run("link");
+    let reply = exchanged_mail(&first, 2, "2:244/2", "2:244/1", "Second replies");
+    assert_eq!(reply.path, ["244/2"]);
+    assert_eq!(reply.reply_to_uid, Some(1));
+    assert!(
+        reply
+            .kludges
+            .contains(&sent.kludges[0].replace("MSGID:", "REPLY:"))
+    );
+
+    assert!(first.run("in").contains("replayed_packets: 2"));
+    assert!(first.run("out").contains("deliveries=0"));
+    assert!(!first.at("spool").join("00f40002.flo").exists());
+    assert!(!first.at("spool").join("00f40002.hut").exists());
+    assert_eq!(
+        first.db().read(ftn::pending_netmail).unwrap(),
+        Vec::<i64>::new()
+    );
+}

@@ -31,8 +31,10 @@ tags. Passthrough echoes do not need a local area.
 `ROUTE.CFG` separates routing from site configuration. Read `Send`,
 `Route`, and `HostRoute` with flavour, optional `File`/`NoArc` modifiers,
 a hub (for `Route` and `HostRoute`), and destination masks. `Express`
-means `Crash`; `Except` introduces excluded patterns. The parser preserves
-rule order but does not execute rules. Other statements (including DOS
+means `Crash`; `Except` introduces excluded patterns. These rules (and
+`GateRoute`/`ZoneGate`) can also be declared inline. The outbound mail
+job [uses them in source order](ftn-routing.md), with sidecar rules after
+the main file. Other statements (including DOS
 commands and routing macros) are not executed or expanded; unsupported
 directives and area options produce source-located warnings.
 
