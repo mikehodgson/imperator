@@ -248,6 +248,21 @@ const EMPTY_ADDRESS: FtnAddress = FtnAddress {
 };
 
 impl SquishConfig {
+    /// Finds the outbound base for a zone using the same rules as the tosser.
+    pub fn outbound_for(&self, zone: u16) -> Option<(&Outbound, u16)> {
+        let primary = self.addresses.first()?.zone;
+        let for_zone = |zone| {
+            self.outbound
+                .iter()
+                .rev()
+                .find(|base| base.zone.unwrap_or(primary) == zone)
+        };
+        let base = for_zone(zone)
+            .or_else(|| for_zone(primary))
+            .or_else(|| self.outbound.first())?;
+        Some((base, base.zone.unwrap_or(primary)))
+    }
+
     /// Resolves and reads `squish.cfg` and its optional area and route sidecars.
     ///
     /// # Errors

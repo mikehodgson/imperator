@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
+use max_config::{MaxCtlSettings, SystemConfig, system_resolver};
+use max_core::ftn_address::FtnAddress;
 use max_display::compiler::{SourceKind, compile};
+use max_ftn::binkp::Mailer;
 use max_paths::SysPath;
 
 mod maxfb;
@@ -37,6 +40,14 @@ enum Command {
     Transfer(transfer::Options),
     /// Toss and scan FidoNet mail.
     Maxtoss(maxtoss::Options),
+    /// Exchange queued mail with a configured binkp peer.
+    Binkp {
+        /// The configured FTN address to call.
+        peer: FtnAddress,
+        /// System directory or entry control file.
+        #[arg(long, default_value = ".")]
+        system: PathBuf,
+    },
 }
 
 fn main() -> Result<()> {
@@ -48,6 +59,20 @@ fn main() -> Result<()> {
         Command::Maxfb(options) => maxfb::run(&options),
         Command::Transfer(options) => transfer::run(&options),
         Command::Maxtoss(options) => maxtoss::run(&options),
+        Command::Binkp { peer, system } => {
+            let (config, diagnostics) = SystemConfig::load(system).map_err(anyhow::Error::msg)?;
+            let settings = MaxCtlSettings::parse(&config).map_err(anyhow::Error::msg)?;
+            for diagnostic in diagnostics.iter().chain(&settings.diagnostics) {
+                tracing::warn!(%diagnostic, "binkp configuration diagnostic");
+            }
+            let paths = system_resolver(&config, Some(&settings))?;
+            let mailer = Mailer::load(paths, &settings.v4.binkp)?;
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(mailer.poll(&peer))?;
+            Ok(())
+        }
     }
 }
 

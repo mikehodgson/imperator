@@ -3,6 +3,7 @@
 mod access;
 mod archivers;
 mod areas;
+pub mod binkp;
 mod check;
 mod colors;
 pub mod doors;

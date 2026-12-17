@@ -1331,11 +1331,15 @@ dependencies = [
 name = "max-ftn"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "hmac",
  "jiff",
  "max-config",
  "max-core",
  "max-paths",
  "max-store",
+ "md-5",
+ "rand",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",

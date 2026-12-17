@@ -260,6 +260,46 @@ the exit code and stderr before rotating the inbox. See the
 [`maxtoss` reference](v3-reference/maxtoss.md) for exit codes and
 links to the mail-processing behavior.
 
+### Optional binkp mailer
+
+Add these v4 directives to `System Section` to exchange BSO mail without an
+external mailer:
+
+```text
+Binkp Listen 127.0.0.1:24554
+Binkp Peer 2:244/1@fidonet mail.example.net:24554 replace-with-a-unique-session-secret
+```
+
+`Binkp Listen <address:port|off>` defaults to off. `Binkp Peer` is repeatable;
+give each peer its full address and a separate, case-sensitive session
+password. Use `-` for the endpoint if the peer only calls you. Use `Binkp
+Squish <path>` to override `squish.cfg`. The mailer uses the Squish `Address`
+and `Outbound` entries and delivers to the first unrestricted `NetFile`
+directory. Use a dedicated, trusted inbound directory, and protect the
+control file containing the session passwords. Squish `Password` still
+controls packet authentication; it is not used to log in to binkp.
+
+Call a configured peer once with:
+
+```text
+max-tools binkp 2:244/1@fidonet --system max.ctl
+```
+
+Use a scheduler if you want regular polling. The mailer does not automatically
+toss inbound files or scan new messages: keep the `maxtoss` jobs above. Files
+the remote skips remain in the BSO; check the log for retained items.
+Inbound sessions are limited to eight at a time, with a two-minute inactivity
+timeout and a 15-minute total timeout. Transfers are limited to 64 MiB per
+file and 256 MiB inbound per call. An inbound filename collision never
+overwrites existing mail; move processed files out of the inbox before the
+next retry if different content arrived under the same name.
+
+CRAM-MD5 is required, not plaintext password authentication. It does not
+encrypt the exchange or authenticate the listener to the polling client.
+Use a trusted/private connection or tunnel, or use an external BSO mailer
+if you need additional binkp features. See the
+[wire and spool reference](v3-reference/binkp.md).
+
 ## Example
 
 The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings

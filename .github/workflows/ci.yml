@@ -60,7 +60,10 @@ jobs:
           fi
       - name: Install independent transfer peers
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y lrzsz openssh-client
+        run: sudo apt-get update && sudo apt-get install -y binkd lrzsz openssh-client
+      - name: binkp interoperability with binkd
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p max-tools --test binkp binkd_interoperability -- --ignored
       - name: OpenSSH SCP interoperability
         run: cargo test --locked -p maxd --test e2e openssh_scp -- --ignored
       - name: Xmodem and Ymodem interoperability

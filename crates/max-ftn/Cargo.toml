@@ -14,11 +14,15 @@ max-config.workspace = true
 max-core.workspace = true
 max-paths.workspace = true
 max-store.workspace = true
+hex.workspace = true
+hmac.workspace = true
 jiff.workspace = true
+md-5.workspace = true
+rand.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["process", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "time"] }
 tracing.workspace = true
 zip.workspace = true
 

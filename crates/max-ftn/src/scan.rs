@@ -498,29 +498,13 @@ impl<'a> Scanner<'a> {
         Ok(())
     }
 
-    fn destination(&self, link: &FtnAddress) -> Result<bso::Destination<'_>, Error> {
-        let primary = self.primary()?.zone;
-        let base = self
+    fn destination(&self, link: &FtnAddress) -> Result<bso::Destination, Error> {
+        self.primary()?;
+        let (base, zone) = self
             .config
-            .outbound
-            .iter()
-            .rev()
-            .find(|base| base.zone.unwrap_or(primary) == link.zone)
-            .or_else(|| {
-                self.config
-                    .outbound
-                    .iter()
-                    .rev()
-                    .find(|base| base.zone.unwrap_or(primary) == primary)
-            })
-            .or_else(|| self.config.outbound.first())
+            .outbound_for(link.zone)
             .ok_or_else(|| Error::NoOutbound(link.clone()))?;
-        Ok(bso::Destination::new(
-            self.paths,
-            &base.path,
-            base.zone.unwrap_or(primary),
-            link,
-        )?)
+        Ok(bso::Destination::new(self.paths, &base.path, zone, link)?)
     }
 
     fn packet(
@@ -560,7 +544,7 @@ impl<'a> Scanner<'a> {
 
     async fn queue_bundle(
         &self,
-        locked: &bso::Busy<'_>,
+        locked: &bso::Busy,
         flavour: bso::Flavour,
         link: &FtnAddress,
         day: Weekday,
