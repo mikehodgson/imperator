@@ -238,7 +238,7 @@ impl LoginDisplays {
                 .system
                 .name
                 .clone()
-                .unwrap_or_else(|| "Maximus".to_owned()),
+                .unwrap_or_else(|| "Imperator".to_owned()),
         })
     }
 

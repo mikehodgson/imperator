@@ -204,7 +204,7 @@ impl Menus {
                 .system
                 .name
                 .clone()
-                .unwrap_or_else(|| "Maximus".into()),
+                .unwrap_or_else(|| "Imperator".into()),
             sysop_name: settings.system.sysop.clone().unwrap_or_default(),
             access: evaluator,
             access_classes: access.classes.clone(),

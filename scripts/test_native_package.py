@@ -73,7 +73,7 @@ class Caller:
 def login(name, password, caller):
     caller.answer(b"Name: ", name)
     caller.answer(b"Password: ", password)
-    assert b"Maximus lobby:" in caller.wait(MENU)
+    assert b"Imperator lobby:" in caller.wait(MENU)
 
 
 def check_failed_login():
@@ -94,7 +94,7 @@ def check_callers(sysop_password):
         caller.answer(b"Name: ", CALLER)
         caller.answer(b"Last name: ", "")
         assert b"Account not found" in caller.answer(b"? [y/N] ", "y")
-        assert b"Create your Maximus account" in caller.answer(b"City or location: ", "Seattle")
+        assert b"Create your Imperator account" in caller.answer(b"City or location: ", "Seattle")
         assert b"A little about you" in caller.answer(b"Choose a password: ", password)
         caller.answer(b"Repeat the password: ", password)
         for prompt, choice in [(b"Video [", "TTY"), (b"Charset [", "UTF-8")]:

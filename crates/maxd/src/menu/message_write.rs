@@ -68,7 +68,11 @@ impl Settings {
         let mut settings = Self {
             addresses: Vec::new(),
             echo_toss_log: None,
-            system_name: ctl.system.name.clone().unwrap_or_else(|| "Maximus".into()),
+            system_name: ctl
+                .system
+                .name
+                .clone()
+                .unwrap_or_else(|| "Imperator".into()),
             editor_menu: "EDIT".into(),
             charset: ctl.v4.charset_default,
             upload_limit: 8192,

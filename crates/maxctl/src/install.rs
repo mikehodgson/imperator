@@ -150,10 +150,7 @@ pub(crate) fn run(options: Init) -> Result<()> {
         .as_deref()
         .context("missing installation directory")?;
     if keep_existing(directory, options.package)? {
-        println!(
-            "Keeping the existing Maximus system in {}",
-            directory.display()
-        );
+        println!("Keeping the existing system in {}", directory.display());
         return Ok(());
     }
 
@@ -162,7 +159,7 @@ pub(crate) fn run(options: Init) -> Result<()> {
         !interactive || io::stdin().is_terminal(),
         "use --non-interactive when standard input is not a terminal"
     );
-    let name = answer(options.name, interactive, "BBS name", "Maximus")?;
+    let name = answer(options.name, interactive, "BBS name", "Imperator")?;
     let sysop = answer(options.sysop, interactive, "Sysop name", "Sysop")?;
     let quoted_name = config_value(&name)?;
     let quoted_sysop = config_value(&sysop)?;
@@ -228,7 +225,7 @@ pub(crate) fn run(options: Init) -> Result<()> {
         &directory.join("max.ctl"),
         format!("\u{feff}{config}").as_bytes(),
     )?;
-    println!("Installed Maximus in {}", directory.display());
+    println!("Installed Imperator in {}", directory.display());
     Ok(())
 }
 

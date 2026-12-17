@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: MIT
-; Local account classes for a new Maximus v4 system.
+; Local account classes for a new Imperator system.
 Access Normal
     Level 30
 End Access

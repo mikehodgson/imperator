@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: MIT
-; Maximus v4 original starter configuration.
+; Imperator original starter configuration.
 System Section
     Name {name}
     Sysop {sysop}

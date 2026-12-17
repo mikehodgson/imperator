@@ -50,7 +50,15 @@ fn package_setup_preserves_legacy_and_initialized_boards() {
     assert_eq!(fs::read_to_string(&ctl).unwrap(), "legacy control file");
     assert!(!database.exists());
     fs::remove_file(&ctl).unwrap();
-    assert!(init().status.success());
+    let installed = init();
+    assert!(installed.status.success());
+    assert!(String::from_utf8_lossy(&installed.stdout).contains("Installed Imperator"));
+    let config = fs::read_to_string(&ctl).unwrap();
+    assert!(
+        config
+            .lines()
+            .any(|line| line.trim() == "Name \"Imperator\"")
+    );
 
     let secret = "local package sysop password";
     let mut reset = maxctl()
@@ -230,9 +238,9 @@ async fn check_menu_snapshots(daemon: &Daemon, secret: &str) {
             .await
             .unwrap();
         let screen = read_until(&mut caller, "Select an option: ").await;
-        let title = screen.find("Maximus lobby:").unwrap();
+        let title = screen.find("Imperator lobby:").unwrap();
         let start = if mode == "rip" {
-            screen.find("!|*|e|c0B|T0010Maximus lobby").unwrap()
+            screen.find("!|*|e|c0B|T0010Imperator lobby").unwrap()
         } else {
             screen[..title].rfind('\n').map_or(0, |i| i + 1)
         };
@@ -553,7 +561,7 @@ async fn check_signup_and_login(daemon: &Daemon) {
     assert!(application.contains("Account not found"));
     caller.write_all(b"y\r").await.unwrap();
     let city = read_until(&mut caller, "City or location: ").await;
-    assert!(city.contains("Create your Maximus account"));
+    assert!(city.contains("Create your Imperator account"));
     caller.write_all(b"Seattle\r").await.unwrap();
     let password = read_until(&mut caller, "Choose a password: ").await;
     assert!(password.contains("A little about you"));
@@ -588,7 +596,7 @@ async fn check_signup_and_login(daemon: &Daemon) {
     let signed_in = read_until(&mut caller, "Select an option: ").await;
     assert!(signed_in.contains("Welcome to "));
     assert!(!signed_in.contains(secret));
-    assert!(signed_in.contains("Maximus lobby:"));
+    assert!(signed_in.contains("Imperator lobby:"));
     assert!(!signed_in.contains("Operator desk"));
     caller.write_all(b"m\r").await.unwrap();
     let message = read_until(&mut caller, "Select an option: ").await;

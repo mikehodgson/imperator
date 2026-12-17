@@ -4,7 +4,7 @@ expression: "String::from_utf8_lossy(host.screen.raw()).into_owned()"
 ---
 !|*|e
 +--------------------------------------------------------------+
-|                         MAXIMUS                              |
+|                        IMPERATOR                             |
 +--------------------------------------------------------------+
 Name: Snapshot BBS
 Community BBS

@@ -22,7 +22,8 @@ headers. The stock menus refer to MEX by basename, for example `M\Class`
 for access-class information and `M\Stats` for statistics. The installed
 `.MNU` menus and `.LTF` language table are build products of SILT and MAID.
 v4 reads the menu and language sources directly, so it does not need to
-generate those two binary formats for its own installation.
+generate those two binary formats for its own installation. The Imperator
+starter screens are original content; they are not copies of v3 stock screens.
 
 The supplied `MISC\BAD_PWD.MEC` is a retry-exhaustion screen, not the
 `Uses BadLogon` file v3 presents on a later successful call. The v3

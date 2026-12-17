@@ -33,7 +33,7 @@ pub(super) async fn run(
         Err(error) => {
             tracing::debug!(%error, "legacy SCP transfer ended");
             let _ = stream
-                .write_all(format!("\x01Maximus: {error}\n").as_bytes())
+                .write_all(format!("\x01Imperator: {error}\n").as_bytes())
                 .await;
         }
     }

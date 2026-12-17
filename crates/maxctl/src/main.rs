@@ -31,7 +31,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create a fresh Maximus system or explicitly upgrade from v3.
+    /// Create a fresh Imperator system or explicitly upgrade from v3.
     Init(Box<install::Init>),
     /// Configuration tools.
     #[command(subcommand)]
@@ -196,7 +196,7 @@ async fn run_admin(system: &Path, command: Command) -> Result<()> {
             match response.result {
                 Ok(Reply::Status(status)) => {
                     println!(
-                        "Maximus v{} — up {}s — {} of {} nodes in use",
+                        "Imperator v{} — up {}s — {} of {} nodes in use",
                         status.version,
                         status.uptime_seconds,
                         status.nodes_in_use,

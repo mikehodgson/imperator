@@ -1294,7 +1294,11 @@ End Menu
     assert_eq!(nodes[0].peer, "-");
 
     client.write_all(b"v\r").await.unwrap();
-    read_until(&mut client, concat!("Maximus v", env!("CARGO_PKG_VERSION"))).await;
+    read_until(
+        &mut client,
+        concat!("Imperator v", env!("CARGO_PKG_VERSION")),
+    )
+    .await;
     client.write_all(b"g\ry").await.unwrap();
     read_until(&mut client, "Goodbye!").await;
     let log = daemon
@@ -2074,7 +2078,7 @@ End Menu
     read_until(&mut client, "Select an option: ").await;
     for (key, what) in [
         ("l", "Visible Caller"),
-        ("v", concat!("Maximus v", env!("CARGO_PKG_VERSION"))),
+        ("v", concat!("Imperator v", env!("CARGO_PKG_VERSION"))),
         ("s", "Calls: "),
         ("y", "The sysop is not available for paging."),
     ] {
@@ -5536,7 +5540,7 @@ async fn serves_the_logo_over_every_transport() {
     );
     let (mut telnet, telnet_text) = telnet;
     for (text, transport) in [(&telnet_text, "Telnet"), (&rlogin, "RLogin"), (&ssh, "SSH")] {
-        assert!(text.contains("Maximus v4"), "{text}");
+        assert!(text.contains("Imperator"), "{text}");
         assert!(text.contains("Test BBS"), "{text}");
         assert!(!text.contains("\x1b[!"), "RIP was not enabled in max.ctl");
         assert!(

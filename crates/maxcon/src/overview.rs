@@ -136,7 +136,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &State, selected: usize) {
         }
         frame.render_widget(
             Paragraph::new(format!(
-                "Maximus {} | up {}s | {}/{} nodes | {}",
+                "Imperator {} | up {}s | {}/{} nodes | {}",
                 clean(&status.version),
                 status.uptime_seconds,
                 status.nodes_in_use,

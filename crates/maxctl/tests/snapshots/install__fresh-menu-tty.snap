@@ -2,7 +2,7 @@
 source: crates/maxctl/tests/install.rs
 expression: snapshot
 ---
-Maximus lobby:
+Imperator lobby:
 M) Message desk             F) File desk
 C) Account settings         H) Chat and help
 O) Operator desk            U) Caller list

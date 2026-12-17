@@ -134,7 +134,12 @@ impl Daemon {
             ssh_server(v4, &resolver, &database)?
         };
 
-        let name: Arc<str> = settings.system.name.as_deref().unwrap_or("Maximus").into();
+        let name: Arc<str> = settings
+            .system
+            .name
+            .as_deref()
+            .unwrap_or("Imperator")
+            .into();
         let login =
             Arc::new(Login::new(&config, &settings, resolver.clone(), database.clone()).await?);
         let event_login = Arc::clone(&login);
@@ -1109,7 +1114,7 @@ fn logo(name: &str, node: u16, transport: Transport, capabilities: &Capabilities
         "TTY".to_owned()
     };
     format!(
-        "\r\n{title}Maximus v4 {version}{reset}\r\n{name}\r\n\r\n\
+        "\r\n{title}Imperator {version}{reset}\r\n{name}\r\n\r\n\
          You are on node {node}, connected by {transport}.\r\n\
          Terminal: {terminal}.\r\n",
         version = env!("CARGO_PKG_VERSION"),
@@ -1125,6 +1130,7 @@ mod tests {
     fn logo_names_the_node_and_transport() {
         let capabilities = Capabilities::default();
         let text = logo("Test BBS", 3, Transport::RLogin, &capabilities);
+        assert!(text.contains("Imperator"));
         assert!(text.contains("Test BBS"));
         assert!(text.contains("node 3, connected by RLogin"));
         assert!(text.contains("Terminal: TTY."));

@@ -102,7 +102,7 @@ impl Session<'_> {
                     displays,
                     StringId::SystemVersion,
                     &[Param::Text(env!("CARGO_PKG_VERSION"))],
-                    b"\r\nMaximus v%s\r\n",
+                    b"\r\nImperator v%s\r\n",
                 )
                 .await?;
             }

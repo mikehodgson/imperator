@@ -2,6 +2,10 @@
 
 This is the living record of how v4 treats every v3 artifact and feature. **Update it in the same PR as the code.** The final audit (M12-E03-S03) requires that no row is left as `TODO`.
 
+The original fresh-install screens identify the product as Imperator. Their
+branding does not change the Maximus 3.02 control-file names or formats used
+when operating an existing system.
+
 The status column uses these values:
 
 | Status | Meaning |

@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: MIT
 ; Starter menus offer only commands with runtime handlers.
 Menu MAIN
-    Title Maximus lobby
+    Title Imperator lobby
     OptionWidth 28
     HeaderFile Rip\Lobby RIP
     Link_Menu MESSAGE "" "M Message desk"
