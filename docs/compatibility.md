@@ -24,7 +24,7 @@ product branding.
 | `max.ctl`, `max.prm`, `max.mh`, and other v3 filenames and `.CTL` keywords | Existing v3 system directories must be read in place with their original filenames and syntax. |
 | `MAXIMUS` in QWK packet IDs and `MAXIMUS.QWK` / `MAXIMUS.REP` | These are legacy packet identifiers and filenames consumed by QWK clients. |
 | `Family::Maximus`, Maximus language IDs, and the Maximus MECCA/MEX family | These values select v3 display, language, and script behavior when interpreting existing artifacts. |
-| `maxfb` and `maxtoss` utility subcommands | Existing sysop scripts and scheduled jobs use these legacy utility command names; the owning executable is `imp-tools`. |
+| `maxfb` and `maxtoss` utility subcommands | Legacy aliases remain available for sysop scripts and scheduled jobs; the preferred commands are `imp-tools impfb` and `imp-tools imptoss`. |
 | `Maximus 3.01` / `3.02` names and `MAXIMUS.*` fixture records | They accurately identify the historical release, provenance, or synthetic v3 test data used to verify import and format compatibility. |
 | `MAXIMUS` in the DOSBox v3 lab | The authentic v3 executable reads this environment variable to locate its compiled configuration; it is confined to the compatibility lab. |
 

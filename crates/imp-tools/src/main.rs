@@ -35,10 +35,12 @@ enum Command {
     /// Compile MEX source or inspect a VM image.
     Mex(mex::Options),
     /// Maintain file-area indexes (`FILES.BBS`).
+    #[command(name = "impfb", visible_alias = "maxfb")]
     Maxfb(maxfb::Options),
     /// Run a built-in file transfer over local binary stdin/stdout.
     Transfer(transfer::Options),
     /// Toss and scan FidoNet mail.
+    #[command(name = "imptoss", visible_alias = "maxtoss")]
     Maxtoss(maxtoss::Options),
     /// Exchange queued mail with a configured binkp peer.
     Binkp {
@@ -101,11 +103,27 @@ fn mecca(source: &Path, output: Option<&Path>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::Cli;
-    use clap::CommandFactory;
+    use super::{Cli, Command};
+    use clap::{CommandFactory, Parser};
 
     #[test]
     fn cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn utility_names_and_legacy_aliases_parse() {
+        for name in ["impfb", "maxfb"] {
+            assert!(
+                Cli::try_parse_from(["imp-tools", name])
+                    .is_ok_and(|cli| matches!(cli.command, Command::Maxfb(_)))
+            );
+        }
+        for name in ["imptoss", "maxtoss"] {
+            assert!(
+                Cli::try_parse_from(["imp-tools", name, "in"])
+                    .is_ok_and(|cli| matches!(cli.command, Command::Maxtoss(_)))
+            );
+        }
     }
 }
