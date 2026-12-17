@@ -1,11 +1,11 @@
-board=/var/lib/maximus
-if ! id maximus >/dev/null 2>&1; then
-    useradd --system --user-group --home-dir "$board" --shell /usr/sbin/nologin maximus
+board=/var/lib/imperator
+if ! id imperator >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir "$board" --shell /usr/sbin/nologin imperator
 fi
 if [ ! -e "$board" ]; then
-    install -d -m 0750 -o maximus -g maximus "$board"
+    install -d -m 0750 -o imperator -g imperator "$board"
 fi
-runuser -u maximus -- /usr/bin/maxctl init "$board" --package --non-interactive
+runuser -u imperator -- /usr/bin/impctl init "$board" --package --non-interactive
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
 fi

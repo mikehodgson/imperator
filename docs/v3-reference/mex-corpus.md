@@ -10,7 +10,7 @@ directory containing the original English MAD source/includes. Set
 `MAXIMUS_V3_MEX_DIR` to the directory containing those files and run:
 
 ```text
-cargo test -p max-session --test mex_corpus -- --ignored --nocapture
+cargo test -p imp-session --test mex_corpus -- --ignored --nocapture
 ```
 
 The test uses the real VM, user repository, authorized area/class/tag/language

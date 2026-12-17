@@ -93,12 +93,12 @@ summary = "Original default menus and configuration, so a fresh system is usable
 [[milestone.epic.story]]
 id = "M5-E03-S01"
 title = "Default menus, classes, and areas"
-summary = "Original menus.ctl (main, message, file, change, chat, and sysop menus, with RIP menus), access.ctl classes, a msgarea.ctl with a local general area and a sysop area, a filearea.ctl with an uploads area, and protocol.ctl entries for the built-in protocols. `maxctl init` installs them."
+summary = "Original menus.ctl (main, message, file, change, chat, and sysop menus, with RIP menus), access.ctl classes, a msgarea.ctl with a local general area and a sysop area, a filearea.ctl with an uploads area, and protocol.ctl entries for the built-in protocols. `impctl init` installs them."
 reqs = ["REQ-INST-02", "REQ-INST-04"]
 v3 = []
 deps = ["M5-E01-S03", "M4-E03-S02"]
 ac = [
-  "`maxctl config check` reports no errors or warnings on a fresh system",
+  "`impctl config check` reports no errors or warnings on a fresh system",
   "Menu snapshots at TTY, ANSI, and RIP",
   "Options for commands that are not implemented yet are listed in the coverage matrix and hidden until they are",
 ]

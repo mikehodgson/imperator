@@ -12,7 +12,7 @@ To check the original source corpus locally, set `MAXIMUS_V3_MEX_SOURCE` to
 the v3 root containing `m` and `lang`, then run:
 
 ```text
-cargo test -p max-mex --test compiler_parser_corpus -- --ignored
+cargo test -p imp-mex --test compiler_parser_corpus -- --ignored
 ```
 
 The test parses all 25 shipped `.mex` files and `m/max.mh` without shipping

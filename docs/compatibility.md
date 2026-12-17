@@ -12,7 +12,7 @@ The status column uses these values:
 |---|---|
 | `TODO` | Not yet implemented. |
 | `PARSED` | v4 reads it live, in its v3 format (config). |
-| `IMPORTED` | `max-import` converts it to SQLite once. After import, v4 stops reading the v3 file. |
+| `IMPORTED` | `imp-import` converts it to SQLite once. After import, v4 stops reading the v3 file. |
 | `RENDERED` | v4 displays or executes it live, in its v3 format. |
 | `REPLACED` | The feature exists, implemented differently (see the notes). |
 | `IGNORED` | Accepted, with a warning; not applicable to v4. |
@@ -30,7 +30,7 @@ The status column uses these values:
 | Fresh-install starter configuration | `max.ctl` and included control files | Original menus and RIP lobby art, Normal/Sysop classes, local `GENERAL`/`SYSOP` and `UPLOADS` areas, and a built-in protocol catalog. Starter menus only bind implemented commands, including the bundled `M\Class` script and file transfers. Final stock workflow parity is covered by the M12 audit. | M5-E03-S01, M12-E03-S03 | IMPLEMENTED |
 | `language.ctl`, `*.mad` | `Lang\` | `language.ctl` is parsed into the ordered language list (first = default). `.mad` sources, including `#include`d `.lh`/`.mh` headers, are compiled into the same string numbering, heaps, and RIP alternates as v3 MAID (NT platform lines by default); see [language files](v3-reference/language-files.md). Fresh installs include an original English source preserving the v3 symbol/parameter ABI and adding v4 prompts. | M1-E04-S03, M4-E03-S01 | PARSED |
 | `*.ltf` compiled language | `Lang\` | Read with bounds checks into the same string table as the `.mad` compiler; the shipped `english.ltf` matches `english.mad` exactly. Used as the fallback when no `.mad` exists ([layout](v3-reference/language-files.md#compiled-language-table-ltf)). | M1-E04-S04 | PARSED |
-| `protocol.ctl` | | The file menus offer configured external and built-in protocols together. `max-xfer` supports control files, `DSZLOG`, `Bi`, `Opus`, and `Errorlevel` without exiting the daemon. Socket drivers see a private Telnet-framed stream over all three transports; other drivers use binary stdio pipes. Only eligible files confirmed in the log are credited ([reference](v3-reference/transfer-config.md#protocolctl)). | M1-E04-S05, M10-E01-S05 | IMPLEMENTED |
+| `protocol.ctl` | | The file menus offer configured external and built-in protocols together. `imp-xfer` supports control files, `DSZLOG`, `Bi`, `Opus`, and `Errorlevel` without exiting the daemon. Socket drivers see a private Telnet-framed stream over all three transports; other drivers use binary stdio pipes. Only eligible files confirmed in the log are credited ([reference](v3-reference/transfer-config.md#protocolctl)). | M1-E04-S05, M10-E01-S05 | IMPLEMENTED |
 | `compress.cfg` | | Parsed with v3 `DOS`/`OS2`/`NT` line prefixes (NT by default) into archivers with add/extract/view templates and signature detection. QWK downloads can use a configured `Add` command ([reference](v3-reference/transfer-config.md#compresscfg)). | M1-E04-S05, M6-E03 | IMPLEMENTED |
 | `reader.ctl` | | QWK uses the configured archiver file, packet name (8 characters), work directory, phone, and max messages ([reference](v3-reference/transfer-config.md#readerctl)). | M1-E04-S05, M6-E03 | IMPLEMENTED |
 | `colors.ctl` | | Parsed into PC text attributes for the 18 status, pop-up, and WFC slots, with v3 colour names, `on` backgrounds, and `blink`; obsolete v3.0 statements warn ([reference](v3-reference/events.md#colorsctl)). | M1-E04-S06 | PARSED |
@@ -43,13 +43,13 @@ The status column uses these values:
 | `LASTREAD.BBS` / Squish `.SQL` / SDM lastread | | Mapped through each user's last-read slot into `last_read` (uids, so pointers survive renumbering). | M2-E03-S03 | IMPORTED |
 | Squish bases `.SQD/.SQI/.SQL` | area paths | Messages keep their UMSGIDs as uids, with reply links, the high-water mark, and kludges/SEEN-BY/PATH; out-of-order ids are renumbered and reported. | M2-E02-S02, M2-E03-S03 | IMPORTED |
 | `*.MSG` (SDM) areas | area paths | The file number becomes the uid; reply links, the `1.MSG` high-water marker, and INTL/FMPT/TOPT addressing are kept. | M2-E02-S03, M2-E03-S03 | IMPORTED |
-| Legacy local file-attach index and archives | `Attach Base`, `AttachPath` / `Attach Path` | Not imported yet. The upgrade leaves the legacy files in place; v4 stores new local attachments in SQLite. | [#241](https://github.com/mikehodgson/maximus4/issues/241) | TODO |
-| `FILES.BBS` | area paths | Imported in listing order, comments included. `max-tools maxfb` reconciles disk files with the authoritative SQLite catalogue, with optional legacy import/export. See [ADR-0013](decisions/0013-file-catalog-authority.md). | M2-E02-S04, M2-E03-S04, M7-E01-S04 | IMPORTED |
+| Legacy local file-attach index and archives | `Attach Base`, `AttachPath` / `Attach Path` | Not imported yet. The upgrade leaves the legacy files in place; v4 stores new local attachments in SQLite. | [#241](https://github.com/mikehodgson/imperator/issues/241) | TODO |
+| `FILES.BBS` | area paths | Imported in listing order, comments included. `imp-tools maxfb` reconciles disk files with the authoritative SQLite catalogue, with optional legacy import/export. See [ADR-0013](decisions/0013-file-catalog-authority.md). | M2-E02-S04, M2-E03-S04, M7-E01-S04 | IMPORTED |
 | `FILES.DAT/IDX/DMP` (FB index) | | Merged with `FILES.BBS`: download counters, uploader, dates, explicit paths, and access strings. A stale index is matched by name and reported. | M2-E02-S04, M2-E03-S04 | IMPORTED |
 | `CALLERS.BBS` | `File Callers` | One `callers` row per call, linked to the user by name or alias. | M2-E02-S05, M2-E03-S05 | IMPORTED |
 | `BBSTAT??.BBS`, `LASTUS??.BBS` | | Each node's statistics become a `node_stats` row; `LASTUS??.BBS` (or `LASTUSER.BBS`) is only cross-checked, because the newest call is the last caller. | M2-E02-S05, M2-E03-S05 | IMPORTED |
 | DOS `stamp_combo` and FTS-0001 dates | USER.BBS, messages, file records | Decoded as local civil time; v4 uses jiff for civil/zoned conversions. Invalid stamps import as unknown. | M0-E03-S01, M2-E03 | IMPORTED |
-| CP437 text and FTN `CHRS` charset | users, messages, file descriptions | Decoded to UTF-8 on import (a message's `CHRS` kludge selects CP437/CP850/Latin-1/UTF-8; unknown charsets fall back to CP437 with a warning). Session output is converted back to CP437 (or sent as UTF-8) per caller by `max-term`. | M0-E03-S02, M2-E03, M3-E01-S02 | IMPORTED |
+| CP437 text and FTN `CHRS` charset | users, messages, file descriptions | Decoded to UTF-8 on import (a message's `CHRS` kludge selects CP437/CP850/Latin-1/UTF-8; unknown charsets fall back to CP437 with a warning). Session output is converted back to CP437 (or sent as UTF-8) per caller by `imp-term`. | M0-E03-S02, M2-E03, M3-E01-S02 | IMPORTED |
 | DOS-style paths and drive remaps | `.CTL` and `.CFG` paths | Resolved through confined, case-insensitive `SysPath` | M0-E03-S03, M1-E02 | TODO (resolver exists; config integration pending) |
 | `access.ctl` classes and ACS | `access.ctl`, `menus.ctl`, area files | Core evaluator handles privilege, class, key, and name/alias terms | M0-E03-S04, M1-E04 | TODO (evaluator exists; config/session integration pending) |
 | FTN address text | `Address` lines, message kludges, `squish.cfg` | Core type parses 2D–5D, partial forms, and v3 `-1`/`All`/`World` wildcards | M0-E03-S05, M11-E01 | Core type and packet integration verified |
@@ -58,13 +58,13 @@ The status column uses these values:
 | BSO (`*.?UT`, `*.?LO`, `*.BSY`) | Outbound/spool | [Zone and point paths, flows, busy flags](v3-reference/bso.md) | M11-E01-S03 | Paths and locking verified |
 | `MAX.LOG` system log | `Log File` | REPLACED. v4 writes the same line format (UTF-8), plus tracing logs. Writer and format: [logging.md](v3-reference/logging.md) (M0-E01-S03). `MaxCtlSettings` now exposes `Log File`/`Log Mode`; runtime sink wiring remains pending. | M0-E01-S03, M1-E02 | TODO |
 | Display files `*.bbs` (compiled MECCA) | `Misc\`, `Hlp\` | RENDERED. Fresh installs ship original TTY/ANSI screens plus RIP variants for login, signup, help, and session notices. | M4-E01-S01..S03, M4-E03-S02 | Decoder, interpreter, and confined mode/language lookup |
-| MECCA sources `*.mec`, `*.mer` | `Hlp\`, `Misc\`, `Rip\` | RENDERED after `max-tools mecca` compiles them. Setup installs source and compiled versions of starter displays, including `Misc\Bad_Pwd`. | M4-E01-S04 | Reference byte parity for all 84 fixture sources |
+| MECCA sources `*.mec`, `*.mer` | `Hlp\`, `Misc\`, `Rip\` | RENDERED after `imp-tools mecca` compiles them. Setup installs source and compiled versions of starter displays, including `Misc\Bad_Pwd`. | M4-E01-S04 | Reference byte parity for all 84 fixture sources |
 | Language strings | `Lang\` | RENDERED | M4-E01-S05 | Checked IDs, default fallback, RIP variants and formatted AVATAR text |
 | `*.ans`, `*.avt`, `*.rip`, plain text | | RENDERED. ANSI files may also use v4 256-colour and 24-bit SGR, downsampled per session; SAUCE records are honoured and never shown ([ADR-0011](decisions/0011-extended-colour-and-rip.md)). | M4-E01-S03, M4-E01-S06 | RENDERED |
 | RIPscrip (`Check RIP`, `.rbs`, RIP language alternates, `RIP`/`NoRIP` menu modifiers) | | Login detection and opt-in, `.rbs`/`.rip`, language alternates, ordinary button input, and reset at logoff ([rip.md](v3-reference/rip.md)). Menu dispatch and remote icon transfers are separate from login. | M3-E01-S08, M4-E01-S07 | RENDERED at login |
 | RIP icons and scenes | `RIP Path` | RENDERED: [cache-aware Zmodem delivery](v3-reference/rip.md#icon-and-scene-delivery) before the artwork displays | M7-E03-S04 | IMPLEMENTED |
-| MEX `*.vm` | `M\` | [Packed v3 images](v3-reference/mex-vm.md) execute through [menu, display and login hooks](v3-reference/mex-runtime.md), with credential-safe globals, authorized services and confined I/O. The optional [local corpus](v3-reference/mex-corpus.md) checks all 25 shipped scripts without redistributing legacy code or text. Disassembly remains available through `max-tools mex --disasm`. | M9-E01..E02 | IMPLEMENTED |
-| MEX `*.mex`, `max.mh` | `M\` | [`max-tools mex`](v3-reference/mex-codegen.md) compiles v3 source and headers into the packed `.VM` format; existing compiled scripts still run unchanged. | M9-E03 | IMPLEMENTED |
+| MEX `*.vm` | `M\` | [Packed v3 images](v3-reference/mex-vm.md) execute through [menu, display and login hooks](v3-reference/mex-runtime.md), with credential-safe globals, authorized services and confined I/O. The optional [local corpus](v3-reference/mex-corpus.md) checks all 25 shipped scripts without redistributing legacy code or text. Disassembly remains available through `imp-tools mex --disasm`. | M9-E01..E02 | IMPLEMENTED |
+| MEX `*.mex`, `max.mh` | `M\` | [`imp-tools mex`](v3-reference/mex-codegen.md) compiles v3 source and headers into the packed `.VM` format; existing compiled scripts still run unchanged. | M9-E03 | IMPLEMENTED |
 | `ACTIVE??.BBS`, `IPC??.BBS` (multinode IPC) | `Path IPC` | Replaced by the in-process [ChatHub](v3-reference/multinode.md); legacy IPC files are not read or written. | M8-E01-S01 | REPLACED |
 | `echotoss.log` | | REPLACED (DB export queue; the file is also written if configured) | M11-E02-S03 | TODO |
 | `squish.cfg`, `AREAS.BBS`, `ROUTE.CFG` | System root | [Squish settings, route and area parsing, BBS tag linkage](v3-reference/squish-config.md) | M11-E01-S04 | Core settings parsed; unsupported directives warn |
@@ -73,9 +73,9 @@ The status column uses these values:
 | `echotoss.log` | `Matrix` / `Log EchoMail` | [Local SQLite export queue and optional legacy area-tag notifications](v3-reference/echotoss.md) | M11-E02-S03 | New local network posts tracked |
 | Echomail scan and forwarding | `squish.cfg`, outbound BSO | [Per-link bundles, routing metadata, and retryable export](v3-reference/ftn-scan.md) | M11-E03-S01 | Verified with local and forwarded messages |
 | Netmail route and pack | `ROUTE.CFG`, outbound BSO | [Direct, hub, host and zone-gate routing with BSO flavours](v3-reference/ftn-routing.md) | M11-E03-S02 | Verified with local and transit messages |
-| Squish mail jobs | `IN`, `OUT`, `SQUASH`, `LINK` | [`max-tools maxtoss` verbs](v3-reference/maxtoss.md), scheduled `in`/`out` | M11-E03-S03 | CLI and scheduler verified |
+| Squish mail jobs | `IN`, `OUT`, `SQUASH`, `LINK` | [`imp-tools maxtoss` verbs](v3-reference/maxtoss.md), scheduled `in`/`out` | M11-E03-S03 | CLI and scheduler verified |
 | External BSO mail exchange | binkp/1.1 | [Optional CRAM-MD5 listener and CLI poll](v3-reference/binkp.md) | M11-E04-S01 | Verified against Linux binkd |
-| Fresh installation (new in v4; v3 had its own installer) | `maxctl init` | Creates a runnable server skeleton, default caller class, sysop account, original control files, English language, and original TTY/ANSI/RIP display content in the v3 layout. Detects existing systems and offers an explicit [guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init). Menus and areas follow in M5-E03. | M3-E04, M4-E03, M5-E03 | TODO (skeleton, upgrade, language, and screens done) |
+| Fresh installation (new in v4; v3 had its own installer) | `impctl init` | Creates a runnable server skeleton, default caller class, sysop account, original control files, English language, and original TTY/ANSI/RIP display content in the v3 layout. Detects existing systems and offers an explicit [guided upgrade](migration-guide.md#guided-upgrade-with-impctl-init). Menus and areas follow in M5-E03. | M3-E04, M4-E03, M5-E03 | TODO (skeleton, upgrade, language, and screens done) |
 | AreaFix (new in v4; v3 relied on external tools) | netmail to `AreaFix` | [Link, subscription and robot protocol](v3-reference/areafix.md) | M11-E05 | Implemented; optional upstream unlink not implemented |
 | `DOOR.SYS`, `DORINFOx.DEF`, `CHAIN.TXT` | Per-node temporary directory; `D:` in DOSBox | [Legacy writers](v3-reference/door-files.md); DOSBox profiles advertise an emulated COM port. | M10-E01-S01, M10-E02-S02 | Writer and DOSBox launch verified |
 | `DOOR32.SYS` | `door32.sys` on case-sensitive systems | Revision 1 writer; type 2 receives a Telnet-framed socket even for a non-Telnet caller. | M10-E01-S01, M10-E01-S03 | Writer and handoff verified |
@@ -129,7 +129,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 |---|---|---|---|
 | `goodbye` | M5-E02-S02 | IMPLEMENTED | Confirms logoff |
 | `statistics` | M5-E02-S02 | IMPLEMENTED | Accepted in v4; commented out of the v3 keyword table |
-| `yell` | M8-E02-S05 | IMPLEMENTED | Pages the sysop in configured hours, records attempts and after-hours flags, and lets `maxcon` answer in audited chat. |
+| `yell` | M8-E02-S05 | IMPLEMENTED | Pages the sysop in configured hours, records attempts and after-hours flags, and lets `impcon` answer in audited chat. |
 | `userlist` | M5-E02-S02 | IMPLEMENTED | Excludes hidden and deleted callers |
 | `version` | M5-E02-S02 | IMPLEMENTED | |
 | `user_editor` | M5-E02-S03 | IMPLEMENTED | Sysop-class account edits are audited |
@@ -189,7 +189,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 ## 3. MEX intrinsics
 
 All **135 v3 import names** have an explicit binding in the
-[`max-session` registry](../crates/max-session/src/mex/registry.rs). The
+[`imp-session` registry](../crates/imp-session/src/mex/registry.rs). The
 VM-level registry test invokes every entry and rejects unhandled imports.
 Implementations use checked references and per-invocation resources; the
 session adapter remains responsible for authorization and cooperative deadlines.

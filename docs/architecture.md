@@ -1,4 +1,4 @@
-# Maximus v4 — Architecture
+# Imperator — Architecture
 
 This is the target architecture. Changes to it go through an ADR in
 [decisions/](decisions/).
@@ -6,18 +6,18 @@ This is the target architecture. Changes to it go through an ADR in
 ## 1. Process model
 
 ```text
-                    +--------------------------- maxd (one process, tokio) ---------------------------+
+                    +--------------------------- impd (one process, tokio) ---------------------------+
  telnet :23  --->   | listeners --> NodeManager --(node n)--> Session task ---> MenuEngine/Commands    |
- rlogin :513 --->   |   (max-net)    (alloc/free,            (max-session)       |  |  |  |            |
+ rlogin :513 --->   |   (imp-net)    (alloc/free,            (imp-session)       |  |  |  |            |
  ssh    :22  --->   |                 limits, ban)                               |  |  |  +--> MEX VM  |
                     |                                                            |  |  +-----> Doors    |
                     |   EventScheduler    ChatHub (broadcast/mpsc)   SnoopTap ---+  +--------> Storage  |
-                    |   AdminServer (named pipe / unix socket) <---- maxcon (TUI), maxctl (CLI)       |
+                    |   AdminServer (named pipe / unix socket) <---- impcon (TUI), impctl (CLI)       |
                     +---------------------------------------------------------------------------------+
-   maxtoss / max-import / mecca / mex / maxfb: separate CLIs that share the library crates and the DB
+   maxtoss / imp-import / mecca / mex / maxfb: separate CLIs that share the library crates and the DB
 ```
 
-- **maxd** is the single long-running server. Each caller is a tokio task
+- **impd** is the single long-running server. Each caller is a tokio task
   that owns a `Session`, with a `Terminal` wrapping a transport-agnostic duplex
   byte stream (`AsyncRead + AsyncWrite`). Telnet, RLogin, SSH channels, the
   local console, and test harnesses all supply that stream.
@@ -27,7 +27,7 @@ This is the target architecture. Changes to it go through an ADR in
   logged in") uses in-process channels on a `ChatHub`. No IPC files.
 - **The admin channel** is a local-only endpoint: a Windows named pipe, or a
   Unix domain socket with 0600 permissions. It carries a small
-  length-prefixed JSON (or CBOR) protocol for `maxcon` and `maxctl`.
+  length-prefixed JSON (or CBOR) protocol for `impcon` and `impctl`.
 - **Blocking work** (SQLite, file scanning, archive extraction, the MEX VM,
   and PTY I/O where needed) runs under `spawn_blocking` or on dedicated
   threads. The async reactor never blocks.
@@ -36,35 +36,35 @@ This is the target architecture. Changes to it go through an ADR in
 
 | Crate | Kind | Responsibility |
 |---|---|---|
-| `max-core` | lib | Domain types: user, class/priv/keys, ACS evaluation, FTN address, timestamps (DOS `stamp_combo` ↔ jiff), CP437 tables, error types. |
-| `max-paths` | lib | v3 path semantics: DOS path parsing, case-insensitive resolution, drive remap, safe joins (no traversal). |
-| `max-config` | lib | Lexer and parsers for every `.CTL`/`.CFG` file, the `.MAD` language source, and `squish.cfg`/`AREAS.BBS`. Produces a typed, validated `SystemConfig`, and reports diagnostics with file and line. |
-| `max-legacy` | lib | **Read-only** codecs for v3 binary formats: `USER.BBS`/`.IDX`, `LASTREAD`, Squish `.SQD/.SQI/.SQL`, `*.MSG`, `FILES.DAT/.IDX/.DMP`, `CALLERS`, `BBSTAT`, `.LTF`, compiled `.BBS` tokens, `.VM`. Explicit little-endian parsing; no `transmute`/`repr(C)` casting. |
-| `max-store` | lib | SQLite schema, migrations, and repositories (users, areas, messages, last-read, files, callers, stats, sessions, bans). Built on `rusqlite` (bundled). |
-| `max-term` | lib | Terminal layer: output encoder (TTY/ANSI/AVATAR/RIP × CP437/UTF-8 × 16/256/24-bit colour), AVATAR→ANSI translator, colour model with nearest-colour downsampling, RIP-safe output, capability detection, input key decoder, line input with limits, the More pager, and hotkey handling. |
-| `max-display` | lib | Display-file engine: the compiled MECCA token interpreter, plain/ANSI/AVATAR/RIP files (with SAUCE and extended colour), language-string formatting, and the MECCA compiler library. |
-| `max-net` | lib | Listeners and transports: Telnet protocol, RLogin, SSH (via `russh`) including the SFTP/SCP subsystems, node allocation, rate limits, and bans. |
-| `max-admin` | lib | Versioned local admin message protocol, framing, and OS-local socket/named-pipe transports shared by `maxd` and `maxctl`. |
-| `max-xfer` | lib | Xmodem/Ymodem/Zmodem senders and receivers over a byte stream, plus the transfer-accounting hooks. |
-| `max-door` | lib | Drop-file encoding, private invocation workspaces and native program execution. |
-| `max-mex` | lib | MEX compiler (lexer, parser, code generation to `.VM`) and the VM (loader, interpreter, intrinsic trait). |
-| `max-ftn` | lib | FTN packets, bundles, BSO outbound, tosser, scanner, router, and dupe database. |
-| `max-session` | lib | The BBS itself: login, menu engine, command implementations (messages, files, users, chat), editors, QWK, doors, and MEX intrinsic bindings. |
-| `max-import` | lib+bin | The v3 → v4 importer (uses `max-config` + `max-legacy` → `max-store`). |
-| `maxd` | bin | The server: config load, listeners, scheduler, admin server, Windows Service and systemd integration. |
-| `maxcon` | bin | The sysop TUI (`ratatui` + `crossterm`). |
-| `maxctl` | bin | The admin CLI, including `maxctl init` (a fresh installation by default, or the v3 upgrade path; ADR-0010). |
-| `mecca`, `mex`, `maxfb`, `maxtoss` | bin | v3-equivalent utilities. They may be subcommands of one `max-tools` binary; see ADR-0006. |
+| `imp-core` | lib | Domain types: user, class/priv/keys, ACS evaluation, FTN address, timestamps (DOS `stamp_combo` ↔ jiff), CP437 tables, error types. |
+| `imp-paths` | lib | v3 path semantics: DOS path parsing, case-insensitive resolution, drive remap, safe joins (no traversal). |
+| `imp-config` | lib | Lexer and parsers for every `.CTL`/`.CFG` file, the `.MAD` language source, and `squish.cfg`/`AREAS.BBS`. Produces a typed, validated `SystemConfig`, and reports diagnostics with file and line. |
+| `imp-legacy` | lib | **Read-only** codecs for v3 binary formats: `USER.BBS`/`.IDX`, `LASTREAD`, Squish `.SQD/.SQI/.SQL`, `*.MSG`, `FILES.DAT/.IDX/.DMP`, `CALLERS`, `BBSTAT`, `.LTF`, compiled `.BBS` tokens, `.VM`. Explicit little-endian parsing; no `transmute`/`repr(C)` casting. |
+| `imp-store` | lib | SQLite schema, migrations, and repositories (users, areas, messages, last-read, files, callers, stats, sessions, bans). Built on `rusqlite` (bundled). |
+| `imp-term` | lib | Terminal layer: output encoder (TTY/ANSI/AVATAR/RIP × CP437/UTF-8 × 16/256/24-bit colour), AVATAR→ANSI translator, colour model with nearest-colour downsampling, RIP-safe output, capability detection, input key decoder, line input with limits, the More pager, and hotkey handling. |
+| `imp-display` | lib | Display-file engine: the compiled MECCA token interpreter, plain/ANSI/AVATAR/RIP files (with SAUCE and extended colour), language-string formatting, and the MECCA compiler library. |
+| `imp-net` | lib | Listeners and transports: Telnet protocol, RLogin, SSH (via `russh`) including the SFTP/SCP subsystems, node allocation, rate limits, and bans. |
+| `imp-admin` | lib | Versioned local admin message protocol, framing, and OS-local socket/named-pipe transports shared by `impd` and `impctl`. |
+| `imp-xfer` | lib | Xmodem/Ymodem/Zmodem senders and receivers over a byte stream, plus the transfer-accounting hooks. |
+| `imp-door` | lib | Drop-file encoding, private invocation workspaces and native program execution. |
+| `imp-mex` | lib | MEX compiler (lexer, parser, code generation to `.VM`) and the VM (loader, interpreter, intrinsic trait). |
+| `imp-ftn` | lib | FTN packets, bundles, BSO outbound, tosser, scanner, router, and dupe database. |
+| `imp-session` | lib | The BBS itself: login, menu engine, command implementations (messages, files, users, chat), editors, QWK, doors, and MEX intrinsic bindings. |
+| `imp-import` | lib+bin | The v3 → v4 importer (uses `imp-config` + `imp-legacy` → `imp-store`). |
+| `impd` | bin | The server: config load, listeners, scheduler, admin server, Windows Service and systemd integration. |
+| `impcon` | bin | The sysop TUI (`ratatui` + `crossterm`). |
+| `impctl` | bin | The admin CLI, including `impctl init` (a fresh installation by default, or the v3 upgrade path; ADR-0010). |
+| `mecca`, `mex`, `maxfb`, `maxtoss` | bin | v3-equivalent utilities. They may be subcommands of one `imp-tools` binary; see ADR-0006. |
 
 Dependency direction:
-`core ← paths ← config ← legacy ← store ← term ← display ← (net, xfer, mex, ftn) ← session ← maxd`.
-`max-admin` is a leaf shared by `maxd` and `maxctl`; `maxctl` also reads
+`core ← paths ← config ← legacy ← store ← term ← display ← (net, xfer, mex, ftn) ← session ← impd`.
+`imp-admin` is a leaf shared by `impd` and `impctl`; `impctl` also reads
 `max.ctl` to resolve the local endpoint. `import` depends on config,
 legacy, and store only. Lower crates never depend on higher ones.
 
 ## 3. Storage
 
-- One SQLite database (default `<System>\maximus.db`, overridable by the
+- One SQLite database (default `<System>\Imperator.db`, overridable by the
   `Path Database` keyword). WAL mode, `foreign_keys=ON`, migrations embedded
   and versioned.
 - Text is stored as UTF-8. The original charset, where relevant (FTN `CHRS`),
@@ -83,7 +83,7 @@ legacy, and store only. Lower crates never depend on higher ones.
 
 ## 4. Configuration
 
-- `.CTL` files are parsed at startup and on `maxctl reload` (in-flight
+- `.CTL` files are parsed at startup and on `impctl reload` (in-flight
   sessions keep their snapshot; new sessions get the new one).
 - Parsing has two passes: a **lexer** that reproduces SILT's tokenising
   (comments `%` and `;`, section blocks such as `MsgArea ... End MsgArea`,
@@ -96,7 +96,7 @@ legacy, and store only. Lower crates never depend on higher ones.
   Listen RLogin off
   SSH HostKey   Misc\ssh_host_ed25519_key
   SSH Guest     new
-  Path Database Maximus.db
+  Path Database Imperator.db
   Path Remap    C:\Max\  /opt/max/
   Nodes         32
   ```
@@ -106,7 +106,7 @@ legacy, and store only. Lower crates never depend on higher ones.
 
 ## 5. Paths
 
-`max-paths::SysPath` resolves a v3 path string. The steps:
+`imp-paths::SysPath` resolves a v3 path string. The steps:
 
 1. Apply the `Path Remap` prefixes (longest first).
 2. Make the path absolute relative to `Path System` (v3 semantics).
@@ -123,7 +123,7 @@ Every file access in the session layer goes through `SysPath`.
 Connect: capability probes (TTYPE/TERM, CPR, DA1/DA2, CTerm, XTVERSION, RIP query; bounded timeout)
    -> session capabilities: video mode, charset, colour depth, extensions
 Session writes: Display ops (text, colour, cls, goto, AVATAR codes, RIP commands)
-   -> max-term encoder chooses TTY | ANSI | AVATAR | RIP, CP437 | UTF-8, and 16 | 256 | 24-bit colour
+   -> imp-term encoder chooses TTY | ANSI | AVATAR | RIP, CP437 | UTF-8, and 16 | 256 | 24-bit colour
       (RIP command lines are never wrapped, paged, or translated)
    -> transport framing (Telnet IAC escaping / SSH channel data)
 Input: transport bytes -> Telnet/SSH deframer -> KeyDecoder (ANSI/VT sequences) -> Key events
@@ -136,9 +136,9 @@ where colours a session cannot show are mapped to the nearest one it can.
 
 ## 7. MEX
 
-- `max-mex` loads `.VM` (v3 layout) into a `Program`. The interpreter
+- `imp-mex` loads `.VM` (v3 layout) into a `Program`. The interpreter
   executes quads, and intrinsics are resolved **by name** through an
-  `Intrinsics` trait implemented in `max-session`.
+  `Intrinsics` trait implemented in `imp-session`.
 - Global struct instances (`usr`, `marea`, `farea`, `msg`, `id`, `sys`,
   `input`) are marshalled to and from the VM data segment using layout
   descriptors taken from the `max.mh` struct definitions (the MEX compiler's
@@ -154,7 +154,7 @@ the [legacy formats](v3-reference/door-files.md), `DOOR32.SYS` Revision 1, `BBSD
 `DOORDROP.INI` 1.0. The runner passes the file's path as required by the
 format and removes the file when the invocation ends.
 
-- **Local** runs attach the door's console to the local Maximus terminal when
+- **Local** runs attach the door's console to the local Imperator terminal when
   no remote caller is connected.
 - **Stdio** runs use a PTY on Linux or ConPTY on Windows, bridged to the
   caller's terminal stream, with stderr kept off that stream. Linux preserves
@@ -184,9 +184,9 @@ format and removes the file when the invocation ends.
 `maxtoss` mirrors Squish's verbs: `in` (toss), `out` (scan and route),
 `squash` (netmail only), and `link` (reply chains). It reads FTN links
 and routing from `squish.cfg` and its sidecars, and uses `max.ctl` to
-locate the same SQLite DB as `maxd` and link areas. It uses `BEGIN IMMEDIATE`
-transactions so it can run while `maxd` is online. The event runner launches
-`max-tools maxtoss <in|out> --system <entry-control-file>` (or a compatible
+locate the same SQLite DB as `impd` and link areas. It uses `BEGIN IMMEDIATE`
+transactions so it can run while `impd` is online. The event runner launches
+`imp-tools maxtoss <in|out> --system <entry-control-file>` (or a compatible
 executable) under the daemon's account. This dispatch contract is implemented
 in M8-E03. The inbound library authenticates batches and commits one packet
 at a time with its replay receipt, echo history, and any transit queue
@@ -198,7 +198,7 @@ success after publishing. A retry recognizes a delivery still in the
 spool; if a mailer consumes it before the database commit, delivery is
 at least once rather than exactly once.
 
-The optional binkp listener and `max-tools binkp` poll use the same
+The optional binkp listener and `imp-tools binkp` poll use the same
 BSO without opening the message database. Mailer sessions are separate
 from interactive nodes and hand completed files to the tosser via the
 inbound directory. See [ADR-0016](decisions/0016-binkp-bso-mailer.md).

@@ -1,6 +1,6 @@
 # Installed v3 system layout
 
-**Status:** VERIFIED against the fixture tree in `tests/fixtures/v3/system/` (layout test in `crates/max-config/tests/fixture_tree.rs`).
+**Status:** VERIFIED against the fixture tree in `tests/fixtures/v3/system/` (layout test in `crates/imp-config/tests/fixture_tree.rs`).
 
 v3 pointers: `install/install.c` (directories the installer creates), `ctl/max.ctl` (`Path`, `File`, `Uses`, `Menu Path`, `MessageData`/`FileData`), `ctl/msgarea.ctl`, `ctl/filearea.ctl`, `ctl/reader.ctl`, `util/silt.c` and `util/s_*.c` (files SILT writes).
 
@@ -57,4 +57,4 @@ for the v4 release content and its verification.
 
 ## Case
 
-v3 ran on case-insensitive filesystems. Configuration and installed names do not agree on case: `max.ctl` says `Misc\Logo`, but the file is `logo.mec` (later `logo.bbs`). v4 must resolve each path component case-insensitively on Linux (see `max-paths`, architecture section 5).
+v3 ran on case-insensitive filesystems. Configuration and installed names do not agree on case: `max.ctl` says `Misc\Logo`, but the file is `logo.mec` (later `logo.bbs`). v4 must resolve each path component case-insensitively on Linux (see `imp-paths`, architecture section 5).

@@ -1,6 +1,6 @@
 # User file: USER.BBS, USER.IDX, last-read
 
-> **Status: VERIFIED** for USER.BBS, USER.IDX, the user hash and Squish `.SQL` last-read files, by `crates/max-legacy/tests/users.rs` over the authentic `tests/fixtures/v3/data/dosbox-lab/` files. The *.MSG `LASTREAD`/`LASTREAD.BBS` files are SURVEYED: the only authentic one is an empty `LASTREAD.BBS`, so their contents are checked only against synthetic fixtures.
+> **Status: VERIFIED** for USER.BBS, USER.IDX, the user hash and Squish `.SQL` last-read files, by `crates/imp-legacy/tests/users.rs` over the authentic `tests/fixtures/v3/data/dosbox-lab/` files. The *.MSG `LASTREAD`/`LASTREAD.BBS` files are SURVEYED: the only authentic one is an empty `LASTREAD.BBS`, so their contents are checked only against synthetic fixtures.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
@@ -153,7 +153,7 @@ v3 extends the files with zero entries as needed. A missing file, or an offset p
 
 ## v4 storage mapping
 
-v4 stores users in the SQLite `users` table (`crates/max-store/migrations/0002_users.sql`, repository `max_store::users`). The importer (M2-E03) maps each `_usr` field as follows.
+v4 stores users in the SQLite `users` table (`crates/imp-store/migrations/0002_users.sql`, repository `imp_store::users`). The importer (M2-E03) maps each `_usr` field as follows.
 
 | `_usr` field | v4 column(s) | Notes |
 |---|---|---|

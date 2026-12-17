@@ -23,5 +23,5 @@ directory, and enable external archivers only for trusted peers. Staging
 is not an OS sandbox and does not limit the child process's disk writes.
 
 Verification: built-in ZIP round trips and rejection cases, plus a native
-`tar` round trip through `compress.cfg` (`cargo test -p max-ftn --test bundle
+`tar` round trip through `compress.cfg` (`cargo test -p imp-ftn --test bundle
 -- --include-ignored`).

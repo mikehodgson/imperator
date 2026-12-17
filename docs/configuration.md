@@ -2,16 +2,16 @@
 
 ## Create a system
 
-Run `maxctl init <directory>` to set up a new or empty directory. Setup asks
+Run `impctl init <directory>` to set up a new or empty directory. Setup asks
 for the BBS name, sysop account and password, node count, and listener
 addresses. For scripted installs, use `--non-interactive` and pass the password
-on standard input with `--password-stdin`. See `maxctl init --help` for all
+on standard input with `--password-stdin`. See `impctl init --help` for all
 settings. `--sysop-password` is also available, but exposes the password in
 process arguments.
 
 The listeners default to loopback addresses on ports 2323 (Telnet), 5130
 (RLogin), and 2222 (SSH). Pass an explicit IP and port or `off` for each one.
-Start the installed system with `maxd --system <directory>`. Callers can sign
+Start the installed system with `impd --system <directory>`. Callers can sign
 in or register, then use the lobby to reach the message, file, account,
 and chat/help menus. The operator desk is restricted to the `Sysop` class.
 RIP clients get a graphical lobby heading and the same access-filtered menu
@@ -29,13 +29,13 @@ menus and `Lang\english.mad` directly; neither needs a legacy compiler.
 `.mec` and `.mer` with compiled TTY, ANSI, and RIP versions. The chat and
 help menu's **Access classes** option runs `M\Class.vm`, built by setup from
 the installed `M\Class.mex`. To rebuild an edited `.mex` or `.mec`, use
-`max-tools mex` or `max-tools mecca`. See
+`imp-tools mex` or `imp-tools mecca`. See
 [v3 layout](v3-reference/install-layout.md) for the legacy content roles.
 
 To keep an existing v3 system instead, follow the
-[guided upgrade](migration-guide.md#guided-upgrade-with-maxctl-init).
+[guided upgrade](migration-guide.md#guided-upgrade-with-impctl-init).
 
-Maximus v4 reads `max.ctl` directly; SILT-generated `.prm` files are not
+Imperator reads `max.ctl` directly; SILT-generated `.prm` files are not
 required. See the [complete v3 keyword inventory](v3-reference/config-keywords.md)
 and [control-file syntax](v3-reference/config-syntax.md).
 
@@ -50,11 +50,11 @@ in effect.
 | `Listen Telnet <address:port>` | `0.0.0.0:23` | Telnet listener; use `off` to disable. |
 | `Listen RLogin <address:port>` | off | RLogin listener; use `off` to disable. |
 | `Listen SSH <address:port>` | off | SSH listener; use `off` to disable. An enabled SSH listener requires `SSH HostKey`. |
-| `SSH HostKey <path>` | unset | Host-key path, relative to the system directory. If the file is missing, `maxd` generates an Ed25519 key there on first run (owner-only permissions on Unix). An existing OpenSSH-format key of any supported type (Ed25519, ECDSA, RSA) is used as is. |
-| `SSH Guest <name>` | unset | Reserves one SSH username, such as `new`, for guest access with no password or any password. It always opens the normal BBS sign-in; it never grants access to a BBS account with that name. `maxctl init` sets `SSH Guest new` when SSH is enabled. |
+| `SSH HostKey <path>` | unset | Host-key path, relative to the system directory. If the file is missing, `impd` generates an Ed25519 key there on first run (owner-only permissions on Unix). An existing OpenSSH-format key of any supported type (Ed25519, ECDSA, RSA) is used as is. |
+| `SSH Guest <name>` | unset | Reserves one SSH username, such as `new`, for guest access with no password or any password. It always opens the normal BBS sign-in; it never grants access to a BBS account with that name. `impctl init` sets `SSH Guest new` when SSH is enabled. |
 | `SSH AutoLogin [on\|off]` | on | Allows a successfully authenticated SSH account to bypass the BBS login prompt. A bare directive means on. |
 | `RLogin AutoLogin [on\|off]` | off | Trusts the unauthenticated RLogin server-user field to sign in as an existing account. Enable only on a listener reachable through a trusted gateway. Otherwise the field is editable at the name prompt. |
-| `Path Database <path>` | `Maximus.db` | SQLite database path. |
+| `Path Database <path>` | `Imperator.db` | SQLite database path. |
 | `Path Remap <DOS-prefix> <native-prefix>` | none | Maps a v3 path prefix to a Windows or Linux path. Longest source prefixes take precedence. |
 | `Nodes <positive integer>` | `32` | Maximum simultaneous nodes. |
 | `Idle Timeout <duration>` | `15m` | Idle-session timeout. Durations accept seconds (`s`), minutes (`m`), hours (`h`), or bare seconds. |
@@ -113,11 +113,11 @@ longer. Keep the executable in the foreground until its work is done; the
 scheduler does not track detached processes. The local admin endpoint remains
 available.
 
-`maxtoss in` and `maxtoss out` invoke the `max-tools` executable installed
-beside `maxd`, or the specified compatible replacement, with
+`maxtoss in` and `maxtoss out` invoke the `imp-tools` executable installed
+beside `impd`, or the specified compatible replacement, with
 `maxtoss <in|out> --system <entry-control-file>`. The scheduler supports both
 directions now; the built-in FTN tosser is tracked in
-[M11-E03-S03](https://github.com/mikehodgson/maximus4/issues/138).
+[M11-E03-S03](https://github.com/mikehodgson/imperator/issues/138).
 
 `maintenance` packs configured SQLite message areas and renumbers messages
 without changing UIDs or last-read pointers. `Renum Max` keeps the newest
@@ -129,7 +129,7 @@ On startup, only still-open windows are eligible for catch-up. Existing
 SQLite run claims prevent repeats on the same local date, including after
 a failed job. Avoid reordering event lines mid-day: their positions identify
 run claims. Review the daemon log before manually retrying an action. Restart
-`maxd` after editing the event file or mappings.
+`impd` after editing the event file or mappings.
 
 ### Native doors
 
@@ -241,10 +241,10 @@ the BBS by tag and opens its `Path Database`. Paths in `squish.cfg`
 and its sidecars resolve from the system root via `Path Remap`.
 
 ```text
-max-tools maxtoss in --system max.ctl
-max-tools maxtoss out --system max.ctl
-max-tools maxtoss squash --system max.ctl
-max-tools maxtoss link --system max.ctl
+imp-tools maxtoss in --system max.ctl
+imp-tools maxtoss out --system max.ctl
+imp-tools maxtoss squash --system max.ctl
+imp-tools maxtoss link --system max.ctl
 ```
 
 `--system` also accepts a directory and defaults to the current
@@ -264,13 +264,13 @@ links to the mail-processing behavior.
 
 `AreaFix Enable On` in `System Section` opts in to the robot and imports
 link state on the first `maxtoss` run. You can also import and edit the
-state explicitly with `maxctl area-fix`:
+state explicitly with `impctl area-fix`:
 
 ```text
-maxctl --system max.ctl area-fix list
-maxctl --system max.ctl area-fix set 2:244/1 --groups LOCAL --robot-password
-maxctl --system max.ctl area-fix subscribe 2:244/1 TEST
-maxctl --system max.ctl area-fix subscribe 2:244/1 TEST --remove
+impctl --system max.ctl area-fix list
+impctl --system max.ctl area-fix set 2:244/1 --groups LOCAL --robot-password
+impctl --system max.ctl area-fix subscribe 2:244/1 TEST
+impctl --system max.ctl area-fix subscribe 2:244/1 TEST --remove
 ```
 
 The database becomes authoritative for echo recipients once initialized.
@@ -301,7 +301,7 @@ AreaFix Include msgarea-areafix.ctl
 AreaFix Uplink 2:244/9 uplink-echoes.txt
 ```
 
-In `maxctl area-fix set`, grant the uplink `--auto-create true`, a
+In `impctl area-fix set`, grant the uplink `--auto-create true`, a
 nonempty `--packet-password`, and the `--robot-password` it expects in
 outbound requests. Uplinks are tried in configuration order; the optional
 list restricts which echoes each offers (one tag per line, optionally
@@ -311,7 +311,7 @@ and grant that group to the relevant uplinks and downlinks where needed.
 
 Run `maxtoss in` to initialize the generated file, then add
 `Include msgarea-areafix.ctl` at the top level of `max.ctl`. Restart
-`maxd` to show the new BBS areas. Do not edit the generated file. A
+`impd` to show the new BBS areas. Do not edit the generated file. A
 subsequent inbound pass will refresh it from the database, and the
 tosser and scanner can use the generated areas before the daemon restarts.
 
@@ -337,7 +337,7 @@ controls packet authentication; it is not used to log in to binkp.
 Call a configured peer once with:
 
 ```text
-max-tools binkp 2:244/1@fidonet --system max.ctl
+imp-tools binkp 2:244/1@fidonet --system max.ctl
 ```
 
 Use a scheduler if you want regular polling. The mailer does not automatically
@@ -357,30 +357,32 @@ if you need additional binkp features. See the
 
 ## Native package installation
 
-Install the x64 MSI on Windows, or use `apt install ./maximus_..._amd64.deb`
-on Debian-family systems or `dnf install ./maximus-...x86_64.rpm` on
+Install the x64 MSI on Windows, or use `apt install ./imperator_..._amd64.deb`
+on Debian-family systems or `dnf install ./imperator-...x86_64.rpm` on
 RPM-based systems. Release packages are not signed. Verify downloaded packages
 against the release's `SHA256SUMS`; if your RPM policy requires a signature,
 install the verified local RPM with `rpm --install --nosignature <package>`
 after installing its required dependencies. Do not change global RPM policy.
 
-The MSI installs binaries in `%ProgramFiles%\Maximus` and
+The MSI installs binaries in `%ProgramFiles%\Imperator` and
 the board in its `Board` subdirectory, writable by the service account but
-not by ordinary Windows users. Linux uses `/usr/bin` and `/var/lib/maximus`;
-the dedicated `maximus` account owns the board.
+not by ordinary Windows users. Linux uses `/usr/bin` and `/var/lib/imperator`;
+the dedicated `imperator` account owns the board.
 
 The packages create a `Sysop` account with no known password and leave the
-registered service stopped. Before starting it, use `maxctl --system <board>
+registered service stopped. Before starting it, use `impctl --system <board>
 set-password Sysop` at an elevated Windows terminal or as the dedicated Linux
 account. This prompts without echoing the password; automation may pass it on
 standard input using `--password-stdin`. Do not put passwords in install
 arguments. Stop the service before changing a password this way.
 
 The starter listeners bind only to loopback. Edit the board's `max.ctl` to
-choose different addresses, then start with `Start-Service Maximus` or
-`sudo systemctl enable --now maximus.service`. A native install over a board
-containing v3 `max.ctl` or `max.prm` refuses to overwrite it. Use the archive
-tools to run `maxctl init --upgrade <board> --dry-run` first. The packages
+choose different addresses, then start with `Start-Service Imperator` or
+`sudo systemctl enable --now imperator.service`. A native install over a board
+containing v3 `max.ctl` or `max.prm` refuses to overwrite it. Linux package
+checks the former `/var/lib/maximus` location as well as `/var/lib/imperator`
+so an existing v3 board is detected without moving it. Use the archive
+tools to run `impctl init --upgrade <board> --dry-run` first. The packages
 only inspect the destination; boards in other directories are untouched.
 Uninstall removes the binaries and service registration, not the board,
 SQLite database, or Linux service account. Reinstalling keeps the existing
@@ -391,11 +393,11 @@ v4 board, including its credentials.
 After initializing a board, run these commands from an elevated PowerShell:
 
 ```powershell
-icacls.exe 'C:\ProgramData\Maximus\Board' /grant '*S-1-5-19:(OI)(CI)M'
-maxd service install --system 'C:\ProgramData\Maximus\Board'
-Start-Service Maximus
-Stop-Service Maximus
-maxd service uninstall
+icacls.exe 'C:\ProgramData\Imperator\Board' /grant '*S-1-5-19:(OI)(CI)M'
+impd service install --system 'C:\ProgramData\Imperator\Board'
+Start-Service Imperator
+Stop-Service Imperator
+impd service uninstall
 ```
 
 The service starts automatically on subsequent boots and runs as the
@@ -403,16 +405,16 @@ low-privilege LocalService account. Grant it access to the board and any
 additional configured directories, not to the executable directory.
 Keep the executable and control files writable only by trusted operators
 and accounts that need access. For service status and stop, use Windows
-service tools. The protected Maximus admin pipe still only allows its
+service tools. The protected Imperator admin pipe still only allows its
 owner and Local System; installing the service does not relax that ACL.
 
-The Application log uses the `Maximus` source. Stops run the same
+The Application log uses the `Imperator` source. Stops run the same
 graceful shutdown as console mode; set `--grace` at installation to
 override the default 30 seconds. Removing the service preserves the
 board and the log source. Keep the executable available to render old
 Application events.
 
-To verify on a clean Windows machine, build `maxd` and `maxctl`, then
+To verify on a clean Windows machine, build `impd` and `impctl`, then
 run `.\scripts\TestWindowsService.ps1 -Bin .\target\debug` in an elevated
 PowerShell. It creates a disposable board at a path containing spaces,
 checks service transitions and event messages, removes the service, and
@@ -420,32 +422,32 @@ verifies that the control file and database remain.
 
 ## systemd service
 
-The sample [`maximus.service`](../packaging/systemd/maximus.service) runs `maxd`
+The sample [`imperator.service`](../packaging/systemd/imperator.service) runs `impd`
 as a dedicated, unprivileged user. For an archive installation on a systemd
 host, install the release binaries on your PATH, then run:
 
 ```sh
-sudo install -m 0755 ./maxd /usr/bin/maxd
-sudo useradd --system --user-group --home-dir /var/lib/maximus --shell /usr/sbin/nologin maximus
-sudo install -d -m 0750 -o maximus -g maximus /var/lib/maximus
-sudo -u maximus /usr/local/bin/maxctl init /var/lib/maximus
-sudo install -m 0644 ./maximus.service /etc/systemd/system/maximus.service
-sudo systemd-analyze verify /etc/systemd/system/maximus.service
+sudo install -m 0755 ./impd /usr/bin/impd
+sudo useradd --system --user-group --home-dir /var/lib/imperator --shell /usr/sbin/nologin imperator
+sudo install -d -m 0750 -o imperator -g imperator /var/lib/imperator
+sudo -u imperator /usr/local/bin/impctl init /var/lib/imperator
+sudo install -m 0644 ./imperator.service /etc/systemd/system/imperator.service
+sudo systemd-analyze verify /etc/systemd/system/imperator.service
 sudo systemctl daemon-reload
-sudo systemctl enable --now maximus.service
+sudo systemctl enable --now imperator.service
 ```
 
-Skip `useradd` if the dedicated account already exists; adjust the `maxctl`
+Skip `useradd` if the dedicated account already exists; adjust the `impctl`
 path to match where you installed it. For an existing board, use a copy
-owned by `maximus` rather than running `init` over its files. The unit makes
+owned by `imperator` rather than running `init` over its files. The unit makes
 the system read-only outside its state directory; use a systemd drop-in to
 grant explicit access to any additional paths you configure.
 
 `systemctl start` waits until the daemon has opened its listeners and admin
-socket. Use `journalctl -u maximus.service` for logs and
-`systemctl stop maximus.service` for graceful shutdown. To run admin commands
-against the service, run `maxctl` as the dedicated user. Socket activation is
-not supported: `maxd` binds the addresses in `max.ctl` itself.
+socket. Use `journalctl -u imperator.service` for logs and
+`systemctl stop imperator.service` for graceful shutdown. To run admin commands
+against the service, run `impctl` as the dedicated user. Socket activation is
+not supported: `impd` binds the addresses in `max.ctl` itself.
 
 ## Example
 
@@ -454,7 +456,7 @@ commented so it remains safe to enable them deliberately.
 
 ## Checking a configuration
 
-`maxctl config check [PATH]` validates a system offline, without starting the
+`impctl config check [PATH]` validates a system offline, without starting the
 BBS or opening any data files for writing. `PATH` is the entry control file
 or a directory that contains `max.ctl`; the default is `max.ctl` in the
 current directory.
@@ -488,7 +490,7 @@ The file desk reads its catalogue from SQLite. Put files intended for callers
 in an area's configured `Download` directory, then run:
 
 ```text
-max-tools maxfb --system my-bbs --area GENERAL
+imp-tools maxfb --system my-bbs --area GENERAL
 ```
 
 Omit `--area` to scan all configured download areas. For an area inside a
@@ -500,8 +502,8 @@ it available again. Rescanning does not read or write a legacy listing.
 To merge a v3 text listing or write a legacy copy:
 
 ```text
-max-tools maxfb --system my-bbs --area GENERAL --import-files-bbs
-max-tools maxfb --system my-bbs --area GENERAL --export-files-bbs
+imp-tools maxfb --system my-bbs --area GENERAL --import-files-bbs
+imp-tools maxfb --system my-bbs --area GENERAL --export-files-bbs
 ```
 
 Both commands use the area's `FileList` path if configured, or `FILES.BBS`
@@ -518,16 +520,16 @@ day, including free-size files. Omit it to leave the file count unlimited.
 
 ## Run a local transfer
 
-`max-tools transfer` runs the built-in protocols with a local peer connected
+`imp-tools transfer` runs the built-in protocols with a local peer connected
 to binary stdin/stdout. Pair those two streams with a terminal emulator or
 protocol program that supports a redirected connection. Do not pipe the
 bytes through a shell that converts text. Progress goes to stderr, not
 stdout.
 
 ```text
-max-tools transfer --protocol zmodem send manual.zip
-max-tools transfer --protocol ymodem-g receive downloads
-max-tools transfer --protocol xmodem-crc receive downloads --name manual.zip
+imp-tools transfer --protocol zmodem send manual.zip
+imp-tools transfer --protocol ymodem-g receive downloads
+imp-tools transfer --protocol xmodem-crc receive downloads --name manual.zip
 ```
 
 Protocol values are `xmodem`, `xmodem-crc`, `xmodem-1k`, `ymodem`, `ymodem-g`,

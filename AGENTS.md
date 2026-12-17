@@ -1,10 +1,10 @@
-# AGENTS.md — working agreement for Maximus v4
+# AGENTS.md — working agreement for Imperator
 
 This file is for AI coding agents and human contributors. Read it before you start a task.
 
 ## What this project is
 
-Maximus v4 is a **from-scratch Rust re-implementation** of the Maximus BBS v3.02. It targets 64-bit Windows and Linux, and callers connect over **Telnet, RLogin, and SSH** rather than modems or FOSSIL. A v3 sysop must be able to switch to v4 **without losing data**: v4 reads v3 `.CTL` configuration directly, and imports v3 binary data (users, Squish/`*.MSG` message bases, file areas, callers) into SQLite with `max-import`. A **fresh installation** (`maxctl init`) is the default and upgrading is optional (ADR-0010). Default content shipped with v4 must be original and MIT licensed, never copied from v3. Terminals get RIPscrip plus 256-colour and 24-bit ANSI (ADR-0011).
+Imperator is a **from-scratch Rust re-implementation** of the Maximus BBS v3.02. It targets 64-bit Windows and Linux, and callers connect over **Telnet, RLogin, and SSH** rather than modems or FOSSIL. A v3 sysop must be able to switch to Imperator **without losing data**: it reads v3 `.CTL` configuration directly, and imports v3 binary data (users, Squish/`*.MSG` message bases, file areas, callers) into SQLite with `imp-import`. A **fresh installation** (`impctl init`) is the default and upgrading is optional (ADR-0010). Default content shipped with Imperator must be original and MIT licensed, never copied from v3. Terminals get RIPscrip plus 256-colour and 24-bit ANSI (ADR-0011).
 
 Read these first:
 
@@ -51,14 +51,14 @@ The approach is: **document first, then implement from the document.** When you 
 
 - **Rust:** stable toolchain, edition 2024, and the workspace lints in the root `Cargo.toml`. MSRV is the version pinned in `rust-toolchain.toml`.
 - **Errors:** library crates use `thiserror` enums; binaries use `anyhow`. Never `unwrap()` or `expect()` on data from disk, the network, or the user.
-- **Logging:** use `tracing` spans per session (`node`, `user`, `transport`). The v3-format system log is a separate sink (`max-core::syslog`).
+- **Logging:** use `tracing` spans per session (`node`, `user`, `transport`). The v3-format system log is a separate sink (`imp-core::syslog`).
 - **unsafe:** forbidden by default (`#![forbid(unsafe_code)]`). Only platform crates (ConPTY, socket handoff) may use it, in a small module with a `// SAFETY:` comment per block.
 - **Binary formats:** explicit little-endian encode and decode with byte offsets (for example the `binrw` or `zerocopy` crates, or hand-written readers). No `transmute`, no `#[repr(C)]` casting of file bytes, and no dependence on host struct layout. Every codec has golden-fixture and fuzz tests.
-- **Paths:** every file reference from config or data goes through `max_paths::SysPath`. It handles backslashes, drive letters, `Path Remap`, case-insensitive lookup on Linux, and confinement to the system tree. Never call `std::fs` on a raw config string.
-- **Text:** use UTF-8 internally. Convert CP437 only at the edges (`max-legacy` decode and `max-term` encode). User-visible strings come from the language file. If a new prompt is needed, add a v4 language entry; never hard-code English in session code.
-- **Async:** tokio. Session code is `async`; blocking SQLite work goes through `max_store::Database::read_async`/`write_async`, which use `spawn_blocking` (see ADR-0009). No blocking calls on the runtime threads.
+- **Paths:** every file reference from config or data goes through `imp_paths::SysPath`. It handles backslashes, drive letters, `Path Remap`, case-insensitive lookup on Linux, and confinement to the system tree. Never call `std::fs` on a raw config string.
+- **Text:** use UTF-8 internally. Convert CP437 only at the edges (`imp-legacy` decode and `imp-term` encode). User-visible strings come from the language file. If a new prompt is needed, add a v4 language entry; never hard-code English in session code.
+- **Async:** tokio. Session code is `async`; blocking SQLite work goes through `imp_store::Database::read_async`/`write_async`, which use `spawn_blocking` (see ADR-0009). No blocking calls on the runtime threads.
 - **Config:** v3 keywords keep their v3 meaning. New v4 settings are new keywords in `max.ctl` (ADR-0004). Unknown or unsupported keywords produce a warning, never a hard failure, unless the setting is essential.
-- **Tests:** session behaviour is tested with the scripted virtual-terminal harness: `max_term::harness` (enable the `max-term/test-harness` feature in dev-dependencies) for in-memory sessions with insta screen snapshots, and over real Telnet and SSH sockets on loopback once the transports exist.
+- **Tests:** session behaviour is tested with the scripted virtual-terminal harness: `imp_term::harness` (enable the `imp-term/test-harness` feature in dev-dependencies) for in-memory sessions with insta screen snapshots, and over real Telnet and SSH sockets on loopback once the transports exist.
 - **Dependencies:** must pass `cargo deny` (permissive licences only, so no GPL/LGPL/AGPL crates). Justify each new dependency in the PR.
 
 ## Definition of done

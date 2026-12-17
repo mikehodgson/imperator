@@ -1,4 +1,4 @@
-# Maximus v4 — Requirements
+# Imperator — Requirements
 
 Each requirement has a stable ID (`REQ-<AREA>-<NN>`). Stories in
 [roadmap/](../roadmap/) cite these IDs, and tests should name them
@@ -37,11 +37,11 @@ where practical. Priority: **M** = must, **S** = should, **C** = could.
 
 | ID | Pri | Requirement |
 |---|---|---|
-| REQ-INST-01 | M | Fresh installation is the default. Every Windows and Linux distribution includes the tools and original default content needed for `maxctl init <dir>` to produce a runnable system offline, without a v3 install, source checkout, or extra downloads. It installs `max.ctl`, its control files and menus, editable MECCA sources and compiled displays/help, RIP art and its referenced assets, the default language source and its includes, MEX sources and headers with runnable `.VM` images, and the database. v4 may compile these at install time or read their sources directly, as with `menus.ctl` and `.MAD`. |
+| REQ-INST-01 | M | Fresh installation is the default. Every Windows and Linux distribution includes the tools and original default content needed for `impctl init <dir>` to produce a runnable system offline, without a v3 install, source checkout, or extra downloads. It installs `max.ctl`, its control files and menus, editable MECCA sources and compiled displays/help, RIP art and its referenced assets, the default language source and its includes, MEX sources and headers with runnable `.VM` images, and the database. v4 may compile these at install time or read their sources directly, as with `menus.ctl` and `.MAD`. |
 | REQ-INST-02 | M | All default content that v4 ships is original and MIT licensed (no v3 files). It uses the v3 directory layout and file formats, so a fresh system and an upgraded one are configured, customised, and documented the same way. |
 | REQ-INST-03 | M | Setup asks for the BBS name, sysop name and password, the listeners and ports, and the node count, and creates the sysop account. Every answer can also be given as a command-line option for scripted, non-interactive installs. |
 | REQ-INST-04 | M | A fresh system works out of the box. Stock v3 caller and sysop workflows in scope have working v4 defaults, including login success and failure, help, account settings, message and file areas, and shipped menu scripts. Equivalent native commands may replace stock scripts. It has TTY, ANSI, and RIP screens, and a caller can register, read and post messages, and list and download files without further setup. Document exceptions for out-of-scope platforms, optional examples, and deliberate security differences; do not silently omit a default workflow or bind a missing asset. |
-| REQ-INST-05 | M | Upgrading from v3 is optional. When `maxctl init` finds an existing v3 system in the target directory, it never overwrites it. Instead it offers the upgrade path: add the v4 keywords to `max.ctl` and run the importer (REQ-COMPAT-10). |
+| REQ-INST-05 | M | Upgrading from v3 is optional. When `impctl init` finds an existing v3 system in the target directory, it never overwrites it. Instead it offers the upgrade path: add the v4 keywords to `max.ctl` and run the importer (REQ-COMPAT-10). |
 | REQ-INST-06 | M | The Windows installer and the Linux packages perform a fresh installation by default, register the service, and offer the upgrade path when they find a v3 system. |
 
 ## 3. Compatibility (COMPAT)
@@ -212,11 +212,11 @@ the door is not actually given.
 
 | ID | Pri | Requirement |
 |---|---|---|
-| REQ-SYSOP-01 | M | A TUI console (`maxcon`) attaches to the running server locally (Unix socket or Windows named pipe). It shows nodes, the current user, activity, and time left. |
+| REQ-SYSOP-01 | M | A TUI console (`impcon`) attaches to the running server locally (Unix socket or Windows named pipe). It shows nodes, the current user, activity, and time left. |
 | REQ-SYSOP-02 | M | Snoop (watch a node's output live), break into chat, kick, add or remove time, and change privilege. |
 | REQ-SYSOP-03 | M | Local login: the sysop can use the BBS from the console as a local node (v3 `-k` equivalent). |
 | REQ-SYSOP-04 | M | Event scheduler: the v3 events files' semantics (time windows, errorlevel-style actions become named actions or external commands), and "time until event" limits on users. |
-| REQ-SYSOP-05 | M | CLI tools: `maxctl` (status, broadcast, shutdown, user admin), `max-import`, `mecca`, `mex`, `maxfb` (file index), and `maxtoss` (FTN). |
+| REQ-SYSOP-05 | M | CLI tools: `impctl` (status, broadcast, shutdown, user admin), `imp-import`, `mecca`, `mex`, `maxfb` (file index), and `maxtoss` (FTN). |
 
 ## 15. Non-functional (NFR)
 

@@ -1,0 +1,23 @@
+[package]
+name = "imp-config"
+description = "Lexer and parsers for the v3 .CTL/.CFG control files, .MAD language sources, and squish.cfg/AREAS.BBS, producing a validated SystemConfig."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+imp-core.workspace = true
+imp-paths.workspace = true
+imp-term.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

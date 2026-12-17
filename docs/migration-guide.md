@@ -1,12 +1,13 @@
-# Migrating from Maximus v3 to v4
+# Migrating from Maximus 3.02 to Imperator
 
 > **Status: draft.** The guided upgrade and importer are available. The full cut-over
 > checklist for the finished server is planned for M12-E03-S01.
 
-Upgrading is optional. A new BBS starts with a fresh installation (`maxctl init`, or the
-installer). This guide is for sysops who already run v3 and want to keep their system.
+Upgrading is optional. A new BBS starts with a fresh Imperator installation (`impctl init`,
+or the installer). The product branding and v4 tool names have changed; the Maximus 3.02
+system directory, data, and compatibility filenames remain usable and are not renamed.
 
-Maximus v4 runs from your existing v3 system directory. It reads your `.CTL` control files,
+Imperator runs from your existing v3 system directory. It reads your `.CTL` control files,
 menus, language files, and display files where they are, in their v3 formats. Your binary
 data (users, message bases, file listings, and caller statistics) is imported once into a
 single SQLite database. The importer only **reads** v3 files; it never changes them.
@@ -31,19 +32,19 @@ matched case-insensitively, so an upper-case DOS tree works on Linux unchanged.
 ## 2. Check the configuration
 
 ```text
-maxctl config check C:\Max
+impctl config check C:\Max
 ```
 
 This loads `max.ctl` and everything it includes without changing anything. Fix any errors
 before importing. The importer uses the same control files to find areas, so an area that
 `config check` cannot resolve cannot be imported either.
 
-## Guided upgrade with `maxctl init`
+## Guided upgrade with `impctl init`
 
 ```text
-maxctl init --upgrade C:\Max --dry-run
-maxctl init --upgrade C:\Max
-maxd --system C:\Max
+impctl init --upgrade C:\Max --dry-run
+impctl init --upgrade C:\Max
+impd --system C:\Max
 ```
 
 Without explicit `--upgrade`, setup refuses to modify a directory containing `max.ctl`
@@ -54,7 +55,7 @@ The preview validates the proposed control file and runs the import into a tempo
 database outside the system directory. It prints the proposed settings and the import
 report without modifying the v3 tree. A real upgrade saves a byte-for-byte
 `max.ctl.v3.bak`, adds the v4 settings at the end of `max.ctl`, and publishes the
-verified `Maximus.db`. All other v3 files remain unchanged. Setup refuses to overwrite
+verified `Imperator.db`. All other v3 files remain unchanged. Setup refuses to overwrite
 an existing backup or database; use the manual workflow below if you already have
 a custom `Path Database`.
 
@@ -62,8 +63,8 @@ The default listener addresses are loopback-only. Pass `--telnet`, `--rlogin`, a
 `--ssh` with an `IP:port` or `off` to change them; use the same flags in the preview
 and in the real upgrade. Setup maps an unmapped DOS `Path System` to the current
 system directory. Repeat `--path-remap <DOS-prefix> <native-path>` for other legacy
-directories. After upgrading, review the report below before starting `maxd`.
-To return to v3, stop `maxd` and restore the original control file from its backup.
+directories. After upgrading, review the report below before starting `impd`.
+To return to v3, stop `impd` and restore the original control file from its backup.
 
 The following steps describe the alternative manual import and the report shared
 by both workflows.
@@ -71,7 +72,7 @@ by both workflows.
 ## 3. Dry run
 
 ```text
-max-import C:\Max --dry-run
+imp-import C:\Max --dry-run
 ```
 
 A dry run performs the whole import into a temporary database, prints the report, and then
@@ -81,13 +82,13 @@ and fix anything you do not expect. You can re-run the dry run as often as you l
 ## 4. Import
 
 ```text
-max-import C:\Max --report import-report.json
+imp-import C:\Max --report import-report.json
 ```
 
 | Option | Meaning |
 |---|---|
 | `<system>` | The v3 system directory, or its `max.ctl`. |
-| `--db <file>` | Where to create the v4 database. Default: `Path Database` from `max.ctl`, or `Maximus.db` in the system directory. |
+| `--db <file>` | Where to create the Imperator database. Default: `Path Database` from `max.ctl`, or `Imperator.db` in the system directory. |
 | `--dry-run` | Import into a temporary database and discard it. |
 | `--report <file>` | Also write the report as JSON. |
 | `--force` | Replace an existing v4 database. Without it, the importer refuses to overwrite one. |
@@ -148,7 +149,7 @@ Things to look for:
   disagrees with them is reported.
 - **Invariant check.** If the report ends with `Invariant check FAILED`, the database does
   not agree with the report: counts differ, a link points at a message the area never had,
-  or SQLite's own integrity or foreign-key check failed. `max-import` exits with a non-zero
+  or SQLite's own integrity or foreign-key check failed. `imp-import` exits with a non-zero
   status in this case. Keep the report and the v3 backup, and do not start v4 on that
   database. Please report it as a bug.
 
@@ -157,8 +158,8 @@ Things to look for:
 The v4 server opens the database named by `Path Database`, so importing to the default
 location needs no change. If you imported with `--db`, point `Path Database` at that file. Add the v4 settings you need to `max.ctl`
 (`Listen Telnet`, `Listen SSH`, and so on; see [configuration](configuration.md)), then
-start `maxd` from the system directory.
+start `impd` from the system directory.
 
 After the switch, v4 no longer reads the imported v3 files. Keep them with your backup. To
 import again, for example after testing v4 while v3 kept running, stop v3, restore or
-refresh the copy, and run `max-import --force`.
+refresh the copy, and run `imp-import --force`.

@@ -44,4 +44,4 @@ and the [published legacy Squish sample](https://www.synchro.net/files/main/sbbs
 Verified with synthetic config and sidecar files plus the published sample
 (not bundled here). To verify the sample again, set
 `MAXIMUS_TEST_SQUISH_CFG` to the downloaded file and run
-`cargo test -p max-config --test squish parses_published_squish_sample -- --ignored`.
+`cargo test -p imp-config --test squish parses_published_squish_sample -- --ignored`.

@@ -1,0 +1,40 @@
+---
+source: crates/impd/src/menu/tests.rs
+expression: snapshots
+---
+[MAIN: novice]
+MAIN:
+M)essage areas      F)ile areas         C)hange setup       G)oodbye (log off)
+S)tatistics         U)serList           V)ersion of BBS     Y)ell for SysOp
+B)ulletins          O)ff-line reader    W)ho is On          /)Chat menu
+?)help
+[MAIN: expert]
+MAIN:
+[MESSAGE: novice]
+MESSAGE:
+A)rea change        N)ext message       P)revious message   E)nter message
+R)eply to a message B)rowse messages    C)hange current msg =)ReadNonStop
+-)ReadOriginal      +)ReadReply         *)ReadCurrent       L)ist (brief)
+T)ag areas          M)ain menu          J)ump to file areas G)oodbye (log off)
+K)ill (delete) msg  U)pload a message   F)orward (copy)     $)Reply Elsewhere
+^)Download Attaches ?)help
+[MESSAGE: expert]
+MESSAGE:
+[FILE: novice]
+FILE:
+A)rea change        L)ocate a file      F)ile titles        V)iew text file
+D)ownload (receive) U)pload (send)      S)tatistics         C)ontents (archive)
+T)ag (queue) files  N)ew files scan     M)ain menu          J)ump to msg. areas
+G)oodbye (log off)  ?)help
+[FILE: expert]
+FILE:
+[CHANGE: novice]
+CHANGE:
+#)Telephone no.     C)ity               P)assword           H)elp level
+N)ulls              W)idth              L)ength             T)abs
+V)ideo mode         R)IP Graphics       F)ullScrnEdit       S)creen clear
+I)BM characters     !)Hotkeys           @)Language          %)ShowInUserlist
+$)Protocol default  &)Archiver default  ^)FullScrnRead      *)More Prompt
+M)ain Menu          ?)help
+[CHANGE: expert]
+CHANGE:

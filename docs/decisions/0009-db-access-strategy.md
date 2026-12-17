@@ -5,11 +5,11 @@
 
 ## Context
 
-Sessions are async (ADR-0002), but rusqlite is synchronous: every call blocks the calling thread on disk I/O. SQLite in WAL mode allows many readers alongside one writer. Writers in different connections, whether in this process or in another (for example `maxctl` running while the server is up), serialise on the database write lock.
+Sessions are async (ADR-0002), but rusqlite is synchronous: every call blocks the calling thread on disk I/O. SQLite in WAL mode allows many readers alongside one writer. Writers in different connections, whether in this process or in another (for example `impctl` running while the server is up), serialise on the database write lock.
 
 ## Decision
 
-`max_store::Database` is the only way v4 code touches the database. It is a cheaply cloned handle over:
+`imp_store::Database` is the only way v4 code touches the database. It is a cheaply cloned handle over:
 
 - **One writer connection behind a mutex.** `Database::write(|tx| ...)` runs the closure in a `BEGIN IMMEDIATE` transaction. It commits on `Ok` and rolls back on `Err` or panic. Taking the write lock at `BEGIN` means a transaction never fails half-way through with `SQLITE_BUSY` on its first write.
 - **A small pool of reader connections.** `Database::read(|conn| ...)` runs the closure in a read transaction, so it sees one consistent snapshot. Readers are `query_only`. The pool keeps up to four idle connections and opens more on demand.

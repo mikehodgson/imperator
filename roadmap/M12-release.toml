@@ -12,7 +12,7 @@ summary = "Installable artifacts for both platforms."
 [[milestone.epic.story]]
 id = "M12-E01-S01"
 title = "Windows Service"
-summary = "Run `maxd` as a Windows Service (windows-service crate): install/uninstall subcommands, event-log integration, and graceful stop."
+summary = "Run `impd` as a Windows Service (windows-service crate): install/uninstall subcommands, event-log integration, and graceful stop."
 reqs = ["REQ-NFR-06"]
 v3 = []
 deps = ["M3-E03-S01"]
@@ -48,7 +48,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M12-E01-S04"
 title = "Windows installer and Linux packages"
-summary = "A Windows installer (MSI) and Linux .deb and .rpm packages. A fresh installation is the default: they run `maxctl init` with platform paths and register the service. When they find a v3 system, they offer the upgrade path instead (M3-E04-S02)."
+summary = "A Windows installer (MSI) and Linux .deb and .rpm packages. A fresh installation is the default: they run `impctl init` with platform paths and register the service. When they find a v3 system, they offer the upgrade path instead (M3-E04-S02)."
 reqs = ["REQ-INST-06", "REQ-INST-01", "REQ-INST-04", "REQ-NFR-06"]
 v3 = []
 deps = ["M12-E01-S01", "M12-E01-S02", "M12-E01-S03", "M3-E04-S02", "M5-E03-S01", "M6-E02-S01", "M7-E03-S01"]
@@ -68,7 +68,7 @@ summary = "Release hardening."
 [[milestone.epic.story]]
 id = "M12-E02-S01"
 title = "Bans and brute-force protection"
-summary = "IP and CIDR bans, per-IP connection rate limits, and failed-login backoff across all transports, configured via max.ctl keywords and editable with maxctl."
+summary = "IP and CIDR bans, per-IP connection rate limits, and failed-login backoff across all transports, configured via max.ctl keywords and editable with impctl."
 reqs = ["REQ-NET-08", "REQ-NFR-04"]
 v3 = []
 deps = ["M4-E02-S01", "M3-E02-S04"]
@@ -121,7 +121,7 @@ summary = "Sysop-facing docs."
 [[milestone.epic.story]]
 id = "M12-E03-S01"
 title = "Migration guide (v3 to v4)"
-summary = "A step-by-step guide to the optional upgrade: back up, run the upgrade path (`maxctl init --upgrade`, or max-import by hand), add the v4 keywords (listeners, SSH, path remap), switch display/menu paths, set up doors and FidoNet, and verify."
+summary = "A step-by-step guide to the optional upgrade: back up, run the upgrade path (`impctl init --upgrade`, or imp-import by hand), add the v4 keywords (listeners, SSH, path remap), switch display/menu paths, set up doors and FidoNet, and verify."
 reqs = ["REQ-COMPAT-01", "REQ-INST-05"]
 v3 = []
 deps = ["M2-E03-S06"]
@@ -155,7 +155,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M12-E03-S04"
 title = "Installation guide (fresh install)"
-summary = "The default path for new sysops: install the package or archive, run `maxctl init`, choose listeners and the SSH host key, start the service, log in as the sysop, and customise the menus, screens (including RIP and extended colour), and areas. It links to the migration guide for v3 upgrades."
+summary = "The default path for new sysops: install the package or archive, run `impctl init`, choose listeners and the SSH host key, start the service, log in as the sysop, and customise the menus, screens (including RIP and extended colour), and areas. It links to the migration guide for v3 upgrades."
 reqs = ["REQ-INST-01", "REQ-INST-03", "REQ-INST-04", "REQ-INST-06"]
 v3 = []
 deps = ["M12-E01-S04"]

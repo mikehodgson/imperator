@@ -6,7 +6,7 @@
 
 v3 pointers: `max/uclass.h`, `max/max_clss.c`, `max/max_accs.c`, `ctl/access.ctl`.
 
-- `access.ctl` class records are now parsed into typed [`AccessDefinitions`](../../crates/max-config/src/access.rs) from each `Access <name>` block. The parser retains fields and source locations; runtime policy enforcement remains separate.
+- `access.ctl` class records are now parsed into typed [`AccessDefinitions`](../../crates/imp-config/src/access.rs) from each `Access <name>` block. The parser retains fields and source locations; runtime policy enforcement remains separate.
 - Defaults follow the v3 class initializer: level 10, key from the uppercased first class-name character, description equal to the class name, 45 minutes per call, 60 minutes cumulative per day, unlimited calls, 300 baud minimums, a 1000 KB file limit, and zero ratio/reward/flags. `Oldpriv -1` means no legacy mapping; `Calls -1` means unlimited.
 - Baud settings are stored by v3 in hundreds of baud. v4 accepts the configured baud value and retains the v3 truncation to a multiple of 100. `FileLimit` is a 32-bit kilobyte value; other numeric class limits use the v3 16-bit range.
 - v4 adds optional `FileCountLimit <n>` for the maximum number of downloads per day. Omit it for no count limit; zero disallows downloads. Free-size downloads still count as files. `NoFileLimit` bypasses both daily limits and the ratio.

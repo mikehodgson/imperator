@@ -83,7 +83,7 @@ Install NASM 3.01 in addition to the tested emulator and driver. Set
 full executable paths. From the repository root run:
 
 ```text
-cargo test --locked -p maxd --features test-drivers --test e2e dosbox_door -- --ignored --nocapture
+cargo test --locked -p impd --features test-drivers --test e2e dosbox_door -- --ignored --nocapture
 ```
 
 The original [DOS fixtures](../tests/fixtures/dosbox/) need no proprietary

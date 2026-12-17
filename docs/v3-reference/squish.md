@@ -1,6 +1,6 @@
 # Squish message base
 
-> **Status: VERIFIED** by `crates/max-legacy/tests/squish.rs`, which reads the authentic Squish areas in `tests/fixtures/v3/data/dosbox-lab/MSG/` (an echo area with a reply, a private message and two empty areas) as well as the synthetic edge cases. LZSS frames remain unverified: v3 never wrote them.
+> **Status: VERIFIED** by `crates/imp-legacy/tests/squish.rs`, which reads the authentic Squish areas in `tests/fixtures/v3/data/dosbox-lab/MSG/` (an echo area with a reply, a private message and two empty areas) as well as the synthetic edge cases. LZSS frames remain unverified: v3 never wrote them.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
@@ -137,7 +137,7 @@ A reader should handle each of these with a diagnostic rather than a panic:
 
 ## v4 storage mapping
 
-v4 keeps messages in SQLite (`crates/max-store/migrations/0003_messages.sql`, repository `max_store::messages`). Squish and *.MSG bases are imported (M2-E03); v4 does not write them.
+v4 keeps messages in SQLite (`crates/imp-store/migrations/0003_messages.sql`, repository `imp_store::messages`). Squish and *.MSG bases are imported (M2-E03); v4 does not write them.
 
 | Squish data | v4 column(s) | Notes |
 |---|---|---|

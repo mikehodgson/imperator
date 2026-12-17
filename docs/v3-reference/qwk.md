@@ -53,7 +53,7 @@ the binary conference field. The parent reference is the original UID.
 The uploader's authenticated name and access are authoritative, not
 the sender field or message date in the reply file.
 
-Maximus v4 accepts ZIP REP files with the configured ID in both the member
+Imperator accepts ZIP REP files with the configured ID in both the member
 name and the first record. It does not unpack caller files to disk or run
 external extractors against them. Netmail replies supply a first body line
 of `To: <FTN address>`; the address and credit are checked as in online

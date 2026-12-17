@@ -35,7 +35,7 @@ list inherits the preceding net on that line; separate lines start
 with a full `net/node`. Packet endpoints describe the transport and
 must not replace the message's own net/node fields.
 
-The [packet tests](../../crates/max-ftn/tests/packet.rs) include independent
+The [packet tests](../../crates/imp-ftn/tests/packet.rs) include independent
 [golded-ftn-packet 1.0.0](https://pypi.org/project/golded-ftn-packet/1.0.0/)
 output: netmail from `2:999/1.23` to `1:222/3.4`, timestamp
 2026-03-15 12:00:00, product 254, no password, subject `Interop fixture`,

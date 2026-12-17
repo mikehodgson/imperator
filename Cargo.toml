@@ -7,27 +7,27 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-repository = "https://github.com/mikehodgson/maximus4"
+repository = "https://github.com/mikehodgson/imperator"
 authors = ["Mike Hodgson"]
 publish = false
 
 [workspace.dependencies]
 # Internal crates.
-max-config = { path = "crates/max-config" }
-max-admin = { path = "crates/max-admin" }
-max-core = { path = "crates/max-core" }
-max-display = { path = "crates/max-display" }
-max-door = { path = "crates/max-door" }
-max-ftn = { path = "crates/max-ftn" }
-max-legacy = { path = "crates/max-legacy" }
-max-mex = { path = "crates/max-mex" }
-max-net = { path = "crates/max-net" }
-max-paths = { path = "crates/max-paths" }
-max-session = { path = "crates/max-session" }
-max-store = { path = "crates/max-store" }
-max-term = { path = "crates/max-term" }
-max-xfer = { path = "crates/max-xfer" }
-maxd = { path = "crates/maxd" }
+imp-config = { path = "crates/imp-config" }
+imp-admin = { path = "crates/imp-admin" }
+imp-core = { path = "crates/imp-core" }
+imp-display = { path = "crates/imp-display" }
+imp-door = { path = "crates/imp-door" }
+imp-ftn = { path = "crates/imp-ftn" }
+imp-legacy = { path = "crates/imp-legacy" }
+imp-mex = { path = "crates/imp-mex" }
+imp-net = { path = "crates/imp-net" }
+imp-paths = { path = "crates/imp-paths" }
+imp-session = { path = "crates/imp-session" }
+imp-store = { path = "crates/imp-store" }
+imp-term = { path = "crates/imp-term" }
+imp-xfer = { path = "crates/imp-xfer" }
+impd = { path = "crates/impd" }
 
 # Third-party crates. Keep versions here; member crates use `.workspace = true`.
 anyhow = "1.0.105"

@@ -116,7 +116,7 @@ send, playback, or RIP-path override commands.
 
 ## Pre-login session
 
-With `Check RIP` in the `Session` section, `maxd` sends a bounded
+With `Check RIP` in the `Session` section, `impd` sends a bounded
 `ESC [ !` probe. A validated version reply triggers the RIP offer;
 Enter or `Y` enables it, while `N` or Esc leaves the session in text
 mode. Silent or non-RIP terminals get no RIP artwork or reset. Without

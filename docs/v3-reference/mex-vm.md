@@ -80,7 +80,7 @@ definition to a host intrinsic; retain external names in offline output.
 
 Use the v3 MEX compiler in a local scratch copy of `v3/m` with `v3/lang`
 as its sibling (for include files). Compile all `*.mex` there. Invoke
-`max-tools mex --disasm <image>` for each generated file. Do not check in
+`imp-tools mex --disasm <image>` for each generated file. Do not check in
 the locally compiled copies of v3 programs.
 
 ## Scalar execution

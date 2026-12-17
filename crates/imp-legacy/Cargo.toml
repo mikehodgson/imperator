@@ -1,0 +1,21 @@
+[package]
+name = "imp-legacy"
+description = "Read-only codecs for v3 binary formats (USER.BBS, Squish, *.MSG, file indexes, callers, statistics, .LTF, compiled .BBS, .VM), decoded with explicit little-endian parsing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+imp-core.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+md-5.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

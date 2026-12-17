@@ -1,7 +1,7 @@
 # Network transports
 
-Maximus v4 accepts callers over Telnet, RLogin, and SSH instead of modems
-and FOSSIL drivers. The `max-net` crate implements the transports. Each one
+Imperator accepts callers over Telnet, RLogin, and SSH instead of modems
+and FOSSIL drivers. The `imp-net` crate implements the transports. Each one
 turns an accepted socket into a `Connection`, which gives the session:
 
 - a plain duplex byte stream with all protocol framing removed;
@@ -71,7 +71,7 @@ session normally starts with a known window size.
 
 SSH is provided by the [`russh`](https://crates.io/crates/russh) library,
 built with its pure-Rust `ring` backend, so no C toolchain or CMake is
-needed on Windows. The server identifies itself as `SSH-2.0-Maximus_<version>`.
+needed on Windows. The server identifies itself as `SSH-2.0-Imperator_<version>`.
 
 **Host key.** `SSH HostKey` names the key file. When the file does not
 exist, an Ed25519 key is generated and written in OpenSSH format:
@@ -94,7 +94,7 @@ application flow, not an account, even if the guest name matches an account.
 When upgrading an older configuration, add `SSH Guest new` explicitly if
 guest access is wanted. A client gets at most six SSH attempts per connection.
 
-Administrators can use `maxctl --system <dir> user-keys add "<name>" <file.pub>`,
+Administrators can use `impctl --system <dir> user-keys add "<name>" <file.pub>`,
 `user-keys list "<name>"`, and `user-keys remove "<name>" <SHA256:fingerprint>`.
 Only the fingerprint of a parsed public key is stored; the caller must still
 prove possession of its private key at SSH authentication.
@@ -175,14 +175,14 @@ On shutdown the server stops accepting callers and sends every session a
 warning. Sessions show the warning and log the caller off. Any session
 still running after the grace period is closed.
 
-## Running maxd
+## Running impd
 
 ```text
-maxd --system <dir> [--grace <seconds>]
+impd --system <dir> [--grace <seconds>]
 ```
 
 `--system` is the system directory holding `max.ctl` (or the control file
-itself) and defaults to the current directory. On start `maxd`:
+itself) and defaults to the current directory. On start `impd`:
 
 1. loads `max.ctl` and logs its warnings; an error stops it;
 2. opens (and migrates) the database at `Path Database`, relative to the
@@ -192,12 +192,12 @@ itself) and defaults to the current directory. On start `maxd`:
 4. binds every enabled `Listen` address and logs
    `listening transport=<name> address=<address>` for each, then `ready`.
 
-`maxd` refuses to start when no listener is enabled. Ctrl-C (and SIGTERM
+`impd` refuses to start when no listener is enabled. Ctrl-C (and SIGTERM
 on Unix, Ctrl-Break on Windows) starts a shutdown: sessions are warned and
 get `--grace` seconds (default 30) to finish. Logging goes to standard
 error; set `MAX_LOG` (for example `MAX_LOG=debug`) to change the level.
 
-Alternatively, run `maxd --local --system <dir>` from an interactive
+Alternatively, run `impd --local --system <dir>` from an interactive
 ANSI/UTF-8 terminal with the regular daemon stopped. This starts one
 local caller node, with no Telnet, RLogin or SSH listeners. The protected
 admin endpoint is still available. See [Sysop console](v3-reference/sysop-console.md).

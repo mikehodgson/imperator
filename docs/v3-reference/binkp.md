@@ -36,4 +36,4 @@ No Maximus v3 or binkd implementation code is used.
   pickup. Tossing and scanning remain separate `maxtoss` operations.
 
 The Linux CI test runs the CLI and daemon against a separately installed
-`binkd`: `cargo test --locked -p max-tools --test binkp binkd_interoperability -- --ignored`.
+`binkd`: `cargo test --locked -p imp-tools --test binkp binkd_interoperability -- --ignored`.

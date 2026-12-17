@@ -1,6 +1,6 @@
 # Menu commands (`menus.ctl`)
 
-**Status: PARSED.** `max_config::MenuDefinitions` parses every `Menu` section
+**Status: PARSED.** `imp_config::MenuDefinitions` parses every `Menu` section
 into typed menus and options. Behaviour is derived from the v3 SILT menu
 parser (`util/s_menu.c`), the command table and enumeration in
 `max/option.h`, and the shipped `ctl/menus.ctl`. Executing commands is out of

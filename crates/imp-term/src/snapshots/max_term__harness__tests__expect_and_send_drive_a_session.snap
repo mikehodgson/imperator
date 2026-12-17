@@ -1,0 +1,6 @@
+---
+source: crates/imp-term/src/harness.rs
+expression: harness.screen().text()
+---
+Name: Bob
+Hi Done("Bob")

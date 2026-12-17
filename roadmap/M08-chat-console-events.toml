@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M8"
 title = "Chat, sysop console, and events"
-goal = "Multinode interaction, the maxcon TUI with snoop and chat, and the event scheduler."
+goal = "Multinode interaction, the impcon TUI with snoop and chat, and the event scheduler."
 
 [[milestone.epic]]
 id = "M8-E01"
@@ -56,26 +56,26 @@ ac = [
 
 [[milestone.epic]]
 id = "M8-E02"
-title = "Sysop console (maxcon)"
+title = "Sysop console (impcon)"
 labels = ["area:admin", "area:tui"]
 summary = "TUI over the admin channel."
 
 [[milestone.epic.story]]
 id = "M8-E02-S01"
-title = "maxcon node overview"
+title = "impcon node overview"
 summary = "A ratatui app that connects to the admin socket and shows a live node table (node, user, location, activity, time left, transport, IP), system stats, and a log tail."
 reqs = ["REQ-SYSOP-01"]
 v3 = ["max/max_locl.c", "max/max_wfc.c"]
 deps = ["M3-E03-S01"]
 ac = [
   "Works in Windows Terminal and common Linux terminals",
-  "Reconnects if maxd restarts",
+  "Reconnects if impd restarts",
 ]
 
 [[milestone.epic.story]]
 id = "M8-E02-S02"
 title = "Snoop"
-summary = "Stream a node's output (and the caller's keystrokes) to maxcon, render it in a virtual terminal pane, and offer a v3-style status line."
+summary = "Stream a node's output (and the caller's keystrokes) to impcon, render it in a virtual terminal pane, and offer a v3-style status line."
 reqs = ["REQ-SYSOP-02"]
 v3 = ["max/max_locl.c"]
 deps = ["M8-E02-S01"]
@@ -97,7 +97,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M8-E02-S04"
 title = "Local login node"
-summary = "Run a local BBS session from maxcon (or `maxd --local`) as a node, with no network, equivalent to v3 -k."
+summary = "Run a local BBS session from impcon (or `impd --local`) as a node, with no network, equivalent to v3 -k."
 reqs = ["REQ-SYSOP-03"]
 v3 = ["max/max_args.c"]
 deps = ["M8-E02-S01", "M4-E02-S01"]
@@ -108,7 +108,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M8-E02-S05"
 title = "Yell / sysop page"
-summary = "o_yell: paging-hours check, a notification in maxcon (and optional desktop notification), a sysop accept that starts chat, and an after-hours flag in the caller log."
+summary = "o_yell: paging-hours check, a notification in impcon (and optional desktop notification), a sysop accept that starts chat, and an after-hours flag in the caller log."
 reqs = ["REQ-CHAT-03"]
 v3 = ["max/max_main.c", "max/max_chat.c"]
 deps = ["M8-E02-S03", "M5-E02-S02"]

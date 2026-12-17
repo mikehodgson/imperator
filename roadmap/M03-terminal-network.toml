@@ -1,13 +1,13 @@
 [[milestone]]
 id = "M3"
 title = "Terminal and networking"
-goal = "maxd accepts Telnet, RLogin, and SSH callers, allocates nodes, and drives a terminal with RIP and extended ANSI colour. `maxctl init` creates a fresh system for it to run. This is the first runnable server."
+goal = "impd accepts Telnet, RLogin, and SSH callers, allocates nodes, and drives a terminal with RIP and extended ANSI colour. `impctl init` creates a fresh system for it to run. This is the first runnable server."
 
 [[milestone.epic]]
 id = "M3-E01"
 title = "Terminal layer"
 labels = ["area:term"]
-summary = "max-term: output encoding (including 256-colour, truecolour, and RIP-safe output), AVATAR, capability detection, input decoding, and paging, plus a test harness."
+summary = "imp-term: output encoding (including 256-colour, truecolour, and RIP-safe output), AVATAR, capability detection, input decoding, and paging, plus a test harness."
 
 [[milestone.epic.story]]
 id = "M3-E01-S01"
@@ -125,7 +125,7 @@ ac = [
 id = "M3-E02"
 title = "Transports and node management"
 labels = ["area:net"]
-summary = "max-net listeners, the node manager, and the maxd skeleton."
+summary = "imp-net listeners, the node manager, and the impd skeleton."
 
 [[milestone.epic.story]]
 id = "M3-E02-S01"
@@ -177,13 +177,13 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M3-E02-S05"
-title = "maxd skeleton with graceful shutdown"
-summary = "maxd loads SystemConfig, opens the DB, starts the configured listeners, and runs a placeholder session (logo display + 'press any key'). Ctrl-C/SIGTERM warns sessions and drains within a timeout."
+title = "impd skeleton with graceful shutdown"
+summary = "impd loads SystemConfig, opens the DB, starts the configured listeners, and runs a placeholder session (logo display + 'press any key'). Ctrl-C/SIGTERM warns sessions and drains within a timeout."
 reqs = ["REQ-NFR-02", "REQ-NET-10", "REQ-NET-05"]
 v3 = []
 deps = ["M3-E02-S04", "M3-E02-S02", "M3-E02-S03", "M1-E02-S03", "M2-E01-S01"]
 ac = [
-  "`maxd --system <dir>` serves Telnet, RLogin, and SSH concurrently",
+  "`impd --system <dir>` serves Telnet, RLogin, and SSH concurrently",
   "An E2E test connects over each transport and sees the logo",
   "Shutdown test",
 ]
@@ -192,12 +192,12 @@ ac = [
 id = "M3-E03"
 title = "Admin channel"
 labels = ["area:admin"]
-summary = "Local admin endpoint and maxctl basics."
+summary = "Local admin endpoint and impctl basics."
 
 [[milestone.epic.story]]
 id = "M3-E03-S01"
 title = "Admin protocol and server"
-summary = "A local-only admin endpoint (a Windows named pipe with an ACL; a Unix socket with 0600 permissions) carrying versioned length-prefixed messages: status, node list, broadcast, kick, reload, shutdown, and event subscription (used later by maxcon and snoop)."
+summary = "A local-only admin endpoint (a Windows named pipe with an ACL; a Unix socket with 0600 permissions) carrying versioned length-prefixed messages: status, node list, broadcast, kick, reload, shutdown, and event subscription (used later by impcon and snoop)."
 reqs = ["REQ-SYSOP-01", "REQ-SYSOP-05", "REQ-NFR-04"]
 v3 = []
 deps = ["M3-E02-S05"]
@@ -208,31 +208,31 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M3-E03-S02"
-title = "maxctl status, broadcast, kick, reload, and shutdown"
+title = "impctl status, broadcast, kick, reload, and shutdown"
 summary = "CLI commands that use the admin protocol."
 reqs = ["REQ-SYSOP-05"]
 v3 = []
 deps = ["M3-E03-S01"]
 ac = [
-  "Commands are tested against an in-process maxd",
+  "Commands are tested against an in-process impd",
 ]
 
 [[milestone.epic]]
 id = "M3-E04"
 title = "Fresh installation"
 labels = ["area:install"]
-summary = "`maxctl init`: a fresh installation is the default, and upgrading a v3 system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive."
+summary = "`impctl init`: a fresh installation is the default, and upgrading a v3 system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive."
 
 [[milestone.epic.story]]
 id = "M3-E04-S01"
-title = "`maxctl init`: fresh system skeleton"
+title = "`impctl init`: fresh system skeleton"
 summary = "Create a new system directory in the v3 layout (docs/v3-reference/install-layout.md) with original, MIT-licensed max.ctl and control files that use the v4 keywords. Create the empty database and the sysop account (argon2id). Interactive prompts ask for the BBS name, sysop name and password, the listeners and ports, and the node count, and every answer is also a command-line option for scripted installs. Refuse to write into a non-empty directory. Content templates are embedded in the binary and grow in later stories."
 reqs = ["REQ-INST-01", "REQ-INST-02", "REQ-INST-03"]
 v3 = ["install/install.c"]
 deps = ["M3-E02-S05", "M1-E05-S01", "M2-E01-S02"]
 ac = [
-  "`maxctl init --non-interactive ...` creates a system that passes `maxctl config check` with no errors",
-  "maxd starts on the new system and serves the placeholder session over Telnet, RLogin, and SSH",
+  "`impctl init --non-interactive ...` creates a system that passes `impctl config check` with no errors",
+  "impd starts on the new system and serves the placeholder session over Telnet, RLogin, and SSH",
   "The sysop account exists with an argon2id hash, and no plaintext password is written anywhere",
   "No v3 file is embedded, and every template carries an MIT notice",
 ]
@@ -240,12 +240,12 @@ ac = [
 [[milestone.epic.story]]
 id = "M3-E04-S02"
 title = "Upgrade detection and the guided upgrade path"
-summary = "When the target directory (or `--upgrade <dir>`) holds a v3 system (max.ctl or max.prm), `maxctl init` never overwrites it. Instead it offers the upgrade: back up max.ctl, append a commented block of v4 keywords (listeners, Path Database, Path Remap), run `maxctl config check`, then run the importer (max-import as a library) and show its report. `--dry-run` shows every change without making it."
+summary = "When the target directory (or `--upgrade <dir>`) holds a v3 system (max.ctl or max.prm), `impctl init` never overwrites it. Instead it offers the upgrade: back up max.ctl, append a commented block of v4 keywords (listeners, Path Database, Path Remap), run `impctl config check`, then run the importer (imp-import as a library) and show its report. `--dry-run` shows every change without making it."
 reqs = ["REQ-INST-05", "REQ-COMPAT-10", "REQ-COMPAT-11"]
 v3 = []
 deps = ["M3-E04-S01", "M2-E03-S06"]
 ac = [
   "On the fixture v3 system, the upgrade leaves every v3 file byte-identical except max.ctl, whose original is kept as a backup",
   "Running init on a v3 system without `--upgrade` changes nothing and explains both options",
-  "An end-to-end test upgrades the lab system, and maxd starts on it",
+  "An end-to-end test upgrades the lab system, and impd starts on it",
 ]

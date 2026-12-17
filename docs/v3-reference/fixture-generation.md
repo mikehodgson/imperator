@@ -34,10 +34,10 @@ The project owner later supplied the **Maximus 3.01 release archives**: `max301c
 
 ## DOSBox lab
 
-`scripts/v3-lab/` stages the release and writes the DOSBox configurations; see its `README.md` for the procedure. `crates/max-v3-lab` is a dev-only binary that reads the lab's `C:\MAX` and checks the authentic files against v4's parsers and these reference pages:
+`scripts/v3-lab/` stages the release and writes the DOSBox configurations; see its `README.md` for the procedure. `crates/imp-v3-lab` is a dev-only binary that reads the lab's `C:\MAX` and checks the authentic files against v4's parsers and these reference pages:
 
 ```text
-cargo run -p max-v3-lab -- <lab>/dos/MAX
+cargo run -p imp-v3-lab -- <lab>/dos/MAX
 ```
 
 A lab run with two local users, a private message, a public message, a reply and a read was checked as follows:
@@ -60,11 +60,11 @@ Other findings:
 - Without `-c`, `MAX` gives a new local user `Logon Level` (Limited) rather than SysOp. The lab always runs `max -k -c`.
 - The 3.01 install has `m\headmsg.mex` but not the compiled `HEADMSG.VM`, so every session logs `MEX: can't read file 'm\headmsg'`. This is a v3 packaging issue.
 
-The verifier is a cross-check, not a test suite: CI builds it and runs its unit tests over the synthetic fixtures. The lab output itself was anonymised by `scripts/fixtures/anonymise_lab.py` and committed as `tests/fixtures/v3/data/dosbox-lab/` (M2-E02), where the `max-legacy` codec tests read it in CI.
+The verifier is a cross-check, not a test suite: CI builds it and runs its unit tests over the synthetic fixtures. The lab output itself was anonymised by `scripts/fixtures/anonymise_lab.py` and committed as `tests/fixtures/v3/data/dosbox-lab/` (M2-E02), where the `imp-legacy` codec tests read it in CI.
 
 ## Consequences
 
-- **A page is VERIFIED only when a committed test reads an authentic file.** [user-file.md](user-file.md), [squish.md](squish.md), [sdm.md](sdm.md), [file-areas.md](file-areas.md) and [callers-stats.md](callers-stats.md) are VERIFIED by the `max-legacy` tests over `data/dosbox-lab/`. Formats the lab has not produced, such as LZSS Squish frames or the *.MSG high-water marker, stay **SURVEYED**: a complete offset table derived from the headers and exercised by synthetic fixtures.
+- **A page is VERIFIED only when a committed test reads an authentic file.** [user-file.md](user-file.md), [squish.md](squish.md), [sdm.md](sdm.md), [file-areas.md](file-areas.md) and [callers-stats.md](callers-stats.md) are VERIFIED by the `imp-legacy` tests over `data/dosbox-lab/`. Formats the lab has not produced, such as LZSS Squish frames or the *.MSG high-water marker, stay **SURVEYED**: a complete offset table derived from the headers and exercised by synthetic fixtures.
 - **Edge cases still come from synthetic fixtures.** The lab data is small: two users, three messages and one file. Corruption, free frames, large messages and CP437 names are tested with `synthetic/`, which proves only that v4 matches *our reading* of the v3 headers.
 - **The compiled language file is the other authentic binary.** `system/Lang/english.ltf` is the compiled English language file shipped with the sources, together with the generated headers `english.lth` and `english.mh`. It will be the reference fixture for the language-file reader in M1-E04-S04. That reader should also be tested against a lab-built `.LTF`, given the size difference above.
 
@@ -82,7 +82,7 @@ The generator:
 - **Is deterministic.** It uses fixed timestamps and a seeded PRNG, so rerunning it rewrites identical bytes.
 - **Writes a manifest.** `synthetic/MANIFEST.md` lists every file with its size, SHA-256 and a description of its contents, including the deliberately broken records.
 - **Follows the reference pages.** It encodes layouts exactly as written in the reference pages. When a page changes, update the generator, regenerate, and commit both together.
-- **Is checked in CI.** The Rust integration test `crates/max-legacy/tests/synthetic_fixtures.rs` checks the manifest against the files.
+- **Is checked in CI.** The Rust integration test `crates/imp-legacy/tests/synthetic_fixtures.rs` checks the manifest against the files.
 
 Each fixture includes edge cases that real systems produce:
 

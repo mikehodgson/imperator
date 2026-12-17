@@ -19,7 +19,7 @@ The [published Squish sample](https://www.synchro.net/files/main/sbbs_arc/SQUISH
 declares its echoes through a separate `AREAS.BBS`. The sample import test
 uses the original configuration with synthetic site sidecars. Set
 `MAXIMUS_TEST_SQUISH_CFG` to the downloaded sample and run
-`cargo test -p maxctl --test areafix imports_published_squish_sample_with_site_sidecars -- --ignored`.
+`cargo test -p impctl --test areafix imports_published_squish_sample_with_site_sidecars -- --ignored`.
 
 Send private netmail addressed to a local AKA and configured robot name.
 The first word of the subject is the case-sensitive robot password.

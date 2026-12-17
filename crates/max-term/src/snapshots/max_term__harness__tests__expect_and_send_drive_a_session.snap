@@ -1,6 +1,0 @@
----
-source: crates/max-term/src/harness.rs
-expression: harness.screen().text()
----
-Name: Bob
-Hi Done("Bob")

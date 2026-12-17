@@ -93,11 +93,11 @@ Unimplemented opcodes are reported once per display invocation.
 
 ## Verification
 
-The `max-legacy` integration test `mecca` embeds independently compiled
+The `imp-legacy` integration test `mecca` embeds independently compiled
 bytes from an original probe, produced using the Win32 3.01 `meccan.exe`
 from the lab. For a bulk check, compile the checked-in `.mec` files under
 `Hlp`, `Misc`, and `Rip` in a scratch directory with that tool and run
-`cargo test -p max-legacy --test mecca decodes_lab_displays -- --ignored`
+`cargo test -p imp-legacy --test mecca decodes_lab_displays -- --ignored`
 with `MAX_MECCA_REFERENCE` pointing to the scratch directory. The compiled
 legacy assets are not redistributed. The 3.01 compiler is an independent
 oracle for these files, not a claim of parity with every 3.02 command.

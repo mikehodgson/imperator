@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT
+// Imperator optional terminal extensions.
+// Include after max.mh. These names do not change the v3 ABI.
+#ifndef IMPERATOR_V4_MH
+#define IMPERATOR_V4_MH
+
+// Colour depth in bits: 0 (plain text), 4, 8, or 24.
+unsigned int v4_colour_depth();
+// Bits: ANSI, RIP, UTF8, fonts, title, links, bracketed paste, music.
+unsigned long v4_term_capabilities();
+int v4_colour_indexed(unsigned int: foreground, unsigned int: background);
+// Packed 0xRRGGBB components.
+int v4_colour_rgb(unsigned long: foreground, unsigned long: background);
+int v4_colour_reset();
+
+#endif

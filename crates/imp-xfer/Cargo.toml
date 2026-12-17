@@ -1,0 +1,38 @@
+[package]
+name = "imp-xfer"
+description = "File transfer protocols (Xmodem, Ymodem, Ymodem-G, Zmodem) over an async byte stream, external protocol.ctl programs such as SEXYZ, plus transfer-accounting hooks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+# Builds `imp-xfer-testdriver`, a tiny external protocol used by the end-to-end tests.
+test-driver = []
+
+[dependencies]
+imp-config.workspace = true
+imp-core.workspace = true
+imp-paths.workspace = true
+socket2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tracing.workspace = true
+zmodem2 = "0.7.3"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "net", "process", "rt"] }
+
+[[bin]]
+name = "imp-xfer-testdriver"
+path = "src/bin/testdriver.rs"
+required-features = ["test-driver"]
+test = false
+doc = false
+
+[lints]
+workspace = true

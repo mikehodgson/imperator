@@ -1,7 +1,7 @@
 # MEX string and clock intrinsics
 
 Status: VERIFIED by independently assembled VM fixtures in
-`crates/max-session/tests/mex_scalars.rs`.
+`crates/imp-session/tests/mex_scalars.rs`.
 
 Scope: M9-E02-S02 / REQ-MEX-02. Observations were recorded before implementation
 from `v3/max/mexstr.c`, `mextime.c`, `mexrtl.c`, and the declarations in

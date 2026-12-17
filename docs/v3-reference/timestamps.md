@@ -31,4 +31,4 @@ Two-digit years 80–99 mean 1980–1999; 00–79 mean 2000–2079. Four-digit y
 
 ## Implementation
 
-`max_core::timestamp::DosStamp` provides explicit word/byte conversion and jiff civil/zoned conversion. `FtsDate` parses and formats the FTS text form. Tests cover each DOS year, leap/calendar validation through jiff, zero and malformed stamps, odd-second truncation, FTS spacing/legacy variants, and the known timestamp in the synthetic user fixture.
+`imp_core::timestamp::DosStamp` provides explicit word/byte conversion and jiff civil/zoned conversion. `FtsDate` parses and formats the FTS text form. Tests cover each DOS year, leap/calendar validation through jiff, zero and malformed stamps, odd-second truncation, FTS spacing/legacy variants, and the known timestamp in the synthetic user fixture.

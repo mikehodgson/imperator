@@ -1,6 +1,6 @@
 # The terminal layer
 
-The `max-term` crate turns everything a session shows into bytes for the
+The `imp-term` crate turns everything a session shows into bytes for the
 caller's terminal, and turns the caller's keystrokes back into keys and
 lines. Commands never write escape codes themselves: they describe what to
 show, and the session's settings decide how it is encoded.
@@ -170,7 +170,7 @@ masked input for passwords, and word wrap for the message editors.
 
 ## Testing
 
-`max_term::harness` (enabled in tests, or with the `test-harness`
+`imp_term::harness` (enabled in tests, or with the `test-harness`
 feature) provides a virtual screen and a scripted session, so any
 command can be tested through what the caller would actually see.
 ## Authoring extended colours

@@ -1,9 +1,10 @@
-board=/var/lib/maximus
-if [ -d "$board" ]; then
-    legacy=$(find "$board" -maxdepth 1 \( -iname max.prm -o -iname max.ctl \) -print -quit)
-    if [ -n "$legacy" ] && [ ! -f "$board/Maximus.db" ]; then
-        echo "Existing v3 board at $board; no board files were changed." >&2
-        echo "Use the archive tools: maxctl init --upgrade \"$board\" --dry-run" >&2
-        exit 1
+for board in /var/lib/imperator /var/lib/maximus; do
+    if [ -d "$board" ]; then
+        legacy=$(find "$board" -maxdepth 1 \( -iname max.prm -o -iname max.ctl \) -print -quit)
+        if [ -n "$legacy" ] && [ ! -f "$board/Imperator.db" ] && [ ! -f "$board/Maximus.db" ]; then
+            echo "Existing v3 board at $board; no board files were changed." >&2
+            echo "Use the archive tools: impctl init --upgrade \"$board\" --dry-run" >&2
+            exit 1
+        fi
     fi
-fi
+done
