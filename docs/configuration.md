@@ -241,10 +241,10 @@ the BBS by tag and opens its `Path Database`. Paths in `squish.cfg`
 and its sidecars resolve from the system root via `Path Remap`.
 
 ```text
-imp-tools maxtoss in --system max.ctl
-imp-tools maxtoss out --system max.ctl
-imp-tools maxtoss squash --system max.ctl
-imp-tools maxtoss link --system max.ctl
+imp-tools imptoss in --system max.ctl
+imp-tools imptoss out --system max.ctl
+imp-tools imptoss squash --system max.ctl
+imp-tools imptoss link --system max.ctl
 ```
 
 `--system` also accepts a directory and defaults to the current
@@ -488,7 +488,7 @@ The file desk reads its catalogue from SQLite. Put files intended for callers
 in an area's configured `Download` directory, then run:
 
 ```text
-imp-tools maxfb --system my-bbs --area GENERAL
+imp-tools impfb --system my-bbs --area GENERAL
 ```
 
 Omit `--area` to scan all configured download areas. For an area inside a
@@ -500,8 +500,8 @@ it available again. Rescanning does not read or write a legacy listing.
 To merge a v3 text listing or write a legacy copy:
 
 ```text
-imp-tools maxfb --system my-bbs --area GENERAL --import-files-bbs
-imp-tools maxfb --system my-bbs --area GENERAL --export-files-bbs
+imp-tools impfb --system my-bbs --area GENERAL --import-files-bbs
+imp-tools impfb --system my-bbs --area GENERAL --export-files-bbs
 ```
 
 Both commands use the area's `FileList` path if configured, or `FILES.BBS`

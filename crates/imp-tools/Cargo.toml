@@ -1,6 +1,6 @@
 [package]
 name = "imp-tools"
-description = "Imperator utilities: mecca, mex, maxfb, and maxtoss subcommands."
+description = "Imperator utilities: mecca, mex, impfb, and imptoss subcommands."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
