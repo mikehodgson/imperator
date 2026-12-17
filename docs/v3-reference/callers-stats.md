@@ -1,6 +1,6 @@
 # Callers, statistics, and the system log
 
-> **Status: VERIFIED** for CALLERS.BBS, BBSTATnn.BBS and LASTUSnn.BBS by `crates/max-legacy/tests/callers.rs`. It reads the authentic files in `tests/fixtures/v3/data/dosbox-lab/`: three calls, with node statistics whose `msgs_written` and `lastuser` agree with the log, and a LASTUS01 that matches a USER.BBS record. It also reads the synthetic edge cases. The system log line format is still SURVEYED.
+> **Status: VERIFIED** for CALLERS.BBS, BBSTATnn.BBS and LASTUSnn.BBS by `crates/imp-legacy/tests/callers.rs`. It reads the authentic files in `tests/fixtures/v3/data/dosbox-lab/`: three calls, with node statistics whose `msgs_written` and `lastuser` agree with the log, and a LASTUS01 that matches a USER.BBS record. It also reads the synthetic edge cases. The system log line format is still SURVEYED.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
@@ -86,7 +86,7 @@ Example (illustrative): `+ 05 Jan 14:03:22 MAX  Mike Hodgson calling (1st call t
 
 ## v4 storage mapping
 
-v4 keeps this data in SQLite (`crates/max-store/migrations/0005_callers.sql`, repositories `max_store::callers` and `max_store::security`). The importer (M2-E03) maps it as follows.
+v4 keeps this data in SQLite (`crates/imp-store/migrations/0005_callers.sql`, repositories `imp_store::callers` and `imp_store::security`). The importer (M2-E03) maps it as follows.
 
 | v3 data | v4 table | Notes |
 |---|---|---|

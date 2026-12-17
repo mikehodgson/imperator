@@ -2,7 +2,7 @@
 
 This lab runs the original Maximus 3.01 DOS release under DOSBox. The files it
 writes (`.CTL`-compiled data, Squish bases, `USER.BBS`, `CALLERS.BBS` and the
-rest) are then checked with `crates/max-v3-lab` against the layouts in
+rest) are then checked with `crates/imp-v3-lab` against the layouts in
 [`docs/v3-reference/`](../../docs/v3-reference/). It is a development aid only.
 Nothing here ships, and no v3 binary or generated data is committed.
 
@@ -42,7 +42,7 @@ Nothing here ships, and no v3 binary or generated data is committed.
 6. Verify:
 
    ```sh
-   cargo run -p max-v3-lab -- <lab>/dos/MAX
+   cargo run -p imp-v3-lab -- <lab>/dos/MAX
    ```
 
    The verifier exits non-zero on the first disagreement. Files the lab has not

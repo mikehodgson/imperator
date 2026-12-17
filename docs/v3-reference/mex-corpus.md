@@ -7,10 +7,10 @@ To run the optional differential corpus test, compile all 25 shipped `m/*.mex`
 using an installed v3 MEX compiler in an isolated local copy. Keep the `.mex`
 and `.mh` sources beside the generated `.vm` files and a sibling `lang`
 directory containing the original English MAD source/includes. Set
-`MAXIMUS_V3_MEX_DIR` to the directory containing those files and run:
+`IMP_V3_MEX_DIR` to the directory containing those files and run:
 
 ```text
-cargo test -p max-session --test mex_corpus -- --ignored --nocapture
+cargo test -p imp-session --test mex_corpus -- --ignored --nocapture
 ```
 
 The test uses the real VM, user repository, authorized area/class/tag/language

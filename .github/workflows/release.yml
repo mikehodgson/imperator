@@ -46,8 +46,8 @@ jobs:
             export CC_x86_64_unknown_linux_musl=musl-gcc
           fi
           cargo test --workspace --all-features "${options[@]}"
-          cargo build --release -p maxctl -p maxd -p max-import -p max-tools -p maxcon "${options[@]}"
-          python scripts/package_release.py "target/$TARGET/release" "dist/maximus-$TARGET.$ARCHIVE"
+          cargo build --release -p impctl -p impd -p imp-import -p imp-tools -p impcon "${options[@]}"
+          python scripts/package_release.py "target/$TARGET/release" "dist/imperator-$TARGET.$ARCHIVE"
       - name: Select native package version
         shell: bash
         run: |
@@ -80,10 +80,10 @@ jobs:
         run: |
           cd dist
           shopt -s nullglob
-          sha256sum maximus-* maximus_*.deb > "$TARGET.sha256"
+          sha256sum imperator-* imperator_*.deb > "$TARGET.sha256"
       - uses: actions/upload-artifact@v7
         with:
-          name: maximus-${{ matrix.target }}
+          name: imperator-${{ matrix.target }}
           path: dist/
           if-no-files-found: error
 
@@ -97,7 +97,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: maximus-*
+          pattern: imperator-*
           path: dist
           merge-multiple: true
       - name: Publish verified packages and checksums
@@ -108,4 +108,4 @@ jobs:
           cat ./*.sha256 > SHA256SUMS
           sha256sum -c SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes --title "Maximus $GITHUB_REF_NAME" SHA256SUMS maximus-* maximus_*.deb
+            --verify-tag --generate-notes --title "Imperator $GITHUB_REF_NAME" SHA256SUMS imperator-* imperator_*.deb

@@ -127,7 +127,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M11-E03-S03"
 title = "maxtoss CLI and event integration"
-summary = "`max-tools maxtoss in|out|squash|link`, with logging, exit codes, and invocation from events."
+summary = "`imp-tools maxtoss in|out|squash|link`, with logging, exit codes, and invocation from events."
 reqs = ["REQ-SYSOP-05", "REQ-FTN-02", "REQ-FTN-03"]
 v3 = ["squish"]
 deps = ["M11-E03-S01", "M11-E03-S02", "M8-E03-S02"]
@@ -156,7 +156,7 @@ summary = "Optional built-in mailer."
 [[milestone.epic.story]]
 id = "M11-E04-S01"
 title = "binkp mailer"
-summary = "A binkp/1.1 client and server (FTS-1026) with CRAM-MD5, working the BSO, as an optional maxd listener. Interop with binkd."
+summary = "A binkp/1.1 client and server (FTS-1026) with CRAM-MD5, working the BSO, as an optional impd listener. Interop with binkd."
 reqs = ["REQ-FTN-07"]
 v3 = []
 deps = ["M11-E01-S03"]
@@ -173,12 +173,12 @@ summary = "Netmail-driven echo subscription management for downlinks (REQ-FTN-06
 [[milestone.epic.story]]
 id = "M11-E05-S01"
 title = "Link configuration and subscription store"
-summary = "Store links (address, AreaFix password, packet password, access groups, flavour, and whether new areas can be auto-created from them) and per-link echo subscriptions in SQLite. Seed them on first run from squish.cfg/AREAS.BBS links. Add v4 max.ctl keywords for AreaFix settings (enable, robot names, help file, auto-create policy, uplinks). maxctl commands list and edit links and subscriptions."
+summary = "Store links (address, AreaFix password, packet password, access groups, flavour, and whether new areas can be auto-created from them) and per-link echo subscriptions in SQLite. Seed them on first run from squish.cfg/AREAS.BBS links. Add v4 max.ctl keywords for AreaFix settings (enable, robot names, help file, auto-create policy, uplinks). impctl commands list and edit links and subscriptions."
 reqs = ["REQ-FTN-06", "REQ-FTN-05"]
 v3 = []
 deps = ["M11-E01-S04", "M2-E01-S01", "M1-E02-S03"]
 ac = [
-  "Links and subscriptions imported from the v3 sample squish.cfg are visible via maxctl",
+  "Links and subscriptions imported from the v3 sample squish.cfg are visible via impctl",
   "Scan (M11-E03-S01) uses the DB subscriptions as the export link list",
 ]
 

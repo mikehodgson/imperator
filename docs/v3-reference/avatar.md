@@ -6,7 +6,7 @@ Maximus v3 stores colour and cursor control inside language strings, compiled
 display files (`*.bbs`), and `*.avt` files as AVATAR commands. The v3 output
 code interprets these bytes and either passes them to AVATAR callers or turns
 them into ANSI (or plain text for TTY callers). v4 does this in
-`max_term::avatar`.
+`imp_term::avatar`.
 
 ## Introducers
 

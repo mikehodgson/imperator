@@ -25,7 +25,7 @@ System Section
     % Binkp Peer 2:244/1@fidonet mail.example.net:24554 replace-with-session-secret
 
     % v4 paths and node/session defaults.
-    % Path Database Maximus.db
+    % Path Database Imperator.db
     % Path Remap C:\Max\ /opt/max
     % Nodes 32
     % Idle Timeout 15m
@@ -37,7 +37,7 @@ System Section
     % Ban Duration 1h
     % Ban Deny 192.0.2.0/24
     % Ban Allow 192.0.2.10
-    % Admin Socket maximus-admin.sock
+    % Admin Socket imperator-admin.sock
 End System Section
 
 Matrix and EchoMail Section

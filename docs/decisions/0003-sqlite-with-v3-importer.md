@@ -9,7 +9,7 @@ Keeping v3 binary formats (USER.BBS, Squish) as the live store would require v3 
 
 ## Decision
 
-All live data (users, messages, files, callers, stats) lives in SQLite (rusqlite, bundled, WAL mode). `max-import` reads v3 data read-only and converts it. There is no v4 → v3 exporter. FTN mail is tossed straight into SQLite.
+All live data (users, messages, files, callers, stats) lives in SQLite (rusqlite, bundled, WAL mode). `imp-import` reads v3 data read-only and converts it. There is no v4 → v3 exporter. FTN mail is tossed straight into SQLite.
 
 ## Consequences
 

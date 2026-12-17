@@ -24,8 +24,8 @@ miscellaneous display for unavailable hours or an exhausted quota;
 
 ## v4 mapping
 
-`maxcon --system <directory-or-max.ctl>` attaches to the same protected
-local endpoint as `maxctl`. The overview shows transport and peer address
+`impcon --system <directory-or-max.ctl>` attaches to the same protected
+local endpoint as `impctl`. The overview shows transport and peer address
 for all allocated nodes, plus caller identity, city, activity and remaining
 time once the caller signs in. It also shows system uptime, node occupancy,
 and the latest lines of the configured `Log File`. Press `q` to exit.
@@ -48,12 +48,12 @@ checks and durable permissions still use the real account. Lockout
 disables the account using the existing soft-delete mechanism and kicks
 the caller; the user editor can restore a locked-out account.
 
-Run `maxd --local --system <directory-or-max.ctl>` in an interactive
+Run `impd --local --system <directory-or-max.ctl>` in an interactive
 ANSI/UTF-8 terminal to start one local node without any TCP listeners or
 SSH host key. Stop any running daemon for that system first. The local
 node uses the same account sign-in, menus, and caller accounting as a
 remote node. `UsrLocal` and `UsrRemote` menu modifiers distinguish the
-two. The protected admin endpoint remains available to `maxcon`. The
+two. The protected admin endpoint remains available to `impcon`. The
 process exits when the call ends; Ctrl-C disconnects the local terminal.
 Use a remote connection for client-side binary file transfers.
 
@@ -62,7 +62,7 @@ for example `Event All 13:00 23:00 bells=3 maxyell=3`. With no active
 window, paging is off. v4 records each attempt in the caller log and
 sets the after-hours flag when the window is closed or the quota is
 exhausted. With an active window, v4 shows the pending page in the
-`maxcon` overview. Select its node and press `a` to answer with audited
+`impcon` overview. Select its node and press `a` to answer with audited
 operator chat. The caller can cancel with Escape. `bells=` gives five
 seconds per ring for an answer (at least five, at most thirty seconds);
 v4 does not play the legacy tunes. An expired page is removed; it cannot

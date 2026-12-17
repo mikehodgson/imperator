@@ -1,6 +1,6 @@
 # System log (MAX.LOG)
 
-**Status:** VERIFIED for the line layout and mode filtering (unit tests in `crates/max-core/src/syslog.rs`). UNVERIFIED against a real v3 log fixture.
+**Status:** VERIFIED for the line layout and mode filtering (unit tests in `crates/imp-core/src/syslog.rs`). UNVERIFIED against a real v3 log fixture.
 
 v3 pointers: `max/max_v.h` (line format and program tag), `max/log.c` (priority filtering), `util/s_system.c` (`Log Mode` keyword), `max/prm.h` (mode constants).
 
@@ -42,5 +42,5 @@ v3 always wrote lines whose first character was none of these. v3 also flushed `
 - v4 flushes every line, not only `!` lines, so nothing is lost on a crash.
 - Control characters in messages become spaces, so a message cannot forge extra lines.
 - v3 aborted on over-long lines; v4 has no length limit.
-- Every line is also sent to `tracing` (target `syslog`) at the level in the table above, so operators can view it in `maxd` output by setting `MAX_LOG`.
+- Every line is also sent to `tracing` (target `syslog`) at the level in the table above, so operators can view it in `impd` output by setting `MAX_LOG`.
 - Line endings default to CR LF on Windows and LF on Linux.

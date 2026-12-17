@@ -37,7 +37,7 @@ the checked-in v3 sources. The v3.02 source reference is `util/mecca.c` and
   `[repeatseq length ... count]` put their numeric operands on the wire
   as bytes.
 
-Run `max-tools mecca path/to/file.mec` (or `.mer`) to compile one file.
+Run `imp-tools mecca path/to/file.mec` (or `.mer`) to compile one file.
 Use `--output` to override the default output path and extension.
 Includes must remain under the source directory. Unknown directives
 and unresolved labels fail without writing an output file. Numeric

@@ -1,0 +1,30 @@
+[package]
+name = "imp-import"
+description = "The Maximus 3.02 to Imperator importer: reads a v3 system read-only and converts users, message areas, file areas, and statistics into the SQLite database."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+jiff.workspace = true
+imp-config.workspace = true
+imp-core = { workspace = true, features = ["subscriber"] }
+imp-legacy.workspace = true
+imp-paths.workspace = true
+imp-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+
+[lints]
+workspace = true

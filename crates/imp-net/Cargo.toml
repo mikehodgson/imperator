@@ -1,0 +1,26 @@
+[package]
+name = "imp-net"
+description = "Listeners and transports: Telnet, RLogin, and SSH (including SFTP/SCP), node allocation, rate limits, and bans."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+imp-config.workspace = true
+imp-term.workspace = true
+rand.workspace = true
+russh.workspace = true
+socket2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
+
+[lints]
+workspace = true

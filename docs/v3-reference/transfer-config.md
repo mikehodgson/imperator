@@ -1,6 +1,6 @@
 # Protocols, archivers, and offline-reader settings
 
-This page covers three small v3 control files. The parsers live in [`max-config`](../../crates/max-config/src/).
+This page covers three small v3 control files. The parsers live in [`imp-config`](../../crates/imp-config/src/).
 
 ## `protocol.ctl`
 
@@ -36,13 +36,13 @@ v3 accepts at most 16 external protocols. The shipped file has every example com
 
 v3 expands the `%` codes in `LogFile`, `ControlFile`, and both commands with its general outside-command translator. This is the same translator `Xtern_*` doors use: `%K` is the task number in hex, `%v` is the upload path, `%m`/`%z` is the first file, and so on. On Windows NT, `%P` and `%p` became the connection's OS handle rather than a COM port number. Before a run, v3 deleted the old log file. It then wrote one `DownloadString`/`UploadString` line per file to the control file (`%s` is the file name). Afterwards it read the log: each line containing the direction's keyword names a file at `FilenameWord`. For `Bi` protocols, whichever keyword comes first decides the direction. Every file found that way counts as transferred. On success, v3 deleted both files.
 
-**v4 behaviour:** external protocols are offered alongside the built-in ones. They are parsed into [`ExternalProtocol`](../../crates/max-config/src/protocols.rs), and the parser warns when a definition can never work:
+**v4 behaviour:** external protocols are offered alongside the built-in ones. They are parsed into [`ExternalProtocol`](../../crates/imp-config/src/protocols.rs), and the parser warns when a definition can never work:
 
 - it has no `DownloadCmd` or `UploadCmd`;
 - it has no `LogFile`, so a transfer can never be confirmed;
 - it writes control lines (or is `Type Opus`) but has no `ControlFile`.
 
-[`ExternalTransfer`](../../crates/max-xfer/src/external.rs) in `max-xfer` runs a protocol the way v3 did:
+[`ExternalTransfer`](../../crates/imp-xfer/src/external.rs) in `imp-xfer` runs a protocol the way v3 did:
 
 1. It expands the `%` codes in `LogFile`, `ControlFile`, and the command. The transfer codes are `%K`/`%k` (task), `%P`/`%p` (handle), `%v`/`%V` (upload path), `%F`, `%Q`, `%m`/`%z` (first file), `%t` (minutes left), and `%b`/`%W` (speed). Any other code comes from the caller's session.
 2. It deletes any old log and writes the control file: one `DownloadString`/`UploadString` line per file (`%s` is the name), after the `Port`/`Baud`/`Time`/`Uploads`/`Downloads` header for `Type Opus`.

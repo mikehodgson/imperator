@@ -1,0 +1,29 @@
+[package]
+name = "imp-display"
+description = "Display-file engine: compiled MECCA token interpreter, plain/ANSI/AVATAR/RIP files, language-string formatting, and the MECCA compiler library."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+imp-config.workspace = true
+imp-core.workspace = true
+imp-legacy.workspace = true
+imp-paths.workspace = true
+imp-term.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+imp-term = { workspace = true, features = ["test-harness"] }
+sha2.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

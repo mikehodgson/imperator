@@ -1,6 +1,6 @@
 # Run 16-bit DOS doors
 
-Maximus runs a DOS door from an `Xtern_*` menu entry on 64-bit Windows or
+Imperator runs a DOS door from an `Xtern_*` menu entry on 64-bit Windows or
 Linux. Callers use their usual Telnet, RLogin, or SSH connection. DOSBox-X
 emulates the serial port; a separate guest FOSSIL driver is optional.
 
@@ -18,9 +18,9 @@ emulates the serial port; a separate guest FOSSIL driver is optional.
    (38400 baud, 8N1), or select its FOSSIL mode.
 3. If the game needs FOSSIL, obtain `wwivfoss.exe` from the
    [verified WWIVFOSS revision and build](v3-reference/dosbox-serial.md#reproduce).
-   Put it somewhere the Maximus account can read, such as `Tools/wwivfoss.exe`.
+   Put it somewhere the Imperator account can read, such as `Tools/wwivfoss.exe`.
    DOSBox-X and WWIVFOSS are separate sysop-installed dependencies and are
-   not included in the Maximus distribution. You do not need a DOS image,
+   not included in the Imperator distribution. You do not need a DOS image,
    host FOSSIL driver, or physical COM port.
 4. Add a profile and a menu option. For example, on Windows:
 
@@ -51,7 +51,7 @@ emulates the serial port; a separate guest FOSSIL driver is optional.
   bytes are rejected after expansion.
 - Select `door.sys`, `dorinfo`, or `chain.txt` as required by the door.
   `%{dropfile}` supplies its DOS path on `D:`. Pass the file or directory
-  to the game as its manual specifies; Maximus does not copy files into
+  to the game   as its manual specifies; Imperator does not copy files into
   the game's `C:` directory for programs that assume a fixed location.
   Native formats such as `DOOR32.SYS` do not apply. Caller information
   follows the same [door disclosure rules](configuration.md#native-doors).
@@ -71,19 +71,19 @@ emulates the serial port; a separate guest FOSSIL driver is optional.
 | Symptom | Check |
 |---|---|
 | "The external program could not complete" | Check the daemon log for the affected profile. Confirm the executable, game directory, and optional driver resolve under the configured system paths. Check executable permission on Linux, supporting DLLs on Windows, and that the DOS launch path exists. |
-| No virtual COM connection at startup | Use the tested native SDL2 build with its runtime dependencies. Keep loopback TCP available to the daemon and emulator (no incoming firewall rule for callers is needed). Maximus starts the emulator with its own config and abandons startup if it does not connect within five seconds or the call ends earlier. |
-| Door says that no FOSSIL is installed | Add `Door Fossil` after the profile and use the tested driver revision. Maximus loads WWIVFOSS in resident UART mode with in-band signaling disabled and the profile's COM port selected. Do not load another FOSSIL or force carrier in the game's startup script. |
-| Door starts but displays nothing | Verify that it sends output to COM/FOSSIL, not only to the DOS console. Maximus runs this guest headless and forwards serial bytes, not its VGA display or keyboard. Set the terminal to the door's encoding (typically CP437); Maximus does not transcode serial data. |
+| No virtual COM connection at startup | Use the tested native SDL2 build with its runtime dependencies. Keep loopback TCP available to the daemon and emulator (no incoming firewall rule for callers is needed). Imperator starts the emulator with its own config and abandons startup if it does not connect within five seconds or the call ends earlier. |
+| Door says that no FOSSIL is installed | Add `Door Fossil` after the profile and use the tested driver revision. Imperator loads WWIVFOSS in resident UART mode with in-band signaling disabled and the profile's COM port selected. Do not load another FOSSIL or force carrier in the game's startup script. |
+| Door starts but displays nothing | Verify that it sends output to COM/FOSSIL, not only to the DOS console. Imperator runs this guest headless and forwards serial bytes, not its VGA display or keyboard. Set the terminal to the door's encoding (typically CP437); Imperator does not transcode serial data. |
 | Carrier drops or the door is cut off | Caller hangup closes the serial stream and allows the guest up to one second to handle DCD loss. Idle and call deadlines still apply. An emulator that does not exit is terminated; verify the game's own save behavior and keep backups. |
 
 ## Reproduce the compatibility checks
 
 Install NASM 3.01 in addition to the tested emulator and driver. Set
-`MAXIMUS_TEST_DOSBOX`, `MAXIMUS_TEST_NASM`, and `MAXIMUS_TEST_FOSSIL` to their
+`IMP_TEST_DOSBOX`, `IMP_TEST_NASM`, and `IMP_TEST_FOSSIL` to their
 full executable paths. From the repository root run:
 
 ```text
-cargo test --locked -p maxd --features test-drivers --test e2e dosbox_door -- --ignored --nocapture
+cargo test --locked -p impd --features test-drivers --test e2e dosbox_door -- --ignored --nocapture
 ```
 
 The original [DOS fixtures](../tests/fixtures/dosbox/) need no proprietary
@@ -98,4 +98,4 @@ output, and return to the menu were verified for these combinations:
 | Ubuntu 26.04 x86-64 (WSL) | UART and FOSSIL | UART and FOSSIL | UART and FOSSIL |
 
 The [independent serial probe](v3-reference/dosbox-serial.md) is useful for
-testing the emulator and driver separately from Maximus.
+testing the emulator and driver separately from Imperator.

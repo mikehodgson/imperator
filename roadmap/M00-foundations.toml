@@ -1,5 +1,5 @@
 # Roadmap source of truth. Edit these TOML files, then run:
-#   python scripts/sync_issues.py --repo mikehodgson/maximus4
+#   python scripts/sync_issues.py --repo mikehodgson/imperator
 # Story fields: id, title, summary, reqs[], v3[] (paths relative to ../v3), deps[] (story ids), ac[] (acceptance criteria)
 
 [[milestone]]
@@ -22,7 +22,7 @@ v3 = []
 deps = []
 ac = [
   "`cargo build --workspace` and `cargo test --workspace` succeed on Windows and Linux",
-  "Crates exist: max-core, max-paths, max-config, max-legacy, max-store, max-term, max-display, max-net, max-xfer, max-mex, max-ftn, max-session, max-import, maxd, maxcon, maxctl, max-tools",
+  "Crates exist: imp-core, imp-paths, imp-config, imp-legacy, imp-store, imp-term, imp-display, imp-net, imp-xfer, imp-mex, imp-ftn, imp-session, imp-import, impd, impcon, impctl, imp-tools",
   "Workspace `[workspace.dependencies]` centralises versions; `[workspace.lints]` denies `unsafe_code` by default (crates opt out explicitly with justification)",
   "rustfmt.toml and clippy configuration are committed",
 ]
@@ -49,7 +49,7 @@ reqs = ["REQ-NFR-05", "REQ-USER-08"]
 v3 = ["max/max_v.h", "max/log.c"]
 deps = ["M0-E01-S01"]
 ac = [
-  "max-core exposes a `SysLog` writer producing lines identical in format to v3 `%c %02d %s %02d:%02d:%02d %s %s`",
+  "imp-core exposes a `SysLog` writer producing lines identical in format to v3 `%c %02d %s %02d:%02d:%02d %s %s`",
   "Log levels map to v3 log-mode characters, documented in docs/v3-reference/logging.md",
   "Unit tests cover formatting and month names",
 ]
@@ -120,7 +120,7 @@ v3 = ["max/max_log.c", "max/max_u.h", "max/callinfo.h", "msgapi/api_sq.h"]
 deps = ["M0-E02-S03"]
 ac = [
   "scripts/v3-lab/ holds DOSBox configuration templates and batch files that reproduce the lab from the release archives, without vendoring any v3 binary",
-  "crates/max-v3-lab checks an installed lab's .CTL files, ACCESS.DAT, Squish bases (frames, index, reply links, .SQL last-read), FB file base, USER.BBS/IDX, CALLERS.BBS, BBSTAT and LASTUS",
+  "crates/imp-v3-lab checks an installed lab's .CTL files, ACCESS.DAT, Squish bases (frames, index, reply links, .SQL last-read), FB file base, USER.BBS/IDX, CALLERS.BBS, BBSTAT and LASTUS",
   "docs/v3-reference/fixture-generation.md documents the procedure and records what the lab confirmed",
   "No generated data file containing personal details is committed",
 ]
@@ -160,7 +160,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M0-E03-S03"
 title = "SysPath: v3 path resolution and sandboxing"
-summary = "Implement max-paths per architecture section 5: DOS path parsing, Path System-relative resolution, Path Remap prefixes, case-insensitive component lookup on Linux, and allowed-root enforcement with no traversal."
+summary = "Implement imp-paths per architecture section 5: DOS path parsing, Path System-relative resolution, Path Remap prefixes, case-insensitive component lookup on Linux, and allowed-root enforcement with no traversal."
 reqs = ["REQ-COMPAT-01", "REQ-COMPAT-02", "REQ-NFR-04"]
 v3 = ["ctl/max.ctl"]
 deps = ["M0-E01-S01"]

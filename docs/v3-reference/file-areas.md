@@ -1,6 +1,6 @@
 # File areas: FILES.BBS and the FB index files
 
-> **Status: VERIFIED** by `crates/max-legacy/tests/files.rs`. It reads the authentic FB output in `tests/fixtures/v3/data/dosbox-lab/FILE/UTIL/` and `MAXFILES.IDX`, and the synthetic area (switches, counters, continuation lines, explicit paths, CP437). It checks that the FILES.BBS rules below reproduce what FB stored in FILES.DAT.
+> **Status: VERIFIED** by `crates/imp-legacy/tests/files.rs`. It reads the authentic FB output in `tests/fixtures/v3/data/dosbox-lab/FILE/UTIL/` and `MAXFILES.IDX`, and the synthetic area (switches, counters, continuation lines, explicit paths, CP437). It checks that the FILES.BBS rules below reproduce what FB stored in FILES.DAT.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 
@@ -157,7 +157,7 @@ FB sorts FILES.IDX by a byte-wise comparison of the 12-byte name. The system-wid
 
 ## v4 storage mapping
 
-v4 keeps file listings in SQLite (`crates/max-store/migrations/0004_files.sql`, repository `max_store::files`). FILES.DAT, FILES.IDX, FILES.DMP, and MAXFILES.IDX have no v4 equivalent; the `files_name` index replaces them.
+v4 keeps file listings in SQLite (`crates/imp-store/migrations/0004_files.sql`, repository `imp_store::files`). FILES.DAT, FILES.IDX, FILES.DMP, and MAXFILES.IDX have no v4 equivalent; the `files_name` index replaces them.
 
 | v3 data | v4 column(s) | Notes |
 |---|---|---|

@@ -1,0 +1,28 @@
+[package]
+name = "imp-session"
+description = "The BBS session: login, menu engine, message/file/user/chat commands, editors, QWK, doors, and MEX intrinsic bindings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff.workspace = true
+imp-config.workspace = true
+imp-core.workspace = true
+imp-mex.workspace = true
+imp-paths.workspace = true
+imp-store.workspace = true
+imp-term.workspace = true
+imp-xfer.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["process", "rt", "time"] }
+tracing.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

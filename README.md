@@ -1,16 +1,17 @@
-# Maximus v4
+# Imperator
 
-[![CI](https://github.com/mikehodgson/maximus4/actions/workflows/ci.yml/badge.svg)](https://github.com/mikehodgson/maximus4/actions/workflows/ci.yml)
+[![CI](https://github.com/mikehodgson/imperator/actions/workflows/ci.yml/badge.svg)](https://github.com/mikehodgson/imperator/actions/workflows/ci.yml)
 
-A from-scratch Rust re-creation of the **Maximus BBS** (v3.02), targeting 64-bit
-Windows and Linux. Callers connect over **Telnet, RLogin, and SSH**, not
-physical modems or host FOSSIL drivers. [16-bit DOS doors](docs/dosbox-doors.md)
-can use a virtual COM port or a guest FOSSIL driver under DOSBox-X.
+A from-scratch Rust re-implementation of Maximus BBS v3.02, targeting 64-bit
+Windows and Linux under the new product name Imperator. Callers connect over
+**Telnet, RLogin, and SSH**, not physical modems or host FOSSIL drivers.
+[16-bit DOS doors](docs/dosbox-doors.md) can use a virtual COM port or a guest
+FOSSIL driver under DOSBox-X.
 
-A **fresh installation** is the default. `maxctl init` creates a runnable
+A **fresh installation** is the default. `impctl init` creates a runnable
 system with original menus, MECCA screens and help, RIP art, English language
 source, MEX source and compiled scripts, and starter areas in the familiar
-v3 layout. These defaults are bundled in `maxctl` and require no v3 files.
+v3 layout. These defaults are bundled in `impctl` and require no v3 files.
 
 **Upgrading from v3** is an option. A sysop points v4 at an existing v3 system
 directory, keeps their `.CTL` configuration, display files, menus, language
@@ -28,13 +29,13 @@ them.
 ## Try the current server
 
 ```text
-maxctl init my-bbs
-maxd --system my-bbs
+impctl init my-bbs
+impd --system my-bbs
 ```
 
 Setup creates the directory, original starter configuration, database, and
 sysop account. For scripted setup see [configuration](docs/configuration.md#create-a-system).
-If you already run Maximus v3, see the [guided upgrade](docs/migration-guide.md#guided-upgrade-with-maxctl-init)
+If you already run Maximus v3, see the [guided upgrade](docs/migration-guide.md#guided-upgrade-with-impctl-init)
 instead.
 
 ## Build and check a distribution archive
@@ -45,23 +46,23 @@ Visual C++ redistributable.
 
 ```powershell
 # Windows
-cargo build --locked --release -p maxctl -p maxd -p max-import -p max-tools -p maxcon `
+cargo build --locked --release -p impctl -p impd -p imp-import -p imp-tools -p impcon `
     --target x86_64-pc-windows-msvc `
     --config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]'
-python scripts\package_release.py target\x86_64-pc-windows-msvc\release target\dist\maximus-windows.zip
+python scripts\package_release.py target\x86_64-pc-windows-msvc\release target\dist\imperator-windows.zip
 ```
 
 ```sh
 # Linux
-cargo build --locked --release -p maxctl -p maxd -p max-import -p max-tools -p maxcon
-python3 scripts/package_release.py target/release target/dist/maximus-linux.tar.gz
+cargo build --locked --release -p impctl -p impd -p imp-import -p imp-tools -p impcon
+python3 scripts/package_release.py target/release target/dist/imperator-linux.tar.gz
 ```
 
 The packager extracts the archive into a temporary directory, runs the
-packaged `maxctl init` and checks the result, rebuilds an installed MECCA
-screen and MEX script with `max-tools`, and starts and stops the packaged
+packaged `impctl init` and checks the result, rebuilds an installed MECCA
+screen and MEX script with `imp-tools`, and starts and stops the packaged
 server. It writes the named archive only after those checks pass. To use it,
-extract the archive and run `maxctl init` with a separate system directory.
+extract the archive and run `impctl init` with a separate system directory.
 The archives do not include test fixtures, v3 files, or a pre-created board.
 Tags such as `v4.0.0` run the test suite and archive smoke test on Windows
 x64 (MSVC) and Linux x86-64 (GNU and musl). Once all builds pass, the release
@@ -72,22 +73,22 @@ downloadable Actions artifacts and checksums without publishing a release.
 ## Install a native package
 
 Install the matching MSI, DEB, or RPM from the release. Each creates a new board
-with the same defaults as `maxctl init` and registers, but does not start, its
+with the same defaults as `impctl init` and registers, but does not start, its
 service. There is no default Sysop password. Set one before starting the service:
 
 **Windows (elevated PowerShell):**
 
 ```powershell
-$maximus = Join-Path $env:ProgramFiles Maximus
-& "$maximus\maxctl.exe" --system "$maximus\Board" set-password Sysop
-Start-Service Maximus
+$imperator = Join-Path $env:ProgramFiles Imperator
+& "$imperator\impctl.exe" --system "$imperator\Board" set-password Sysop
+Start-Service Imperator
 ```
 
 **Linux (systemd):**
 
 ```sh
-sudo -u maximus /usr/bin/maxctl --system /var/lib/maximus set-password Sysop
-sudo systemctl enable --now maximus.service
+sudo -u imperator /usr/bin/impctl --system /var/lib/imperator set-password Sysop
+sudo systemctl enable --now imperator.service
 ```
 
 Connect locally over Telnet on port 2323 or SSH on port 2222. The installers
@@ -103,12 +104,12 @@ for service and migration details.
 | [AGENTS.md](AGENTS.md) | Rules and workflow for AI agents and contributors |
 | [docs/requirements.md](docs/requirements.md) | Functional and non-functional requirements (`REQ-*` IDs) |
 | [docs/architecture.md](docs/architecture.md) | Crate layout, runtime model, storage, and key flows |
-| [docs/compatibility.md](docs/compatibility.md) | Every v3 artefact and how v4 treats it |
+| [docs/compatibility.md](docs/compatibility.md) | Every v3 artefact and how Imperator treats it |
 | [docs/terminal.md](docs/terminal.md) | The terminal layer: video modes, colour, paging, capabilities, RIP, and extensions |
-| [docs/network.md](docs/network.md) | Network transports: Telnet, RLogin, SSH, nodes, bans, and `maxd` |
+| [docs/network.md](docs/network.md) | Network transports: Telnet, RLogin, SSH, nodes, bans, and `impd` |
 | [docs/dosbox-doors.md](docs/dosbox-doors.md) | Install and troubleshoot DOSBox-X doors using virtual COM or FOSSIL |
-| [docs/admin-protocol.md](docs/admin-protocol.md) | Local admin endpoint, protocol framing, permissions, and `maxctl` commands |
-| [docs/migration-guide.md](docs/migration-guide.md) | Optional: guided upgrade with `maxctl init --upgrade` or manual import with `max-import` |
+| [docs/admin-protocol.md](docs/admin-protocol.md) | Local admin endpoint, protocol framing, permissions, and `impctl` commands |
+| [docs/migration-guide.md](docs/migration-guide.md) | Optional: guided upgrade with `impctl init --upgrade` or manual import with `imp-import` |
 | [docs/decisions/](docs/decisions/) | Architecture decision records (ADRs) |
 | [docs/v3-reference/](docs/v3-reference/) | Notes on v3 formats and behaviour, verified against fixtures |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones, epics, and stories (generated from `roadmap/*.toml` by `scripts/sync_issues.py`) |

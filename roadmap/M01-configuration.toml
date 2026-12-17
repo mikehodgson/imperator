@@ -197,7 +197,7 @@ summary = "Sysop-facing validation of a v3 configuration under v4."
 
 [[milestone.epic.story]]
 id = "M1-E05-S01"
-title = "`maxctl config check` command"
+title = "`impctl config check` command"
 summary = "An offline command that loads a system directory, prints diagnostics grouped by file, and summarises areas, menus, classes, and languages. It also flags v3 features v4 will ignore."
 reqs = ["REQ-COMPAT-03", "REQ-COMPAT-04", "REQ-SYSOP-05"]
 v3 = []

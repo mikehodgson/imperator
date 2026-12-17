@@ -1,0 +1,20 @@
+[package]
+name = "imp-mex"
+description = "MEX scripting: the .VM loader and interpreter compatible with Maximus v3, and the MEX compiler."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

@@ -1,9 +1,9 @@
 # MEX terminal extensions
 
-Include `maxv4.mh` after your v3 `max.mh`. The original v3 ABI is unchanged;
+Include `impv4.mh` after your v3 `max.mh`. The original v3 ABI is unchanged;
 using an extension on v3 produces an unresolved intrinsic rather than changing
-legacy function meanings. The header ships in the `max-mex` package's `include`
-directory and is available as `max_mex::V4_HEADER` to installation/compiler tools.
+legacy function meanings. The header ships in the `imp-mex` package's `include`
+directory and is available as `imp_mex::V4_HEADER` to installation/compiler tools.
 
 | Intrinsic | Result / arguments |
 |---|---|
@@ -34,7 +34,7 @@ capabilities of a sysop's console or assumptions based on the transport.
 
 ```c
 #include "max.mh"
-#include "maxv4.mh"
+#include "impv4.mh"
 
 int main()
 {
@@ -46,11 +46,11 @@ int main()
 
 The normal VM tests assert exact output at every depth, invalid components,
 capability bits, and output suppression. To additionally check a real legacy
-compiler, compile the example as `v4colour.vm`, set `MAXIMUS_MEX_COLOUR_VM` to
+compiler, compile the example as `v4colour.vm`, set `IMP_MEX_COLOUR_VM` to
 that local file, and run:
 
 ```text
-cargo test -p max-session --test mex_extensions -- --ignored
+cargo test -p imp-session --test mex_extensions -- --ignored
 ```
 
 Compiler output is intentionally not committed; the test refuses to run without

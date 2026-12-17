@@ -1,0 +1,33 @@
+[package]
+name = "imp-ftn"
+description = "FidoNet technology: packets, bundles, BinkleyTerm-Style Outbound, tossing, scanning, routing, dupe checking, and AreaFix."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+imp-config.workspace = true
+imp-core.workspace = true
+imp-paths.workspace = true
+imp-store.workspace = true
+hex.workspace = true
+hmac.workspace = true
+jiff.workspace = true
+md-5.workspace = true
+rand.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "time"] }
+tracing.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

@@ -9,7 +9,7 @@ v3 ran one process per node and coordinated through IPC files. Modern deployment
 
 ## Decision
 
-One `maxd` process runs Telnet, RLogin, and SSH listeners on tokio. Each connection is a session task with a node number allocated by the node manager. Admin tools (maxcon, maxctl) connect over a local admin socket (a Unix domain socket on Linux, a named pipe on Windows).
+One `impd` process runs Telnet, RLogin, and SSH listeners on tokio. Each connection is a session task with a node number allocated by the node manager. Admin tools (impcon, impctl) connect over a local admin socket (a Unix domain socket on Linux, a named pipe on Windows).
 
 ## Consequences
 

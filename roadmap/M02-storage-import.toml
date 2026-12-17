@@ -7,7 +7,7 @@ goal = "The SQLite schema plus read-only v3 codecs and the one-time importer, so
 id = "M2-E01"
 title = "SQLite schema and repositories"
 labels = ["area:storage"]
-summary = "max-store: migrations, connection handling, and typed repositories."
+summary = "imp-store: migrations, connection handling, and typed repositories."
 
 [[milestone.epic.story]]
 id = "M2-E01-S01"
@@ -76,7 +76,7 @@ ac = [
 id = "M2-E02"
 title = "Legacy v3 codecs (read-only)"
 labels = ["area:legacy"]
-summary = "max-legacy readers for v3 binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page."
+summary = "imp-legacy readers for v3 binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page."
 
 [[milestone.epic.story]]
 id = "M2-E02-S01"
@@ -144,12 +144,12 @@ ac = [
 id = "M2-E03"
 title = "v3 importer"
 labels = ["area:import"]
-summary = "max-import: config-driven, read-only, re-runnable import with a report."
+summary = "imp-import: config-driven, read-only, re-runnable import with a report."
 
 [[milestone.epic.story]]
 id = "M2-E03-S01"
 title = "Importer framework and CLI"
-summary = "`max-import <v3-system-dir> [--db path] [--dry-run] [--report file]`. It loads SystemConfig, plans steps, refuses a non-empty target DB unless --force (which re-creates it), never writes to the v3 tree, and emits a human and JSON report with counts, warnings, and skipped items."
+summary = "`imp-import <v3-system-dir> [--db path] [--dry-run] [--report file]`. It loads SystemConfig, plans steps, refuses a non-empty target DB unless --force (which re-creates it), never writes to the v3 tree, and emits a human and JSON report with counts, warnings, and skipped items."
 reqs = ["REQ-COMPAT-10", "REQ-COMPAT-11"]
 v3 = []
 deps = ["M1-E01-S02", "M2-E01-S01"]
@@ -209,7 +209,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M2-E03-S06"
 title = "End-to-end import test and migration guide draft"
-summary = "Import the full fixture system and verify it with an invariant checker (counts, links, no orphans). Draft docs/migration-guide.md for sysops: back up, run import, check the report, then start maxd."
+summary = "Import the full fixture system and verify it with an invariant checker (counts, links, no orphans). Draft docs/migration-guide.md for sysops: back up, run import, check the report, then start impd."
 reqs = ["REQ-COMPAT-10", "REQ-COMPAT-11"]
 v3 = []
 deps = ["M2-E03-S02", "M2-E03-S03", "M2-E03-S04", "M2-E03-S05"]

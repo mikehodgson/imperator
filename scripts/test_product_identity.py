@@ -1,0 +1,42 @@
+import unittest
+
+from check_product_identity import findings_for
+
+
+class ProductIdentityTests(unittest.TestCase):
+    def test_old_v4_namespaces_and_product_names_are_rejected(self):
+        names = (
+            "max" + "-core",
+            "max" + "_store",
+            "max" + "ctl",
+            "Maximus" + " v4",
+        )
+        for name in names:
+            with self.subTest(name=name):
+                self.assertTrue(findings_for("README.md", name))
+
+    def test_legacy_config_filenames_and_historical_references_are_not_rejected(self):
+        self.assertEqual(findings_for("docs/configuration.md", "max.ctl Maximus 3.02"), [])
+
+    def test_identity_requirement_may_name_the_old_product_it_replaces(self):
+        phrase = "Replace Maximus/" + "Maximus" + "4 when they name this project"
+        self.assertEqual(findings_for("docs/requirements.md", phrase), [])
+        self.assertTrue(findings_for("README.md", phrase))
+
+    def test_legacy_utility_names_are_confined_to_documented_locations(self):
+        utilities = "max" + "fb and max" + "toss"
+        self.assertEqual(findings_for("docs/compatibility.md", utilities), [])
+        self.assertTrue(findings_for("README.md", "max" + "fb"))
+
+    def test_v3_reference_material_is_exempt(self):
+        self.assertEqual(
+            findings_for(
+                "docs/v3-reference/config-syntax.md",
+                "max" + "ctl Maximus" + " v4",
+            ),
+            [],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

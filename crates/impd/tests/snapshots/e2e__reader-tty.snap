@@ -1,0 +1,16 @@
+---
+source: crates/impd/tests/e2e.rs
+expression: "display.replace('\\x1b', \"<ESC>\")"
+---
+LOCAL #1
+From: ENIGMA
+To: receiver
+Subject: Unlisted plans
+Date: 2026-01-02T03:04:05
+Attributes: PVT [0x0001]
+Origin: 1:234/5
+Destination: 1:234/6.7
+
+Private body
+! |*
+[31mPlain

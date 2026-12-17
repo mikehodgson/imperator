@@ -93,7 +93,7 @@ Sysop-facing validation of a v3 configuration under v4.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M1-E05-S01 | `maxctl config check` command | [#26](https://github.com/mikehodgson/imperator/issues/26) | M1-E02-S02, M1-E03-S01, M1-E03-S02, M1-E04-S01, M1-E04-S02, M1-E04-S03, M1-E04-S05, M1-E04-S06 | REQ-COMPAT-03, REQ-COMPAT-04, REQ-SYSOP-05 |
+| M1-E05-S01 | `impctl config check` command | [#26](https://github.com/mikehodgson/imperator/issues/26) | M1-E02-S02, M1-E03-S01, M1-E03-S02, M1-E04-S01, M1-E04-S02, M1-E04-S03, M1-E04-S05, M1-E04-S06 | REQ-COMPAT-03, REQ-COMPAT-04, REQ-SYSOP-05 |
 
 ## M2: Storage and v3 import
 
@@ -101,7 +101,7 @@ The SQLite schema plus read-only v3 codecs and the one-time importer, so a v3 sy
 
 ### M2-E01 SQLite schema and repositories [#160](https://github.com/mikehodgson/imperator/issues/160)
 
-max-store: migrations, connection handling, and typed repositories.
+imp-store: migrations, connection handling, and typed repositories.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -113,7 +113,7 @@ max-store: migrations, connection handling, and typed repositories.
 
 ### M2-E02 Legacy v3 codecs (read-only) [#161](https://github.com/mikehodgson/imperator/issues/161)
 
-max-legacy readers for v3 binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page.
+imp-legacy readers for v3 binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -125,7 +125,7 @@ max-legacy readers for v3 binary data, verified against fixtures. Each story wri
 
 ### M2-E03 v3 importer [#162](https://github.com/mikehodgson/imperator/issues/162)
 
-max-import: config-driven, read-only, re-runnable import with a report.
+imp-import: config-driven, read-only, re-runnable import with a report.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -138,11 +138,11 @@ max-import: config-driven, read-only, re-runnable import with a report.
 
 ## M3: Terminal and networking
 
-maxd accepts Telnet, RLogin, and SSH callers, allocates nodes, and drives a terminal with RIP and extended ANSI colour. `maxctl init` creates a fresh system for it to run. This is the first runnable server.
+impd accepts Telnet, RLogin, and SSH callers, allocates nodes, and drives a terminal with RIP and extended ANSI colour. `impctl init` creates a fresh system for it to run. This is the first runnable server.
 
 ### M3-E01 Terminal layer [#163](https://github.com/mikehodgson/imperator/issues/163)
 
-max-term: output encoding (including 256-colour, truecolour, and RIP-safe output), AVATAR, capability detection, input decoding, and paging, plus a test harness.
+imp-term: output encoding (including 256-colour, truecolour, and RIP-safe output), AVATAR, capability detection, input decoding, and paging, plus a test harness.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -158,7 +158,7 @@ max-term: output encoding (including 256-colour, truecolour, and RIP-safe output
 
 ### M3-E02 Transports and node management [#164](https://github.com/mikehodgson/imperator/issues/164)
 
-max-net listeners, the node manager, and the maxd skeleton.
+imp-net listeners, the node manager, and the impd skeleton.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -166,24 +166,24 @@ max-net listeners, the node manager, and the maxd skeleton.
 | M3-E02-S02 | RLogin transport | [#49](https://github.com/mikehodgson/imperator/issues/49) | M3-E01-S01 | REQ-NET-02 |
 | M3-E02-S03 | SSH transport (shell channel) | [#50](https://github.com/mikehodgson/imperator/issues/50) | M3-E01-S01 | REQ-NET-03, REQ-NFR-04 |
 | M3-E02-S04 | Node manager, limits, and bans | [#51](https://github.com/mikehodgson/imperator/issues/51) | M3-E02-S01 | REQ-NET-06, REQ-NET-07, REQ-NET-08 |
-| M3-E02-S05 | maxd skeleton with graceful shutdown | [#52](https://github.com/mikehodgson/imperator/issues/52) | M3-E02-S04, M3-E02-S02, M3-E02-S03, M1-E02-S03, M2-E01-S01 | REQ-NFR-02, REQ-NET-10, REQ-NET-05 |
+| M3-E02-S05 | impd skeleton with graceful shutdown | [#52](https://github.com/mikehodgson/imperator/issues/52) | M3-E02-S04, M3-E02-S02, M3-E02-S03, M1-E02-S03, M2-E01-S01 | REQ-NFR-02, REQ-NET-10, REQ-NET-05 |
 
 ### M3-E03 Admin channel [#165](https://github.com/mikehodgson/imperator/issues/165)
 
-Local admin endpoint and maxctl basics.
+Local admin endpoint and impctl basics.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
 | M3-E03-S01 | Admin protocol and server | [#53](https://github.com/mikehodgson/imperator/issues/53) | M3-E02-S05 | REQ-SYSOP-01, REQ-SYSOP-05, REQ-NFR-04 |
-| M3-E03-S02 | maxctl status, broadcast, kick, reload, and shutdown | [#54](https://github.com/mikehodgson/imperator/issues/54) | M3-E03-S01 | REQ-SYSOP-05 |
+| M3-E03-S02 | impctl status, broadcast, kick, reload, and shutdown | [#54](https://github.com/mikehodgson/imperator/issues/54) | M3-E03-S01 | REQ-SYSOP-05 |
 
 ### M3-E04 Fresh installation [#224](https://github.com/mikehodgson/imperator/issues/224)
 
-`maxctl init`: a fresh installation is the default, and upgrading a v3 system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive.
+`impctl init`: a fresh installation is the default, and upgrading a v3 system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M3-E04-S01 | `maxctl init`: fresh system skeleton | [#214](https://github.com/mikehodgson/imperator/issues/214) | M3-E02-S05, M1-E05-S01, M2-E01-S02 | REQ-INST-01, REQ-INST-02, REQ-INST-03 |
+| M3-E04-S01 | `impctl init`: fresh system skeleton | [#214](https://github.com/mikehodgson/imperator/issues/214) | M3-E02-S05, M1-E05-S01, M2-E01-S02 | REQ-INST-01, REQ-INST-02, REQ-INST-03 |
 | M3-E04-S02 | Upgrade detection and the guided upgrade path | [#215](https://github.com/mikehodgson/imperator/issues/215) | M3-E04-S01, M2-E03-S06 | REQ-INST-05, REQ-COMPAT-10, REQ-COMPAT-11 |
 
 ## M4: Display, language, and login
@@ -192,7 +192,7 @@ v3 display files and language strings render, and callers can log in, apply as n
 
 ### M4-E01 Display engine [#166](https://github.com/mikehodgson/imperator/issues/166)
 
-max-display: compiled MECCA, ANSI/AVATAR/RIP files, extended colour, language strings, and the MECCA compiler.
+imp-display: compiled MECCA, ANSI/AVATAR/RIP files, extended colour, language strings, and the MECCA compiler.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -218,7 +218,7 @@ The complete v3 caller lifecycle.
 
 ### M4-E03 Fresh-install content: language and screens [#225](https://github.com/mikehodgson/imperator/issues/225)
 
-Original default content that `maxctl init` installs, so a fresh system needs no v3 files.
+Original default content that `impctl init` installs, so a fresh system needs no v3 files.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -312,7 +312,7 @@ Listing, search, view, tagging, and index maintenance.
 
 ### M7-E02 Transfer protocols [#174](https://github.com/mikehodgson/imperator/issues/174)
 
-max-xfer: built-in protocols over an async byte stream.
+imp-xfer: built-in protocols over an async byte stream.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -345,7 +345,7 @@ File access over the SSH listener, with BBS access rules and accounting.
 
 ## M8: Chat, sysop console, and events
 
-Multinode interaction, the maxcon TUI with snoop and chat, and the event scheduler.
+Multinode interaction, the impcon TUI with snoop and chat, and the event scheduler.
 
 ### M8-E01 Multinode [#177](https://github.com/mikehodgson/imperator/issues/177)
 
@@ -358,13 +358,13 @@ ChatHub, who's on, paging, private chat, and chat rooms.
 | M8-E01-S03 | Multinode chat rooms (Chat_CB) | [#101](https://github.com/mikehodgson/imperator/issues/101) | M8-E01-S01 | REQ-CHAT-02 |
 | M8-E01-S04 | Inter-node notifications | [#102](https://github.com/mikehodgson/imperator/issues/102) | M8-E01-S01 | REQ-CHAT-04 |
 
-### M8-E02 Sysop console (maxcon) [#178](https://github.com/mikehodgson/imperator/issues/178)
+### M8-E02 Sysop console (impcon) [#178](https://github.com/mikehodgson/imperator/issues/178)
 
 TUI over the admin channel.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M8-E02-S01 | maxcon node overview | [#103](https://github.com/mikehodgson/imperator/issues/103) | M3-E03-S01 | REQ-SYSOP-01 |
+| M8-E02-S01 | impcon node overview | [#103](https://github.com/mikehodgson/imperator/issues/103) | M3-E03-S01 | REQ-SYSOP-01 |
 | M8-E02-S02 | Snoop | [#104](https://github.com/mikehodgson/imperator/issues/104) | M8-E02-S01 | REQ-SYSOP-02 |
 | M8-E02-S03 | Break-in chat, kick, time, and priv changes | [#105](https://github.com/mikehodgson/imperator/issues/105) | M8-E02-S02 | REQ-SYSOP-02, REQ-CHAT-03 |
 | M8-E02-S04 | Local login node | [#106](https://github.com/mikehodgson/imperator/issues/106) | M8-E02-S01, M4-E02-S01 | REQ-SYSOP-03 |

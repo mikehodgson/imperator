@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the native Maximus packages from an existing x86-64 binary directory."""
+"""Build the native Imperator packages from an existing x86-64 binary directory."""
 
 import argparse
 from pathlib import Path
@@ -12,15 +12,15 @@ from package_release import PROGRAMS, ROOT
 
 
 PACKAGING = ROOT / "packaging"
-DESCRIPTION = "Maximus BBS server and offline administration tools"
+DESCRIPTION = "Imperator BBS server and offline administration tools"
 
 
 def build_msi(binaries, dist, version):
     subprocess.run([
         "wix", "build", "-arch", "x64", "-d", f"BinDir={binaries}",
         "-d", f"RepoDir={ROOT}", "-d", f"Version={version}",
-        PACKAGING / "windows" / "maximus.wxs",
-        "-pdbtype", "none", "-o", dist / f"maximus-{version}-x64.msi",
+        PACKAGING / "windows" / "imperator.wxs",
+        "-pdbtype", "none", "-o", dist / f"imperator-{version}-x64.msi",
     ], check=True)
 
 
@@ -32,8 +32,8 @@ def build_deb(payload, dist, version):
     control = payload / "DEBIAN"
     control.mkdir()
     (control / "control").write_text(
-        f"Package: maximus\nVersion: {version}\nSection: net\nPriority: optional\n"
-        "Architecture: amd64\nMaintainer: Maximus maintainers\n"
+        f"Package: imperator\nVersion: {version}\nSection: net\nPriority: optional\n"
+        "Architecture: amd64\nMaintainer: Imperator maintainers\n"
         "Depends: libc6 (>= 2.39), libgcc-s1, passwd, util-linux\n"
         f"Description: {DESCRIPTION}\n",
         encoding="ascii",
@@ -47,15 +47,15 @@ def build_deb(payload, dist, version):
         (control / name).write_text(f"#!/bin/sh\nset -eu\n{body}", encoding="ascii")
         (control / name).chmod(0o755)
     subprocess.run([
-        "dpkg-deb", "--root-owner-group", "--build", payload, dist / f"maximus_{version}_amd64.deb",
+        "dpkg-deb", "--root-owner-group", "--build", payload, dist / f"imperator_{version}_amd64.deb",
     ], check=True)
 
 
 def build_rpm(payload, temp, dist, version):
     shutil.make_archive(str(temp / "payload"), "tar", root_dir=payload)
-    spec = temp / "maximus.spec"
+    spec = temp / "imperator.spec"
     spec.write_text(f"""\
-Name: maximus
+Name: imperator
 Version: {version}
 Release: 1
 Summary: {DESCRIPTION}
@@ -92,19 +92,19 @@ set -eu
 %files
 %defattr(-,root,root,-)
 {chr(10).join(f"/usr/bin/{program}" for program in PROGRAMS)}
-/usr/lib/systemd/system/maximus.service
-%doc /usr/share/doc/maximus/README.md
-%license /usr/share/doc/maximus/LICENSE
+/usr/lib/systemd/system/imperator.service
+%doc /usr/share/doc/imperator/README.md
+%license /usr/share/doc/imperator/LICENSE
 """, encoding="ascii")
     subprocess.run([
         "rpmbuild", "-bb", "--define", f"_topdir {temp}", "--define", f"_sourcedir {temp}",
         "--define", "_build_id_links none", spec,
     ], check=True)
-    shutil.copy2(temp / "RPMS" / "x86_64" / f"maximus-{version}-1.x86_64.rpm", dist)
+    shutil.copy2(temp / "RPMS" / "x86_64" / f"imperator-{version}-1.x86_64.rpm", dist)
 
 
 def build_linux(kind, binaries, dist, version):
-    with TemporaryDirectory(prefix="maximus-native-") as directory:
+    with TemporaryDirectory(prefix="imperator-native-") as directory:
         temp = Path(directory)
         payload = temp / "payload"
         for program in PROGRAMS:
@@ -113,9 +113,9 @@ def build_linux(kind, binaries, dist, version):
             shutil.copyfile(binaries / program, target)
             target.chmod(0o755)
         for source, relative in (
-            (ROOT / "README.md", "usr/share/doc/maximus/README.md"),
-            (ROOT / "LICENSE", "usr/share/doc/maximus/LICENSE"),
-            (PACKAGING / "systemd" / "maximus.service", "usr/lib/systemd/system/maximus.service"),
+            (ROOT / "README.md", "usr/share/doc/imperator/README.md"),
+            (ROOT / "LICENSE", "usr/share/doc/imperator/LICENSE"),
+            (PACKAGING / "systemd" / "imperator.service", "usr/lib/systemd/system/imperator.service"),
         ):
             target = payload / relative
             target.parent.mkdir(parents=True, exist_ok=True)

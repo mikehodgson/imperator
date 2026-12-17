@@ -1,6 +1,6 @@
 # MEX file intrinsics
 
-Status: VERIFIED by `crates/max-session/tests/mex_files.rs` (synthetic VM imports).
+Status: VERIFIED by `crates/imp-session/tests/mex_files.rs` (synthetic VM imports).
 Scope: M9-E02-S03 / #117. Facts were read from `v3/max/mexfile.c`,
 `v3/max/mexffind.c`, `v3/max/mexp.h`, `v3/m/max.mh`, and the Windows
 attribute-selection contract in `v3/slib/ffind.c`. This is an independent

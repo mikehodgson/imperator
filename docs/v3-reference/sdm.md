@@ -1,6 +1,6 @@
 # *.MSG (SDM / Opus) message base
 
-> **Status: VERIFIED** for message files by `crates/max-legacy/tests/sdm.rs`. It reads an authentic local area in `tests/fixtures/v3/data/dosbox-lab/MSG/SDM/` (two messages written by Maximus 3.01) as well as the synthetic edge cases. In the authentic messages, the ASCII `date` and the binary `date_written` agree to the second. The high-water marker and non-empty last-read files are still checked only against synthetic fixtures: Maximus created the local area's `LASTREAD.BBS` empty and wrote no marker.
+> **Status: VERIFIED** for message files by `crates/imp-legacy/tests/sdm.rs`. It reads an authentic local area in `tests/fixtures/v3/data/dosbox-lab/MSG/SDM/` (two messages written by Maximus 3.01) as well as the synthetic edge cases. In the authentic messages, the ASCII `date` and the binary `date_written` agree to the second. The high-water marker and non-empty last-read files are still checked only against synthetic fixtures: Maximus created the local area's `LASTREAD.BBS` empty and wrote no marker.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 

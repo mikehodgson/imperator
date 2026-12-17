@@ -1323,11 +1323,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-admin"
+name = "imp-admin"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "max-config",
+ "imp-config",
  "serde",
  "serde_json",
  "tempfile",
@@ -1336,19 +1336,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-config"
+name = "imp-config"
 version = "0.1.0"
 dependencies = [
  "insta",
- "max-core",
- "max-paths",
- "max-term",
+ "imp-core",
+ "imp-paths",
+ "imp-term",
  "tempfile",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "max-core"
+name = "imp-core"
 version = "0.1.0"
 dependencies = [
  "jiff",
@@ -1359,14 +1359,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-display"
+name = "imp-display"
 version = "0.1.0"
 dependencies = [
- "max-config",
- "max-core",
- "max-legacy",
- "max-paths",
- "max-term",
+ "imp-config",
+ "imp-core",
+ "imp-legacy",
+ "imp-paths",
+ "imp-term",
  "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
@@ -1375,12 +1375,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-door"
+name = "imp-door"
 version = "0.1.0"
 dependencies = [
  "jiff",
  "libc",
- "max-core",
+ "imp-core",
  "rand",
  "socket2",
  "tempfile",
@@ -1391,16 +1391,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-ftn"
+name = "imp-ftn"
 version = "0.1.0"
 dependencies = [
  "hex",
  "hmac",
  "jiff",
- "max-config",
- "max-core",
- "max-paths",
- "max-store",
+ "imp-config",
+ "imp-core",
+ "imp-paths",
+ "imp-store",
  "md-5",
  "rand",
  "sha2 0.11.3",
@@ -1412,17 +1412,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-import"
+name = "imp-import"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "jiff",
- "max-config",
- "max-core",
- "max-legacy",
- "max-paths",
- "max-store",
+ "imp-config",
+ "imp-core",
+ "imp-legacy",
+ "imp-paths",
+ "imp-store",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1431,17 +1431,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-legacy"
+name = "imp-legacy"
 version = "0.1.0"
 dependencies = [
- "max-core",
+ "imp-core",
  "md-5",
  "sha2 0.11.3",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "max-mex"
+name = "imp-mex"
 version = "0.1.0"
 dependencies = [
  "thiserror 2.0.21",
@@ -1450,11 +1450,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-net"
+name = "imp-net"
 version = "0.1.0"
 dependencies = [
- "max-config",
- "max-term",
+ "imp-config",
+ "imp-term",
  "rand",
  "russh",
  "socket2",
@@ -1464,7 +1464,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-paths"
+name = "imp-paths"
 version = "0.1.0"
 dependencies = [
  "tempfile",
@@ -1472,17 +1472,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-session"
+name = "imp-session"
 version = "0.1.0"
 dependencies = [
  "jiff",
- "max-config",
- "max-core",
- "max-mex",
- "max-paths",
- "max-store",
- "max-term",
- "max-xfer",
+ "imp-config",
+ "imp-core",
+ "imp-mex",
+ "imp-paths",
+ "imp-store",
+ "imp-term",
+ "imp-xfer",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1491,12 +1491,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-store"
+name = "imp-store"
 version = "0.1.0"
 dependencies = [
  "argon2",
  "jiff",
- "max-core",
+ "imp-core",
  "md-5",
  "rusqlite",
  "tempfile",
@@ -1506,56 +1506,56 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-term"
+name = "imp-term"
 version = "0.1.0"
 dependencies = [
  "insta",
- "max-core",
+ "imp-core",
  "thiserror 2.0.21",
  "tokio",
 ]
 
 [[package]]
-name = "max-tools"
+name = "imp-tools"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "jiff",
- "max-config",
- "max-core",
- "max-display",
- "max-ftn",
- "max-legacy",
- "max-mex",
- "max-paths",
- "max-store",
- "max-xfer",
- "maxd",
+ "imp-config",
+ "imp-core",
+ "imp-display",
+ "imp-ftn",
+ "imp-legacy",
+ "imp-mex",
+ "imp-paths",
+ "imp-store",
+ "imp-xfer",
+ "impd",
  "tempfile",
  "tokio",
  "tracing",
 ]
 
 [[package]]
-name = "max-v3-lab"
+name = "imp-v3-lab"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "jiff",
- "max-config",
- "max-core",
- "max-paths",
+ "imp-config",
+ "imp-core",
+ "imp-paths",
 ]
 
 [[package]]
-name = "max-xfer"
+name = "imp-xfer"
 version = "0.1.0"
 dependencies = [
- "max-config",
- "max-core",
- "max-paths",
+ "imp-config",
+ "imp-core",
+ "imp-paths",
  "socket2",
  "tempfile",
  "thiserror 2.0.21",
@@ -1565,15 +1565,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "maxcon"
+name = "impcon"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "crossterm",
- "max-admin",
- "max-core",
- "max-term",
+ "imp-admin",
+ "imp-core",
+ "imp-term",
  "ratatui",
  "tempfile",
  "tokio",
@@ -1581,25 +1581,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "maxctl"
+name = "impctl"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "insta",
  "jiff",
- "max-admin",
- "max-config",
- "max-core",
- "max-display",
- "max-ftn",
- "max-import",
- "max-legacy",
- "max-mex",
- "max-paths",
- "max-store",
- "max-term",
- "maxd",
+ "imp-admin",
+ "imp-config",
+ "imp-core",
+ "imp-display",
+ "imp-ftn",
+ "imp-import",
+ "imp-legacy",
+ "imp-mex",
+ "imp-paths",
+ "imp-store",
+ "imp-term",
+ "impd",
  "rand",
  "rpassword",
  "russh",
@@ -1610,7 +1610,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "maxd"
+name = "impd"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -1620,20 +1620,20 @@ dependencies = [
  "insta",
  "jiff",
  "log",
- "max-admin",
- "max-config",
- "max-core",
- "max-display",
- "max-door",
- "max-ftn",
- "max-legacy",
- "max-mex",
- "max-net",
- "max-paths",
- "max-session",
- "max-store",
- "max-term",
- "max-xfer",
+ "imp-admin",
+ "imp-config",
+ "imp-core",
+ "imp-display",
+ "imp-door",
+ "imp-ftn",
+ "imp-legacy",
+ "imp-mex",
+ "imp-net",
+ "imp-paths",
+ "imp-session",
+ "imp-store",
+ "imp-term",
+ "imp-xfer",
  "rand",
  "russh",
  "russh-sftp",

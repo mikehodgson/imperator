@@ -39,9 +39,9 @@ because `-h` is help. `-s`, `-q` and `-a` keep their meanings. The
 ## Compiling a script
 
 ```text
-max-tools mex M/stats.mex --root .
-max-tools mex -q -a -s4096 --heap-size 16384 M/stats.mex --root .
-max-tools mex --disasm M/stats.vm
+imp-tools mex M/stats.mex --root .
+imp-tools mex -q -a -s4096 --heap-size 16384 M/stats.mex --root .
+imp-tools mex --disasm M/stats.vm
 ```
 
 By default the `.vm` image is written beside the source. Use `-o` to select

@@ -1,13 +1,13 @@
 # Local administration protocol
 
-`maxd` exposes its administrative API only over a local operating-system
+`impd` exposes its administrative API only over a local operating-system
 endpoint. It is not a TCP listener and is not reachable through Telnet,
 RLogin, or SSH.
 
 ## Endpoint and permissions
 
-On Linux, the default endpoint is `<system>/max-admin.sock`. `maxd` creates
-the socket with mode `0600`; only the account running `maxd` can connect.
+On Linux, the default endpoint is `<system>/imp-admin.sock`. `impd` creates
+the socket with mode `0600`; only the account running `impd` can connect.
 An `Admin Socket` setting may select another path. A relative path is
 resolved beneath the system directory and is confined by the same `Path
 Remap` policy as other configured paths.
@@ -19,7 +19,7 @@ protected DACL granting full access only to its owner and LocalSystem, and
 rejects remote clients.
 
 If the endpoint already exists or its permissions cannot be secured,
-`maxd` fails to start rather than exposing an unsecured control channel.
+`impd` fails to start rather than exposing an unsecured control channel.
 
 ## Framing and versions
 
@@ -47,7 +47,7 @@ versions preserve the JSON representation.
 | `accept_page` | Open the same audited chat channel for a `node` and its matching pending `page` ID. Expired, canceled, already answered, or stale pages are rejected. |
 | `broadcast` | Queues a plain-text message for active sessions and reports the number that accepted the request. Signed-in terminal callers see it at the next safe menu or chat prompt, with unfinished input restored. Messages are limited to 1024 UTF-8 bytes. |
 | `kick` | Disconnects one active node; an inactive node is an error. |
-| `reload` | Records a reload request and emits an event. Runtime listener/configuration changes still require restarting `maxd`; the response says so explicitly. |
+| `reload` | Records a reload request and emits an event. Runtime listener/configuration changes still require restarting `impd`; the response says so explicitly. |
 | `shutdown` | Sends a caller-facing warning, then requests a graceful shutdown with the supplied grace period. |
 | `subscribe` | Keeps the connection open and streams subsequent administrative events. |
 
@@ -59,20 +59,20 @@ that cannot keep up are logged and may miss events; reconnect and query
 
 ## CLI
 
-Use `maxctl` to issue commands to the local `maxd` endpoint. By default it
+Use `impctl` to issue commands to the local `impd` endpoint. By default it
 reads `max.ctl` from the current directory; `--system` accepts either a
 system directory or its `max.ctl` file:
 
 ```text
-maxctl --system /srv/maximus status
-maxctl --system /srv/maximus nodes
-maxctl --system /srv/maximus broadcast "Scheduled maintenance"
-maxctl --system /srv/maximus kick 3
-maxctl --system /srv/maximus reload
-maxctl --system /srv/maximus shutdown --message "Maintenance" --grace 30
-maxctl --system /srv/maximus events
+impctl --system /srv/imperator status
+impctl --system /srv/imperator nodes
+impctl --system /srv/imperator broadcast "Scheduled maintenance"
+impctl --system /srv/imperator kick 3
+impctl --system /srv/imperator reload
+impctl --system /srv/imperator shutdown --message "Maintenance" --grace 30
+impctl --system /srv/imperator events
 ```
 
 `events` streams administrative events until Ctrl-C. `reload` currently
 records a request but does not apply runtime configuration changes; restart
-`maxd` to apply them.
+`impd` to apply them.

@@ -9,7 +9,7 @@ The first plan assumed every sysop starts from a v3 system and upgrades it in pl
 
 ## Decision
 
-`maxctl init` creates a fresh system by default, and the installers do the same. The content it installs (control files, menus, screens, help files, and an English language file) is written from scratch and licensed MIT. It keeps the v3 directory layout, file formats, and string symbol names, so a fresh system and an upgraded one are configured the same way and v3 content still drops in. When init finds a v3 system, it never overwrites it and offers the upgrade path instead: add the v4 keywords to `max.ctl` and run the importer (ADR-0003).
+`impctl init` creates a fresh system by default, and the installers do the same. The content it installs (control files, menus, screens, help files, and an English language file) is written from scratch and licensed MIT. It keeps the v3 directory layout, file formats, and string symbol names, so a fresh system and an upgraded one are configured the same way and v3 content still drops in. When init finds a v3 system, it never overwrites it and offers the upgrade path instead: add the v4 keywords to `max.ctl` and run the importer (ADR-0003).
 
 Native packages keep the board separate from package-owned executables.
 They register but do not start the service, and they neither provision a

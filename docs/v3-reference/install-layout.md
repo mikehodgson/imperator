@@ -1,6 +1,6 @@
 # Installed v3 system layout
 
-**Status:** VERIFIED against the fixture tree in `tests/fixtures/v3/system/` (layout test in `crates/max-config/tests/fixture_tree.rs`).
+**Status:** VERIFIED against the fixture tree in `tests/fixtures/v3/system/` (layout test in `crates/imp-config/tests/fixture_tree.rs`).
 
 v3 pointers: `install/install.c` (directories the installer creates), `ctl/max.ctl` (`Path`, `File`, `Uses`, `Menu Path`, `MessageData`/`FileData`), `ctl/msgarea.ctl`, `ctl/filearea.ctl`, `ctl/reader.ctl`, `util/silt.c` and `util/s_*.c` (files SILT writes).
 
@@ -22,7 +22,8 @@ headers. The stock menus refer to MEX by basename, for example `M\Class`
 for access-class information and `M\Stats` for statistics. The installed
 `.MNU` menus and `.LTF` language table are build products of SILT and MAID.
 v4 reads the menu and language sources directly, so it does not need to
-generate those two binary formats for its own installation.
+generate those two binary formats for its own installation. The Imperator
+starter screens are original content; they are not copies of v3 stock screens.
 
 The supplied `MISC\BAD_PWD.MEC` is a retry-exhaustion screen, not the
 `Uses BadLogon` file v3 presents on a later successful call. The v3
@@ -56,4 +57,4 @@ for the v4 release content and its verification.
 
 ## Case
 
-v3 ran on case-insensitive filesystems. Configuration and installed names do not agree on case: `max.ctl` says `Misc\Logo`, but the file is `logo.mec` (later `logo.bbs`). v4 must resolve each path component case-insensitively on Linux (see `max-paths`, architecture section 5).
+v3 ran on case-insensitive filesystems. Configuration and installed names do not agree on case: `max.ctl` says `Misc\Logo`, but the file is `logo.mec` (later `logo.bbs`). v4 must resolve each path component case-insensitively on Linux (see `imp-paths`, architecture section 5).

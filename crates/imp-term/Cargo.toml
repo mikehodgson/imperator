@@ -1,0 +1,27 @@
+[package]
+name = "imp-term"
+description = "Terminal layer: TTY/ANSI/AVATAR/RIP output encoding for CP437 and UTF-8 clients, AVATAR-to-ANSI translation, key decoding, line input, the More pager, and hotkeys."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+imp-core.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "time"] }
+
+[features]
+# Exposes the in-memory session harness (virtual terminal plus expect/send
+# helpers) to other crates' tests.
+test-harness = []
+
+[dev-dependencies]
+insta.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+
+[lints]
+workspace = true

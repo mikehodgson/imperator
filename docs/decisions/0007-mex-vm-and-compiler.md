@@ -9,7 +9,7 @@ Sysops have MEX scripts, sometimes only as compiled .VM files.
 
 ## Decision
 
-max-mex implements a VM that runs v3 .VM images unchanged, and a compiler for .mex sources that targets the same format.
+imp-mex implements a VM that runs v3 .VM images unchanged, and a compiler for .mex sources that targets the same format.
 
 ## Consequences
 

@@ -12,7 +12,7 @@ summary = "Execute v3 .VM images."
 [[milestone.epic.story]]
 id = "M9-E01-S01"
 title = "VM image loader and disassembler"
-summary = "Document the .VM file format in docs/v3-reference/mex-vm.md (header, globals, function table, imports, quads, and string/data segments) and implement a loader plus `max-tools mex --disasm`."
+summary = "Document the .VM file format in docs/v3-reference/mex-vm.md (header, globals, function table, imports, quads, and string/data segments) and implement a loader plus `imp-tools mex --disasm`."
 reqs = ["REQ-MEX-01"]
 v3 = ["mex/vm.h", "mex/vm_read.c", "mex/mex.h"]
 deps = ["M0-E02-S02", "M0-E01-S01"]
@@ -183,7 +183,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M9-E03-S03"
 title = "Code generation"
-summary = "Emit quads and write a .VM image the M9-E01 loader accepts. The `max-tools mex` CLI matches v3 options where they make sense."
+summary = "Emit quads and write a .VM image the M9-E01 loader accepts. The `imp-tools mex` CLI matches v3 options where they make sense."
 reqs = ["REQ-MEX-04"]
 v3 = ["mex/sem_gen.c", "mex/sem_vm.c", "mex/mex_main.c"]
 deps = ["M9-E03-S02", "M9-E01-S04"]

@@ -11,8 +11,8 @@ from authorizing a mail exchange.
 
 ## Decision
 
-Use an opt-in `maxd` listener independent of caller nodes, and a one-shot
-`max-tools binkp` client for operator and scheduled polls. Read local FTN
+Use an opt-in `impd` listener independent of caller nodes, and a one-shot
+`imp-tools binkp` client for operator and scheduled polls. Read local FTN
 addresses and spool locations from Squish configuration, but configure
 peers and CRAM-MD5 session credentials separately in `max.ctl`. Neither
 direction opens the message database. Exchange files under the peer's

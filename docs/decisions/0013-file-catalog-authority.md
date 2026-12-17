@@ -11,7 +11,7 @@ which copy wins and could erase metadata the legacy format cannot represent.
 
 ## Decision
 
-`max-tools maxfb` reconciles regular files in each configured download
+`imp-tools maxfb` reconciles regular files in each configured download
 directory against the SQLite catalogue. It appends newly discovered files,
 refreshes size and file date, and marks missing files offline without
 removing their records or counters. It does not scan upload directories

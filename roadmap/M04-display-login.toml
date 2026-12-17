@@ -7,7 +7,7 @@ goal = "v3 display files and language strings render, and callers can log in, ap
 id = "M4-E01"
 title = "Display engine"
 labels = ["area:display"]
-summary = "max-display: compiled MECCA, ANSI/AVATAR/RIP files, extended colour, language strings, and the MECCA compiler."
+summary = "imp-display: compiled MECCA, ANSI/AVATAR/RIP files, extended colour, language strings, and the MECCA compiler."
 
 [[milestone.epic.story]]
 id = "M4-E01-S01"
@@ -47,7 +47,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M4-E01-S04"
 title = "mecca compiler CLI"
-summary = "`max-tools mecca <file.mec>` compiles MECCA source (.mec/.mer) to .bbs/.rbs, matching v3 output byte-for-byte for the shipped sources."
+summary = "`imp-tools mecca <file.mec>` compiles MECCA source (.mec/.mer) to .bbs/.rbs, matching v3 output byte-for-byte for the shipped sources."
 reqs = ["REQ-COMPAT-07"]
 v3 = ["util/mecca.c", "util/mecca.h", "mec/"]
 deps = ["M4-E01-S01"]
@@ -163,12 +163,12 @@ ac = [
 id = "M4-E03"
 title = "Fresh-install content: language and screens"
 labels = ["area:content"]
-summary = "Original default content that `maxctl init` installs, so a fresh system needs no v3 files."
+summary = "Original default content that `impctl init` installs, so a fresh system needs no v3 files."
 
 [[milestone.epic.story]]
 id = "M4-E03-S01"
 title = "Default English language file"
-summary = "Write an original english.mad that defines every string symbol v4 uses, with the same symbol names and parameters as v3, so v3 menus, display files, and MEX scripts work with it. It includes RIP alternates. `maxctl init` installs it."
+summary = "Write an original english.mad that defines every string symbol v4 uses, with the same symbol names and parameters as v3, so v3 menus, display files, and MEX scripts work with it. It includes RIP alternates. `impctl init` installs it."
 reqs = ["REQ-INST-02", "REQ-COMPAT-08", "REQ-NFR-09"]
 v3 = ["lang/english.mad"]
 deps = ["M4-E01-S05", "M3-E04-S01"]
@@ -180,7 +180,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M4-E03-S02"
 title = "Default display and help files"
-summary = "Original MECCA sources and compiled files for the logo, welcome, new-user, application, goodbye, busy, time-warning, and help screens. Each has TTY and ANSI forms and a RIP (.rbs/.rip) form, and the ANSI art uses extended colour with clean fallbacks. `maxctl init` installs them."
+summary = "Original MECCA sources and compiled files for the logo, welcome, new-user, application, goodbye, busy, time-warning, and help screens. Each has TTY and ANSI forms and a RIP (.rbs/.rip) form, and the ANSI art uses extended colour with clean fallbacks. `impctl init` installs them."
 reqs = ["REQ-INST-02", "REQ-INST-04", "REQ-TERM-06", "REQ-TERM-09"]
 v3 = []
 deps = ["M4-E03-S01", "M4-E01-S06", "M4-E01-S07"]

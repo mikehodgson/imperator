@@ -60,7 +60,7 @@ not an implementation derived from the old routines.
 
 ## v4 binding and authorization
 
-`max_session::mex::services::Services` runs on the synchronous VM worker.
+`imp_session::mex::services::Services` runs on the synchronous VM worker.
 It calls `Database::read/write` directly; it never blocks an async runtime.
 Its `dispatch` returns false only for an unrecognized import, allowing the
 composite host to try terminal, scalar and file handlers.
