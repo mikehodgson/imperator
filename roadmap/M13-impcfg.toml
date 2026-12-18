@@ -1,0 +1,107 @@
+[[milestone]]
+id = "M13"
+title = "Post-release: impcfg configuration TUI"
+goal = "After the initial Imperator 4.0 release, ship impcfg: a friendly, keyboard-driven Ratatui and Crossterm tool, consistent with impcon, for configuring the entire BBS, including FTN messaging networks and the built-in binkp server. This milestone does not gate 4.0."
+
+[[milestone.epic]]
+id = "M13-E01"
+title = "TUI and safe configuration editing"
+labels = ["area:config", "area:tui"]
+summary = "Build the standalone impcfg application and a safe editing workflow for existing Imperator configuration."
+
+[[milestone.epic.story]]
+id = "M13-E01-S01"
+title = "Keyboard-first Ratatui and Crossterm shell"
+summary = "Add impcfg using the same terminal stack and interaction conventions as impcon. Load the selected system directory or entry control file without requiring a running daemon."
+reqs = ["REQ-SYSOP-06", "REQ-NFR-01"]
+deps = ["M8-E02-S01", "M1-E01-S02", "M12-E01-S03"]
+ac = [
+  "Open both a fresh and an upgraded system offline on Windows and Linux",
+  "Provide grouped navigation, a visible key guide, and contextual help; restore the terminal on exit or error",
+]
+
+[[milestone.epic.story]]
+id = "M13-E01-S02"
+title = "Validate, preview, and safely save changes"
+summary = "Reuse the existing configuration checks. Edit the existing control files and authoritative database records rather than introducing a second configuration format."
+reqs = ["REQ-SYSOP-06", "REQ-COMPAT-01"]
+deps = ["M13-E01-S01", "M1-E05-S01"]
+ac = [
+  "Stage changes for review, show field or file diagnostics before saving, and allow discard without writes",
+  "Preserve includes, encoding, comments, unknown directives, and unedited settings; detect conflicting edits instead of overwriting them",
+  "Block invalid saves; make partial failures recoverable and report what was saved and what needs reload or restart",
+  "Mask secrets in forms and omit their values from previews, diagnostics, and logs; protect any files and backups that contain them",
+]
+
+[[milestone.epic]]
+id = "M13-E02"
+title = "Whole-BBS configuration"
+labels = ["area:config", "area:tui"]
+summary = "Provide guided editors for the BBS configuration surface, not just the initial setup prompts."
+
+[[milestone.epic.story]]
+id = "M13-E02-S01"
+title = "System, access, and caller networking"
+summary = "Edit board identity, system paths, storage, session and node settings, Telnet/RLogin/SSH listeners, authentication settings, and access classes."
+reqs = ["REQ-SYSOP-06", "REQ-COMPAT-01"]
+deps = ["M13-E01-S02"]
+ac = [
+  "Change node limits, a listener and access classes on fresh and upgraded fixtures, then verify the effective configuration with impctl config check",
+  "Surface invalid values and unresolved path or access references in the affected editor before saving",
+]
+
+[[milestone.epic.story]]
+id = "M13-E02-S02"
+title = "Areas, menus, presentation, and integrations"
+summary = "Edit local message and file areas, menus, language and display settings, protocols, archives and offline readers, scheduled events, doors, and external transfers. Configure references to content and scripts without turning impcfg into an asset or script editor."
+reqs = ["REQ-SYSOP-06", "REQ-SYSOP-04"]
+deps = ["M13-E01-S02"]
+ac = [
+  "Add, edit, and remove area, menu, and event entries; show broken references before saving",
+  "Check the configuration reference against the UI to verify that every supported BBS setting has an editing path",
+]
+
+[[milestone.epic]]
+id = "M13-E03"
+title = "Messaging networks and binkp"
+labels = ["area:config", "area:tui", "area:ftn"]
+summary = "Configure FTN echomail and netmail, mail routing, AreaFix, and the built-in binkp listener and peers."
+
+[[milestone.epic.story]]
+id = "M13-E03-S01"
+title = "FTN networks, routes, and AreaFix"
+summary = "Edit local FTN addresses and AKAs, echomail and netmail mappings, Squish and BSO paths, links, packet passwords, routing and flavours, and AreaFix policy, groups, uplinks, and subscriptions."
+reqs = ["REQ-SYSOP-06", "REQ-FTN-04", "REQ-FTN-05", "REQ-FTN-06"]
+deps = ["M13-E01-S02", "M11-E03-S04", "M11-E05-S03"]
+ac = [
+  "Configure multiple FTN identities, an echo, a netmail route, and an AreaFix subscription without editing files manually",
+  "Verify the tosser and AreaFix use the saved settings; edit initialized subscriptions in SQLite, not in generated include files",
+]
+
+[[milestone.epic.story]]
+id = "M13-E03-S02"
+title = "Built-in binkp server and peers"
+summary = "Configure the optional binkp listener, bind address and port, Squish config selection, inbound-only and outbound peer endpoints, and separate binkp session passwords. Explain polling and the distinction between transport, packet authentication, and AreaFix."
+reqs = ["REQ-SYSOP-06", "REQ-FTN-07"]
+deps = ["M13-E03-S01", "M11-E04-S01"]
+ac = [
+  "Enable and disable the listener and add inbound-only and dial-out peers from the TUI; validate routes to the configured spool paths and peer settings before saving",
+  "Use a TUI-configured listener and peer to exchange queued mail in a two-node test without exposing secrets in the UI preview or logs",
+]
+
+[[milestone.epic]]
+id = "M13-E04"
+title = "Distribution and sysop documentation"
+labels = ["area:config", "area:tui"]
+summary = "Ship and document impcfg as a supported post-release tool alongside impcon and impctl."
+
+[[milestone.epic.story]]
+id = "M13-E04-S01"
+title = "Package and verify impcfg"
+summary = "Include impcfg in Windows and Linux distribution packages and document its workflow, including when to reload or restart the daemon."
+reqs = ["REQ-SYSOP-06", "REQ-NFR-06"]
+deps = ["M13-E02-S01", "M13-E02-S02", "M13-E03-S02", "M12-E01-S04"]
+ac = [
+  "Launch impcfg from installed Windows and Linux packages and complete a documented configuration workflow covering the BBS, FTN, and binkp",
+  "Document how to select a system, navigate, validate, save or discard changes, recover from save failures, and use the unchanged CLI workflow",
+]

@@ -217,6 +217,7 @@ the door is not actually given.
 | REQ-SYSOP-03 | M | Local login: the sysop can use the BBS from the console as a local node (v3 `-k` equivalent). |
 | REQ-SYSOP-04 | M | Event scheduler: the v3 events files' semantics (time windows, errorlevel-style actions become named actions or external commands), and "time until event" limits on users. |
 | REQ-SYSOP-05 | M | CLI tools: `impctl` (status, broadcast, shutdown, user admin), `imp-import`, `mecca`, `mex`, `impfb` (file index), and `imptoss` (FTN). |
+| REQ-SYSOP-06 | C | Post-4.0: `impcfg` is a keyboard-driven Ratatui and Crossterm configuration tool for the entire Imperator BBS, including messaging networks and the built-in binkp server. It edits the existing configuration sources, validates changes before saving, and works on Windows and Linux without replacing `impctl` or requiring `impd` to be running. |
 
 ## 15. Non-functional (NFR)
 
