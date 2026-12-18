@@ -16,6 +16,10 @@ the selected value through the normal include loader and configuration
 checker. Compare the loaded control tree to disk before publication. Use a
 per-system lock between editor instances, and publish one file at a time
 with same-volume replacement after retaining a private original.
+Task event files and the reader's archiver definitions use the same lock
+and snapshot comparison. Validate edited entries from staged bytes.
+Publish a missing source without replacing an existing file; a new file
+has no original to back up.
 
 Stage SQLite changes independently. Do not create or migrate a database
 from the editor. Inspect only a quiescent database with no sidecars, using

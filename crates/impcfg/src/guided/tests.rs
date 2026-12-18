@@ -98,7 +98,7 @@ fn creates_edits_and_removes_areas_and_menus() -> Result<()> {
     let entry = dir.path().join("max.ctl");
     fs::write(
         &entry,
-        b"\xef\xbb\xbfSystem\nName Caf\xc3\xa9\nEnd System\n",
+        b"\xef\xbb\xbfSystem\nName Caf\xc3\xa9\nEnd System\nSession\nFirst Menu Files\nEnd Session\n",
     )?;
     fs::create_dir(dir.path().join("Downloads"))?;
     let mut edits = Edits::open(&entry);
@@ -150,6 +150,10 @@ fn creates_edits_and_removes_areas_and_menus() -> Result<()> {
         MenuDefinitions::parse(&config)?.menus[0].title.as_deref(),
         Some("Café downloads")
     );
+    select(&mut guided, &edits, Group::Menus, "Session / First")?;
+    stage(&mut guided, &edits, "First Menu Missing", false)?;
+    assert!(guided.save(&mut edits).is_err());
+    assert!(!guided.key(KeyCode::Char('d').into(), &mut edits));
 
     select(&mut guided, &edits, Group::Menus, "[Menu Files]")?;
     guided.remove(edits.control.as_ref())?;

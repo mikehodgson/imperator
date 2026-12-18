@@ -293,6 +293,7 @@ pub(super) fn statement_group(
         }),
         Some(SectionKind::Session) => Some(match (keyword.as_str(), arg.as_deref()) {
             ("archiver" | "protocol" | "protocolctl" | "external", _) => Transfers,
+            ("first", Some("menu")) => Menus,
             ("uses", Some("leaving" | "returning"))
                 if directive
                     .arguments
@@ -537,9 +538,16 @@ const TEMPLATES: &[Template] = &[
     Template {
         group: Menus,
         label: "Menu",
-        text: "Menu NewMenu\n    Title New menu\nEnd Menu",
+        text: "Menu Main\n    Title Main menu\nEnd Menu",
         kind: SectionKind::Menu,
         block: true,
+    },
+    Template {
+        group: Menus,
+        label: "First menu",
+        text: "First Menu Main",
+        kind: SectionKind::Session,
+        block: false,
     },
     Template {
         group: Presentation,

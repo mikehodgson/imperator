@@ -47,7 +47,7 @@ impl References {
                     .as_ref()
                     .is_none_or(|menus| menus.find(name).is_some())
         };
-        references.session(path.as_ref(), settings.as_ref());
+        references.session(path.as_ref(), settings.as_ref(), menus.as_ref());
         for item in &config.items {
             let (kind, directives) = match item {
                 ConfigItem::Directive(directive) => (None, std::slice::from_ref(directive)),
@@ -124,8 +124,30 @@ impl References {
         references
     }
 
-    fn session(&mut self, paths: Option<&SysPath>, settings: Option<&MaxCtlSettings>) {
+    fn session(
+        &mut self,
+        paths: Option<&SysPath>,
+        settings: Option<&MaxCtlSettings>,
+        menus: Option<&MenuDefinitions>,
+    ) {
         let Some(settings) = settings else { return };
+        if let Some(menus) = menus
+            && let Some(first) = menus.menus.first()
+        {
+            let configured = settings.session.iter().rev().find(|setting| {
+                setting.keyword == SessionKeyword::First
+                    && setting
+                        .arguments
+                        .first()
+                        .is_some_and(|token| token.is_keyword("menu"))
+            });
+            let (location, name) = configured
+                .and_then(|setting| setting.arguments.get(1))
+                .map_or((&first.location, "MAIN"), |token| {
+                    (&token.location, token.text.as_str())
+                });
+            self.require(menus.find(name).is_some(), location, MENU, name);
+        }
         for item in &settings.session {
             if let Some((_, name)) = doors::hook(item) {
                 self.require(

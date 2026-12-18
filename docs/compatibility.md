@@ -42,6 +42,13 @@ The status column uses these values:
 
 ## 1. Files and artifacts
 
+The [offline configuration editor](configuration.md#whole-bbs-editors)
+edits supported BBS statements in their original CTL sources, including
+included area, menu, access, language, colour, protocol and reader files.
+It also edits the task's event file and the reader's archiver definitions.
+It does not convert or modify the compiled artifacts or content those
+settings reference.
+
 | v3 artifact | Typical path | v4 treatment | Story | Status |
 |---|---|---|---|---|
 | `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | [Lexer and loader](v3-reference/config-syntax.md) read blocks and follow includes; System, Matrix, Session, and v4 settings are typed by [`MaxCtlSettings`](v3-reference/config-keywords.md). Runtime consumers are implemented by later stories. | M1-E01, M1-E02-S01..S03 | PARSED |

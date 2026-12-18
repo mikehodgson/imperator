@@ -53,7 +53,7 @@ This is the target architecture. Changes to it go through an ADR in
 | `imp-import` | lib+bin | The v3 → v4 importer (uses `imp-config` + `imp-legacy` → `imp-store`). |
 | `impd` | bin | The server: config load, listeners, scheduler, admin server, Windows Service and systemd integration. |
 | `impcon` | bin | The sysop TUI (`ratatui` + `crossterm`). |
-| `impcfg` | bin | Offline configuration TUI (`ratatui` + `crossterm`); stages and validates edits to existing CTL and SQLite sources (ADR-0018). |
+| `impcfg` | bin | Offline configuration TUI (`ratatui` + `crossterm`); stages and validates CTL, task events, archiver definitions, and AreaFix credential edits one source at a time (ADR-0018). |
 | `impctl` | bin | The admin CLI, including `impctl init` (a fresh installation by default, or the v3 upgrade path; ADR-0010). |
 | `mecca`, `mex`, `maxfb`, `maxtoss` | bin | v3-equivalent utilities. They may be subcommands of one `imp-tools` binary; see ADR-0006. |
 
