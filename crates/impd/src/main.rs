@@ -17,7 +17,7 @@ use impd::{Daemon, SHUTDOWN_MESSAGE};
 #[command(version, about)]
 struct Cli {
     /// The system directory, or its entry control file.
-    #[arg(long, short, default_value = ".", global = true)]
+    #[arg(long, short, default_value = imp_core::DEFAULT_SYSTEM_DIRECTORY, global = true)]
     system: PathBuf,
     /// Run one interactive local call without opening network listeners.
     #[arg(long)]
@@ -93,10 +93,21 @@ async fn run(cli: Cli) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::Cli;
-    use clap::CommandFactory;
+    use clap::{CommandFactory, Parser};
+    use std::path::PathBuf;
 
     #[test]
     fn cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn system_defaults_to_data_and_accepts_override() -> Result<(), clap::Error> {
+        assert_eq!(Cli::try_parse_from(["impd"])?.system, PathBuf::from("data"));
+        assert_eq!(
+            Cli::try_parse_from(["impd", "--system", "."])?.system,
+            PathBuf::from(".")
+        );
+        Ok(())
     }
 }

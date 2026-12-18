@@ -28,6 +28,17 @@ class ProductIdentityTests(unittest.TestCase):
         self.assertEqual(findings_for("docs/compatibility.md", utilities), [])
         self.assertTrue(findings_for("README.md", "max" + "fb"))
 
+    def test_legacy_utility_variants_are_allowed_only_in_their_own_modules(self):
+        names = ("Max" + "fb", "Max" + "toss")
+        paths = (
+            "crates/imp-tools/src/" + "max" + "fb.rs",
+            "crates/imp-tools/src/" + "max" + "toss.rs",
+        )
+        for index, path in enumerate(paths):
+            with self.subTest(path=path):
+                self.assertEqual(findings_for(path, names[index]), [])
+                self.assertTrue(findings_for(path, names[1 - index]))
+
     def test_v3_reference_material_is_exempt(self):
         self.assertEqual(
             findings_for(

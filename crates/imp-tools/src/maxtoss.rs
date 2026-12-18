@@ -10,10 +10,31 @@ use imp_ftn::{link, scan, toss::Tosser};
 use imp_paths::{PathError, SysPath};
 use imp_store::Database;
 
+#[cfg(test)]
+mod tests {
+    use crate::{Cli, Command};
+    use clap::Parser;
+    use std::path::Path;
+
+    #[test]
+    fn system_defaults_to_data_and_accepts_override() -> Result<(), clap::Error> {
+        for (args, expected) in [
+            (vec!["imp-tools", "imptoss", "in"], "data"),
+            (vec!["imp-tools", "imptoss", "in", "--system", "."], "."),
+        ] {
+            assert!(matches!(
+                Cli::try_parse_from(args)?.command,
+                Command::Maxtoss(options) if options.system == Path::new(expected)
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Args, Debug)]
 pub(super) struct Options {
     /// System directory or entry control file.
-    #[arg(long, global = true, default_value = ".")]
+    #[arg(long, global = true, default_value = imp_core::DEFAULT_SYSTEM_DIRECTORY)]
     system: PathBuf,
     /// Squish config path relative to the system or resolved via Path Remap.
     #[arg(long, global = true, default_value = "squish.cfg")]

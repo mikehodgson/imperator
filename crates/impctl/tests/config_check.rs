@@ -33,6 +33,35 @@ fn fixture_system_passes() -> TestResult {
 }
 
 #[test]
+fn config_check_uses_default_or_selected_system() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    for (name, contents) in [
+        ("data", "System Section\nEnd System Section\n"),
+        (
+            "other",
+            "System Section\n Frobnicate yes\nEnd System Section\n",
+        ),
+    ] {
+        std::fs::create_dir(directory.path().join(name))?;
+        std::fs::write(directory.path().join(name).join("max.ctl"), contents)?;
+    }
+    let default = Command::new(env!("CARGO_BIN_EXE_impctl"))
+        .current_dir(directory.path())
+        .args(["config", "check"])
+        .output()?;
+    assert!(default.status.success(), "{default:?}");
+    assert!(String::from_utf8_lossy(&default.stdout).contains("0 warning(s)"));
+
+    let selected = Command::new(env!("CARGO_BIN_EXE_impctl"))
+        .current_dir(directory.path())
+        .args(["--system", "other", "config", "check"])
+        .output()?;
+    assert!(selected.status.success(), "{selected:?}");
+    assert!(String::from_utf8_lossy(&selected.stdout).contains("1 warning(s)"));
+    Ok(())
+}
+
+#[test]
 fn warnings_alone_exit_zero() -> TestResult {
     let directory = tempfile::tempdir()?;
     let entry = directory.path().join("max.ctl");
