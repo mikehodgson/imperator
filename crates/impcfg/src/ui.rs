@@ -6,6 +6,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, List, ListState, Paragraph, Tabs, Wrap};
 
 use crate::edit::Edits;
+use crate::guided::Guided;
 
 const GROUPS: [&str; 4] = ["System", "FTN links", "Review", "Diagnostics"];
 const SYSTEM: usize = 0;
@@ -20,6 +21,7 @@ pub(crate) struct App {
     help: bool,
     input: Option<Input>,
     status: String,
+    guided: Option<Guided>,
 }
 
 struct Input {
@@ -36,12 +38,19 @@ impl App {
             help: false,
             input: None,
             status: String::new(),
+            guided: None,
         }
     }
 
     pub(crate) fn key(&mut self, key: KeyEvent) -> bool {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return true;
+        }
+        if let Some(guided) = &mut self.guided {
+            if guided.key(key, &mut self.edits) {
+                self.guided = None;
+            }
+            return false;
         }
         if self.help {
             if matches!(key.code, KeyCode::F(1) | KeyCode::Esc) {
@@ -69,6 +78,19 @@ impl App {
                 self.selected = (self.selected + 1).min(self.row_count().saturating_sub(1));
             }
             KeyCode::F(1) => self.help = true,
+            KeyCode::F(2) => {
+                if self.edits.dirty() {
+                    self.status =
+                        "Save or discard these edits before opening whole-BBS editors.".into();
+                } else if let Some(control) = &self.edits.control {
+                    match Guided::open(control) {
+                        Ok(guided) => self.guided = Some(guided),
+                        Err(error) => self.status = error.to_string(),
+                    }
+                } else {
+                    self.status = "Cannot open BBS editors; check the Diagnostics group.".into();
+                }
+            }
             KeyCode::Char('d' | 'D') if self.edits.dirty() => {
                 self.edits.discard();
                 self.selected = 0;
@@ -206,6 +228,10 @@ impl App {
     }
 
     pub(crate) fn draw(&self, frame: &mut Frame<'_>) {
+        if let Some(guided) = &self.guided {
+            guided.draw(frame, &self.edits);
+            return;
+        }
         let [tabs, body, status, guide] = Layout::vertical([
             Constraint::Length(3),
             Constraint::Min(1),
@@ -269,7 +295,7 @@ impl App {
         } else if self.input.is_some() {
             "Enter: Stage   Backspace: Delete   Ctrl+U: Clear   Esc: Cancel   F1: Help"
         } else {
-            "Left/Right or Tab: Group  Up/Down: Select  Enter: Open/Save  D: Discard  F1: Help  Q/Esc: Quit"
+            "Left/Right: Group  Up/Down: Select  Enter: Open/Save  F2: BBS editors  D: Discard  F1: Help  Q/Esc: Quit"
         };
         frame.render_widget(Paragraph::new(keys).wrap(Wrap { trim: true }), guide);
     }
@@ -378,7 +404,7 @@ impl App {
     }
 }
 
-fn diagnostic_line(diagnostic: &Diagnostic) -> String {
+pub(crate) fn diagnostic_line(diagnostic: &Diagnostic) -> String {
     let kind = match diagnostic.severity {
         Severity::Info => "Ignored",
         Severity::Warning => "Warning",
@@ -387,7 +413,7 @@ fn diagnostic_line(diagnostic: &Diagnostic) -> String {
     format!("{kind} {}", printable(&diagnostic.location.to_string()))
 }
 
-fn printable(text: &str) -> String {
+pub(crate) fn printable(text: &str) -> String {
     text.chars().filter(|ch| !ch.is_control()).collect()
 }
 

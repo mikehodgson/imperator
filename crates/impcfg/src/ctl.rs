@@ -83,6 +83,10 @@ impl Control {
         &self.entry
     }
 
+    pub(crate) fn bytes(&self, path: &Path) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+
     pub(crate) fn preview(&self, value: &str) -> Result<ConfigCheck> {
         let (source, bytes) = self.propose(value)?;
         Ok(self.check_candidate(source, &bytes))

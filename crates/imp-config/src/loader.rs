@@ -15,6 +15,16 @@ pub struct Directive {
     pub arguments: Vec<Token>,
 }
 
+impl Directive {
+    /// Whether this statement is recognized by the control-file framework in its section.
+    pub fn recognized_in(&self, section: Option<SectionKind>) -> bool {
+        let token = directive_name(section, self);
+        (!token.quoted && is_known(section, &token.text.to_ascii_lowercase()))
+            || (matches!(section, None | Some(SectionKind::System))
+                && crate::v3_control::is_v4_root(self))
+    }
+}
+
 /// The block types recognized by the control-file framework.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SectionKind {
@@ -86,6 +96,8 @@ pub struct Section {
     pub header: Directive,
     /// Body directives. Obsolete directives are omitted.
     pub directives: Vec<Directive>,
+    /// Location of the closing `End` line.
+    pub end: SourceLocation,
 }
 
 /// A top-level item in the expanded control file.
@@ -287,7 +299,7 @@ impl Loader<'_> {
                 arguments: tokens.collect(),
             };
             if directive.keyword.is_keyword("end") {
-                let current = section.take().ok_or_else(|| {
+                let mut current = section.take().ok_or_else(|| {
                     Diagnostic::error(
                         directive.keyword.location.clone(),
                         "End without an open section",
@@ -302,6 +314,7 @@ impl Loader<'_> {
                         format!("expected End {}", current.header.keyword.text),
                     ));
                 }
+                current.end = directive.keyword.location;
                 self.config.items.push(ConfigItem::Section(current));
             } else if let Some(current) = section.as_mut() {
                 if directive.keyword.is_keyword("include") && current.kind != SectionKind::Extension
@@ -332,6 +345,7 @@ impl Loader<'_> {
                 }
                 section = Some(Section {
                     kind,
+                    end: directive.keyword.location.clone(),
                     header: directive,
                     directives: Vec::new(),
                 });
@@ -369,14 +383,7 @@ impl Loader<'_> {
     }
 
     fn keep(&mut self, directive: &Directive, section: Option<SectionKind>) -> bool {
-        let token = if section == Some(SectionKind::Menu) {
-            std::iter::once(&directive.keyword)
-                .chain(&directive.arguments)
-                .find(|token| !is_menu_modifier(token))
-                .unwrap_or(&directive.keyword)
-        } else {
-            &directive.keyword
-        };
+        let token = directive_name(section, directive);
         let keyword = token.text.to_ascii_lowercase();
         let obsolete = !token.quoted && is_obsolete(section, &keyword);
         let known = !token.quoted && is_known(section, &keyword);
@@ -393,6 +400,17 @@ impl Loader<'_> {
             });
         }
         !obsolete
+    }
+}
+
+fn directive_name(section: Option<SectionKind>, directive: &Directive) -> &Token {
+    if section == Some(SectionKind::Menu) {
+        std::iter::once(&directive.keyword)
+            .chain(&directive.arguments)
+            .find(|token| !is_menu_modifier(token))
+            .unwrap_or(&directive.keyword)
+    } else {
+        &directive.keyword
     }
 }
 
