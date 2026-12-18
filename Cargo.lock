@@ -1080,330 +1080,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
 
 [[package]]
-name = "imp-admin"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "imp-config",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "imp-config"
-version = "0.1.0"
-dependencies = [
- "imp-core",
- "imp-paths",
- "imp-term",
- "insta",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "imp-core"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "imp-display"
-version = "0.1.0"
-dependencies = [
- "imp-config",
- "imp-core",
- "imp-legacy",
- "imp-paths",
- "imp-term",
- "sha2 0.11.3",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "imp-door"
-version = "0.1.0"
-dependencies = [
- "imp-core",
- "jiff",
- "libc",
- "rand",
- "socket2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "imp-ftn"
-version = "0.1.0"
-dependencies = [
- "hex",
- "hmac",
- "imp-config",
- "imp-core",
- "imp-paths",
- "imp-store",
- "jiff",
- "md-5",
- "rand",
- "sha2 0.11.3",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "zip",
-]
-
-[[package]]
-name = "imp-import"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "imp-config",
- "imp-core",
- "imp-legacy",
- "imp-paths",
- "imp-store",
- "jiff",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "tracing",
-]
-
-[[package]]
-name = "imp-legacy"
-version = "0.1.0"
-dependencies = [
- "imp-core",
- "md-5",
- "sha2 0.11.3",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "imp-mex"
-version = "0.1.0"
-dependencies = [
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "imp-net"
-version = "0.1.0"
-dependencies = [
- "imp-config",
- "imp-term",
- "rand",
- "russh",
- "socket2",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "imp-paths"
-version = "0.1.0"
-dependencies = [
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "imp-session"
-version = "0.1.0"
-dependencies = [
- "imp-config",
- "imp-core",
- "imp-mex",
- "imp-paths",
- "imp-store",
- "imp-term",
- "imp-xfer",
- "jiff",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "zip",
-]
-
-[[package]]
-name = "imp-store"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "imp-core",
- "jiff",
- "md-5",
- "rusqlite",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "imp-term"
-version = "0.1.0"
-dependencies = [
- "imp-core",
- "insta",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "imp-tools"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "imp-config",
- "imp-core",
- "imp-display",
- "imp-ftn",
- "imp-legacy",
- "imp-mex",
- "imp-paths",
- "imp-store",
- "imp-xfer",
- "impd",
- "jiff",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "imp-v3-lab"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "imp-config",
- "imp-core",
- "imp-paths",
- "jiff",
-]
-
-[[package]]
-name = "imp-xfer"
-version = "0.1.0"
-dependencies = [
- "imp-config",
- "imp-core",
- "imp-paths",
- "socket2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "zmodem2",
-]
-
-[[package]]
-name = "impcon"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "crossterm",
- "imp-admin",
- "imp-core",
- "imp-term",
- "ratatui",
- "tempfile",
- "tokio",
- "vt100",
-]
-
-[[package]]
-name = "impctl"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "imp-admin",
- "imp-config",
- "imp-core",
- "imp-display",
- "imp-ftn",
- "imp-import",
- "imp-legacy",
- "imp-mex",
- "imp-paths",
- "imp-store",
- "imp-term",
- "impd",
- "insta",
- "jiff",
- "rand",
- "rpassword",
- "russh",
- "sha2 0.11.3",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "impd"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "crossterm",
- "eventlog",
- "imp-admin",
- "imp-config",
- "imp-core",
- "imp-display",
- "imp-door",
- "imp-ftn",
- "imp-legacy",
- "imp-mex",
- "imp-net",
- "imp-paths",
- "imp-session",
- "imp-store",
- "imp-term",
- "imp-xfer",
- "insta",
- "jiff",
- "log",
- "rand",
- "russh",
- "russh-sftp",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "windows-service",
- "zip",
-]
-
-[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1644,6 +1320,330 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "imp-admin"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "imp-config",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "imp-config"
+version = "0.1.0"
+dependencies = [
+ "insta",
+ "imp-core",
+ "imp-paths",
+ "imp-term",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "imp-core"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "imp-display"
+version = "0.1.0"
+dependencies = [
+ "imp-config",
+ "imp-core",
+ "imp-legacy",
+ "imp-paths",
+ "imp-term",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "imp-door"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "libc",
+ "imp-core",
+ "rand",
+ "socket2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "imp-ftn"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "hmac",
+ "jiff",
+ "imp-config",
+ "imp-core",
+ "imp-paths",
+ "imp-store",
+ "md-5",
+ "rand",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "zip",
+]
+
+[[package]]
+name = "imp-import"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "jiff",
+ "imp-config",
+ "imp-core",
+ "imp-legacy",
+ "imp-paths",
+ "imp-store",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "imp-legacy"
+version = "0.1.0"
+dependencies = [
+ "imp-core",
+ "md-5",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "imp-mex"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "imp-net"
+version = "0.1.0"
+dependencies = [
+ "imp-config",
+ "imp-term",
+ "rand",
+ "russh",
+ "socket2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "imp-paths"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "imp-session"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "imp-config",
+ "imp-core",
+ "imp-mex",
+ "imp-paths",
+ "imp-store",
+ "imp-term",
+ "imp-xfer",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "zip",
+]
+
+[[package]]
+name = "imp-store"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "jiff",
+ "imp-core",
+ "md-5",
+ "rusqlite",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "imp-term"
+version = "0.1.0"
+dependencies = [
+ "insta",
+ "imp-core",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "imp-tools"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "jiff",
+ "imp-config",
+ "imp-core",
+ "imp-display",
+ "imp-ftn",
+ "imp-legacy",
+ "imp-mex",
+ "imp-paths",
+ "imp-store",
+ "imp-xfer",
+ "impd",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "imp-v3-lab"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "jiff",
+ "imp-config",
+ "imp-core",
+ "imp-paths",
+]
+
+[[package]]
+name = "imp-xfer"
+version = "0.1.0"
+dependencies = [
+ "imp-config",
+ "imp-core",
+ "imp-paths",
+ "socket2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "zmodem2",
+]
+
+[[package]]
+name = "impcon"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "crossterm",
+ "imp-admin",
+ "imp-core",
+ "imp-term",
+ "ratatui",
+ "tempfile",
+ "tokio",
+ "vt100",
+]
+
+[[package]]
+name = "impctl"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "insta",
+ "jiff",
+ "imp-admin",
+ "imp-config",
+ "imp-core",
+ "imp-display",
+ "imp-ftn",
+ "imp-import",
+ "imp-legacy",
+ "imp-mex",
+ "imp-paths",
+ "imp-store",
+ "imp-term",
+ "impd",
+ "rand",
+ "rpassword",
+ "russh",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "impd"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "crossterm",
+ "eventlog",
+ "insta",
+ "jiff",
+ "log",
+ "imp-admin",
+ "imp-config",
+ "imp-core",
+ "imp-display",
+ "imp-door",
+ "imp-ftn",
+ "imp-legacy",
+ "imp-mex",
+ "imp-net",
+ "imp-paths",
+ "imp-session",
+ "imp-store",
+ "imp-term",
+ "imp-xfer",
+ "rand",
+ "russh",
+ "russh-sftp",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "windows-service",
+ "zip",
 ]
 
 [[package]]
