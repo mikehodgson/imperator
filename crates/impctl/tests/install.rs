@@ -32,6 +32,9 @@ fn impctl() -> Command {
 #[test]
 fn init_defaults_to_the_current_directory() {
     let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("keep.txt"), b"keep me").unwrap();
+    fs::create_dir(temp.path().join("Misc")).unwrap();
+    fs::write(temp.path().join("Misc/other.txt"), b"other").unwrap();
     let output = impctl()
         .current_dir(temp.path())
         .args(["init", "--non-interactive", "--sysop-password", "test"])
@@ -40,6 +43,30 @@ fn init_defaults_to_the_current_directory() {
     assert!(output.status.success(), "{output:?}");
     assert!(temp.path().join("max.ctl").is_file());
     assert!(temp.path().join("Imperator.db").is_file());
+    assert_eq!(fs::read(temp.path().join("keep.txt")).unwrap(), b"keep me");
+    assert_eq!(
+        fs::read(temp.path().join("Misc/other.txt")).unwrap(),
+        b"other"
+    );
+}
+
+#[test]
+fn init_current_directory_refuses_collisions_without_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::create_dir(temp.path().join("Misc")).unwrap();
+    fs::write(temp.path().join("Misc/Logo.mec"), b"existing").unwrap();
+    let output = impctl()
+        .current_dir(temp.path())
+        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(
+        fs::read(temp.path().join("Misc/Logo.mec")).unwrap(),
+        b"existing"
+    );
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(temp.path().join("Misc")).unwrap().count(), 1);
 }
 
 #[test]
