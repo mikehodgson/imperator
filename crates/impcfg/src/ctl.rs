@@ -109,14 +109,22 @@ impl Control {
         Ok((&name.path, contents))
     }
 
-    fn check_candidate(&self, source: &Path, bytes: &[u8]) -> ConfigCheck {
-        match SystemConfig::load_with_reader(&self.entry, |file| {
+    pub(crate) fn load_candidate(
+        &self,
+        source: &Path,
+        bytes: &[u8],
+    ) -> std::result::Result<(SystemConfig, Vec<Diagnostic>), Diagnostic> {
+        SystemConfig::load_with_reader(&self.entry, |file| {
             if file == source {
                 Ok(bytes.to_vec())
             } else {
                 self.files.get(file).cloned().ok_or_else(conflict)
             }
-        }) {
+        })
+    }
+
+    pub(crate) fn check_candidate(&self, source: &Path, bytes: &[u8]) -> ConfigCheck {
+        match self.load_candidate(source, bytes) {
             Ok((config, diagnostics)) => ConfigCheck::from_config(&config, diagnostics),
             Err(error) => ConfigCheck {
                 entry: self.entry.clone(),
@@ -165,13 +173,20 @@ impl Control {
 
     pub(crate) fn save_name(&self, value: &str) -> Result<Published> {
         let (source, contents) = self.propose(value)?;
+        self.save_file(source, &contents)
+    }
+
+    pub(crate) fn save_file(&self, source: &Path, contents: &[u8]) -> Result<Published> {
+        let original = self
+            .files
+            .get(source)
+            .context("not a loaded control file")?;
         ensure!(
-            !self.check_candidate(source, &contents).has_errors(),
+            !self.check_candidate(source, contents).has_errors(),
             "Configuration errors must be fixed before saving; see Diagnostics"
         );
         let _lock = self.lock()?;
         self.current()?;
-        let original = &self.files[source];
         let parent = source.parent().context("missing control file directory")?;
         ensure!(
             fs::symlink_metadata(source)?.is_file(),
@@ -179,7 +194,7 @@ impl Control {
         );
         let directory = parent.join(format!(".impcfg-backup-{:016x}", rand::random::<u64>()));
         private::create_dir(&directory).context("could not create a private backup directory")?;
-        publish(self, source, &directory, original, &contents).with_context(|| {
+        publish(self, source, &directory, original, contents).with_context(|| {
             format!(
                 "Control save did not complete; check the original and recovery directory {}",
                 directory.display()
@@ -240,7 +255,7 @@ fn sync_directory(path: &Path) -> io::Result<()> {
     File::open(path)?.sync_all()
 }
 
-fn charset(bytes: &[u8]) -> Charset {
+pub(crate) fn charset(bytes: &[u8]) -> Charset {
     if bytes.starts_with(b"\xef\xbb\xbf") {
         Charset::Utf8
     } else {
