@@ -79,21 +79,35 @@ impl AccessEvaluator {
             return Err(AccessError::Invalid(expression.to_owned()));
         }
 
-        let mut result = self.evaluate_term(terms[0], context)?;
+        let mut result = self.evaluate_term(terms[0], Some(context))?;
         for (&operator, &term) in operators.iter().zip(&terms[1..]) {
             if (operator == '|' && result) || (operator != '|' && !result) {
                 return Ok(result);
             }
-            let next = self.evaluate_term(term, context)?;
+            let next = self.evaluate_term(term, Some(context))?;
             result = next;
         }
         Ok(result)
     }
 
+    /// Validates every ACS term, even those a caller could short-circuit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid syntax, keys or unresolved class names.
+    pub fn validate(&self, expression: &str) -> Result<(), AccessError> {
+        if !expression.trim().is_empty() {
+            for term in expression.split([',', '&', '|']) {
+                self.evaluate_term(term, None)?;
+            }
+        }
+        Ok(())
+    }
+
     fn evaluate_term(
         &self,
         expression: &str,
-        context: &AccessContext,
+        context: Option<&AccessContext>,
     ) -> Result<bool, AccessError> {
         let term = expression.trim();
         if term.is_empty() {
@@ -113,27 +127,29 @@ impl AccessEvaluator {
         } else if let Some((field, expected)) = name_comparison {
             let field = field.trim().to_ascii_lowercase();
             let expected = expected.replace('_', " ");
-            match field.as_str() {
+            context.is_none_or(|context| match field.as_str() {
                 "name" => context.name.eq_ignore_ascii_case(&expected),
                 "alias" => context.alias.eq_ignore_ascii_case(&expected),
                 _ => unreachable!("name_comparison only matches supported fields"),
-            }
+            })
         } else {
             let (operator, target) = parse_comparison(privilege_expression);
             if target.is_empty() {
                 return Err(AccessError::Invalid(expression.to_owned()));
             }
             let target = self.resolve_level(target)?;
-            let actual = if operator.uses_real_privilege {
-                context.real_privilege
-            } else {
-                context.privilege
-            };
-            operator.compare(actual, target)
+            context.is_none_or(|context| {
+                let actual = if operator.uses_real_privilege {
+                    context.real_privilege
+                } else {
+                    context.privilege
+                };
+                operator.compare(actual, target)
+            })
         };
 
         if allowed && let Some(keys) = key_expression {
-            allowed = evaluate_keys(keys, context.keys)
+            allowed = evaluate_keys(keys, context.map_or(0, |context| context.keys))
                 .ok_or_else(|| AccessError::Invalid(expression.to_owned()))?;
         }
         Ok(allowed)
@@ -328,6 +344,8 @@ mod tests {
         let context = context();
         assert!(evaluator.evaluate("Normal|MissingClass", &context).unwrap());
         assert!(!evaluator.evaluate("=0&MissingClass", &context).unwrap());
+        assert!(evaluator.validate("Normal|MissingClass").is_err());
+        assert!(evaluator.validate("=0&Normal/9").is_err());
     }
 
     #[test]

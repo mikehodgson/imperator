@@ -94,6 +94,7 @@ pub(super) enum Shape {
     Statement(Option<SectionKind>),
     Header(SectionKind),
     Block(SectionKind),
+    Sidecar(super::sidecar::Kind, bool),
 }
 
 #[derive(Clone)]
@@ -321,10 +322,16 @@ fn needs_mask(section: Option<SectionKind>, directive: &Directive) -> bool {
 }
 
 pub(super) fn sensitive(target: &Target, text: &str) -> bool {
+    if matches!(
+        target.shape,
+        Shape::Sidecar(super::sidecar::Kind::Events, _)
+    ) {
+        return false;
+    }
     target.masked
         || text.lines().any(|line| {
             line.split_ascii_whitespace()
-                .map(|word| word.to_ascii_lowercase())
+                .map(str::to_ascii_lowercase)
                 .any(|word| {
                     matches!(
                         word.as_str(),
@@ -336,6 +343,10 @@ pub(super) fn sensitive(target: &Target, text: &str) -> bool {
                             | "areafix"
                             | "binkp"
                     ) || word.starts_with("xtern_")
+                        || (matches!(
+                            target.shape,
+                            Shape::Sidecar(super::sidecar::Kind::Archivers, _)
+                        ) && super::sidecar::archive_command(&word))
                 })
         })
 }

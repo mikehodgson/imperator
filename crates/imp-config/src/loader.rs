@@ -386,7 +386,7 @@ impl Loader<'_> {
         let token = directive_name(section, directive);
         let keyword = token.text.to_ascii_lowercase();
         let obsolete = !token.quoted && is_obsolete(section, &keyword);
-        let known = !token.quoted && is_known(section, &keyword);
+        let known = directive.recognized_in(section);
         if (obsolete || !known) && self.reported.insert((obsolete, keyword)) {
             let (severity, reason) = if obsolete {
                 (Severity::Info, "obsolete keyword ignored")

@@ -190,68 +190,116 @@ impl Control {
             "Configuration errors must be fixed before saving; see Diagnostics"
         );
         let _lock = self.lock()?;
-        self.current()?;
-        let parent = source.parent().context("missing control file directory")?;
-        ensure!(
-            fs::symlink_metadata(source)?.is_file(),
-            "not a regular control file"
-        );
-        let directory = parent.join(format!(".impcfg-backup-{:016x}", rand::random::<u64>()));
-        private::create_dir(&directory).context("could not create a private backup directory")?;
-        publish(self, source, &directory, original, contents).with_context(|| {
-            format!(
-                "Control save did not complete; check the original and recovery directory {}",
-                directory.display()
-            )
-        })
+        let validate = || {
+            self.current()?;
+            ensure!(
+                !self.check_candidate(source, contents).has_errors(),
+                "Configuration no longer passes validation; reopen the system"
+            );
+            Ok(())
+        };
+        save_existing(source, original, contents, validate)
     }
+}
+
+pub(crate) fn save_existing(
+    source: &Path,
+    original: &[u8],
+    contents: &[u8],
+    validate: impl Fn() -> Result<()>,
+) -> Result<Published> {
+    let unchanged = || {
+        validate()?;
+        ensure!(
+            fs::symlink_metadata(source)?.is_file() && fs::read(source)? == original,
+            "Source file changed; reopen the system before saving"
+        );
+        Ok(())
+    };
+    unchanged()?;
+    let parent = source.parent().context("missing source directory")?;
+    let directory = parent.join(format!(".impcfg-backup-{:016x}", rand::random::<u64>()));
+    private::create_dir(&directory).context("could not create a private backup directory")?;
+    let publish = || -> Result<Published> {
+        let filename = source.file_name().context("missing source filename")?;
+        let mut backup = NamedTempFile::new_in(&directory)?;
+        backup.write_all(original)?;
+        backup.as_file().sync_all()?;
+        let backup_path = directory.join(filename);
+        backup.persist_noclobber(&backup_path)?;
+        #[cfg(unix)]
+        {
+            sync_directory(&directory)?;
+            sync_directory(parent)?;
+        }
+
+        let replacement = staged(&directory, contents)?.into_temp_path();
+        unchanged()?;
+        private::replace_file(source, &replacement)?;
+        Ok(Published {
+            backup: backup_path,
+            sync_error: sync_parent(parent),
+        })
+    };
+    publish().with_context(|| {
+        format!(
+            "Save did not complete; check the original and recovery directory {}",
+            directory.display()
+        )
+    })
+}
+
+pub(crate) fn save_new(
+    source: &Path,
+    contents: &[u8],
+    validate: impl Fn() -> Result<()>,
+) -> Result<Option<io::Error>> {
+    validate()?;
+    let parent = source.parent().context("missing source directory")?;
+    let directory = parent.join(format!(".impcfg-stage-{:016x}", rand::random::<u64>()));
+    private::create_dir(&directory).context("could not create a private staging directory")?;
+    let publish = || -> Result<()> {
+        let replacement = staged(&directory, contents)?;
+        validate()?;
+        replacement
+            .persist_noclobber(source)
+            .context("Cannot create source without replacing an existing file")?;
+        Ok(())
+    };
+    let result = publish();
+    let cleanup = fs::remove_dir(&directory);
+    if let Err(error) = cleanup {
+        let context = format!(
+            "Could not remove staging directory {}: {error}",
+            directory.display()
+        );
+        return result
+            .map(|()| Some(io::Error::other(context.clone())))
+            .with_context(|| context);
+    }
+    result?;
+    Ok(sync_parent(parent))
+}
+
+fn staged(directory: &Path, contents: &[u8]) -> io::Result<NamedTempFile> {
+    let mut file = NamedTempFile::new_in(directory)?;
+    file.write_all(contents)?;
+    file.as_file().sync_all()?;
+    Ok(file)
+}
+
+#[cfg(unix)]
+fn sync_parent(parent: &Path) -> Option<io::Error> {
+    sync_directory(parent).err()
+}
+
+#[cfg(windows)]
+fn sync_parent(_: &Path) -> Option<io::Error> {
+    None
 }
 
 fn conflict() -> io::Error {
     io::Error::other("control file changed since it was opened")
-}
-
-fn publish(
-    control: &Control,
-    source: &Path,
-    directory: &Path,
-    original: &[u8],
-    contents: &[u8],
-) -> Result<Published> {
-    let filename = source.file_name().context("missing control filename")?;
-    let mut backup = NamedTempFile::new_in(directory)?;
-    backup.write_all(original)?;
-    backup.as_file().sync_all()?;
-    let backup_path = directory.join(filename);
-    backup.persist_noclobber(&backup_path)?;
-    #[cfg(unix)]
-    {
-        sync_directory(directory)?;
-        if let Some(parent) = directory.parent() {
-            sync_directory(parent)?;
-        }
-    }
-
-    let mut replacement = NamedTempFile::new_in(directory)?;
-    replacement.write_all(contents)?;
-    replacement.as_file().sync_all()?;
-    let replacement = replacement.into_temp_path();
-    ensure!(
-        !control.check_candidate(source, contents).has_errors(),
-        "Configuration no longer passes validation; reopen the system"
-    );
-    control.current()?;
-    private::replace_file(source, &replacement)?;
-    #[cfg(unix)]
-    let sync_error = source
-        .parent()
-        .and_then(|parent| sync_directory(parent).err());
-    #[cfg(windows)]
-    let sync_error = None;
-    Ok(Published {
-        backup: backup_path,
-        sync_error,
-    })
 }
 
 #[cfg(unix)]
