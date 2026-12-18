@@ -15,6 +15,7 @@ test-driver = []
 [dependencies]
 jiff.workspace = true
 imp-core.workspace = true
+imp-paths.workspace = true
 rand.workspace = true
 socket2.workspace = true
 thiserror.workspace = true

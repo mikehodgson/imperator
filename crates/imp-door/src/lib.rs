@@ -2,5 +2,4 @@
 
 pub mod dosbox;
 pub mod dropfile;
-mod private_dir;
 pub mod runner;

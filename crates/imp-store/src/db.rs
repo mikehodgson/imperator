@@ -1,5 +1,6 @@
 //! The database handle: connection setup, the writer lock, the reader pool, and async bridges.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -78,6 +79,49 @@ impl Database {
         &self.inner.path
     }
 
+    /// Inspects a quiescent SQLite database without creating or migrating it or writing
+    /// WAL/SHM sidecars. Do not use this on a database with active writers.
+    ///
+    /// # Errors
+    /// Returns a store error if the database cannot be read, has journal sidecars,
+    /// changes during inspection, or is not at the current schema.
+    pub fn inspect_existing<T>(path: &Path, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let before = offline_state(path)?;
+        // SQLite's ordinary read-only mode can create WAL/SHM files on first read.
+        let uri = offline_uri(path);
+        let conn = Connection::open_with_flags(
+            uri,
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_URI,
+        )?;
+        Self::require_current_schema(&conn)?;
+        let result = f(&conn)?;
+        if offline_state(path)? != before {
+            return Err(offline_error("the database changed during inspection"));
+        }
+        Ok(result)
+    }
+
+    /// Edits an existing database under the SQLite writer lock without creating or migrating it.
+    ///
+    /// # Errors
+    /// Returns a store error if the database cannot be updated or is not at the current schema.
+    pub fn edit_existing<T>(
+        path: &Path,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let mut conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        configure(&conn)?;
+        Self::write_transaction(&mut conn, |tx| {
+            Self::require_current_schema(tx)?;
+            f(tx)
+        })
+    }
+
     /// Runs `f` in a read transaction on a reader connection.
     ///
     /// Reader connections are `query_only`, so a write inside `f` fails.
@@ -107,11 +151,27 @@ impl Database {
     /// Returns any error from `f`, or [`Error::Sqlite`] when the write lock cannot be taken
     /// within [`BUSY_TIMEOUT`] or the commit fails.
     pub fn write<T>(&self, f: impl FnOnce(&Transaction<'_>) -> Result<T>) -> Result<T> {
-        let mut conn = lock(&self.inner.writer);
+        Self::write_transaction(&mut lock(&self.inner.writer), f)
+    }
+
+    fn write_transaction<T>(
+        conn: &mut Connection,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    ) -> Result<T> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let value = f(&tx)?;
         tx.commit()?;
         Ok(value)
+    }
+
+    fn require_current_schema(conn: &Connection) -> Result<()> {
+        if migrate::schema_version(conn)? != migrate::SCHEMA_VERSION {
+            return Err(Error::Invalid {
+                field: "database schema",
+                reason: "database is not at the current Imperator schema version".into(),
+            });
+        }
+        Ok(())
     }
 
     /// [`Database::read`] on Tokio's blocking thread pool.
@@ -169,6 +229,46 @@ impl Database {
             idle.push(conn);
         }
     }
+}
+
+fn offline_error(reason: &str) -> Error {
+    Error::OfflineSnapshot(reason.into())
+}
+
+fn offline_state(path: &Path) -> Result<(u64, std::time::SystemTime)> {
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut sidecar = path.as_os_str().to_os_string();
+        sidecar.push(suffix);
+        match Path::new(&sidecar).try_exists() {
+            Ok(false) => {}
+            Ok(true) => return Err(offline_error("the database has journal sidecars")),
+            Err(error) => {
+                return Err(offline_error(&format!(
+                    "cannot check database sidecars: {error}"
+                )));
+            }
+        }
+    }
+    let metadata = path
+        .metadata()
+        .map_err(|error| offline_error(&error.to_string()))?;
+    let modified = metadata
+        .modified()
+        .map_err(|error| offline_error(&error.to_string()))?;
+    Ok((metadata.len(), modified))
+}
+
+fn offline_uri(path: &Path) -> String {
+    let mut uri = String::from("file:");
+    for &byte in path.as_os_str().as_encoded_bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            let _ = write!(uri, "%{byte:02X}");
+        }
+    }
+    uri.push_str("?immutable=1");
+    uri
 }
 
 /// Applies the per-connection settings shared by the writer and readers.

@@ -53,6 +53,7 @@ This is the target architecture. Changes to it go through an ADR in
 | `imp-import` | lib+bin | The v3 → v4 importer (uses `imp-config` + `imp-legacy` → `imp-store`). |
 | `impd` | bin | The server: config load, listeners, scheduler, admin server, Windows Service and systemd integration. |
 | `impcon` | bin | The sysop TUI (`ratatui` + `crossterm`). |
+| `impcfg` | bin | Offline configuration TUI (`ratatui` + `crossterm`); stages and validates edits to existing CTL and SQLite sources (ADR-0018). |
 | `impctl` | bin | The admin CLI, including `impctl init` (a fresh installation by default, or the v3 upgrade path; ADR-0010). |
 | `mecca`, `mex`, `maxfb`, `maxtoss` | bin | v3-equivalent utilities. They may be subcommands of one `imp-tools` binary; see ADR-0006. |
 
@@ -83,8 +84,8 @@ legacy, and store only. Lower crates never depend on higher ones.
 
 ## 4. Configuration
 
-- `.CTL` files are parsed at startup and on `impctl reload` (in-flight
-  sessions keep their snapshot; new sessions get the new one).
+- `.CTL` files are parsed at startup. `impctl reload` records a request but
+  does not apply runtime configuration changes; restart `impd` to apply them.
 - Parsing has two passes: a **lexer** that reproduces SILT's tokenising
   (comments `%` and `;`, section blocks such as `MsgArea ... End MsgArea`,
   `Include`, case-insensitive keywords), then **semantic** builders per file.

@@ -45,6 +45,56 @@ Imperator reads `max.ctl` directly; SILT-generated `.prm` files are not
 required. See the [complete v3 keyword inventory](v3-reference/config-keywords.md)
 and [control-file syntax](v3-reference/config-syntax.md).
 
+## Edit configuration offline
+
+Build `impcfg` with `cargo build -p impcfg`, or run `cargo run -p impcfg -- --system data`.
+`--system` accepts a fresh or upgraded system directory, or the entry `.CTL`
+file itself. It defaults to `data` and does not connect to `impd`. The initial
+editor can change the existing **System Name** and replace or clear an
+existing FTN link's **AreaFix password**. Other settings are not editable here
+yet. The editor is not included in the release packages yet.
+
+1. Use **Left/Right** or **Tab** to switch groups, **Up/Down** to select a row,
+   or **F1** for contextual help.
+2. Use **Enter** to edit. Inside a form use **Ctrl+U** to clear the input,
+   **Enter** to stage, or **Esc** to cancel. In FTN links, **Del** stages
+   clearing a password. Existing passwords are never displayed.
+3. Check **Review** before saving. Validation uses the same checks as
+   `impctl config check`; **Diagnostics** shows severity and source locations.
+   Parser text is hidden because it can contain values. Validation errors
+   block saving. **D** discards all unsaved changes; **Q** or **Esc** quits.
+4. On **Review**, highlight the source you want and press **Enter** to save
+   only that source. A control-file save requires restarting `impd`. A
+   committed AreaFix password is read from SQLite on subsequent requests and
+   does not need a restart.
+
+Control saves change only the selected value, in the file that contains it,
+without flattening includes or rewriting comments, unknown directives, or
+encoding. If a control file or the selected credential changed since you
+opened the system, reopen it and review the new state before retrying. Do
+not save concurrently with an external file editor; the `.impcfg.lock` file
+coordinates `impcfg` instances but cannot lock out other tools.
+
+Each successful control save reports the private `.impcfg-backup-*` directory
+holding the exact prior file. If replacement fails, the error reports where
+to look for that backup. To undo a completed save, stop the daemon, verify
+that there are no intervening edits to keep, and restore the backed-up file
+to its original location. Restart the daemon afterward. Do not copy backups
+to a public location: they may contain credentials. On Linux, run as the
+account that owns the board files; replacements are owner-only. On Windows,
+replacement preserves the existing DACL and backup access is limited to the
+editing account and SYSTEM.
+
+The SQLite save is a separate transaction: it never creates or migrates a
+database, and a failure does not roll back a control-file save you already
+confirmed. Stop `impd` and close other database clients before opening the
+FTN links editor. It refuses to open a database with journal sidecars rather
+than creating or modifying them during preview. Do not delete the sidecars
+by hand; use Imperator's normal database open and clean shutdown to recover
+and checkpoint the database. Like `impctl`, `impcfg` uses the existing database permissions.
+Keep the database, its parent directory (including SQLite journal/WAL files),
+and any site-managed database backups restricted to trusted accounts.
+
 ## v4 additions to `max.ctl`
 
 Place these settings in `System Section`. Values may be quoted when they

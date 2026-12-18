@@ -1,6 +1,6 @@
 use std::collections::HashSet;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use imp_paths::SysPath;
 
@@ -117,7 +117,20 @@ impl SystemConfig {
     ///
     /// Returns a located error on invalid syntax or an I/O or include failure.
     pub fn load(path: impl AsRef<Path>) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
-        Self::load_system(path.as_ref(), None)
+        Self::load_with_reader(path, |file| fs::read(file))
+    }
+
+    /// Loads a control tree with a caller-provided byte source for each resolved control file.
+    /// Include resolution still uses the real system directory and its path policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns a located error for invalid syntax, include resolution or a failed read.
+    pub fn load_with_reader(
+        path: impl AsRef<Path>,
+        mut read: impl FnMut(&Path) -> io::Result<Vec<u8>>,
+    ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
+        Self::load_system(path.as_ref(), None, &mut read)
     }
 
     /// Loads proposed contents in place of the entry control file without writing them.
@@ -130,12 +143,13 @@ impl SystemConfig {
         path: impl AsRef<Path>,
         contents: &[u8],
     ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
-        Self::load_system(path.as_ref(), Some(contents))
+        Self::load_system(path.as_ref(), Some(contents), &mut |file| fs::read(file))
     }
 
     fn load_system(
         path: &Path,
         contents: Option<&[u8]>,
+        read: &mut dyn FnMut(&Path) -> io::Result<Vec<u8>>,
     ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
         let directory_entry;
         let path = if path.is_dir() {
@@ -150,7 +164,7 @@ impl SystemConfig {
         let root = entry.parent().unwrap_or(&entry);
         let resolver = SysPath::new(root)
             .map_err(|error| Diagnostic::error(start(path), error.to_string()))?;
-        Self::load_entry(&entry, &resolver, contents)
+        Self::load_entry(&entry, &resolver, contents, read)
     }
 
     /// Loads an entry control file using an explicit system-root and remap policy for includes.
@@ -163,16 +177,23 @@ impl SystemConfig {
         entry: impl AsRef<Path>,
         resolver: &SysPath,
     ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
-        Self::load_entry(&canonical_entry(entry.as_ref())?, resolver, None)
+        Self::load_entry(
+            &canonical_entry(entry.as_ref())?,
+            resolver,
+            None,
+            &mut |file| fs::read(file),
+        )
     }
 
     fn load_entry(
         entry: &Path,
         resolver: &SysPath,
         contents: Option<&[u8]>,
+        read: &mut dyn FnMut(&Path) -> io::Result<Vec<u8>>,
     ) -> Result<(Self, Vec<Diagnostic>), Diagnostic> {
         let mut loader = Loader {
             resolver,
+            read,
             active: Vec::new(),
             reported: HashSet::new(),
             diagnostics: Vec::new(),
@@ -207,6 +228,7 @@ fn start(file: &Path) -> SourceLocation {
 
 struct Loader<'a> {
     resolver: &'a SysPath,
+    read: &'a mut dyn FnMut(&Path) -> io::Result<Vec<u8>>,
     active: Vec<PathBuf>,
     reported: HashSet<(bool, String)>,
     diagnostics: Vec<Diagnostic>,
@@ -235,7 +257,7 @@ impl Loader<'_> {
                 "include nesting exceeds 64 files",
             ));
         }
-        let bytes = fs::read(path).map_err(|error| {
+        let bytes = (self.read)(path).map_err(|error| {
             Diagnostic::error(
                 site.clone(),
                 format!("cannot read {}: {error}", path.display()),

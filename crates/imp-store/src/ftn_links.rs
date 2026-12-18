@@ -135,6 +135,29 @@ pub fn valid_robot_password(value: &str) -> bool {
     (1..=64).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
+/// Updates just the AreaFix password of an existing link if it still matches `expected`.
+///
+/// # Errors
+/// Returns a database error or rejects an invalid password. Returns `false` when the
+/// link was removed or its password no longer matches the original value.
+pub fn change_robot_password(
+    conn: &Connection,
+    address: &FtnAddress,
+    expected: Option<&str>,
+    replacement: Option<&str>,
+) -> Result<bool> {
+    if replacement.is_some_and(|value| !valid_robot_password(value)) {
+        return Err(invalid(
+            "AreaFix password",
+            "use 1 to 64 printable non-space ASCII bytes",
+        ));
+    }
+    Ok(conn.execute(
+        "UPDATE ftn_links SET robot_password = ?3 WHERE address = ?1 AND robot_password IS ?2",
+        params![address.to_string(), expected, replacement],
+    )? == 1)
+}
+
 /// Validates the wire representation of a packet password.
 pub fn valid_packet_password(value: &str) -> bool {
     use imp_core::charset::{Charset, ControlMode};

@@ -39,6 +39,28 @@ fn reopening_is_a_no_op() -> TestResult {
 }
 
 #[test]
+fn offline_inspection_creates_no_sidecars_and_refuses_a_live_wal() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("max #%.db");
+    let db = Database::open(&path)?;
+    db.write(|tx| meta::set(tx, "k", "v"))?;
+    let path = path.canonicalize()?;
+    assert!(matches!(
+        Database::inspect_existing(&path, |conn| meta::get(conn, "k")),
+        Err(Error::OfflineSnapshot(_))
+    ));
+    drop(db);
+    let before = std::fs::read(&path)?;
+    assert_eq!(
+        Database::inspect_existing(&path, |conn| meta::get(conn, "k"))?.as_deref(),
+        Some("v")
+    );
+    assert_eq!(std::fs::read(&path)?, before);
+    assert_eq!(std::fs::read_dir(dir.path())?.count(), 1);
+    Ok(())
+}
+
+#[test]
 fn newer_schema_is_refused() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("max.db");

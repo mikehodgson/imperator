@@ -40,6 +40,10 @@ select another system; existing files are not overwritten. For scripted setup se
 If you already run Maximus v3, see the [guided upgrade](docs/migration-guide.md#guided-upgrade-with-impctl-init)
 instead.
 
+To try the offline configuration editor from source, run `cargo run -p impcfg
+-- --system data`. See [editing offline](docs/configuration.md#edit-configuration-offline)
+for the supported settings and recovery workflow.
+
 ## Build and check a distribution archive
 
 Build the native binaries, then package them with Python 3. Use a static

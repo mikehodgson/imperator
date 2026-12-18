@@ -344,7 +344,7 @@ impl Prepared {
         let dir =
             std::path::absolute(node_dir)?.join(format!("door-{:032x}", rand::random::<u128>()));
         fs::create_dir_all(node_dir)?;
-        crate::private_dir::create(&dir)?;
+        imp_paths::private::create_dir(&dir)?;
         let dropfile = DropFile {
             path: dir.join(self.format.filename(self.node)),
             dir,
