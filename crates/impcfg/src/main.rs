@@ -2,6 +2,7 @@
 
 mod ctl;
 mod edit;
+mod guided;
 mod ui;
 
 use std::io::{self, IsTerminal};

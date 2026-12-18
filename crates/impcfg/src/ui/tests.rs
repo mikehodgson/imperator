@@ -16,6 +16,63 @@ fn screen(app: &App) -> String {
     terminal.backend().to_string()
 }
 
+fn replace_input(app: &mut App, value: &str) {
+    assert!(!app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)));
+    for ch in value.chars() {
+        key(app, KeyCode::Char(ch));
+    }
+    key(app, KeyCode::Enter);
+}
+
+#[test]
+fn guided_editor_reviews_and_saves_nodes_in_their_original_source() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    let source = dir.path().join("system.ctl");
+    let original = b"; caf\x82\r\nSystem\r\n  Nodes 32  ; concurrent calls\r\nEnd System\r\n";
+    fs::write(&entry, b"Include system.ctl\n")?;
+    fs::write(&source, original)?;
+    let mut app = App::new(Edits::open(&entry));
+    for code in [
+        KeyCode::F(2),
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Down,
+        KeyCode::Down,
+        KeyCode::Enter,
+    ] {
+        key(&mut app, code);
+    }
+    assert!(screen(&app).contains("Nodes 32"));
+    replace_input(&mut app, "Include elsewhere.ctl");
+    assert!(screen(&app).contains("Keep the original keyword"));
+    replace_input(&mut app, "Nodes 0");
+    key(&mut app, KeyCode::F(3));
+    assert!(screen(&app).contains("system.ctl:3:"));
+    key(&mut app, KeyCode::Char('r'));
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&app).contains("Fix the configuration errors"));
+    assert_eq!(fs::read(&source)?, original);
+    assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+
+    for code in [KeyCode::Esc, KeyCode::Down, KeyCode::Down, KeyCode::Enter] {
+        key(&mut app, code);
+    }
+    replace_input(&mut app, "Nodes 12");
+    key(&mut app, KeyCode::Char('r'));
+    assert!(screen(&app).contains("Nodes 12"));
+    assert_eq!(fs::read(&source)?, original);
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&app).contains("restart impd"));
+    assert_eq!(fs::read(&entry)?, b"Include system.ctl\n");
+    assert_eq!(
+        fs::read(&source)?,
+        b"; caf\x82\r\nSystem\r\n  Nodes 12  ; concurrent calls\r\nEnd System\r\n"
+    );
+    assert!(!ConfigCheck::run(&entry).has_errors());
+    Ok(())
+}
+
 #[test]
 fn keyboard_navigation_and_contextual_help() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
