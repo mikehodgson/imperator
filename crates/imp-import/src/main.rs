@@ -13,6 +13,7 @@ use imp_import::{Options, Progress};
 #[command(version, about)]
 struct Cli {
     /// The v3 system directory, or its `max.ctl`.
+    #[arg(default_value = imp_core::DEFAULT_SYSTEM_DIRECTORY)]
     system: PathBuf,
     /// The Imperator database to create [default: `Database` from max.ctl, else Imperator.db in the
     /// system directory].
@@ -86,10 +87,24 @@ fn show_progress(event: Progress<'_>, terminal: bool) {
 #[cfg(test)]
 mod tests {
     use super::Cli;
-    use clap::CommandFactory;
+    use clap::{CommandFactory, Parser};
+    use std::path::PathBuf;
 
     #[test]
     fn cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn system_defaults_to_data_and_accepts_override() -> Result<(), clap::Error> {
+        assert_eq!(
+            Cli::try_parse_from(["imp-import"])?.system,
+            PathBuf::from("data")
+        );
+        assert_eq!(
+            Cli::try_parse_from(["imp-import", "."])?.system,
+            PathBuf::from(".")
+        );
+        Ok(())
     }
 }

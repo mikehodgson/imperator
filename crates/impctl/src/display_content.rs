@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use imp_display::compiler::{self, SourceKind};
@@ -168,6 +168,20 @@ const SOURCES: &[(&str, &str, SourceKind)] = &[
         SourceKind::Mer,
     ),
 ];
+
+pub(super) fn output_paths() -> impl Iterator<Item = PathBuf> {
+    SOURCES.iter().flat_map(|(source, _, kind)| {
+        let source = PathBuf::from(source);
+        let mut paths = vec![
+            source.clone(),
+            source.with_extension(kind.output_extension()),
+        ];
+        if *kind == SourceKind::Mec {
+            paths.push(source.with_extension("gbs"));
+        }
+        paths
+    })
+}
 
 pub(super) fn install(directory: &Path) -> Result<()> {
     let paths = SysPath::new(directory)?;

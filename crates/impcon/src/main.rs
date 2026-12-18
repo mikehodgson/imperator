@@ -12,11 +12,28 @@ use clap::Parser;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use tokio::sync::watch;
 
+#[cfg(test)]
+mod tests {
+    use super::Cli;
+    use clap::Parser;
+    use std::path::Path;
+
+    #[test]
+    fn system_defaults_to_data_and_accepts_override() -> Result<(), clap::Error> {
+        assert_eq!(Cli::try_parse_from(["impcon"])?.system, Path::new("data"));
+        assert_eq!(
+            Cli::try_parse_from(["impcon", "--system", "."])?.system,
+            Path::new(".")
+        );
+        Ok(())
+    }
+}
+
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
     /// System directory or entry control file.
-    #[arg(long, default_value = ".")]
+    #[arg(long, default_value = imp_core::DEFAULT_SYSTEM_DIRECTORY)]
     system: PathBuf,
 }
 

@@ -87,7 +87,7 @@ imp-import C:\Max --report import-report.json
 
 | Option | Meaning |
 |---|---|
-| `<system>` | The v3 system directory, or its `max.ctl`. |
+| `<system>` | The v3 system directory, or its `max.ctl`. Defaults to `data` in the current directory. |
 | `--db <file>` | Where to create the Imperator database. Default: `Path Database` from `max.ctl`, or `Imperator.db` in the system directory. |
 | `--dry-run` | Import into a temporary database and discard it. |
 | `--report <file>` | Also write the report as JSON. |
@@ -158,8 +158,8 @@ Things to look for:
 The v4 server opens the database named by `Path Database`, so importing to the default
 location needs no change. If you imported with `--db`, point `Path Database` at that file. Add the v4 settings you need to `max.ctl`
 (`Listen Telnet`, `Listen SSH`, and so on; see [configuration](configuration.md)), then
-start `impd` from the system directory.
+start `impd --system <system>`.
 
 After the switch, v4 no longer reads the imported v3 files. Keep them with your backup. To
 import again, for example after testing v4 while v3 kept running, stop v3, restore or
-refresh the copy, and run `imp-import --force`.
+refresh the copy, and run `imp-import <system> --force`.

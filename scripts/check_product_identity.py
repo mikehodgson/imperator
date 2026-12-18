@@ -12,6 +12,7 @@ LEGACY_COMMANDS = {
     "maxfb": {
         "crates/imp-tools/Cargo.toml",
         "crates/imp-tools/src/main.rs",
+        "crates/imp-tools/src/maxfb.rs",
         "crates/imp-tools/tests/maxfb.rs",
         "docs/architecture.md",
         "docs/compatibility.md",
@@ -29,6 +30,7 @@ LEGACY_COMMANDS = {
         "crates/imp-config/tests/maxctl.rs",
         "crates/imp-tools/Cargo.toml",
         "crates/imp-tools/src/main.rs",
+        "crates/imp-tools/src/maxtoss.rs",
         "crates/imp-tools/tests/maxtoss.rs",
         "crates/impd/src/event_actions.rs",
         "crates/impd/tests/e2e.rs",

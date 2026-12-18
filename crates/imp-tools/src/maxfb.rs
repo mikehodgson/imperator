@@ -22,10 +22,31 @@ use imp_store::{
 };
 use jiff::{Timestamp, ZonedDateTime, civil::DateTime, tz::TimeZone};
 
+#[cfg(test)]
+mod tests {
+    use crate::{Cli, Command};
+    use clap::Parser;
+    use std::path::Path;
+
+    #[test]
+    fn system_defaults_to_data_and_accepts_override() -> Result<(), clap::Error> {
+        for (args, expected) in [
+            (vec!["imp-tools", "impfb"], "data"),
+            (vec!["imp-tools", "impfb", "--system", "."], "."),
+        ] {
+            assert!(matches!(
+                Cli::try_parse_from(args)?.command,
+                Command::Maxfb(options) if options.system == Path::new(expected)
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Args, Debug)]
 pub(super) struct Options {
     /// System directory or the max.ctl entry file.
-    #[arg(long, default_value = ".")]
+    #[arg(long, default_value = imp_core::DEFAULT_SYSTEM_DIRECTORY)]
     system: PathBuf,
     /// Reconcile only this area tag (including its division prefix).
     #[arg(long)]

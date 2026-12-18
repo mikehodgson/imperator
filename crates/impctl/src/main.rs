@@ -23,7 +23,7 @@ mod user_keys;
 #[command(version, about)]
 struct Cli {
     /// System directory or its max.ctl entry file.
-    #[arg(long, global = true, default_value = ".")]
+    #[arg(long, global = true, default_value = imp_core::DEFAULT_SYSTEM_DIRECTORY)]
     system: PathBuf,
     #[command(subcommand)]
     command: Command,
@@ -85,8 +85,7 @@ enum ConfigCommand {
     /// Exits with status 1 when any error is found; warnings alone exit with status 0.
     Check {
         /// The entry control file, or a system directory containing `max.ctl`.
-        #[arg(default_value = "max.ctl")]
-        path: PathBuf,
+        path: Option<PathBuf>,
     },
 }
 
@@ -95,11 +94,11 @@ fn main() -> Result<ExitCode> {
     imp_core::telemetry::init("warn")?;
     match cli.command {
         Command::Init(options) => {
-            install::run(*options)?;
+            install::run(&cli.system, *options)?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Config(ConfigCommand::Check { path }) => {
-            let check = ConfigCheck::run(&path);
+            let check = ConfigCheck::run(path.as_deref().unwrap_or(&cli.system));
             print!("{}", render(&check));
             Ok(if check.has_errors() {
                 ExitCode::FAILURE

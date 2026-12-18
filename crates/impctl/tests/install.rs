@@ -30,6 +30,131 @@ fn impctl() -> Command {
 }
 
 #[test]
+fn init_defaults_to_data() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("keep.txt"), b"keep me").unwrap();
+    let output = impctl()
+        .current_dir(temp.path())
+        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(temp.path().join("data/max.ctl").is_file());
+    assert!(temp.path().join("data/Imperator.db").is_file());
+    assert!(!temp.path().join("max.ctl").exists());
+    assert_eq!(fs::read(temp.path().join("keep.txt")).unwrap(), b"keep me");
+}
+
+#[test]
+fn init_default_data_preserves_unrelated_contents() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = temp.path().join("data");
+    fs::create_dir(&data).unwrap();
+    fs::write(data.join("notes.txt"), b"keep").unwrap();
+    let output = impctl()
+        .current_dir(temp.path())
+        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(data.join("max.ctl").is_file());
+    assert_eq!(fs::read(data.join("notes.txt")).unwrap(), b"keep");
+}
+
+#[test]
+fn init_allows_the_explicit_current_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("keep.txt"), b"keep me").unwrap();
+    fs::create_dir(temp.path().join("Misc")).unwrap();
+    fs::write(temp.path().join("Misc/other.txt"), b"other").unwrap();
+    let output = impctl()
+        .current_dir(temp.path())
+        .args([
+            "--system",
+            ".",
+            "init",
+            "--non-interactive",
+            "--sysop-password",
+            "test",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(temp.path().join("max.ctl").is_file());
+    assert!(temp.path().join("Imperator.db").is_file());
+    assert_eq!(fs::read(temp.path().join("keep.txt")).unwrap(), b"keep me");
+    assert_eq!(
+        fs::read(temp.path().join("Misc/other.txt")).unwrap(),
+        b"other"
+    );
+}
+
+#[test]
+fn init_current_directory_refuses_collisions_without_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::create_dir(temp.path().join("Misc")).unwrap();
+    fs::write(temp.path().join("Misc/Logo.mec"), b"existing").unwrap();
+    let output = impctl()
+        .current_dir(temp.path())
+        .args([
+            "--system",
+            ".",
+            "init",
+            "--non-interactive",
+            "--sysop-password",
+            "test",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(
+        fs::read(temp.path().join("Misc/Logo.mec")).unwrap(),
+        b"existing"
+    );
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(temp.path().join("Misc")).unwrap().count(), 1);
+}
+
+#[test]
+fn init_current_directory_preserves_existing_system_or_database() {
+    for existing in ["MAX.CTL", "imperator.DB"] {
+        let temp = tempfile::tempdir().unwrap();
+        fs::write(temp.path().join(existing), b"existing").unwrap();
+        let output = impctl()
+            .current_dir(temp.path())
+            .args([
+                "--system",
+                ".",
+                "init",
+                "--non-interactive",
+                "--sysop-password",
+                "test",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{output:?}");
+        assert_eq!(fs::read(temp.path().join(existing)).unwrap(), b"existing");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn init_uses_the_system_option_when_the_directory_is_omitted() {
+    let temp = tempfile::tempdir().unwrap();
+    let system = temp.path().join("board");
+    let output = impctl()
+        .current_dir(temp.path())
+        .arg("--system")
+        .arg(&system)
+        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(system.join("max.ctl").is_file());
+    assert!(!temp.path().join("max.ctl").exists());
+}
+
+#[test]
 fn package_setup_preserves_legacy_and_initialized_boards() {
     let temp = tempfile::tempdir().unwrap();
     let system = temp.path();
