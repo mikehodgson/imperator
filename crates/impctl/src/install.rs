@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail, ensure};
 use clap::Args;
 use imp_mex::compiler;
+use imp_paths::SysPath;
 use imp_store::Database;
 use imp_store::password::PasswordHash;
 use imp_store::users::{self, User};
@@ -51,7 +52,7 @@ const CONTROL_FILES: &[(&str, &str)] = &[
 #[derive(Args)]
 #[expect(clippy::struct_excessive_bools, reason = "independent clap switches")]
 pub(crate) struct Init {
-    /// New or empty system directory (defaults to --system, or the current directory).
+    /// System directory (defaults to --system, or the current directory).
     #[arg(conflicts_with = "upgrade")]
     directory: Option<PathBuf>,
     /// Explicitly upgrade an existing v3 system directory.
@@ -146,9 +147,13 @@ pub(crate) fn run(system: &Path, options: Init) -> Result<()> {
         );
     }
     let directory = options.directory.as_deref().unwrap_or(system);
-    if keep_existing(directory, options.package)? {
+    let allow_nonempty = options.directory.is_none() && system == Path::new(".");
+    if keep_existing(directory, options.package, allow_nonempty)? {
         println!("Keeping the existing system in {}", directory.display());
         return Ok(());
+    }
+    if allow_nonempty {
+        check_install_paths(directory)?;
     }
 
     let interactive = !options.non_interactive;
@@ -195,7 +200,12 @@ pub(crate) fn run(system: &Path, options: Init) -> Result<()> {
         .with_context(|| format!("cannot create {}", directory.display()))?;
     for subdir in DIRECTORIES {
         let path = directory.join(subdir);
-        fs::create_dir(&path).with_context(|| format!("cannot create {}", path.display()))?;
+        if allow_nonempty {
+            fs::create_dir_all(&path)
+        } else {
+            fs::create_dir(&path)
+        }
+        .with_context(|| format!("cannot create {}", path.display()))?;
     }
     language_content::install(directory)?;
     display_content::install(directory)?;
@@ -226,7 +236,7 @@ pub(crate) fn run(system: &Path, options: Init) -> Result<()> {
     Ok(())
 }
 
-fn keep_existing(directory: &Path, packaged: bool) -> Result<bool> {
+fn keep_existing(directory: &Path, packaged: bool, allow_nonempty: bool) -> Result<bool> {
     let mut entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
@@ -251,11 +261,52 @@ fn keep_existing(directory: &Path, packaged: bool) -> Result<bool> {
         );
     }
     ensure!(
-        entries.next().transpose()?.is_none(),
+        allow_nonempty || entries.next().transpose()?.is_none(),
         "{} is not empty; choose a new or empty directory",
         directory.display()
     );
     Ok(false)
+}
+
+fn check_install_paths(directory: &Path) -> Result<()> {
+    let paths = SysPath::new(directory)?;
+    for subdir in DIRECTORIES {
+        let path = paths.resolve(subdir)?;
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) => ensure!(
+                metadata.is_dir() && path == paths.system_root().join(subdir),
+                "installation directory conflicts with existing path: {}",
+                path.display()
+            ),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("cannot inspect {}", path.display()));
+            }
+        }
+    }
+    let files = CONTROL_FILES
+        .iter()
+        .map(|(name, _)| PathBuf::from(name))
+        .chain(display_content::output_paths())
+        .chain([
+            PathBuf::from(language_content::ENGLISH_PATH),
+            PathBuf::from("M/Class.mex"),
+            PathBuf::from("M/Class.vm"),
+            PathBuf::from(DATABASE),
+            PathBuf::from("max.ctl"),
+        ]);
+    for file in files {
+        let name = file.to_str().context("invalid installation path")?;
+        let path = paths.resolve(name)?;
+        match fs::symlink_metadata(&path) {
+            Ok(_) => bail!("installation file already exists: {}", path.display()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("cannot inspect {}", path.display()));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn package_password() -> Result<PasswordHash> {

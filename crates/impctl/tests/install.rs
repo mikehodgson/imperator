@@ -70,6 +70,22 @@ fn init_current_directory_refuses_collisions_without_changes() {
 }
 
 #[test]
+fn init_current_directory_preserves_existing_system_or_database() {
+    for existing in ["MAX.CTL", "imperator.DB"] {
+        let temp = tempfile::tempdir().unwrap();
+        fs::write(temp.path().join(existing), b"existing").unwrap();
+        let output = impctl()
+            .current_dir(temp.path())
+            .args(["init", "--non-interactive", "--sysop-password", "test"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{output:?}");
+        assert_eq!(fs::read(temp.path().join(existing)).unwrap(), b"existing");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+}
+
+#[test]
 fn init_uses_the_system_option_when_the_directory_is_omitted() {
     let temp = tempfile::tempdir().unwrap();
     let system = temp.path().join("board");

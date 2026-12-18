@@ -2,13 +2,14 @@
 
 ## Create a system
 
-Run `impctl init` in an empty directory to set up a system there, or run
-`impctl init <directory>` to target a different new or empty directory. If
-you omit the positional directory, setup uses `--system` when supplied and
-the current directory otherwise. Setup asks for the BBS name, sysop account
-and password, node count, and listener addresses. For scripted installs, use
-`--non-interactive` and pass the password
-on standard input with `--password-stdin`. See `impctl init --help` for all
+Run `impctl init` to set up a system in the current directory, even if it
+contains other files. Setup refuses to overwrite existing installation files
+or an existing system. Use `impctl init <directory>` to target a different
+new or empty directory. If you omit the positional directory, setup uses
+`--system` when supplied and the current directory otherwise. Setup asks for
+the BBS name, sysop account and password, node count, and listener addresses.
+For scripted installs, use `--non-interactive` and pass the password on
+standard input with `--password-stdin`. See `impctl init --help` for all
 settings. `--sysop-password` is also available, but exposes the password in
 process arguments.
 
