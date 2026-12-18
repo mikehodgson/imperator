@@ -25,5 +25,8 @@ pub mod syslog;
 pub mod telnet;
 pub mod timestamp;
 
+/// Default system directory for command-line tools, relative to their working directory.
+pub const DEFAULT_SYSTEM_DIRECTORY: &str = "data";
+
 #[cfg(feature = "subscriber")]
 pub mod telemetry;

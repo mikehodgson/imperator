@@ -46,6 +46,22 @@ fn init_defaults_to_data() {
 }
 
 #[test]
+fn init_default_data_preserves_unrelated_contents() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = temp.path().join("data");
+    fs::create_dir(&data).unwrap();
+    fs::write(data.join("notes.txt"), b"keep").unwrap();
+    let output = impctl()
+        .current_dir(temp.path())
+        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(data.join("max.ctl").is_file());
+    assert_eq!(fs::read(data.join("notes.txt")).unwrap(), b"keep");
+}
+
+#[test]
 fn init_allows_the_explicit_current_directory() {
     let temp = tempfile::tempdir().unwrap();
     fs::write(temp.path().join("keep.txt"), b"keep me").unwrap();

@@ -52,7 +52,7 @@ const CONTROL_FILES: &[(&str, &str)] = &[
 #[derive(Args)]
 #[expect(clippy::struct_excessive_bools, reason = "independent clap switches")]
 pub(crate) struct Init {
-    /// System directory (defaults to --system, or the current directory).
+    /// System directory (defaults to --system, or data).
     #[arg(conflicts_with = "upgrade")]
     directory: Option<PathBuf>,
     /// Explicitly upgrade an existing v3 system directory.
@@ -147,12 +147,13 @@ pub(crate) fn run(system: &Path, options: Init) -> Result<()> {
         );
     }
     let directory = options.directory.as_deref().unwrap_or(system);
-    let allow_nonempty = options.directory.is_none() && system == Path::new(".");
+    let allow_nonempty = options.directory.is_none()
+        && (system == Path::new(imp_core::DEFAULT_SYSTEM_DIRECTORY) || system == Path::new("."));
     if keep_existing(directory, options.package, allow_nonempty)? {
         println!("Keeping the existing system in {}", directory.display());
         return Ok(());
     }
-    if allow_nonempty {
+    if allow_nonempty && directory.try_exists()? {
         check_install_paths(directory)?;
     }
 

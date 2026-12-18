@@ -47,7 +47,7 @@ enum Command {
         /// The configured FTN address to call.
         peer: FtnAddress,
         /// System directory or entry control file.
-        #[arg(long, default_value = ".")]
+        #[arg(long, default_value = imp_core::DEFAULT_SYSTEM_DIRECTORY)]
         system: PathBuf,
     },
 }
@@ -109,6 +109,20 @@ mod tests {
     #[test]
     fn cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn binkp_uses_default_system_and_accepts_override() -> Result<(), clap::Error> {
+        for (args, expected) in [
+            (vec!["imp-tools", "binkp", "2:244/1"], "data"),
+            (vec!["imp-tools", "binkp", "2:244/1", "--system", "."], "."),
+        ] {
+            assert!(matches!(
+                Cli::try_parse_from(args)?.command,
+                Command::Binkp { system, .. } if system == std::path::Path::new(expected)
+            ));
+        }
+        Ok(())
     }
 
     #[test]
