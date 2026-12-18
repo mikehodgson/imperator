@@ -1136,6 +1136,7 @@ name = "imp-door"
 version = "0.1.0"
 dependencies = [
  "imp-core",
+ "imp-paths",
  "jiff",
  "libc",
  "rand",
@@ -1226,6 +1227,7 @@ version = "0.1.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1330,7 +1332,11 @@ dependencies = [
  "crossterm",
  "imp-config",
  "imp-core",
+ "imp-paths",
+ "imp-store",
+ "rand",
  "ratatui",
+ "tempfile",
 ]
 
 [[package]]

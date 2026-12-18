@@ -78,6 +78,40 @@ impl Database {
         &self.inner.path
     }
 
+    /// Inspects an existing SQLite database without creating or migrating it.
+    ///
+    /// # Errors
+    /// Returns a store error if the database cannot be read or is not at the current schema.
+    pub fn inspect_existing<T>(path: &Path, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let mut conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        let tx = conn.transaction()?;
+        Self::require_current_schema(&tx)?;
+        f(&tx)
+    }
+
+    /// Edits an existing database under the SQLite writer lock without creating or migrating it.
+    ///
+    /// # Errors
+    /// Returns a store error if the database cannot be updated or is not at the current schema.
+    pub fn edit_existing<T>(
+        path: &Path,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let mut conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        configure(&conn)?;
+        Self::write_transaction(&mut conn, |tx| {
+            Self::require_current_schema(tx)?;
+            f(tx)
+        })
+    }
+
     /// Runs `f` in a read transaction on a reader connection.
     ///
     /// Reader connections are `query_only`, so a write inside `f` fails.
@@ -107,11 +141,27 @@ impl Database {
     /// Returns any error from `f`, or [`Error::Sqlite`] when the write lock cannot be taken
     /// within [`BUSY_TIMEOUT`] or the commit fails.
     pub fn write<T>(&self, f: impl FnOnce(&Transaction<'_>) -> Result<T>) -> Result<T> {
-        let mut conn = lock(&self.inner.writer);
+        Self::write_transaction(&mut lock(&self.inner.writer), f)
+    }
+
+    fn write_transaction<T>(
+        conn: &mut Connection,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    ) -> Result<T> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let value = f(&tx)?;
         tx.commit()?;
         Ok(value)
+    }
+
+    fn require_current_schema(conn: &Connection) -> Result<()> {
+        if migrate::schema_version(conn)? != migrate::SCHEMA_VERSION {
+            return Err(Error::Invalid {
+                field: "database schema",
+                reason: "database is not at the current Imperator schema version".into(),
+            });
+        }
+        Ok(())
     }
 
     /// [`Database::read`] on Tokio's blocking thread pool.

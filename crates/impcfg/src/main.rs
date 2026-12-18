@@ -1,5 +1,7 @@
 //! Offline configuration editor for Imperator.
 
+mod ctl;
+mod edit;
 mod ui;
 
 use std::io::{self, IsTerminal};
@@ -8,7 +10,6 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result, ensure};
 use clap::Parser;
 use crossterm::event::{self, Event, KeyEventKind};
-use imp_config::ConfigCheck;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -24,7 +25,7 @@ fn main() -> Result<()> {
         io::stdin().is_terminal() && io::stdout().is_terminal(),
         "impcfg needs an interactive terminal"
     );
-    let mut app = ui::App::new(ConfigCheck::run(cli.system));
+    let mut app = ui::App::new(edit::Edits::open(&cli.system));
     let result = ratatui::try_init().and_then(|mut terminal| run(&mut terminal, &mut app));
     let restored = ratatui::try_restore();
     match (result, restored) {

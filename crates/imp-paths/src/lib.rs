@@ -1,6 +1,8 @@
 //! v3 path semantics: DOS path parsing, case-insensitive resolution, `Path Remap` prefixes, and
 //! safe joins confined to configured roots (`SysPath`).
 
+pub mod private;
+
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Component, Path, PathBuf};

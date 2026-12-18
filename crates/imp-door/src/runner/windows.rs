@@ -115,7 +115,7 @@ pub(super) fn socket(command: Command, socket: TcpStream) -> io::Result<(Process
 
 fn console_pipe(input: bool) -> io::Result<(NamedPipeServer, File)> {
     let name = format!(r"\\.\pipe\imperator-door-{:032x}", rand::random::<u128>());
-    let server = crate::private_dir::with_acl(|attributes| {
+    let server = imp_paths::private::with_acl(|attributes| {
         // SAFETY: `attributes` points to a live, non-inheritable security descriptor.
         unsafe {
             ServerOptions::new()
