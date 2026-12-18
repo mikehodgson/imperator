@@ -51,8 +51,8 @@ const CONTROL_FILES: &[(&str, &str)] = &[
 #[derive(Args)]
 #[expect(clippy::struct_excessive_bools, reason = "independent clap switches")]
 pub(crate) struct Init {
-    /// New or empty system directory.
-    #[arg(required_unless_present = "upgrade", conflicts_with = "upgrade")]
+    /// New or empty system directory (defaults to --system, or the current directory).
+    #[arg(conflicts_with = "upgrade")]
     directory: Option<PathBuf>,
     /// Explicitly upgrade an existing v3 system directory.
     #[arg(long, value_name = "DIRECTORY")]
@@ -136,7 +136,7 @@ impl Listeners {
     }
 }
 
-pub(crate) fn run(options: Init) -> Result<()> {
+pub(crate) fn run(system: &Path, options: Init) -> Result<()> {
     if let Some(directory) = options.upgrade {
         return upgrade::run(
             &directory,
@@ -145,10 +145,7 @@ pub(crate) fn run(options: Init) -> Result<()> {
             &options.path_remap,
         );
     }
-    let directory = options
-        .directory
-        .as_deref()
-        .context("missing installation directory")?;
+    let directory = options.directory.as_deref().unwrap_or(system);
     if keep_existing(directory, options.package)? {
         println!("Keeping the existing system in {}", directory.display());
         return Ok(());

@@ -95,7 +95,7 @@ fn main() -> Result<ExitCode> {
     imp_core::telemetry::init("warn")?;
     match cli.command {
         Command::Init(options) => {
-            install::run(*options)?;
+            install::run(&cli.system, *options)?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Config(ConfigCommand::Check { path }) => {
