@@ -403,8 +403,14 @@ low-privilege LocalService account. Grant it access to the board and any
 additional configured directories, not to the executable directory.
 Keep the executable and control files writable only by trusted operators
 and accounts that need access. For service status and stop, use Windows
-service tools. The protected Imperator admin pipe still only allows its
-owner and Local System; installing the service does not relax that ACL.
+service tools. To connect to the running board's admin pipe, run `impcon`
+or `impctl` from an elevated PowerShell and pass the same `--system` path
+used to install the service:
+
+```powershell
+impcon --system 'C:\ProgramData\Imperator\Board'
+impctl --system 'C:\ProgramData\Imperator\Board' status
+```
 
 The Application log uses the `Imperator` source. Stops run the same
 graceful shutdown as console mode; set `--grace` at installation to
@@ -415,8 +421,8 @@ Application events.
 To verify on a clean Windows machine, build `impd` and `impctl`, then
 run `.\scripts\TestWindowsService.ps1 -Bin .\target\debug` in an elevated
 PowerShell. It creates a disposable board at a path containing spaces,
-checks service transitions and event messages, removes the service, and
-verifies that the control file and database remain.
+checks admin pipe access, service transitions, and event messages, removes
+the service, and verifies that the control file and database remain.
 
 ## systemd service
 

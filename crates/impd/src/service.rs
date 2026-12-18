@@ -172,7 +172,12 @@ async fn serve(
     status: ServiceStatusHandle,
     mut stop: tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
-    let mut daemon = pending(status, ServiceState::StartPending, Daemon::start(system)).await??;
+    let mut daemon = pending(
+        status,
+        ServiceState::StartPending,
+        Daemon::start_windows_service(system),
+    )
+    .await??;
     set_status(status, ServiceState::Running, 0, ServiceExitCode::Win32(0))?;
     tracing::info!("Imperator service ready");
     let (message, grace) = tokio::select! {

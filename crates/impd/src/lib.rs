@@ -65,6 +65,24 @@ pub struct Daemon {
     mailer: Option<binkp::Listener>,
 }
 
+enum StartupMode {
+    Foreground,
+    Local,
+    #[cfg(windows)]
+    WindowsService,
+}
+
+impl StartupMode {
+    fn bind_admin(&self, endpoint: &Endpoint) -> Result<AdminListener> {
+        match self {
+            #[cfg(windows)]
+            Self::WindowsService => AdminListener::bind_windows_service(endpoint),
+            Self::Foreground | Self::Local => AdminListener::bind(endpoint),
+        }
+        .with_context(|| format!("cannot bind admin endpoint {}", endpoint.address()))
+    }
+}
+
 impl Daemon {
     /// Loads the system at `system` (a directory holding `max.ctl`, or the
     /// entry control file itself), opens its database, and starts the
@@ -75,7 +93,18 @@ impl Daemon {
     /// Returns an error if the configuration is invalid, the database or
     /// SSH host key cannot be opened, or a listener cannot be bound.
     pub async fn start(system: &Path) -> Result<Self> {
-        Self::start_mode(system, false).await
+        Self::start_mode(system, StartupMode::Foreground).await
+    }
+
+    /// Starts the daemon for the Windows Service Control Manager, allowing
+    /// elevated local administrators to use its admin pipe.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same startup errors as [`Self::start`].
+    #[cfg(windows)]
+    pub async fn start_windows_service(system: &Path) -> Result<Self> {
+        Self::start_mode(system, StartupMode::WindowsService).await
     }
 
     /// Opens one console call using the system database and admin endpoint,
@@ -89,12 +118,13 @@ impl Daemon {
         system: &Path,
         window_size: (u16, u16),
     ) -> Result<(Self, DuplexStream)> {
-        let daemon = Self::start_mode(system, true).await?;
+        let daemon = Self::start_mode(system, StartupMode::Local).await?;
         let terminal = daemon.server.open_local(window_size);
         Ok((daemon, terminal))
     }
 
-    async fn start_mode(system: &Path, local: bool) -> Result<Self> {
+    async fn start_mode(system: &Path, mode: StartupMode) -> Result<Self> {
+        let local = matches!(mode, StartupMode::Local);
         let (config, diagnostics) =
             SystemConfig::load(system).map_err(|error| diagnostic_error(&error))?;
         let settings = MaxCtlSettings::parse(&config).map_err(|error| diagnostic_error(&error))?;
@@ -122,8 +152,7 @@ impl Daemon {
             resolve_admin_endpoint(system_root, v4.admin_socket.as_deref(), &resolver)?;
         #[cfg(windows)]
         let admin_endpoint = resolve_admin_endpoint(system_root, v4.admin_socket.as_deref())?;
-        let admin_listener = AdminListener::bind(&admin_endpoint)
-            .with_context(|| format!("cannot bind admin endpoint {}", admin_endpoint.address()))?;
+        let admin_listener = mode.bind_admin(&admin_endpoint)?;
         database
             .write_async(|tx| callers::clear_sessions(tx))
             .await?;

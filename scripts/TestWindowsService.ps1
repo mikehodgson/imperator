@@ -30,6 +30,10 @@ try {
 
     Start-Service -Name 'Imperator'
     (Get-Service -Name 'Imperator').WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+    & $impctl --system $system status
+    Assert-NativeSuccess 'connect to the service admin pipe from elevated PowerShell'
+    & $impctl --system $system nodes
+    Assert-NativeSuccess 'reconnect to the service admin pipe'
     Stop-Service -Name 'Imperator'
     (Get-Service -Name 'Imperator').WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
     $messages = (Get-WinEvent -FilterHashtable @{

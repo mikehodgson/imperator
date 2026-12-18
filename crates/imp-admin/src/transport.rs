@@ -162,12 +162,12 @@ enum Listener {
     Windows {
         name: String,
         current: tokio::net::windows::named_pipe::NamedPipeServer,
-        first: bool,
+        allow_administrators: bool,
     },
 }
 
 impl AdminListener {
-    /// Binds an endpoint accessible only to the server's local account.
+    /// Binds an endpoint with the default account-private permissions.
     ///
     /// Unix sockets are set to mode 0600. Windows pipes use a protected DACL
     /// granting full access to the pipe owner and `LocalSystem`, and reject
@@ -202,14 +202,30 @@ impl AdminListener {
                 })
             }
             #[cfg(windows)]
-            Endpoint::WindowsPipe(name) => Ok(Self {
-                inner: Listener::Windows {
-                    name: name.clone(),
-                    current: windows::create_pipe(name, true)?,
-                    first: false,
-                },
-            }),
+            Endpoint::WindowsPipe(name) => Self::bind_windows(name, false),
         }
+    }
+
+    /// Binds a local Windows service pipe, also allowing elevated administrators.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the protected pipe cannot be created.
+    #[cfg(windows)]
+    pub fn bind_windows_service(endpoint: &Endpoint) -> io::Result<Self> {
+        let Endpoint::WindowsPipe(name) = endpoint;
+        Self::bind_windows(name, true)
+    }
+
+    #[cfg(windows)]
+    fn bind_windows(name: &str, allow_administrators: bool) -> io::Result<Self> {
+        Ok(Self {
+            inner: Listener::Windows {
+                name: name.to_owned(),
+                current: windows::create_pipe(name, true, allow_administrators)?,
+                allow_administrators,
+            },
+        })
     }
 
     /// Accepts the next local admin client.
@@ -228,10 +244,9 @@ impl AdminListener {
             Listener::Windows {
                 name,
                 current,
-                first,
+                allow_administrators,
             } => {
-                let next = windows::create_pipe(name, *first)?;
-                *first = false;
+                let next = windows::create_pipe(name, false, *allow_administrators)?;
                 let connected = std::mem::replace(current, next);
                 connected.connect().await?;
                 Ok(AdminStream::WindowsServer(connected))
@@ -283,8 +298,17 @@ mod windows {
     };
     use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 
-    pub fn create_pipe(name: &str, first: bool) -> io::Result<NamedPipeServer> {
-        let sddl: Vec<u16> = std::ffi::OsStr::new("D:P(A;;GA;;;SY)(A;;GA;;;OW)")
+    pub fn create_pipe(
+        name: &str,
+        first: bool,
+        allow_administrators: bool,
+    ) -> io::Result<NamedPipeServer> {
+        let permissions = if allow_administrators {
+            "D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;GRGW;;;BA)"
+        } else {
+            "D:P(A;;GA;;;SY)(A;;GA;;;OW)"
+        };
+        let sddl: Vec<u16> = std::ffi::OsStr::new(permissions)
             .encode_wide()
             .chain(Some(0))
             .collect();

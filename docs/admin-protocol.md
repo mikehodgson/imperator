@@ -15,8 +15,9 @@ Remap` policy as other configured paths.
 On Windows, the default endpoint is a per-system named pipe beneath
 `\\.\pipe\`. `Admin Socket` may provide a full `\\.\pipe\<name>` override;
 other values are used to derive a per-system pipe name. The pipe has a
-protected DACL granting full access only to its owner and LocalSystem, and
-rejects remote clients.
+protected DACL granting full access to its owner and LocalSystem. When `impd`
+runs as a Windows service, the pipe also allows elevated members of the local
+Administrators group. The pipe rejects remote clients in both modes.
 
 If the endpoint already exists or its permissions cannot be secured,
 `impd` fails to start rather than exposing an unsecured control channel.

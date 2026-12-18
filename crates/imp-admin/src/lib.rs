@@ -1,8 +1,7 @@
 //! Versioned local administration messages and length-prefixed framing.
 //!
 //! The transport is a Unix domain socket on Unix and a named pipe on
-//! Windows. The listener is private to the server process's operating
-//! system account; this crate defines only the wire protocol.
+//! Windows. Access is restricted by local operating-system permissions.
 
 use std::io;
 

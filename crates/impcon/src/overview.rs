@@ -31,7 +31,7 @@ pub(super) async fn watch(endpoint: Endpoint, updates: watch::Sender<State>) {
             Ok(()) => return,
             Err(error) => {
                 if updates
-                    .send(State::Disconnected(error.to_string()))
+                    .send(State::Disconnected(format!("{error:#}")))
                     .is_err()
                 {
                     return;
