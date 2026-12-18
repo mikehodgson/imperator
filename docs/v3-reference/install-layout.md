@@ -36,7 +36,7 @@ information. See [login](login.md) for the retry and authentication behavior.
 
 These are observations about the original release, not files to redistribute.
 See [installation requirements](../requirements.md#2-installation-and-upgrade-inst)
-for the v4 release content and its verification.
+for the Imperator 1.0 release content and its verification.
 
 ## Subdirectories
 

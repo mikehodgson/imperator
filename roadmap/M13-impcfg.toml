@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M13"
 title = "Post-release: impcfg configuration TUI"
-goal = "After the initial Imperator 4.0 release, ship impcfg: a friendly, keyboard-driven Ratatui and Crossterm tool, consistent with impcon, for configuring the entire BBS, including FTN messaging networks and the built-in binkp server. This milestone does not gate 4.0."
+goal = "After Imperator 1.0, ship impcfg: a friendly, keyboard-driven Ratatui and Crossterm tool, consistent with impcon, for configuring the entire BBS, including FTN messaging networks and the built-in binkp server. This milestone does not gate 1.0."
 
 [[milestone.epic]]
 id = "M13-E01"

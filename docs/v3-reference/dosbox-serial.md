@@ -55,6 +55,6 @@ marker, and let the emulator exit successfully. Omit `--fossil` for just the
 UART probe; add `--inherited` to test the unsupported inheritance path.
 
 DOSBox-X is GPL-2.0-or-later; WWIVFOSS is Apache-2.0. Both are separate
-sysop-installed programs, not v4 build or release inputs. NASM is only
+sysop-installed programs, not Imperator build or release inputs. NASM is only
 needed for tests. The test fixture uses DOSBox-X's internal DOS and does
 not require a proprietary DOS image or game.

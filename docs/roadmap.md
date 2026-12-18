@@ -503,7 +503,7 @@ Netmail-driven echo subscription management for downlinks (REQ-FTN-06).
 
 ## M12: Hardening and release
 
-Installers, security, performance, and the installation and migration documentation for the 4.0 release.
+Installers, security, performance, and the installation and migration documentation for the initial Imperator 1.0 release.
 
 ### M12-E01 Packaging [#188](https://github.com/mikehodgson/imperator/issues/188)
 
@@ -553,7 +553,7 @@ Rename the project, implementation namespace, user-facing product, documentation
 
 ## M13: Post-release: impcfg configuration TUI
 
-After the initial Imperator 4.0 release, ship impcfg: a friendly, keyboard-driven Ratatui and Crossterm tool, consistent with impcon, for configuring the entire BBS, including FTN messaging networks and the built-in binkp server. This milestone does not gate 4.0.
+After Imperator 1.0, ship impcfg: a friendly, keyboard-driven Ratatui and Crossterm tool, consistent with impcon, for configuring the entire BBS, including FTN messaging networks and the built-in binkp server. This milestone does not gate 1.0.
 
 ### M13-E01 TUI and safe configuration editing [#292](https://github.com/mikehodgson/imperator/issues/292)
 

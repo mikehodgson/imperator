@@ -205,7 +205,7 @@ the door is not actually given.
 | REQ-FTN-03 | M | Scan outbound: export new local echomail and netmail into packets and bundles in a BinkleyTerm-Style Outbound (BSO), with SEEN-BY/PATH, origin, tearline, and the MSGID/REPLY kludges. |
 | REQ-FTN-04 | M | Netmail routing (route definitions), and flavours crash, hold, direct, normal. |
 | REQ-FTN-05 | M | Read the Squish configuration (`squish.cfg`, `AREAS.BBS`) so existing setups keep working; v4-only settings go in `max.ctl`. |
-| REQ-FTN-06 | M | An AreaFix echo manager. Downlinks send netmail to `AreaFix` with their password to list, link (`+TAG`), and unlink (`-TAG`) echo areas, and to query (`%LIST`, `%QUERY`, `%UNLINKED`, `%HELP`). Every request gets a reply. Uplink forwarding and the sysop's settings (per-link access groups, area creation) are configured in `max.ctl` and `squish.cfg`. This goes beyond v3 and is required for the 4.0 release. |
+| REQ-FTN-06 | M | An AreaFix echo manager. Downlinks send netmail to `AreaFix` with their password to list, link (`+TAG`), and unlink (`-TAG`) echo areas, and to query (`%LIST`, `%QUERY`, `%UNLINKED`, `%HELP`). Every request gets a reply. Uplink forwarding and the sysop's settings (per-link access groups, area creation) are configured in `max.ctl` and `squish.cfg`. This goes beyond v3 and is required for Imperator 1.0. |
 | REQ-FTN-07 | C | A built-in binkp mailer. Otherwise sysops use an external BSO mailer such as binkd. |
 
 ## 14. Sysop console and administration (SYSOP)
@@ -217,7 +217,7 @@ the door is not actually given.
 | REQ-SYSOP-03 | M | Local login: the sysop can use the BBS from the console as a local node (v3 `-k` equivalent). |
 | REQ-SYSOP-04 | M | Event scheduler: the v3 events files' semantics (time windows, errorlevel-style actions become named actions or external commands), and "time until event" limits on users. |
 | REQ-SYSOP-05 | M | CLI tools: `impctl` (status, broadcast, shutdown, user admin), `imp-import`, `mecca`, `mex`, `impfb` (file index), and `imptoss` (FTN). |
-| REQ-SYSOP-06 | C | Post-4.0: `impcfg` is a keyboard-driven Ratatui and Crossterm configuration tool for the entire Imperator BBS, including messaging networks and the built-in binkp server. It edits the existing configuration sources, validates changes before saving, and works on Windows and Linux without replacing `impctl` or requiring `impd` to be running. |
+| REQ-SYSOP-06 | C | After Imperator 1.0: `impcfg` is a keyboard-driven Ratatui and Crossterm configuration tool for the entire Imperator BBS, including messaging networks and the built-in binkp server. It edits the existing configuration sources, validates changes before saving, and works on Windows and Linux without replacing `impctl` or requiring `impd` to be running. |
 
 ## 15. Non-functional (NFR)
 

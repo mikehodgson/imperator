@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M12"
 title = "Hardening and release"
-goal = "Installers, security, performance, and the installation and migration documentation for the 4.0 release."
+goal = "Installers, security, performance, and the installation and migration documentation for the initial Imperator 1.0 release."
 
 [[milestone.epic]]
 id = "M12-E01"
