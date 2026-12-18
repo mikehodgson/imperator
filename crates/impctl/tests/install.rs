@@ -30,14 +30,37 @@ fn impctl() -> Command {
 }
 
 #[test]
-fn init_defaults_to_the_current_directory() {
+fn init_defaults_to_data() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("keep.txt"), b"keep me").unwrap();
+    let output = impctl()
+        .current_dir(temp.path())
+        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(temp.path().join("data/max.ctl").is_file());
+    assert!(temp.path().join("data/Imperator.db").is_file());
+    assert!(!temp.path().join("max.ctl").exists());
+    assert_eq!(fs::read(temp.path().join("keep.txt")).unwrap(), b"keep me");
+}
+
+#[test]
+fn init_allows_the_explicit_current_directory() {
     let temp = tempfile::tempdir().unwrap();
     fs::write(temp.path().join("keep.txt"), b"keep me").unwrap();
     fs::create_dir(temp.path().join("Misc")).unwrap();
     fs::write(temp.path().join("Misc/other.txt"), b"other").unwrap();
     let output = impctl()
         .current_dir(temp.path())
-        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .args([
+            "--system",
+            ".",
+            "init",
+            "--non-interactive",
+            "--sysop-password",
+            "test",
+        ])
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
@@ -57,7 +80,14 @@ fn init_current_directory_refuses_collisions_without_changes() {
     fs::write(temp.path().join("Misc/Logo.mec"), b"existing").unwrap();
     let output = impctl()
         .current_dir(temp.path())
-        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .args([
+            "--system",
+            ".",
+            "init",
+            "--non-interactive",
+            "--sysop-password",
+            "test",
+        ])
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -76,7 +106,14 @@ fn init_current_directory_preserves_existing_system_or_database() {
         fs::write(temp.path().join(existing), b"existing").unwrap();
         let output = impctl()
             .current_dir(temp.path())
-            .args(["init", "--non-interactive", "--sysop-password", "test"])
+            .args([
+                "--system",
+                ".",
+                "init",
+                "--non-interactive",
+                "--sysop-password",
+                "test",
+            ])
             .output()
             .unwrap();
         assert!(!output.status.success(), "{output:?}");
