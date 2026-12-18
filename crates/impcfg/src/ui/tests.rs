@@ -118,6 +118,36 @@ fn discard_validation_and_external_changes_do_not_publish() -> anyhow::Result<()
 }
 
 #[test]
+fn rejected_file_replacement_leaves_the_original_and_a_recovery_copy() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    let original = b"System\nName Original\nEnd System\n";
+    fs::write(&entry, original)?;
+    let permissions = fs::metadata(&entry)?.permissions();
+    let mut read_only = permissions.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&entry, read_only)?;
+    let mut edits = Edits::open(&entry);
+    edits.stage_name("Proposed".into())?;
+    let result = edits.save_name();
+    fs::set_permissions(&entry, permissions)?;
+    assert!(result.is_err_and(|error| error.to_string().contains("recovery directory")));
+    assert!(edits.dirty());
+    assert_eq!(fs::read(&entry)?, original);
+    let backup = fs::read_dir(dir.path())?
+        .filter_map(Result::ok)
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".impcfg-backup-")
+        })
+        .ok_or_else(|| anyhow::anyhow!("missing recovery directory"))?;
+    assert_eq!(fs::read(backup.path().join("max.ctl"))?, original);
+    Ok(())
+}
+
+#[test]
 fn passwords_remain_masked_and_conflicts_do_not_undo_a_prior_file_save() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let entry = dir.path().join("max.ctl");

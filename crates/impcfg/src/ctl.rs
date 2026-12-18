@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
 use imp_config::{
-    CheckSummary, ConfigCheck, ConfigItem, Directive, MaxCtlSettings, SectionKind, SystemConfig,
+    CheckSummary, ConfigCheck, ConfigItem, Diagnostic, Directive, MaxCtlSettings, SectionKind,
+    SystemConfig,
 };
 use imp_core::charset::{Charset, ControlMode};
 use imp_paths::private;
@@ -127,7 +128,12 @@ impl Control {
     }
 
     pub(crate) fn current_check(&self) -> Result<ConfigCheck> {
-        let (config, diagnostics) = SystemConfig::load_with_reader(&self.entry, |file| {
+        let (config, diagnostics) = self.current()?;
+        Ok(ConfigCheck::from_config(&config, diagnostics))
+    }
+
+    fn current(&self) -> Result<(SystemConfig, Vec<Diagnostic>)> {
+        SystemConfig::load_with_reader(&self.entry, |file| {
             let contents = fs::read(file)?;
             if self.files.get(file) != Some(&contents) {
                 return Err(conflict());
@@ -136,12 +142,11 @@ impl Control {
         })
         .map_err(|error| {
             anyhow::anyhow!(
-                "Could not verify {}:{}; reopen the system before saving",
+                "Control file changed or became unreadable at {}:{}; reopen the system before saving",
                 error.location.file.display(),
                 error.location.line
             )
-        })?;
-        Ok(ConfigCheck::from_config(&config, diagnostics))
+        })
     }
 
     pub(crate) fn lock(&self) -> Result<File> {
@@ -165,7 +170,7 @@ impl Control {
             "Configuration errors must be fixed before saving; see Diagnostics"
         );
         let _lock = self.lock()?;
-        self.current_check()?;
+        self.current()?;
         let original = &self.files[source];
         let parent = source.parent().context("missing control file directory")?;
         ensure!(
@@ -212,11 +217,11 @@ fn publish(
     replacement.write_all(contents)?;
     replacement.as_file().sync_all()?;
     let replacement = replacement.into_temp_path();
-    control.current_check()?;
     ensure!(
         !control.check_candidate(source, contents).has_errors(),
         "Configuration no longer passes validation; reopen the system"
     );
+    control.current()?;
     private::replace_file(source, &replacement)?;
     #[cfg(unix)]
     let sync_error = source
@@ -252,7 +257,7 @@ fn find_name(config: &SystemConfig, files: &BTreeMap<PathBuf, Vec<u8>>) -> Optio
             _ => None,
         })
         .flat_map(|section| &section.directives)
-        .rfind(|directive| directive.keyword.is_keyword("name"))?;
+        .rfind(|directive| directive.keyword.text.eq_ignore_ascii_case("name"))?;
     let location = &directive.keyword.location;
     let bytes = files.get(&location.file)?;
     Some(Name {

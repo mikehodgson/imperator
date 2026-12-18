@@ -131,13 +131,8 @@ impl Edits {
             .as_ref()
             .context("Configuration could not be opened")?;
         ensure!(
-            !self.base_check.has_errors(),
+            !self.check().has_errors(),
             "Configuration errors must be fixed before saving; see Diagnostics"
-        );
-        let path = database_path(Some(control))?;
-        ensure!(
-            self.database.as_ref() == Some(&path),
-            "The database location changed; reopen the system before saving"
         );
         let link = self
             .links
@@ -149,6 +144,11 @@ impl Edits {
         ensure!(
             !control.current_check()?.has_errors(),
             "Configuration changed and no longer passes validation; reopen the system"
+        );
+        let path = database_path(Some(control))?;
+        ensure!(
+            self.database.as_ref() == Some(&path),
+            "The database location changed; reopen the system before saving"
         );
         let changed = Database::edit_existing(&path, |tx| {
             ftn_links::change_robot_password(
