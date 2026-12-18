@@ -30,6 +30,35 @@ fn impctl() -> Command {
 }
 
 #[test]
+fn init_defaults_to_the_current_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = impctl()
+        .current_dir(temp.path())
+        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(temp.path().join("max.ctl").is_file());
+    assert!(temp.path().join("Imperator.db").is_file());
+}
+
+#[test]
+fn init_uses_the_system_option_when_the_directory_is_omitted() {
+    let temp = tempfile::tempdir().unwrap();
+    let system = temp.path().join("board");
+    let output = impctl()
+        .current_dir(temp.path())
+        .arg("--system")
+        .arg(&system)
+        .args(["init", "--non-interactive", "--sysop-password", "test"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(system.join("max.ctl").is_file());
+    assert!(!temp.path().join("max.ctl").exists());
+}
+
+#[test]
 fn package_setup_preserves_legacy_and_initialized_boards() {
     let temp = tempfile::tempdir().unwrap();
     let system = temp.path();
