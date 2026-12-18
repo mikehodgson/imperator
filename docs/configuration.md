@@ -2,11 +2,12 @@
 
 ## Create a system
 
-Run `impctl init` to set up a system in the current directory, even if it
-contains other files. Setup refuses to overwrite existing installation files
-or an existing system. Use `impctl init <directory>` to target a different
-new or empty directory. If you omit the positional directory, setup uses
-`--system` when supplied and the current directory otherwise. Setup asks for
+Run `impctl init` to set up a system in `data`, relative to the current
+directory. Setup refuses to overwrite existing installation files or an
+existing system. Use `impctl init <directory>` to target a different new or
+empty directory, or `impctl --system . init` to use the current directory.
+If you omit the positional directory, setup uses `--system` when supplied
+and `data` otherwise. Setup asks for
 the BBS name, sysop account and password, node count, and listener addresses.
 For scripted installs, use `--non-interactive` and pass the password on
 standard input with `--password-stdin`. See `impctl init --help` for all
@@ -15,7 +16,8 @@ process arguments.
 
 The listeners default to loopback addresses on ports 2323 (Telnet), 5130
 (RLogin), and 2222 (SSH). Pass an explicit IP and port or `off` for each one.
-Start the installed system with `impd --system <directory>`. Callers can sign
+Start the default system with `impd`, or select another with
+`impd --system <directory>`. Callers can sign
 in or register, then use the lobby to reach the message, file, account,
 and chat/help menus. The operator desk is restricted to the `Sysop` class.
 RIP clients get a graphical lobby heading and the same access-filtered menu
@@ -251,7 +253,7 @@ imp-tools imptoss squash --system max.ctl
 imp-tools imptoss link --system max.ctl
 ```
 
-`--system` also accepts a directory and defaults to the current
+`--system` also accepts a directory and defaults to `data` in the current
 directory. A direct invocation can override the default `squish.cfg`
 with `--squish`. Use `Compress` to select an alternate archiver
 definition file; otherwise `compress.cfg` in the system root is read if
@@ -460,8 +462,8 @@ commented so it remains safe to enable them deliberately.
 
 `impctl config check [PATH]` validates a system offline, without starting the
 BBS or opening any data files for writing. `PATH` is the entry control file
-or a directory that contains `max.ctl`; the default is `max.ctl` in the
-current directory.
+or a directory that contains `max.ctl`; the default is the `--system`
+directory, which defaults to `data` in the current directory.
 
 The check loads `max.ctl` and every included control file. It then parses the
 System, access, area, menu, colour, protocol, language, and reader settings,

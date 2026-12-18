@@ -182,7 +182,7 @@ impd --system <dir> [--grace <seconds>]
 ```
 
 `--system` is the system directory holding `max.ctl` (or the control file
-itself) and defaults to the current directory. On start `impd`:
+itself) and defaults to `data` in the current directory. On start `impd`:
 
 1. loads `max.ctl` and logs its warnings; an error stops it;
 2. opens (and migrates) the database at `Path Database`, relative to the

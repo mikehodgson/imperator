@@ -29,13 +29,13 @@ them.
 ## Try the current server
 
 ```text
-impctl init my-bbs
-impd --system my-bbs
+impctl init
+impd
 ```
 
 Setup creates the directory, original starter configuration, database, and
-sysop account. To install into the current directory, run `impctl init`
-without a directory. Existing files are not overwritten. For scripted setup see
+sysop account in `data`, relative to the current directory. Use `--system` to
+select another system; existing files are not overwritten. For scripted setup see
 [configuration](docs/configuration.md#create-a-system).
 If you already run Maximus v3, see the [guided upgrade](docs/migration-guide.md#guided-upgrade-with-impctl-init)
 instead.

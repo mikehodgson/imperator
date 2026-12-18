@@ -60,7 +60,7 @@ that cannot keep up are logged and may miss events; reconnect and query
 ## CLI
 
 Use `impctl` to issue commands to the local `impd` endpoint. By default it
-reads `max.ctl` from the current directory; `--system` accepts either a
+reads `max.ctl` from `data` in the current directory; `--system` accepts either a
 system directory or its `max.ctl` file:
 
 ```text
