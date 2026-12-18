@@ -87,7 +87,11 @@ editing account and SYSTEM.
 
 The SQLite save is a separate transaction: it never creates or migrates a
 database, and a failure does not roll back a control-file save you already
-confirmed. Like `impctl`, `impcfg` uses the existing database permissions.
+confirmed. Stop `impd` and close other database clients before opening the
+FTN links editor. It refuses to open a database with journal sidecars rather
+than creating or modifying them during preview. Do not delete the sidecars
+by hand; use Imperator's normal database open and clean shutdown to recover
+and checkpoint the database. Like `impctl`, `impcfg` uses the existing database permissions.
 Keep the database, its parent directory (including SQLite journal/WAL files),
 and any site-managed database backups restricted to trusted accounts.
 

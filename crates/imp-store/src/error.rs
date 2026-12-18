@@ -8,6 +8,10 @@ pub enum Error {
     #[error("database error: {0}")]
     Sqlite(#[from] rusqlite::Error),
 
+    /// An offline inspection could not establish a stable snapshot without writes.
+    #[error("cannot inspect offline database: {0}")]
+    OfflineSnapshot(String),
+
     /// The database was written by a newer v4 build. v4 refuses to downgrade a schema.
     #[error(
         "database schema version {found} is newer than this build supports ({supported}); \

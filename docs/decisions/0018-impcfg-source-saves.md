@@ -18,7 +18,9 @@ per-system lock between editor instances, and publish one file at a time
 with same-volume replacement after retaining a private original.
 
 Stage SQLite changes independently. Do not create or migrate a database
-from the editor. Compare and update the selected credential under SQLite's
+from the editor. Inspect only a quiescent database with no sidecars, using
+SQLite's immutable read mode so inspection does not create WAL/SHM files.
+Compare and update the selected credential under SQLite's
 writer lock; do not rewrite the link's other data. Require a separate
 confirmation for each source and tell the operator which one was saved and
 whether it needs a restart.

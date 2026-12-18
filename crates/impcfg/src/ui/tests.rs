@@ -156,6 +156,7 @@ fn passwords_remain_masked_and_conflicts_do_not_undo_a_prior_file_save() -> anyh
     link.credentials.robot = Some("old-test-password".into());
     link.credentials.packet = Some("packet".into());
     database.write(|tx| ftn_links::put(tx, &link))?;
+    drop(database);
     fs::write(&entry, b"System\nName Original\nEnd System\n")?;
     let mut app = App::new(Edits::open(&entry));
     app.edits.stage_name("Changed".into())?;
@@ -176,16 +177,18 @@ fn passwords_remain_masked_and_conflicts_do_not_undo_a_prior_file_save() -> anyh
     assert!(app.edits.password.is_some());
     assert_eq!(fs::read(&entry)?, b"System\nName \"Changed\"\nEnd System\n");
 
+    let database = Database::open(dir.path().join("Imperator.db"))?;
     link.credentials.robot = Some("external-change".into());
     database.write(|tx| ftn_links::put(tx, &link))?;
     key(&mut app, KeyCode::Enter);
     assert!(app.status.contains("changed; reopen"));
     assert!(app.edits.password.is_some());
     assert!(!screen(&app).contains("external-change"));
+    drop(database);
     let mut reopened = Edits::open(&entry);
     reopened.stage_password(0, Some("new-test-password".into()))?;
     reopened.save_password()?;
-    let stored = database.read(ftn_links::list)?;
+    let stored = Database::inspect_existing(&dir.path().join("Imperator.db"), ftn_links::list)?;
     assert_eq!(
         stored[0].credentials.robot.as_deref(),
         Some("new-test-password")

@@ -28,13 +28,13 @@ impl Edits {
         let links = database
             .as_ref()
             .map_err(|error| anyhow::anyhow!("{error}"))
-            .and_then(|path| {
-                Database::inspect_existing(path, ftn_links::list).map_err(|_| {
-                anyhow::anyhow!(
-                    "Cannot read FTN links from the existing database; check permissions and schema"
-                )
-            })
-            });
+            .and_then(|path| Database::inspect_existing(path, ftn_links::list).map_err(|error| {
+                if let imp_store::Error::OfflineSnapshot(reason) = error {
+                    anyhow::anyhow!("Cannot inspect FTN links: {reason}. Close other database users and reopen impcfg.")
+                } else {
+                    anyhow::anyhow!("Cannot read FTN links from the existing database; check permissions and schema")
+                }
+            }));
         Self {
             control,
             base_check,
