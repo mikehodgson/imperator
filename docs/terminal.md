@@ -88,7 +88,7 @@ request.
 |---|---|
 | Cursor position after moving to the far corner (`CSI 6 n`) | The terminal speaks ANSI, and the screen size |
 | Cursor position after printing one UTF-8 character | Whether the terminal decodes UTF-8 |
-| RIPscrip query (`ESC [ !`) | RIP support and version (`RIPSCRIP015400` is 1.54) |
+| RIPscrip query (`ESC [ !`, with `Check RIP` enabled) | RIP support and version (`RIPSCRIP015400` is 1.54) |
 | CTerm attributes (`CSI < c`) | SyncTERM features: iCE colour, font selection, extended palette |
 | Secondary attributes (`CSI > c`) | An xterm-compatible terminal: 256 colours, window title, bracketed paste |
 | XTVERSION (`CSI > 0 q`) | The terminal's name; known modern terminals get 24-bit colour, and some get hyperlinks |
@@ -97,7 +97,9 @@ request.
 Terminals answer in order, so the primary-attributes probe goes last
 and its reply ends the wait. A terminal that answers nothing costs
 exactly the timeout. Replies are removed from the input, so a caller who
-types during detection loses no keys and sees no stray characters.
+types during detection loses no keys. When `Check RIP` is enabled, the
+probe line is cleared before login so ANSI clients such as SyncTERM do not
+keep any literal RIP query characters on screen.
 
 The results are defaults: the user can still choose the video mode,
 charset, colour depth, and extensions. Detection is conservative, and an

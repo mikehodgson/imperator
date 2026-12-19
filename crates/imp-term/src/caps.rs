@@ -312,7 +312,12 @@ impl ProbeOptions {
         if self.rip {
             bytes.extend_from_slice(b"\x1b[!");
         }
-        bytes.extend_from_slice(b"\x1b[<c\x1b[>c\x1b[>0q\x1b[c");
+        bytes.extend_from_slice(b"\x1b[<c\x1b[>c\x1b[>0q");
+        if self.rip {
+            // Some ANSI clients display the unrecognized RIP query.
+            bytes.extend_from_slice(b"\r\x1b[K");
+        }
+        bytes.extend_from_slice(b"\x1b[c");
         bytes
     }
 }

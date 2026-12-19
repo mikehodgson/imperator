@@ -5356,7 +5356,8 @@ async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
 
     let mut rip = TcpStream::connect(address).await.unwrap();
     let probes = read_until(&mut rip, "\x1b[c").await;
-    assert!(probes.contains("\x1b[!"));
+    let (_, after_rip_query) = probes.split_once("\x1b[!").unwrap();
+    assert!(after_rip_query.ends_with("\r\x1b[K\x1b[c"));
     rip.write_all(b"RIPSCRIP015400\x1b[?1;2cy").await.unwrap();
     let text = read_until(&mut rip, "RIP logo").await;
     assert!(text.contains("Enable RIP graphics?"));
