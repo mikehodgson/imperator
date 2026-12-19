@@ -37,10 +37,12 @@ the checked-in v3 sources. The v3.02 source reference is `util/mecca.c` and
   `[repeatseq length ... count]` put their numeric operands on the wire
   as bytes.
 
-Run `imp-tools mecca path/to/file.mec` (or `.mer`) to compile one file.
-Use `--output` to override the default output path and extension.
-Includes must remain under the source directory. Unknown directives
-and unresolved labels fail without writing an output file. Numeric
+Run `imp-tools mecca path/to/file.mec` (or `.mer`) to rebuild the display
+variants next to the source. It compiles `.bbs` and `.gbs` from `.mec`, and
+`.rbs` from `.mer`. If the matching source is missing, its outputs are
+left alone. Use `--output` to compile only the named source to one destination.
+Includes must remain under the source directory. Unknown directives and
+unresolved labels in either source fail before any outputs are written. Numeric
 `menu_cmd` operands work even when a command name is not recognized.
 
 The CI test `all_shipped_sources_match_lab_mecca` sorts the filenames

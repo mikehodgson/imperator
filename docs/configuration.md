@@ -37,8 +37,11 @@ menus and `Lang\english.mad` directly; neither needs a legacy compiler.
 `.mec` and `.mer` with compiled TTY, ANSI, and RIP versions. Setup
 preserves the source bytes and compiles the bundled MECCA and MEX files.
 For example, the **Access classes** option runs `M\Class.vm`, compiled
-from the installed `M\Class.mex`. To rebuild an edited `.mex` or `.mec`,
-use `imp-tools mex` or `imp-tools mecca`. See
+from the installed `M\Class.mex`. To rebuild an edited script, use
+`imp-tools mex`. To rebuild the login logo, run
+`imp-tools mecca data\Misc\Logo.mec` from the installation directory.
+It updates `.bbs` and `.gbs` from `.mec`, and `.rbs` if the matching `.mer`
+is present. See [MECCA source compilation](v3-reference/mecca-source.md) and
 [v3 layout](v3-reference/install-layout.md#stock-menu-and-display-entry-points)
 for the legacy content roles and the assets that have no default counterpart.
 

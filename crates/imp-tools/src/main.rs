@@ -24,11 +24,11 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile a MECCA display source (`.mec` or `.mer`).
+    /// Rebuild MECCA display variants (`.bbs`, `.gbs`, and `.rbs`).
     Mecca {
-        /// Source file.
+        /// A `.mec` or `.mer` source; also uses its matching companion if present.
         source: PathBuf,
-        /// Destination; defaults to the source with a `.bbs` or `.rbs` extension.
+        /// Compile only the named source to this destination.
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -83,22 +83,62 @@ fn mecca(source: &Path, output: Option<&Path>) -> Result<()> {
     let source = source
         .canonicalize()
         .with_context(|| format!("locate {}", source.display()))?;
-    let default_output = source.with_extension(kind.output_extension());
-    let output = output.unwrap_or(&default_output);
-    match output.canonicalize() {
-        Ok(path) if path == source => bail!("MECCA output must not overwrite the source"),
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error).with_context(|| format!("locate {}", output.display())),
-    }
     let paths = SysPath::new(source.parent().context("MECCA source has no parent")?)?;
     let name = source
         .file_name()
         .and_then(|value| value.to_str())
         .context("MECCA filename is not Unicode")?;
-    let bytes = compile(&paths, name, kind)?;
-    std::fs::write(output, bytes).with_context(|| format!("write {}", output.display()))?;
+    if let Some(output) = output {
+        check_mecca_output(output, &source, None)?;
+        return write_mecca_output(output, &compile(&paths, name, kind)?);
+    }
+
+    let stem = source
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .context("MECCA source has no Unicode stem")?;
+    let (companion_kind, extension) = match kind {
+        SourceKind::Mec => (SourceKind::Mer, ".mer"),
+        SourceKind::Mer => (SourceKind::Mec, ".mec"),
+    };
+    let companion = paths.resolve_with_extensions(stem, &[extension])?;
+    let mut builds = vec![(kind, compile(&paths, name, kind)?)];
+    if companion.is_some() {
+        builds.push((
+            companion_kind,
+            compile(&paths, &format!("{stem}{extension}"), companion_kind)?,
+        ));
+    }
+    let mut outputs = Vec::new();
+    for (kind, bytes) in &builds {
+        for ext in kind.output_extensions() {
+            let output = paths.resolve(&format!("{stem}.{ext}"))?;
+            check_mecca_output(&output, &source, companion.as_deref())?;
+            outputs.push((output, bytes));
+        }
+    }
+    for (output, bytes) in outputs {
+        write_mecca_output(&output, bytes)?;
+    }
     Ok(())
+}
+
+fn check_mecca_output(output: &Path, source: &Path, companion: Option<&Path>) -> Result<()> {
+    match output.canonicalize() {
+        Ok(path) if path == source || companion == Some(path.as_path()) => {
+            bail!(
+                "MECCA output {} must not overwrite a source",
+                output.display()
+            )
+        }
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error).with_context(|| format!("locate {}", output.display())),
+    }
+}
+
+fn write_mecca_output(output: &Path, bytes: &[u8]) -> Result<()> {
+    std::fs::write(output, bytes).with_context(|| format!("write {}", output.display()))
 }
 
 #[cfg(test)]
