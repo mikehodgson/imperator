@@ -1,0 +1,4 @@
+[comment SPDX-License-Identifier: MIT]
+The message header identifies the recipient and subject. For network mail,
+the destination address matters as well. If the message is personal,
+check the recipient and privacy setting before continuing.

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+#define CMD_STATS 302
+#define CMD_USERS 304
+#define CMD_MESSAGES 428
+#define CMD_DIRECTORY 506
+#define CMD_FILES 513
+
+void print(...);
+int __printSTRING(string: text);
+int __printUNSIGNED_INT(unsigned int: value);
+int __printUNSIGNED_LONG(unsigned long: value);
+void menu_cmd(int: command, string: arguments);
+int input_str(ref string: text, int: flags, char: initial, int: limit, string: prompt);
+int display_file(string: path, ref char: more);
+int do_more(ref char: more, string: colour);
+int rip_detect();
+
+struct user_profile {
+    string: name, city, alias;
+    array[1..75] of char: reserved1;
+    unsigned char: gender;
+    array[1..26] of char: reserved2;
+    string: message_area, file_area;
+    char: archiver;
+    string: birthdate;
+    array[1..42] of char: reserved3;
+};
+
+struct area_text {
+    string: name, description;
+    array[1..4] of string: paths;
+};
+
+struct file_area_details {
+    struct area_text: area;
+    unsigned int: reserved, flags;
+};
+
+struct message_area_details {
+    struct area_text: area;
+    unsigned int: reserved, format, flags;
+};
+
+struct message_position {
+    unsigned long: current, high, count;
+    unsigned int: forward;
+};

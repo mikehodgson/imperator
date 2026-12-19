@@ -1,0 +1,3 @@
+[comment SPDX-License-Identifier: MIT]
+MaxEd lets you move around a draft with the arrow keys. Choose the line
+editor instead if your client cannot position the cursor.

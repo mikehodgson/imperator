@@ -25,7 +25,7 @@ Session Section
     Comment Area SYSOP
     Uses Logo Misc\Logo
     Uses Welcome Misc\Welcome
-    Uses Application Misc\Application
+    Uses Application Misc\Applic
     Uses NewUser1 Misc\NewUser1
     Uses NewUser2 Misc\NewUser2
     Uses ByeBye Misc\ByeBye
@@ -34,8 +34,8 @@ Session Section
     Uses BadLogon Misc\Bad_Pwd
     Uses NotFound Misc\NotFound
     Uses ContentsHelp Hlp\Contents
-    Uses BoredHelp Hlp\Bored
-    Uses MaxedHelp Hlp\MaxEd
+    Uses BoredHelp Hlp\1stEdit
+    Uses MaxedHelp Hlp\FSED
 End Session Section
 
 Include language.ctl

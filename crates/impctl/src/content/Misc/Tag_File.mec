@@ -1,0 +1,6 @@
+[comment SPDX-License-Identifier: MIT]
+File queue
+
+Add a file from the current area to download it later. The queue menu
+lets you review or remove entries even after changing areas. Use Download
+when you are ready to transfer the queued files.

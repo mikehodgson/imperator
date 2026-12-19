@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+int main() {
+    menu_cmd(CMD_DIRECTORY, "");
+    return 0;
+}

@@ -1,0 +1,3 @@
+[comment SPDX-License-Identifier: MIT]
+Hotkeys run a menu command as soon as its key is pressed. With hotkeys
+off, type the key and press Enter to confirm it.

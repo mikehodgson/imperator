@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+struct call_entry {
+    string: name, city;
+    array[1..12] of char: dates;
+    unsigned int: node, flags, arrival_class;
+    string: arrival_keys;
+    unsigned int: departure_class;
+    string: departure_keys;
+    array[1..9] of int: counters;
+};
+
+int call_open();
+int call_close();
+unsigned long call_numrecs();
+int call_read(unsigned long: index, ref struct call_entry: entry);
+
+int main() {
+    unsigned long: index;
+    unsigned int: remaining;
+    struct call_entry: entry;
+
+    if (call_open() = 0) {
+        print("The caller history is not available.\r\n");
+        return 1;
+    }
+    index := call_numrecs();
+    if (index = 0) print("No completed calls have been recorded.\r\n");
+    remaining := 10;
+    while (index > 0 and remaining > 0) {
+        index := index - 1;
+        if (call_read(index, entry))
+            print("Node ", entry.node, ": ", entry.name, " (", entry.city, ")\r\n");
+        remaining := remaining - 1;
+    }
+    call_close();
+    return 0;
+}

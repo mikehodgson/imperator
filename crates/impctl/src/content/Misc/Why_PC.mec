@@ -1,0 +1,3 @@
+[comment SPDX-License-Identifier: MIT]
+Choose CP437 for the original IBM PC line-drawing characters on a
+CP437 terminal. Use UTF-8 if your client expects Unicode instead.

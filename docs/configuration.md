@@ -19,7 +19,9 @@ The listeners default to loopback addresses on ports 2323 (Telnet), 5130
 Start the default system with `impd`, or select another with
 `impd --system <directory>`. Callers can sign
 in or register, then use the lobby to reach the message, file, account,
-and chat/help menus. The operator desk is restricted to the `Sysop` class.
+offline reader (`O`), and chat (`/`) menus. The operator desk (`#`) and
+MEX samples (`$`) are restricted to the `Sysop` class. Use `?` for help
+and `B` in the lobby for bulletins.
 RIP clients get a graphical lobby heading and the same access-filtered menu
 options as ANSI and TTY clients.
 
@@ -32,11 +34,13 @@ for reference; only external drivers need active `Protocol` sections.
 The starter assets are editable. `menus.ctl` and `language.ctl` select the
 menus and `Lang\english.mad` directly; neither needs a legacy compiler.
 `Misc\Bad_Pwd` is the default final failed-sign-in screen, supplied as
-`.mec` and `.mer` with compiled TTY, ANSI, and RIP versions. The chat and
-help menu's **Access classes** option runs `M\Class.vm`, built by setup from
-the installed `M\Class.mex`. To rebuild an edited `.mex` or `.mec`, use
-`imp-tools mex` or `imp-tools mecca`. See
-[v3 layout](v3-reference/install-layout.md) for the legacy content roles.
+`.mec` and `.mer` with compiled TTY, ANSI, and RIP versions. Setup
+preserves the source bytes and compiles the bundled MECCA and MEX files.
+For example, the **Access classes** option runs `M\Class.vm`, compiled
+from the installed `M\Class.mex`. To rebuild an edited `.mex` or `.mec`,
+use `imp-tools mex` or `imp-tools mecca`. See
+[v3 layout](v3-reference/install-layout.md#stock-menu-and-display-entry-points)
+for the legacy content roles and the assets that have no default counterpart.
 
 To keep an existing v3 system instead, follow the
 [guided upgrade](migration-guide.md#guided-upgrade-with-impctl-init).

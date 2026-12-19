@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: MIT
+void chatstart();
+
+int main() {
+    chatstart();
+    return 0;
+}

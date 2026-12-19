@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+int main() {
+    char: more;
+    more := 0;
+    if (display_file("Misc\\Logo", more)) return 0;
+    return 1;
+}
