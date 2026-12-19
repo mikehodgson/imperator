@@ -1,0 +1,6 @@
+[comment SPDX-License-Identifier: MIT]
+Netmail
+
+Address a netmail message with the recipient's name and network address.
+Check both before posting. Netmail passes through other systems; marking
+it private does not encrypt it.

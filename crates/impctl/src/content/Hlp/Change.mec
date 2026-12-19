@@ -1,0 +1,6 @@
+[comment SPDX-License-Identifier: MIT]
+Account settings
+
+Use the change menu to update your password, terminal display, editor, or
+caller-list visibility. The terminal encoding must match your client.
+If you use SSH, you can also manage the keys allowed to sign in as you.

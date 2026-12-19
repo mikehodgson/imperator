@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+unsigned long timeleft();
+
+int main() {
+    unsigned long: minutes;
+    minutes := timeleft();
+    if (minutes = 4294967295ul) print("The call time limit has been reached.\r\n");
+    else print("Minutes remaining: ", minutes, "\r\n");
+    return 0;
+}

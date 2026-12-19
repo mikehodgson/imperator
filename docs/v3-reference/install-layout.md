@@ -25,6 +25,41 @@ v4 reads the menu and language sources directly, so it does not need to
 generate those two binary formats for its own installation. The Imperator
 starter screens are original content; they are not copies of v3 stock screens.
 
+### Stock menu and display entry points
+
+The v3.02 reference tree contains 77 `.mec`, seven `.mer`, and 25 `.mex`
+files. These counts include examples and helper fragments, not just files
+run by the default caller menus. The DOS 3.01 release in the lab has the
+same display inventory but does not install every script in the 3.02 tree.
+
+The v3 menus use `?` for contextual help, `B` for bulletins from the main
+menu, `O` for the offline reader, `/` for chat, and `$` for a sysop-only
+MEX sample menu. The MEX menu numbers and letters select user and caller
+lists, profile edits, sample utilities, access classes, time banking,
+chat, and the download queue. The message and file menus use MEX headings
+and offer the normal area chooser through MEX for RIP callers. The RIP
+variants of the main, message, and file menus are distinct scenes.
+These are functional entry points; the original art, text, and scripts
+are not specifications for the replacements.
+
+A fresh Imperator install provides counterparts at 71 of 77 MECCA text
+paths, 6 of 7 RIP source paths, and 20 of 25 MEX source paths. The
+installation test compares its inventory with the reference tree and
+checks the compiled outputs. Matching a path does not imply identical
+screens or every legacy side effect. For example, the original MEX
+directory sample is replaced by the normal access-filtered file-area
+listing, the chat sample uses native private chat, and the RIP headings
+leave the access-filtered options visible. Additional v4 commands remain
+on the starter menus.
+
+| Stock paths not installed | Fresh-install treatment |
+|---|---|
+| `M\PStat.mex` | OS/2 process-list sample; the OS/2 `PSTAT` utility is not available on v4's supported platforms. |
+| `Misc\CallInfo.mec`, `Misc\DoorSys.mec`, `Misc\Dorinfo.mec`, `Misc\WWIV.mec`, `M\Dorinfo.mex`, `Misc\Outside.mec` | Use a configured [native door profile](door-files.md). There are no default DOS door commands, drive letters, serial parameters, or password exports. |
+| `Misc\Mexbank.mec`, `Misc\Mexbank.mer`, `M\Mexbank.mex` | No default time bank. Scripts cannot extend v4's independent call limits. |
+| `M\ForcePwd.mex` | Change passwords via the native account menu; no stock script forces a password change. |
+| `M\Regress.mex` | Compiler regression program, not a caller feature. Imperator has its own compiler, VM, and corpus tests. |
+
 The supplied `MISC\BAD_PWD.MEC` is a retry-exhaustion screen, not the
 `Uses BadLogon` file v3 presents on a later successful call. The v3
 retry-exhaustion path looks for `bad_pwd` under `Path Misc` (`max/max_log.c`);

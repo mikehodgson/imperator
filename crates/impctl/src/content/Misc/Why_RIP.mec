@@ -1,0 +1,3 @@
+[comment SPDX-License-Identifier: MIT]
+RIP graphics require a RIP-capable terminal. If you see the drawing
+commands as text, switch to ANSI or TTY.

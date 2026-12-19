@@ -1,0 +1,6 @@
+[comment SPDX-License-Identifier: MIT]
+Message handling
+
+The message editor shows the handling flags allowed in the current area.
+Set Private for a message intended for the recipient rather than all
+callers. Leave a flag unchanged if you do not know what it does.

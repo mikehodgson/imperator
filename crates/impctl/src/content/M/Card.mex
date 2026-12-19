@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+unsigned long time();
+string strupper(string: text);
+
+unsigned long: draw_state;
+
+unsigned int draw_card() {
+    unsigned int: rank;
+    draw_state := draw_state * 25173ul + 13849ul;
+    rank := (unsigned int)((draw_state shr 16) % 13) + 1;
+    if (rank > 10) return 10;
+    return rank;
+}
+
+int main() {
+    unsigned int: player, dealer, card;
+    string: choice;
+
+    draw_state := time();
+    player := draw_card() + draw_card();
+    dealer := draw_card() + draw_card();
+    print("\r\nTwenty-one (no wagers). Aces count as one.\r\n");
+    while (player < 21) {
+        print("Your total: ", player, "\r\n");
+        input_str(choice, 0, 0, 1, "H to draw, S to stand [S]: ");
+        if (strupper(choice) <> "H") goto compare;
+        card := draw_card();
+        print("You drew ", card, ".\r\n");
+        player := player + card;
+    }
+    compare: if (player > 21) {
+        print("You went over 21.\r\n");
+        return 0;
+    }
+    while (dealer < 17) dealer := dealer + draw_card();
+    print("Your total: ", player, "; dealer: ", dealer, ".\r\n");
+    if (dealer > 21 or player > dealer) print("You win.\r\n");
+    else if (dealer = player) print("Draw.\r\n");
+    else print("Dealer wins.\r\n");
+    return 0;
+}

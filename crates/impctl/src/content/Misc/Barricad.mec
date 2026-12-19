@@ -1,0 +1,3 @@
+[comment SPDX-License-Identifier: MIT]
+This area has a separate access check. If you have not been given access,
+return to the area list and choose a different area.

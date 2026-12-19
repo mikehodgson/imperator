@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+string substr(string: input, int: start, int: length);
+int strtoi(string: input);
+struct user_profile: usr;
+
+int main() {
+    string: date, digit;
+    int: i, year, month, day, days;
+
+    if (input_str(date, 0, 0, 16, "Birth date (YYYY.MM.DD; Enter keeps current): ") = 0)
+        return 0;
+    for (i := 1; i <= 10; i := i + 1) {
+        digit := substr(date, i, 1);
+        if (i = 5 or i = 8) {
+            if (digit <> ".") goto invalid_format;
+        } else if (digit < "0" or digit > "9") goto invalid_format;
+    }
+    if (substr(date, 11, 1) <> "") goto invalid_format;
+    year := strtoi(substr(date, 1, 4));
+    month := strtoi(substr(date, 6, 2));
+    day := strtoi(substr(date, 9, 2));
+    days := 31;
+    if (month = 4 or month = 6 or month = 9 or month = 11) days := 30;
+    if (month = 2) {
+        days := 28;
+        if (year % 4 = 0 and (year % 100 <> 0 or year % 400 = 0)) days := 29;
+    }
+    if (year < 1 or month < 1 or month > 12 or day < 1 or day > days) {
+        print("That date does not exist.\r\n");
+        return 1;
+    }
+    usr.birthdate := date;
+    return 0;
+    invalid_format: print("Enter a date in YYYY.MM.DD format.\r\n");
+    return 1;
+}

@@ -1,0 +1,5 @@
+[comment SPDX-License-Identifier: MIT]
+Operator page
+
+The board can page the operator during configured hours. If no one is
+available, use the private comment option on the message menu instead.

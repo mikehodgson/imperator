@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail, ensure};
 use clap::Args;
-use imp_mex::compiler;
 use imp_paths::SysPath;
 use imp_store::Database;
 use imp_store::password::PasswordHash;
@@ -18,6 +17,8 @@ use imp_store::users::{self, User};
 mod display_content;
 #[path = "language_content.rs"]
 mod language_content;
+#[path = "mex_content.rs"]
+mod mex_content;
 mod upgrade;
 
 const DATABASE: &str = "Imperator.db";
@@ -213,12 +214,7 @@ pub(crate) fn run(system: &Path, options: Init) -> Result<()> {
     for &(file, text) in CONTROL_FILES {
         write_new(&directory.join(file), text.as_bytes())?;
     }
-    let mex_directory = directory.join("M");
-    let source = mex_directory.join("Class.mex");
-    write_new(&source, include_bytes!("content/M/Class.mex"))?;
-    let image = compiler::compile(&source, &mex_directory, compiler::Options::default())
-        .with_context(|| format!("could not compile default MEX script {}", source.display()))?;
-    write_new(&source.with_extension("vm"), &image)?;
+    mex_content::install(directory)?;
     let database = directory.join(DATABASE);
     write_new(&database, b"")?;
     let db = Database::open(database)?;
@@ -289,10 +285,9 @@ fn check_install_paths(directory: &Path) -> Result<()> {
         .iter()
         .map(|(name, _)| PathBuf::from(name))
         .chain(display_content::output_paths())
+        .chain(mex_content::output_paths())
         .chain([
             PathBuf::from(language_content::ENGLISH_PATH),
-            PathBuf::from("M/Class.mex"),
-            PathBuf::from("M/Class.vm"),
             PathBuf::from(DATABASE),
             PathBuf::from("max.ctl"),
         ]);

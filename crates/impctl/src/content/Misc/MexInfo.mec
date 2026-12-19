@@ -1,0 +1,5 @@
+[comment SPDX-License-Identifier: MIT]
+MEX samples
+
+These are editable scripts in the board's M directory. The menu runs the
+compiled VM files. After changing a script, rebuild it with imp-tools mex.

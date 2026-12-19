@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+struct file_area_details: farea;
+struct user_profile: usr;
+
+int main() {
+    char: more;
+    more := 0;
+    if (rip_detect()) display_file("Rip\\Max_File", more);
+    if (farea.area.name <> "")
+        print("\r\nFile area: ", farea.area.name, "  ", farea.area.description, "\r\n");
+    else if (usr.file_area <> "") print("\r\nFile area: ", usr.file_area, "\r\n");
+    return 0;
+}
