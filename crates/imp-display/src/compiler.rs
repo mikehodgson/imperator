@@ -27,11 +27,16 @@ impl SourceKind {
         }
     }
 
-    /// The extension of the corresponding output.
+    /// The extension of the primary output.
     pub const fn output_extension(self) -> &'static str {
+        self.output_extensions()[0]
+    }
+
+    /// The extensions of all compiled variants of this source.
+    pub const fn output_extensions(self) -> &'static [&'static str] {
         match self {
-            Self::Mec => "bbs",
-            Self::Mer => "rbs",
+            Self::Mec => &["bbs", "gbs"],
+            Self::Mer => &["rbs"],
         }
     }
 }

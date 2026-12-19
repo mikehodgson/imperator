@@ -124,15 +124,12 @@ const RIP: &[(&str, &[u8], SourceKind)] = displays!(Mer;
 
 pub(super) fn output_paths() -> impl Iterator<Item = PathBuf> {
     TEXT.iter().chain(RIP).flat_map(|(source, _, kind)| {
-        let source = PathBuf::from(source);
-        let mut paths = vec![
-            source.clone(),
-            source.with_extension(kind.output_extension()),
-        ];
-        if *kind == SourceKind::Mec {
-            paths.push(source.with_extension("gbs"));
-        }
-        paths
+        let source = Path::new(source);
+        std::iter::once(source.to_path_buf()).chain(
+            kind.output_extensions()
+                .iter()
+                .map(move |ext| source.with_extension(ext)),
+        )
     })
 }
 
@@ -145,9 +142,8 @@ pub(super) fn install(directory: &Path) -> Result<()> {
         let source_path = directory.join(source);
         let bytes = compiler::compile(&paths, source, *kind)
             .with_context(|| format!("could not compile default display {source}"))?;
-        write_new(&source_path.with_extension(kind.output_extension()), &bytes)?;
-        if *kind == SourceKind::Mec {
-            write_new(&source_path.with_extension("gbs"), &bytes)?;
+        for ext in kind.output_extensions() {
+            write_new(&source_path.with_extension(ext), &bytes)?;
         }
     }
     Ok(())
