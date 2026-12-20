@@ -403,8 +403,17 @@ fn ssh_server(
     if generated {
         tracing::info!(path = %path.display(), "generated an SSH host key");
     }
+    let mut keys = vec![key];
+    if let Some(key) = &settings.ssh_ecdsa_host_key {
+        let path = resolver
+            .resolve(key)
+            .with_context(|| format!("invalid SSH ECDSAHostKey {key:?}"))?;
+        let (key, _) = ssh::load_or_generate_ecdsa_host_key(&path)
+            .with_context(|| format!("cannot load the SSH ECDSA host key {}", path.display()))?;
+        keys.push(key);
+    }
     let accounts = ssh_auth::SshAccounts::new(database.clone(), settings.ssh_guest.clone());
-    Ok(Some(SshServer::new(key, Arc::new(accounts))))
+    Ok(Some(SshServer::with_host_keys(keys, Arc::new(accounts))))
 }
 
 /// The display name of a transport.

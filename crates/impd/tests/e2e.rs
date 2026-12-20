@@ -1092,6 +1092,53 @@ async fn ssh_guest_name_is_not_a_bbs_credential() {
 }
 
 #[tokio::test]
+async fn ssh_password_login_with_ecdsa_and_ed25519_host_keys() {
+    use russh::keys::{Algorithm, ssh_key::EcdsaCurve};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        MAX_CTL.replace(
+            "SSH Guest guest",
+            "SSH ECDSAHostKey keys\\ssh_host_ecdsa_key\n    SSH Guest guest",
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    add_account(&daemon).await;
+    let address = daemon.address(Transport::Ssh).unwrap();
+    for algorithm in [
+        Algorithm::Ecdsa {
+            curve: EcdsaCurve::NistP256,
+        },
+        Algorithm::Ed25519,
+    ] {
+        let config = client::Config {
+            preferred: russh::Preferred {
+                key: vec![algorithm].into(),
+                ..russh::Preferred::DEFAULT
+            },
+            ..client::Config::default()
+        };
+        let mut caller = client::connect(Arc::new(config), address, Client)
+            .await
+            .unwrap();
+        assert!(
+            caller
+                .authenticate_password("Ada Lovelace", "analytical-engine")
+                .await
+                .unwrap()
+                .success()
+        );
+        let mut shell = ssh_shell(&caller).await;
+        ssh_read_until(&mut shell, "Signed in.").await;
+        shell.data(&b"\ry"[..]).await.unwrap();
+        ssh_read_until(&mut shell, "Goodbye!").await;
+    }
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn ssh_account_logs_in_with_a_legacy_password_or_registered_key() {
     let system = system();
     let daemon = Daemon::start(system.path()).await.unwrap();

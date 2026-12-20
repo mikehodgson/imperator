@@ -18,7 +18,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use russh::keys::{Algorithm, HashAlg, PrivateKey};
+use russh::keys::{Algorithm, HashAlg, PrivateKey, ssh_key::EcdsaCurve};
 use russh::server::{Auth, ChannelOpenHandle, Handle, Msg, Session, VerifiedPublicKey};
 use russh::{Channel, ChannelId, ChannelMsg, Disconnect, MethodKind, MethodSet};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -111,6 +111,12 @@ impl SshServer {
     /// A server using `host_key` and `authenticator`.
     #[must_use]
     pub fn new(host_key: PrivateKey, authenticator: Arc<dyn Authenticator>) -> Self {
+        Self::with_host_keys(vec![host_key], authenticator)
+    }
+
+    /// A server offering the configured host keys to SSH clients.
+    #[must_use]
+    pub fn with_host_keys(keys: Vec<PrivateKey>, authenticator: Arc<dyn Authenticator>) -> Self {
         let methods = MethodSet::from(
             &[
                 MethodKind::PublicKey,
@@ -123,7 +129,7 @@ impl SshServer {
                 concat!("SSH-2.0-Imperator_", env!("CARGO_PKG_VERSION")).into(),
             ),
             methods,
-            keys: vec![host_key],
+            keys,
             auth_rejection_time: Duration::from_secs(1),
             auth_rejection_time_initial: Some(Duration::ZERO),
             max_auth_attempts: 6,
@@ -183,12 +189,14 @@ impl SshServer {
                 .await
                 .map_err(to_io)?;
             let handle = session.handle();
-            tokio::select! {
-                ready = ready_rx => ready.map_err(|_| std::io::Error::from(std::io::ErrorKind::ConnectionAborted)),
-                result = session => {
-                    result.map_err(to_io)?;
-                    Err(std::io::ErrorKind::ConnectionAborted.into())
-                }
+            if let Ok(connection) = ready_rx.await {
+                Ok(connection)
+            } else {
+                // The handler was dropped. Preserve the protocol error, if any.
+                session
+                    .await
+                    .map_err(to_io)
+                    .and_then(|()| Err(std::io::ErrorKind::ConnectionAborted.into()))
             }
             .inspect_err(|_| {
                 let handle = handle.clone();
@@ -567,6 +575,31 @@ fn spawn_channel_pump(
 /// Returns an error if the key cannot be read, parsed, generated, or
 /// written.
 pub fn load_or_generate_host_key(path: &Path) -> std::io::Result<(PrivateKey, bool)> {
+    load_or_generate_key(path, Algorithm::Ed25519)
+}
+
+/// Loads or generates an ECDSA P-256 host key, without accepting a different
+/// key type at the configured path.
+///
+/// # Errors
+///
+/// Returns an error if the key cannot be read, generated, or written, or is
+/// not an ECDSA P-256 key.
+pub fn load_or_generate_ecdsa_host_key(path: &Path) -> std::io::Result<(PrivateKey, bool)> {
+    let algorithm = Algorithm::Ecdsa {
+        curve: EcdsaCurve::NistP256,
+    };
+    let (key, generated) = load_or_generate_key(path, algorithm.clone())?;
+    if key.algorithm() != algorithm {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "expected an ECDSA P-256 host key",
+        ));
+    }
+    Ok((key, generated))
+}
+
+fn load_or_generate_key(path: &Path, algorithm: Algorithm) -> std::io::Result<(PrivateKey, bool)> {
     match std::fs::metadata(path) {
         Ok(metadata) => {
             warn_if_exposed(path, &metadata);
@@ -575,8 +608,8 @@ pub fn load_or_generate_host_key(path: &Path) -> std::io::Result<(PrivateKey, bo
             Ok((key, false))
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519)
-                .map_err(std::io::Error::other)?;
+            let key =
+                PrivateKey::random(&mut rand::rng(), algorithm).map_err(std::io::Error::other)?;
             let text = key
                 .to_openssh(russh::keys::ssh_key::LineEnding::LF)
                 .map_err(std::io::Error::other)?;
