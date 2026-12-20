@@ -1,6 +1,7 @@
 # ADR-0016: Exchange FidoNet mail through an optional BSO mailer
 
-Status: Accepted
+Status: Accepted; automatic processing amends the transport-only default in
+[ADR-0019](0019-binkp-automatic-mail-jobs.md).
 
 ## Context
 

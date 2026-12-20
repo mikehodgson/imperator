@@ -1,9 +1,10 @@
 use std::{net::SocketAddr, time::Duration};
 
 use anyhow::{Context, Result};
-use imp_config::binkp::Settings;
+use imp_config::{SystemConfig, V4Settings};
 use imp_ftn::binkp::Mailer;
 use imp_paths::SysPath;
+use imp_store::Database;
 use tokio::{
     net::TcpListener,
     sync::oneshot,
@@ -24,12 +25,15 @@ impl Listener {
     pub(super) async fn bind(
         address: SocketAddr,
         paths: SysPath,
-        settings: &Settings,
+        control: &SystemConfig,
+        settings: &V4Settings,
+        db: Database,
     ) -> Result<(TcpListener, Mailer, SocketAddr)> {
-        let settings = settings.clone();
-        let mailer = tokio::task::spawn_blocking(move || Mailer::load(paths, &settings))
-            .await?
-            .context("load binkp mailer")?;
+        let (control, settings) = (control.clone(), settings.clone());
+        let mailer =
+            tokio::task::spawn_blocking(move || Mailer::load(paths, &control, &settings, Some(db)))
+                .await?
+                .context("load binkp mailer")?;
         let socket = TcpListener::bind(address)
             .await
             .with_context(|| format!("cannot listen for binkp on {address}"))?;

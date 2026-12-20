@@ -7,14 +7,27 @@ use imp_core::ftn_address::FtnAddress;
 use crate::{Diagnostic, Directive};
 
 /// Site-local mailer configuration.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     /// Address to listen on, if enabled.
     pub listen: Option<SocketAddr>,
     /// Site-relative Squish control file override.
     pub squish: Option<String>,
+    /// Scan before exchanges and toss received mail afterwards.
+    pub auto_toss: bool,
     /// Authorized mailer peers.
     pub peers: Vec<Peer>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            listen: None,
+            squish: None,
+            auto_toss: true,
+            peers: Vec::new(),
+        }
+    }
 }
 
 /// A configured binkp peer.
@@ -64,6 +77,15 @@ pub(crate) fn apply(settings: &mut Settings, directive: &Directive) -> Result<()
         [kind, path] if kind.is_keyword("squish") && !path.text.is_empty() => {
             settings.squish = Some(path.text.clone());
         }
+        [kind, value] if kind.is_keyword("auto-toss") => {
+            settings.auto_toss = if value.is_keyword("on") {
+                true
+            } else if value.is_keyword("off") {
+                false
+            } else {
+                return Err(error("expected Binkp Auto-Toss On or Off"));
+            };
+        }
         [kind, aka, endpoint, password] if kind.is_keyword("peer") => {
             let address: FtnAddress = aka
                 .text
@@ -111,7 +133,7 @@ pub(crate) fn apply(settings: &mut Settings, directive: &Directive) -> Result<()
                 password: password.text.clone(),
             });
         }
-        _ => return Err(error("expected Binkp Listen, Binkp Squish, or Binkp Peer")),
+        _ => return Err(error("expected Binkp Listen, Squish, Auto-Toss, or Peer")),
     }
     Ok(())
 }
