@@ -246,6 +246,22 @@ End System Section
 }
 
 #[test]
+fn star_listener_binds_all_ipv4_addresses() {
+    let settings = parse_text(
+        "System Section\n Listen Telnet *:2323\n Binkp Listen *:24554\nEnd System Section\n",
+    )
+    .unwrap();
+    assert_eq!(
+        settings.v4.listener(Transport::Telnet),
+        Some("0.0.0.0:2323".parse().unwrap())
+    );
+    assert_eq!(
+        settings.v4.binkp.listen,
+        Some("0.0.0.0:24554".parse().unwrap())
+    );
+}
+
+#[test]
 fn reports_invalid_v4_values_at_their_source_location() {
     for (directive, expected) in [
         ("Listen Telnet not-an-address", "invalid listener address"),

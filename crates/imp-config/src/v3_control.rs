@@ -1117,8 +1117,13 @@ fn parse_listener(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(
     let address = if address.is_keyword("off") {
         None
     } else {
+        // `*:port` listens on all IPv4 addresses.
+        let text = match address.text.strip_prefix("*:") {
+            Some(port) => format!("0.0.0.0:{port}"),
+            None => address.text.clone(),
+        };
         Some(
-            SocketAddr::from_str(&address.text)
+            SocketAddr::from_str(&text)
                 .map_err(|_| invalid_value(directive, Some(address), "invalid listener address"))?,
         )
     };
