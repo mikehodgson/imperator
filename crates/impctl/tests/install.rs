@@ -509,6 +509,8 @@ async fn check_stock_menu_commands(daemon: &Daemon, secret: &str) {
         assert!(screen.contains(expected), "{screen}");
     }
 
+    check_account_settings(&mut caller).await;
+
     caller.write_all(b"o\r").await.unwrap();
     let reader = read_until(&mut caller, "Select an option: ").await;
     assert!(reader.contains("Download a QWK packet"), "{reader}");
@@ -538,6 +540,63 @@ async fn check_stock_menu_commands(daemon: &Daemon, secret: &str) {
         (user.dob_year, user.dob_month, user.dob_day),
         (Some(2000), Some(2), Some(29))
     );
+}
+
+async fn check_account_settings(caller: &mut TcpStream) {
+    let select = "Select an option: ";
+    caller.write_all(b"c\r").await.unwrap();
+    let settings = read_until(caller, select).await;
+    assert!(settings.contains("Toggle hotkeys"), "{settings}");
+    for (keys, expected) in [
+        (b"t\r".as_slice(), "Hotkeys on."),
+        (b"t", "Hotkeys off."),
+        (b"e\r", "Message editor: line editor."),
+        (b"e\r", "TTY mode uses the line editor"),
+    ] {
+        caller.write_all(keys).await.unwrap();
+        let screen = read_until(caller, select).await;
+        assert!(screen.contains(expected), "{screen}");
+    }
+
+    caller.write_all(b"v\r").await.unwrap();
+    read_until(caller, "Video [TTY/ANSI/AVATAR]").await;
+    caller.write_all(b"ansi\r").await.unwrap();
+    read_until(caller, select).await;
+    for (preference, expected) in [
+        (None, "MaxEd INS"),
+        (Some("Message editor: line editor."), "Enter message text"),
+        (Some("Message editor: full-screen editor."), "MaxEd INS"),
+    ] {
+        if let Some(preference) = preference {
+            caller.write_all(b"e\r").await.unwrap();
+            let screen = read_until(caller, select).await;
+            assert!(screen.contains(preference), "{screen}");
+        }
+        caller.write_all(b"b\r").await.unwrap();
+        read_until(caller, select).await;
+        caller.write_all(b"m\r").await.unwrap();
+        read_until(caller, select).await;
+        caller.write_all(b"e\r").await.unwrap();
+        read_until(caller, "To (Enter cancels): ").await;
+        caller.write_all(b"All\r").await.unwrap();
+        read_until(caller, "Subject (Enter cancels): ").await;
+        caller.write_all(b"Editor check\r").await.unwrap();
+        read_until(caller, expected).await;
+        if expected == "MaxEd INS" {
+            caller.write_all(b"\x0bq").await.unwrap();
+        } else {
+            caller.write_all(b".\r").await.unwrap();
+            read_until(caller, "Edit command: ").await;
+            caller.write_all(b"a\r").await.unwrap();
+        }
+        read_until(caller, select).await;
+        caller.write_all(b"b\r").await.unwrap();
+        read_until(caller, select).await;
+        caller.write_all(b"c\r").await.unwrap();
+        read_until(caller, select).await;
+    }
+    caller.write_all(b"b\r").await.unwrap();
+    read_until(caller, select).await;
 }
 
 fn check_installed_language(system: &Path) {

@@ -97,6 +97,7 @@ Menu CHANGE
     Chg_Help "" "H Menu detail"
     Chg_Video "" "V Display mode"
     Chg_Editor "" "E Message editor"
+    Chg_Hotkeys "" "T Toggle hotkeys"
     Chg_Ssh_Keys "" "K Manage SSH keys"
     Chg_City "" "L Change location"
     Chg_Userlist "" "A Caller list visibility"

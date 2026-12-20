@@ -376,6 +376,16 @@ pub enum StringId {
     DoorFailed = 0xf0a5,
     /// Ask for one of the built-in or configured transfer protocols.
     FileExternalProtocolPrompt = 0xf0a6,
+    /// Hotkeys are now enabled.
+    SettingHotkeysOn = 0xf0a7,
+    /// Hotkeys are now disabled.
+    SettingHotkeysOff = 0xf0a8,
+    /// The line message editor is now preferred.
+    SettingEditorLine = 0xf0a9,
+    /// The full-screen message editor is now preferred and available.
+    SettingEditorFull = 0xf0aa,
+    /// The full-screen preference was saved but the session is in TTY mode.
+    SettingEditorTty = 0xf0ab,
     /// System log entry for completed file uploads.
     LogFileUpload = 0xf07c,
 }
@@ -421,6 +431,11 @@ impl StringId {
             Self::ScheduledEventClosed => "v4_scheduled_event_closed",
             Self::DoorFailed => "v4_door_failed",
             Self::FileExternalProtocolPrompt => "v4_file_external_protocol_prompt",
+            Self::SettingHotkeysOn => "v4_setting_hotkeys_on",
+            Self::SettingHotkeysOff => "v4_setting_hotkeys_off",
+            Self::SettingEditorLine => "v4_setting_editor_line",
+            Self::SettingEditorFull => "v4_setting_editor_full",
+            Self::SettingEditorTty => "v4_setting_editor_tty",
             Self::WrongPassword => "wrong_pwd",
             Self::PressEnter => "press_enter_s",
             Self::Password => "usr_pwd",

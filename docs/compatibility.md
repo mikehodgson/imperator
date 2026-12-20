@@ -191,7 +191,7 @@ use a localized unavailable handler if selected. A test checks every keyword and
 
 | Keyword | Story | Status | Notes |
 |---|---|---|---|
-| `chg_city`, `chg_password`, `chg_help`, `chg_nulls`, `chg_width`, `chg_length`, `chg_tabs`, `chg_more`, `chg_video`, `chg_editor`, `chg_clear`, `chg_ibm`, `chg_phone`, `chg_realname` (alias `chg_alias`), `chg_hotkeys`, `chg_language`, `chg_userlist`, `chg_protocol`, `chg_fsr`, `chg_archiver`, `chg_rip` | M5-E02-S01 | IMPLEMENTED | `chg_nulls` stores the preference without transmitting NUL padding; `chg_ibm` controls CP437 vs. UTF-8 output |
+| `chg_city`, `chg_password`, `chg_help`, `chg_nulls`, `chg_width`, `chg_length`, `chg_tabs`, `chg_more`, `chg_video`, `chg_editor`, `chg_clear`, `chg_ibm`, `chg_phone`, `chg_realname` (alias `chg_alias`), `chg_hotkeys`, `chg_language`, `chg_userlist`, `chg_protocol`, `chg_fsr`, `chg_archiver`, `chg_rip` | M5-E02-S01 | IMPLEMENTED | `chg_nulls` stores the preference without transmitting NUL padding; `chg_ibm` controls CP437 vs. UTF-8 output; the starter account menu exposes `chg_hotkeys` and `chg_editor`, which confirm the selected setting and explain the editor's TTY fallback |
 | `chg_charset`, `chg_colour`, `chg_ssh_keys` | M5-E02-S01 | IMPLEMENTED | v4 extensions for charset, ANSI depth, and SSH public keys |
 
 ### Edit block

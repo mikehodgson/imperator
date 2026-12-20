@@ -25,6 +25,13 @@ and `B` in the lobby for bulletins.
 RIP clients get a graphical lobby heading and the same access-filtered menu
 options as ANSI and TTY clients.
 
+In **Account settings**, `T` toggles hotkeys. With hotkeys off, press Enter
+after a menu choice. `E` switches between the line and full-screen message
+editors. TTY sessions always use the line editor; the full-screen preference
+takes effect in ANSI or AVATAR mode. If an existing installation's
+`menus.ctl` doesn't expose hotkeys, add `Chg_Hotkeys "" "T Toggle hotkeys"`
+to `Menu CHANGE` (or choose another unused key).
+
 The starter areas are `GENERAL` for local discussion, `SYSOP` for private
 comments to the operator, and `UPLOADS` under `File\Uploads`. The message and
 file desks offer reading, posting, browsing, and transfers using the installed
