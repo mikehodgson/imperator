@@ -160,11 +160,33 @@ impl<'a> Tosser<'a> {
     /// Run this on a mail-job worker, not a session runtime thread. The caller or
     /// mailer manages file claiming and removal; this function never mutates the inbox.
     pub async fn toss_inbound(&self, paths: &SysPath, archivers: &ArchiverDefinitions) -> Report {
+        self.toss_inboxes(paths, archivers, &self.config.inbound, false)
+            .await
+    }
+
+    pub(crate) async fn toss_mailer_inbox(
+        &self,
+        paths: &SysPath,
+        archivers: &ArchiverDefinitions,
+        inbox: &Inbound,
+    ) -> Report {
+        self.toss_inboxes(paths, archivers, std::slice::from_ref(inbox), true)
+            .await
+    }
+
+    async fn toss_inboxes(
+        &self,
+        paths: &SysPath,
+        archivers: &ArchiverDefinitions,
+        inboxes: &[Inbound],
+        consume: bool,
+    ) -> Report {
         let mut report = Report::default();
-        for inbound in &self.config.inbound {
+        for inbound in inboxes {
             match files(paths, inbound) {
                 Ok(files) => {
                     for (path, bundled) in files {
+                        let failures_before = report.failures.len();
                         match read_bounded(&path) {
                             Ok(bytes) if bundled => {
                                 match bundle::unpack(&bytes, archivers, paths).await {
@@ -184,6 +206,12 @@ impl<'a> Tosser<'a> {
                                 report.record(&path, None, self.toss(&bytes, inbound.no_echo));
                             }
                             Err(error) => report.record(&path, None, Err(error)),
+                        }
+                        if consume
+                            && failures_before == report.failures.len()
+                            && let Err(error) = std::fs::remove_file(&path)
+                        {
+                            report.record(&path, None, Err(error.into()));
                         }
                     }
                 }

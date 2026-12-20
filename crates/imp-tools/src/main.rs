@@ -68,7 +68,7 @@ fn main() -> Result<()> {
                 tracing::warn!(%diagnostic, "binkp configuration diagnostic");
             }
             let paths = system_resolver(&config, Some(&settings))?;
-            let mailer = Mailer::load(paths, &settings.v4.binkp)?;
+            let mailer = Mailer::load(paths, &config, &settings.v4, None)?;
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?

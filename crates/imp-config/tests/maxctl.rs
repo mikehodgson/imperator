@@ -268,6 +268,10 @@ fn reports_invalid_v4_values_at_their_source_location() {
         ("Nodes 0", "Nodes must be greater than zero"),
         ("Ban Deny 192.0.2.0/99", "invalid CIDR prefix length"),
         ("Charset Default KOI8-R", "unsupported Charset Default"),
+        (
+            "Binkp Auto-Toss maybe",
+            "expected Binkp Auto-Toss On or Off",
+        ),
     ] {
         let error = parse_text(&format!(
             "System Section\n {directive}\nEnd System Section\n"

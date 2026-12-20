@@ -135,17 +135,18 @@ impl Daemon {
             .with_context(|| format!("cannot use {} as the system directory", system.display()))?;
         let event_root = resolver.resolve(".")?;
         let v4 = &settings.v4;
-        let mailer = match v4.binkp.listen.filter(|_| !local) {
-            Some(address) => {
-                Some(binkp::Listener::bind(address, resolver.clone(), &v4.binkp).await?)
-            }
-            None => None,
-        };
-
         let database_path = resolver
             .resolve(&v4.database_path)
             .with_context(|| format!("invalid Path Database {:?}", v4.database_path))?;
         let database = open_database(database_path).await?;
+        let mailer = if let Some(address) = v4.binkp.listen.filter(|_| !local) {
+            Some(
+                binkp::Listener::bind(address, resolver.clone(), &config, v4, database.clone())
+                    .await?,
+            )
+        } else {
+            None
+        };
         let system_root = config.entry.parent().unwrap_or(&config.entry);
         #[cfg(unix)]
         let admin_endpoint =

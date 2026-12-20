@@ -13,6 +13,11 @@ use std::{
 use imp_core::ftn_address::FtnAddress;
 use imp_ftn::bso::{AfterSend, Destination, Flavour, FlowEntry};
 use imp_paths::SysPath;
+use imp_store::{
+    Database,
+    ftn::{self, ExportKind},
+    messages::{self, MessageData},
+};
 use impd::Daemon;
 use tokio::{net::TcpStream, process::Command, time::timeout};
 
@@ -85,6 +90,78 @@ impl Site {
             .arg(self.path()))
         .await
     }
+
+    fn configure_mail(&self, local: &str, peer: &str) {
+        let control = self.path().join("max.ctl");
+        let mut text = fs::read_to_string(&control).unwrap();
+        text.push_str("MsgArea discussion\n Style EchoMail\n Tag TEST\nEnd MsgArea\n");
+        fs::write(control, text).unwrap();
+        fs::write(
+            self.path().join("mail.cfg"),
+            format!("Address {local}\nOutbound out\nNetFile in\nEchoArea TEST echo {peer}\nNetArea NETMAIL netmail\nSend Direct NoArc {peer}\n"),
+        ).unwrap();
+    }
+
+    fn db(&self) -> Database {
+        Database::open(self.path().join("mail.db")).unwrap()
+    }
+
+    fn post_mail(&self, local: &str, peer: &str) {
+        self.db()
+            .write(|tx| {
+                for (area, tag, kind, dest) in [
+                    ("discussion", "TEST", ExportKind::Echo, None),
+                    (
+                        "NETMAIL",
+                        "NETMAIL",
+                        ExportKind::Netmail,
+                        Some(peer.parse().unwrap()),
+                    ),
+                ] {
+                    let area = messages::ensure_area(tx, area)?;
+                    let message = messages::append(
+                        tx,
+                        area,
+                        &MessageData {
+                            from_name: "Sysop".into(),
+                            to_name: "All".into(),
+                            subject: format!("From {local}"),
+                            body: "Test mail".into(),
+                            orig: Some(local.parse().unwrap()),
+                            dest,
+                            ..MessageData::default()
+                        },
+                    )?;
+                    ftn::queue_local_export(tx, message.id, tag, kind)?;
+                }
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    fn received_mail(db: &Database, peer: &str) -> bool {
+        db.read(|conn| {
+            for area in ["discussion", "NETMAIL"] {
+                let area = messages::area_by_tag(conn, area)?.unwrap();
+                if messages::by_uid(conn, area.id, 2)?
+                    .is_none_or(|message| message.data.subject != format!("From {peer}"))
+                {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        })
+        .unwrap()
+    }
+
+    async fn toss(&self, direction: &str) {
+        assert_ok(
+            &run(Command::new(CLI)
+                .args(["maxtoss", direction, "--squish", "mail.cfg", "--system"])
+                .arg(self.path()))
+            .await,
+        );
+    }
 }
 
 async fn run(command: &mut Command) -> Output {
@@ -107,16 +184,22 @@ fn assert_ok(output: &Output) {
 async fn daemon_poll_and_pickup_consume_only_acknowledged_spool_entries() {
     let receiver = Site::new(
         B,
-        &format!("Binkp Listen 127.0.0.1:0\nBinkp Peer {A} - {SECRET}"),
+        &format!("Binkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - {SECRET}"),
     );
     let daemon = Daemon::start(receiver.path()).await.unwrap();
     let endpoint = daemon.binkp_address().unwrap();
-    let wrong = Site::new(A, &format!("Binkp Peer {B} {endpoint} Wrong"));
+    let wrong = Site::new(
+        A,
+        &format!("Binkp Auto-Toss Off\nBinkp Peer {B} {endpoint} Wrong"),
+    );
     let queued = wrong.packet(B, Flavour::Normal, 32);
     assert!(!wrong.poll(B).await.status.success());
     assert!(queued.exists() && receiver.received().is_empty());
 
-    let sender = Site::new(A, &format!("Binkp Peer {B} {endpoint} {SECRET}"));
+    let sender = Site::new(
+        A,
+        &format!("Binkp Auto-Toss Off\nBinkp Peer {B} {endpoint} {SECRET}"),
+    );
     let loose = sender.packet(B, Flavour::Crash, 17);
     let retained = sender.packet(B, Flavour::Hold, 23);
     let pickup = receiver.packet(A, Flavour::Hold, 31);
@@ -157,6 +240,7 @@ async fn daemon_poll_and_pickup_consume_only_acknowledged_spool_entries() {
     assert_eq!(fs::read_to_string(flow).unwrap().trim(), "^collision.bin");
     assert!(!loose.exists() && !pickup.exists() && !sender.path().join("echo.mo0").exists());
     assert!(retained.exists() && sender.path().join("collision.bin").exists());
+    assert!(!sender.path().join("mail.db").exists());
     assert_eq!(
         fs::read(sender.path().join("keep me.bin")).unwrap(),
         b"keep"
@@ -169,6 +253,75 @@ async fn daemon_poll_and_pickup_consume_only_acknowledged_spool_entries() {
     );
     daemon.shutdown("done", Duration::ZERO).await;
     assert!(TcpStream::connect(endpoint).await.is_err());
+}
+
+#[tokio::test]
+async fn default_mail_passes_exchange_posted_mail_and_retain_failed_inputs() {
+    let receiver = Site::new(
+        B,
+        &format!("Binkp Squish mail.cfg\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - {SECRET}"),
+    );
+    receiver.configure_mail(B, A);
+    receiver.post_mail(B, A);
+    fs::write(receiver.path().join("in/broken.pkt"), b"broken packet").unwrap();
+    let daemon = Daemon::start(receiver.path()).await.unwrap();
+    let endpoint = daemon.binkp_address().unwrap();
+    let sender = Site::new(
+        A,
+        &format!("Binkp Squish mail.cfg\nBinkp Peer {B} {endpoint} {SECRET}"),
+    );
+    sender.configure_mail(A, B);
+    sender.post_mail(A, B);
+
+    assert_ok(&sender.poll(B).await);
+    assert!(Site::received_mail(&sender.db(), B));
+    assert_eq!(sender.received(), Vec::<Vec<u8>>::new());
+    let db = receiver.db();
+    timeout(Duration::from_secs(5), async {
+        while !Site::received_mail(&db, A)
+            || fs::read_dir(receiver.path().join("in")).unwrap().count() != 1
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(receiver.received(), [b"broken packet".to_vec()]);
+    daemon.shutdown("done", Duration::ZERO).await;
+}
+
+#[tokio::test]
+async fn disabling_mail_passes_leaves_processing_to_maxtoss() {
+    let receiver = Site::new(
+        B,
+        &format!(
+            "Binkp Auto-Toss Off\nBinkp Squish mail.cfg\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - {SECRET}"
+        ),
+    );
+    receiver.configure_mail(B, A);
+    receiver.post_mail(B, A);
+    let daemon = Daemon::start(receiver.path()).await.unwrap();
+    let endpoint = daemon.binkp_address().unwrap();
+    let sender = Site::new(
+        A,
+        &format!("Binkp Auto-Toss Off\nBinkp Squish mail.cfg\nBinkp Peer {B} {endpoint} {SECRET}"),
+    );
+    sender.configure_mail(A, B);
+    sender.post_mail(A, B);
+
+    assert_ok(&sender.poll(B).await);
+    assert!(sender.received().is_empty() && receiver.received().is_empty());
+    sender.toss("out").await;
+    receiver.toss("out").await;
+    assert_ok(&sender.poll(B).await);
+    assert!(!sender.received().is_empty() && !receiver.received().is_empty());
+    assert!(!Site::received_mail(&sender.db(), B));
+    assert!(!Site::received_mail(&receiver.db(), A));
+    sender.toss("in").await;
+    receiver.toss("in").await;
+    assert!(Site::received_mail(&sender.db(), B));
+    assert!(Site::received_mail(&receiver.db(), A));
+    daemon.shutdown("done", Duration::ZERO).await;
 }
 
 #[cfg(target_os = "linux")]
@@ -200,7 +353,7 @@ fn binkd() -> Command {
 async fn binkd_interoperability() {
     let v4 = Site::new(
         A,
-        &format!("Binkp Listen 127.0.0.1:0\nBinkp Peer {B} - {SECRET}"),
+        &format!("Binkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {B} - {SECRET}"),
     );
     let independent = Site::new(B, "");
     let daemon = Daemon::start(v4.path()).await.unwrap();
@@ -216,7 +369,10 @@ async fn binkd_interoperability() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = listener.local_addr().unwrap();
     drop(listener);
-    let caller = Site::new(A, &format!("Binkp Peer {B} {endpoint} {SECRET}"));
+    let caller = Site::new(
+        A,
+        &format!("Binkp Auto-Toss Off\nBinkp Peer {B} {endpoint} {SECRET}"),
+    );
     let independent = Site::new(B, "");
     let config = peer_config(&independent, endpoint);
     let mut server = binkd()

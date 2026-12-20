@@ -22,6 +22,7 @@ System Section
 
     % Optional binkp listener and peer (requires squish.cfg).
     % Binkp Listen 127.0.0.1:24554
+    % Binkp Auto-Toss Off
     % Binkp Peer 2:244/1@fidonet mail.example.net:24554 replace-with-session-secret
 
     % v4 paths and node/session defaults.
