@@ -5000,7 +5000,7 @@ async fn change_menu_persists_caller_preferences() {
         ('f', "Tabs", None, "Saved."),
         ('g', "More", None, "Saved."),
         ('h', "Video", Some(("Video [", "ANSI")), "Saved."),
-        ('i', "Editor", None, "Saved."),
+        ('i', "Editor", None, "Message editor: line editor."),
         ('j', "Clear", None, "Saved."),
         ('k', "IBM", None, "Saved."),
         ('l', "Phone", Some(("Voice phone", "555-0100")), "Saved."),
@@ -5045,7 +5045,7 @@ async fn change_menu_persists_caller_preferences() {
     client.write_all(b"x\r").await.unwrap();
     read_until(&mut client, "RIP was not detected").await;
     client.write_all(b"w\r").await.unwrap();
-    read_until(&mut client, "Stored.").await;
+    read_until(&mut client, "Hotkeys on.").await;
     client.write_all(b"z").await.unwrap();
     read_until(&mut client, "Goodbye!").await;
     verify_preferences(&daemon, id).await;

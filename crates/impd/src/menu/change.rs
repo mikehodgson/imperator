@@ -10,7 +10,7 @@ use imp_store::{
     ssh_keys,
     users::{self, User},
 };
-use imp_term::Echo;
+use imp_term::{Echo, VideoMode};
 use jiff::ZonedDateTime;
 use russh::keys::{HashAlg, PublicKey};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -186,7 +186,7 @@ impl Choices {
                 if command == MenuCommand::ChgLanguage {
                     io.language = user.settings.language;
                 }
-                saved(displays, io).await
+                confirm_change(displays, io, user, command).await
             }
             Err(imp_store::Error::Conflict { .. }) => {
                 rejected(displays, io, "name or alias is already in use").await
@@ -219,6 +219,42 @@ impl Choices {
             format!("{label} [{}]", choices.join("/"))
         }
     }
+}
+
+async fn confirm_change<R, W>(
+    displays: &LoginDisplays,
+    io: &mut LoginIo<R, W>,
+    user: &User,
+    command: MenuCommand,
+) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    let (id, fallback): (_, &[u8]) = match command {
+        MenuCommand::ChgHotkeys if user.flags.hotkeys => (
+            StringId::SettingHotkeysOn,
+            b"\r\nHotkeys on. Menu choices no longer need Enter.\r\n",
+        ),
+        MenuCommand::ChgHotkeys => (
+            StringId::SettingHotkeysOff,
+            b"\r\nHotkeys off. Press Enter after a menu choice.\r\n",
+        ),
+        MenuCommand::ChgEditor if user.flags.line_editor => (
+            StringId::SettingEditorLine,
+            b"\r\nMessage editor: line editor.\r\n",
+        ),
+        MenuCommand::ChgEditor if io.caps.video_mode() == VideoMode::Tty => (
+            StringId::SettingEditorTty,
+            b"\r\nFull-screen editor preference saved. TTY mode uses the line editor; choose ANSI or AVATAR under Display mode to use the full-screen editor.\r\n",
+        ),
+        MenuCommand::ChgEditor => (
+            StringId::SettingEditorFull,
+            b"\r\nMessage editor: full-screen editor.\r\n",
+        ),
+        _ => return saved(displays, io).await,
+    };
+    io.prompt(displays, id, &[], fallback).await
 }
 
 fn prompt_for(command: MenuCommand) -> Option<&'static str> {
