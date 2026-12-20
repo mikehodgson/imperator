@@ -392,7 +392,8 @@ Binkp Peer 2:244/1@fidonet mail.example.net:24554 replace-with-a-unique-session-
 
 `Binkp Listen <address:port|off>` defaults to off; `*:port` listens on all IPv4 addresses. `Binkp Peer` is repeatable;
 give each peer its full address and a separate, case-sensitive session
-password. Use `-` for the endpoint if the peer only calls you. Use `Binkp
+password. Use `-` for the endpoint if the peer only calls you. Use `-` for
+the password to make the peer unsecured (see below). Use `Binkp
 Squish <path>` to override `squish.cfg`. The mailer uses the Squish `Address`
 and `Outbound` entries and delivers to the first unrestricted `NetFile`
 directory. Use a dedicated, trusted inbound directory, and protect the
@@ -425,8 +426,18 @@ file and 256 MiB inbound per call. An inbound filename collision never
 overwrites existing mail. If the collision persists on retry, inspect and
 rotate the retained file before trying again.
 
-CRAM-MD5 is required, not plaintext password authentication. It does not
+CRAM-MD5 is required for peers with a session password; plaintext password
+authentication is never used. It does not
 encrypt the exchange or authenticate the listener to the polling client.
+
+A peer configured with a `-` password is unsecured. Imperator sends
+`M_PWD -` when calling it and accepts `OK non-secure`. When it calls in,
+Imperator accepts `M_PWD -` only if the caller presents that peer's address,
+and answers `OK non-secure`. Anyone who can reach the listener can then
+claim that address and collect its queued mail, so use unsecured peers only
+on trusted networks. Rely on the Squish packet `Password` to protect inbound
+packets. Secured and unsecured settings must match on both sides: a secured
+peer never accepts a non-secure session.
 Use a trusted/private connection or tunnel, or use an external BSO mailer
 if you need additional binkp features. See the
 [wire and spool reference](v3-reference/binkp.md).

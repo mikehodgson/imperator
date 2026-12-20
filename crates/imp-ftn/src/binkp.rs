@@ -257,10 +257,12 @@ impl Mailer {
                 return Err(error);
             }
         };
+        let secure = peer.password().is_some();
         if pickup {
-            timeout(wire::IDLE, command(&mut output, wire::OK, "secure")).await??;
+            let status = if secure { "secure" } else { "non-secure" };
+            timeout(wire::IDLE, command(&mut output, wire::OK, status)).await??;
         }
-        tracing::info!(%remote, address = %peer.address, pickup, "binkp exchange started");
+        tracing::info!(%remote, address = %peer.address, pickup, secure, "binkp exchange started");
         *started = true;
         let result =
             transfer::exchange(reader, input, &mut output, queue, &self.0.inbound, multiple).await;
@@ -330,20 +332,8 @@ impl Mailer {
                     }
                 }
                 Frame::Command(wire::PWD, bytes) if nonce.is_some() && !advertised.is_empty() => {
-                    let digest = wire::text(&bytes)?
-                        .strip_prefix(CRAM)
-                        .and_then(|value| hex::decode(value).ok())
-                        .filter(|digest| digest.len() == 16)
-                        .ok_or(Error::Authentication)?;
                     let nonce = nonce.ok_or(Error::Authentication)?;
-                    let mut matching = self.0.peers.iter().filter(|peer| {
-                        advertised.iter().any(|aka| aka.matches_aka(&peer.address))
-                            && cram(peer, &nonce).is_ok_and(|mac| mac.verify_slice(&digest).is_ok())
-                    });
-                    let peer = matching.next().ok_or(Error::Authentication)?;
-                    if matching.next().is_some() {
-                        return Err(Error::Authentication);
-                    }
+                    let peer = self.authenticate(wire::text(&bytes)?, &advertised, &nonce)?;
                     return Ok((peer, multiple));
                 }
                 Frame::Command(opcode @ (wire::ERR | wire::BSY), _) => {
@@ -352,17 +342,26 @@ impl Mailer {
                 Frame::Command(opcode, _) if opcode > wire::SKIP => {}
                 _ => return Err(Error::Protocol("unexpected handshake frame")),
             }
-            if let (Some(peer), Some(challenge)) = (caller, &challenge)
+            if let Some(peer) = caller
                 && !advertised.is_empty()
+                && (peer.password().is_none() || challenge.is_some())
             {
                 if !advertised.iter().any(|aka| aka.matches_aka(&peer.address)) {
                     return Err(Error::Authentication);
                 }
-                let digest = hex::encode(cram(peer, challenge)?.finalize().into_bytes());
-                command(output, wire::PWD, &format!("{CRAM}{digest}")).await?;
+                let secure = if let (Some(password), Some(challenge)) =
+                    (peer.password(), &challenge)
+                {
+                    let digest = hex::encode(cram(password, challenge)?.finalize().into_bytes());
+                    command(output, wire::PWD, &format!("{CRAM}{digest}")).await?;
+                    true
+                } else {
+                    command(output, wire::PWD, "-").await?;
+                    false
+                };
                 loop {
                     match reader.next(input).await? {
-                        Frame::Command(wire::OK, value) if value != b"non-secure" => {
+                        Frame::Command(wire::OK, value) if !secure || value != b"non-secure" => {
                             return Ok((peer, multiple));
                         }
                         Frame::Command(wire::NUL, _) => {}
@@ -373,6 +372,45 @@ impl Mailer {
                     }
                 }
             }
+        }
+    }
+
+    /// Matches a caller's `PWD` against exactly one configured peer.
+    fn authenticate(
+        &self,
+        value: &str,
+        advertised: &[FtnAddress],
+        nonce: &[u8],
+    ) -> Result<&Peer, Error> {
+        // `-` is the binkp "no password" value; only unsecured peers may use it.
+        let digest = if value == "-" {
+            None
+        } else {
+            Some(
+                value
+                    .strip_prefix(CRAM)
+                    .and_then(|value| hex::decode(value).ok())
+                    .filter(|digest| digest.len() == 16)
+                    .ok_or(Error::Authentication)?,
+            )
+        };
+        let matching: Vec<&Peer> =
+            self.0
+                .peers
+                .iter()
+                .filter(|peer| {
+                    advertised.iter().any(|aka| aka.matches_aka(&peer.address))
+                        && match (peer.password(), &digest) {
+                            (None, None) => true,
+                            (Some(password), Some(digest)) => cram(password, nonce)
+                                .is_ok_and(|mac| mac.verify_slice(digest).is_ok()),
+                            _ => false,
+                        }
+                })
+                .collect();
+        match matching.as_slice() {
+            [peer] => Ok(peer),
+            _ => Err(Error::Authentication),
         }
     }
 }
@@ -386,8 +424,8 @@ fn addresses(config: &SquishConfig) -> String {
         .join(" ")
 }
 
-fn cram(peer: &Peer, nonce: &[u8]) -> Result<Hmac<Md5>, Error> {
-    let mut mac = Hmac::<Md5>::new_from_slice(peer.password().as_bytes())
+fn cram(password: &str, nonce: &[u8]) -> Result<Hmac<Md5>, Error> {
+    let mut mac = Hmac::<Md5>::new_from_slice(password.as_bytes())
         .map_err(|_| Error::Config("invalid CRAM-MD5 key"))?;
     mac.update(nonce);
     Ok(mac)
