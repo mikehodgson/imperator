@@ -130,7 +130,8 @@ in effect.
 | `Charset Default <CP437\|CP850\|Latin-1\|UTF-8>` | `CP437` | Default charset for legacy/display text. |
 
 Listener addresses use standard socket syntax: IPv4 `127.0.0.1:2323` or IPv6
-`[::1]:2323`. `off` disables an individual transport. SSH remains disabled
+`[::1]:2323`. `*:port` (for example `*:23`) listens on all IPv4 addresses, the
+same as `0.0.0.0:port`; use `[::]:port` for IPv6. `off` disables an individual transport. SSH remains disabled
 when loading a v3 file with no v4 keywords, so migration does not unexpectedly
 expose a new network service.
 
@@ -388,7 +389,7 @@ Binkp Listen 127.0.0.1:24554
 Binkp Peer 2:244/1@fidonet mail.example.net:24554 replace-with-a-unique-session-secret
 ```
 
-`Binkp Listen <address:port|off>` defaults to off. `Binkp Peer` is repeatable;
+`Binkp Listen <address:port|off>` defaults to off; `*:port` listens on all IPv4 addresses. `Binkp Peer` is repeatable;
 give each peer its full address and a separate, case-sensitive session
 password. Use `-` for the endpoint if the peer only calls you. Use `Binkp
 Squish <path>` to override `squish.cfg`. The mailer uses the Squish `Address`
