@@ -149,6 +149,19 @@ fn diagnoses_unknown_menu_commands_at_the_verb_after_modifiers() {
 }
 
 #[test]
+fn accepts_binkp_system_directives_without_diagnostics() {
+    let temp = tempfile::tempdir().unwrap();
+    let entry = temp.path().join("max.ctl");
+    fs::write(
+        &entry,
+        "System Section\n Binkp Listen *:24554\n Binkp Peer 2:244/1 mail.example.net:24554 secret\nEnd System Section\n",
+    )
+    .unwrap();
+    let (_, notes) = SystemConfig::load(&entry).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
 fn shipped_system_snapshot() {
     let (config, diagnostics) = SystemConfig::load(fixture_root().join("max.ctl")).unwrap();
     let mut snapshot = String::new();

@@ -324,6 +324,51 @@ async fn disabling_mail_passes_leaves_processing_to_imptoss() {
     daemon.shutdown("done", Duration::ZERO).await;
 }
 
+#[tokio::test]
+async fn unsecured_peers_exchange_only_with_matching_unsecured_configuration() {
+    let receiver = Site::new(
+        B,
+        &format!("Binkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - -"),
+    );
+    let daemon = Daemon::start(receiver.path()).await.unwrap();
+    let endpoint = daemon.binkp_address().unwrap();
+
+    let secured = Site::new(
+        A,
+        &format!("Binkp Auto-Toss Off\nBinkp Peer {B} {endpoint} {SECRET}"),
+    );
+    let refused = secured.packet(B, Flavour::Normal, 41);
+    assert!(!secured.poll(B).await.status.success());
+    assert!(refused.exists() && receiver.received().is_empty());
+
+    let sender = Site::new(
+        A,
+        &format!("Binkp Auto-Toss Off\nBinkp Peer {B} {endpoint} -"),
+    );
+    let outgoing = sender.packet(B, Flavour::Normal, 43);
+    let pickup = receiver.packet(A, Flavour::Hold, 47);
+    let (sent, picked) = (fs::read(&outgoing).unwrap(), fs::read(&pickup).unwrap());
+    assert_ok(&sender.poll(B).await);
+    assert!(receiver.received().contains(&sent));
+    assert_eq!(sender.received(), [picked]);
+    daemon.shutdown("done", Duration::ZERO).await;
+
+    let receiver = Site::new(
+        B,
+        &format!("Binkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - {SECRET}"),
+    );
+    let daemon = Daemon::start(receiver.path()).await.unwrap();
+    let endpoint = daemon.binkp_address().unwrap();
+    let unsecured = Site::new(
+        A,
+        &format!("Binkp Auto-Toss Off\nBinkp Peer {B} {endpoint} -"),
+    );
+    let refused = unsecured.packet(B, Flavour::Normal, 53);
+    assert!(!unsecured.poll(B).await.status.success());
+    assert!(refused.exists() && receiver.received().is_empty());
+    daemon.shutdown("done", Duration::ZERO).await;
+}
+
 #[cfg(target_os = "linux")]
 fn peer_config(site: &Site, endpoint: SocketAddr) -> PathBuf {
     let cfg = site.path().join("binkd.cfg");

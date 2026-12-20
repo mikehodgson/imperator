@@ -37,7 +37,7 @@ pub struct Peer {
     pub address: FtnAddress,
     /// Host and port for outgoing polls (absent for pickup-only peers).
     pub endpoint: Option<String>,
-    password: String,
+    password: Option<String>,
 }
 
 impl fmt::Debug for Peer {
@@ -51,8 +51,9 @@ impl fmt::Debug for Peer {
 
 impl Peer {
     /// Case-sensitive session password, independent of the FTN packet password.
-    pub fn password(&self) -> &str {
-        &self.password
+    /// `None` for an unsecured peer configured with `-`.
+    pub fn password(&self) -> Option<&str> {
+        self.password.as_deref()
     }
 }
 
@@ -119,18 +120,21 @@ pub(crate) fn apply(settings: &mut Settings, directive: &Directive) -> Result<()
                 }
                 Some(endpoint.text.clone())
             };
-            if password.text == "-"
-                || !(1..=128).contains(&password.text.len())
+            let password = if password.text == "-" {
+                None
+            } else if !(1..=128).contains(&password.text.len())
                 || !password.text.bytes().all(|byte| byte.is_ascii_graphic())
             {
                 return Err(error(
-                    "Binkp Peer requires a nonempty printable session password",
+                    "Binkp Peer requires a printable session password or -",
                 ));
-            }
+            } else {
+                Some(password.text.clone())
+            };
             settings.peers.push(Peer {
                 address,
                 endpoint,
-                password: password.text.clone(),
+                password,
             });
         }
         _ => return Err(error("expected Binkp Listen, Squish, Auto-Toss, or Peer")),
