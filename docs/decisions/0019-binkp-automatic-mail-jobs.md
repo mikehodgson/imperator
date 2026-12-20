@@ -15,7 +15,7 @@ locking and opening that peer's BSO queue. After the connection and queue
 are closed, toss complete files in the mailer's configured inbox on a
 mail-job worker. Remove successfully processed inputs from this dedicated
 inbox to free their names for later calls. Retain failures for retry, and
-leave unrelated files alone. Standalone `maxtoss in` still retains inputs.
+leave unrelated files alone. Standalone `imptoss in` still retains inputs.
 
 `Binkp Auto-Toss Off` restores transport-only operation without changing
 the wire protocol or the scheduler. Polling still requires an explicit

@@ -157,7 +157,7 @@ impl Site {
     async fn toss(&self, direction: &str) {
         assert_ok(
             &run(Command::new(CLI)
-                .args(["maxtoss", direction, "--squish", "mail.cfg", "--system"])
+                .args(["imptoss", direction, "--squish", "mail.cfg", "--system"])
                 .arg(self.path()))
             .await,
         );
@@ -291,7 +291,7 @@ async fn default_mail_passes_exchange_posted_mail_and_retain_failed_inputs() {
 }
 
 #[tokio::test]
-async fn disabling_mail_passes_leaves_processing_to_maxtoss() {
+async fn disabling_mail_passes_leaves_processing_to_imptoss() {
     let receiver = Site::new(
         B,
         &format!(
