@@ -114,6 +114,7 @@ in effect.
 | `Listen RLogin <address:port>` | off | RLogin listener; use `off` to disable. |
 | `Listen SSH <address:port>` | off | SSH listener; use `off` to disable. An enabled SSH listener requires `SSH HostKey`. |
 | `SSH HostKey <path>` | unset | Host-key path, relative to the system directory. If the file is missing, `impd` generates an Ed25519 key there on first run (owner-only permissions on Unix). An existing OpenSSH-format key of any supported type (Ed25519, ECDSA, RSA) is used as is. |
+| `SSH ECDSAHostKey <path>` | unset | Additional ECDSA P-256 host key for clients such as SyncTERM 1.9. A missing file is generated with the same permissions as the primary host key. This does not replace `SSH HostKey`. |
 | `SSH Guest <name>` | unset | Reserves one SSH username, such as `new`, for guest access with no password or any password. It always opens the normal BBS sign-in; it never grants access to a BBS account with that name. `impctl init` sets `SSH Guest new` when SSH is enabled. |
 | `SSH AutoLogin [on\|off]` | on | Allows a successfully authenticated SSH account to bypass the BBS login prompt. A bare directive means on. |
 | `RLogin AutoLogin [on\|off]` | off | Trusts the unauthenticated RLogin server-user field to sign in as an existing account. Enable only on a listener reachable through a trusted gateway. Otherwise the field is editable at the name prompt. |

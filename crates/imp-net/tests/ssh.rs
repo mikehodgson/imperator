@@ -82,6 +82,36 @@ async fn read_some(channel: &mut russh::Channel<client::Msg>) -> Vec<u8> {
 }
 
 #[tokio::test]
+async fn setup_reports_host_key_negotiation_failure() {
+    let (address, server) = serve(SshServer::new(host_key(), Arc::new(AllowGuests))).await;
+    let config = client::Config {
+        preferred: russh::Preferred {
+            key: vec![Algorithm::Ecdsa {
+                curve: russh::keys::ssh_key::EcdsaCurve::NistP256,
+            }]
+            .into(),
+            ..russh::Preferred::DEFAULT
+        },
+        ..client::Config::default()
+    };
+    assert!(
+        client::connect(Arc::new(config), address, Client)
+            .await
+            .is_err()
+    );
+    let error = server.await.unwrap().err().unwrap();
+    assert!(
+        matches!(
+            error
+                .get_ref()
+                .and_then(|source| source.downcast_ref::<russh::Error>()),
+            Some(russh::Error::NoCommonAlgo { .. })
+        ),
+        "{error}"
+    );
+}
+
+#[tokio::test]
 async fn guest_shell_with_pty() {
     let (address, server) = serve(SshServer::new(host_key(), Arc::new(AllowGuests))).await;
     let mut client = client::connect(Arc::new(client::Config::default()), address, Client)
