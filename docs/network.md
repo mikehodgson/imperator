@@ -209,6 +209,8 @@ itself) and defaults to `data` in the current directory. On start `impd`:
 on Unix, Ctrl-Break on Windows) starts a shutdown: sessions are warned and
 get `--grace` seconds (default 30) to finish. Logging goes to standard
 error; set `MAX_LOG` (for example `MAX_LOG=debug`) to change the level.
+To also keep a diagnostic file, add `Debug Log <path> [filter]` to
+`max.ctl` (see [Configuration](configuration.md#v4-additions-to-maxctl)).
 
 Alternatively, run `impd --local --system <dir>` from an interactive
 ANSI/UTF-8 terminal with the regular daemon stopped. This starts one

@@ -327,7 +327,9 @@ impl Server {
                     _ = shutdown.wait() => break,
                 };
                 match accepted {
-                    Ok((stream, peer)) => server.admit(transport, stream, peer),
+                    Ok((stream, peer)) => {
+                        server.admit(transport, stream, crate::listen::canonical(peer));
+                    }
                     Err(error) => {
                         tracing::warn!(?transport, %error, "accept failed");
                         tokio::time::sleep(Duration::from_millis(100)).await;

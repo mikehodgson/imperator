@@ -247,6 +247,22 @@ pub struct V4Settings {
     pub binkp: crate::binkp::Settings,
     /// Optional echo subscription manager.
     pub areafix: crate::areafix::Settings,
+    /// Optional diagnostic log file.
+    pub debug_log: Option<DebugLog>,
+}
+
+/// `Debug Log <path> [filter]`: a diagnostic trace file written alongside the console log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebugLog {
+    /// Path relative to the system directory.
+    pub path: String,
+    /// `tracing` filter directives, such as `info,imp_ftn=trace`.
+    pub filter: String,
+}
+
+impl DebugLog {
+    /// Debug events from every Imperator crate, `info` from dependencies.
+    pub const DEFAULT_FILTER: &str = "info,imp=debug";
 }
 
 impl Default for V4Settings {
@@ -280,6 +296,7 @@ impl Default for V4Settings {
             doors: Vec::new(),
             binkp: crate::binkp::Settings::default(),
             areafix: crate::areafix::Settings::default(),
+            debug_log: None,
         }
     }
 }
@@ -931,7 +948,7 @@ fn validate_file_date(directive: &crate::Directive, arguments: &[Token]) -> Resu
 fn is_v4_root(directive: &crate::Directive) -> bool {
     match directive.keyword.text.to_ascii_lowercase().as_str() {
         "listen" | "nodes" | "admin" | "door" | "binkp" | "areafix" => true,
-        "ssh" | "rlogin" | "idle" | "ban" | "charset" | "event" => {
+        "ssh" | "rlogin" | "idle" | "ban" | "charset" | "event" | "debug" => {
             directive.arguments.first().is_some_and(|token| {
                 match directive.keyword.text.to_ascii_lowercase().as_str() {
                     "ssh" => matches!(
@@ -946,6 +963,7 @@ fn is_v4_root(directive: &crate::Directive) -> bool {
                     ),
                     "charset" => token.is_keyword("default"),
                     "event" => token.is_keyword("action"),
+                    "debug" => token.is_keyword("log"),
                     _ => false,
                 }
             })
@@ -986,6 +1004,7 @@ fn parse_v4(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Dia
         "door" => crate::doors::apply(&mut v4.doors, directive),
         "binkp" => crate::binkp::apply(&mut v4.binkp, directive),
         "areafix" => crate::areafix::apply(&mut v4.areafix, directive),
+        "debug" => parse_debug(v4, directive),
         "admin" => {
             require_argument_count(directive, 2)?;
             v4.admin_socket = Some(nonempty_argument(directive, 1, "socket path")?.text.clone());
@@ -1117,20 +1136,52 @@ fn parse_listener(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(
     };
     let address = argument(directive, 1, "address or off")?;
     require_argument_count(directive, 2)?;
-    let address = if address.is_keyword("off") {
-        None
-    } else {
-        // `*:port` listens on all IPv4 addresses.
-        let text = match address.text.strip_prefix("*:") {
-            Some(port) => format!("0.0.0.0:{port}"),
-            None => address.text.clone(),
+    let address =
+        if address.is_keyword("off") {
+            None
+        } else {
+            Some(parse_listen_address(&address.text).ok_or_else(|| {
+                invalid_value(directive, Some(address), "invalid listener address")
+            })?)
         };
-        Some(
-            SocketAddr::from_str(&text)
-                .map_err(|_| invalid_value(directive, Some(address), "invalid listener address"))?,
-        )
-    };
     set_listener(v4, transport, address, directive)
+}
+
+/// Parses `address:port`, where `*:port` means every IPv4 and IPv6 address.
+/// The server binds `[::]` as a dual-stack socket and falls back to IPv4
+/// when the host has no IPv6.
+pub(crate) fn parse_listen_address(text: &str) -> Option<SocketAddr> {
+    match text.strip_prefix("*:") {
+        Some(port) => Some(SocketAddr::new(
+            std::net::Ipv6Addr::UNSPECIFIED.into(),
+            port.parse().ok()?,
+        )),
+        None => SocketAddr::from_str(text).ok(),
+    }
+}
+
+fn parse_debug(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Diagnostic> {
+    let path = argument(directive, 1, "log path or off")?;
+    if path.is_keyword("off") {
+        require_argument_count(directive, 2)?;
+        v4.debug_log = None;
+        return Ok(());
+    }
+    if directive.arguments.len() > 3 {
+        return Err(invalid_value(
+            directive,
+            directive.arguments.get(3),
+            "expected Debug Log <path> [filter]",
+        ));
+    }
+    v4.debug_log = Some(DebugLog {
+        path: nonempty_argument(directive, 1, "log path")?.text.clone(),
+        filter: directive.arguments.get(2).map_or_else(
+            || DebugLog::DEFAULT_FILTER.to_owned(),
+            |filter| filter.text.clone(),
+        ),
+    });
+    Ok(())
 }
 
 fn parse_ssh(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Diagnostic> {

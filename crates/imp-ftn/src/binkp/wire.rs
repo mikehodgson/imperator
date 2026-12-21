@@ -45,7 +45,9 @@ impl Reader {
                     } else if bytes.is_empty() {
                         Err(Error::Protocol("empty command frame"))
                     } else {
-                        Ok(Frame::Command(bytes.remove(0), bytes))
+                        let opcode = bytes.remove(0);
+                        trace("received", opcode, &bytes);
+                        Ok(Frame::Command(opcode, bytes))
                     };
                 }
             }
@@ -60,6 +62,9 @@ impl Reader {
 }
 
 pub(super) fn frame(opcode: Option<u8>, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+    if let Some(opcode) = opcode {
+        trace("sent", opcode, bytes);
+    }
     let length = u16::try_from(bytes.len() + usize::from(opcode.is_some()))
         .ok()
         .filter(|length| *length <= 0x7fff)
@@ -81,6 +86,27 @@ pub(super) async fn command(
         .write_all(&frame(Some(opcode), value.as_bytes())?)
         .await?;
     Ok(())
+}
+
+fn trace(direction: &'static str, opcode: u8, bytes: &[u8]) {
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        return;
+    }
+    let name = [
+        "M_NUL", "M_ADR", "M_PWD", "M_FILE", "M_OK", "M_EOB", "M_GOT", "M_ERR", "M_BSY", "M_GET",
+        "M_SKIP",
+    ]
+    .get(usize::from(opcode))
+    .copied()
+    .unwrap_or("M_?");
+    let text = String::from_utf8_lossy(bytes);
+    // Session passwords and CRAM digests never reach the log.
+    let text = if opcode == PWD && text != "-" {
+        "<redacted>".into()
+    } else {
+        text
+    };
+    tracing::debug!(direction, opcode, frame = name, %text, "binkp frame");
 }
 
 pub(super) fn text(bytes: &[u8]) -> Result<&str, Error> {

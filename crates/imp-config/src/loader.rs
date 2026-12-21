@@ -428,7 +428,7 @@ fn is_known(section: Option<SectionKind>, keyword: &str) -> bool {
             "app application areafix door max20area messagedata filedata msgdivisionbegin msgdivisionend filedivisionbegin filedivisionend"
         }
         Some(System) => {
-            "admin app application areafix ban binkp charset door event file idle listen log name no nodes path rlogin snoop ssh sysop task uses"
+            "admin app application areafix ban binkp charset debug door event file idle listen log name no nodes path rlogin snoop ssh sysop task uses"
         }
         Some(Equipment) => "app application",
         Some(Matrix) => {
