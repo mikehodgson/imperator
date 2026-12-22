@@ -226,6 +226,8 @@ impl Mailer {
         started: &mut bool,
     ) -> Result<(), Error> {
         let remote: SocketAddr = stream.peer_addr()?;
+        let remote = SocketAddr::new(remote.ip().to_canonical(), remote.port());
+        tracing::debug!(%remote, outgoing = caller.is_some(), "binkp session opened");
         let (mut input, mut output) = stream.into_split();
         let mut reader = Reader::default();
         let authorized = timeout(
@@ -236,16 +238,19 @@ impl Mailer {
         let (peer, multiple) = match authorized {
             Ok(setup) => setup,
             Err(error) => {
+                tracing::debug!(%remote, %error, "binkp handshake failed");
                 if !matches!(error, Error::Rejected(_) | Error::Io(_)) {
                     note_error(&mut output, wire::ERR, "Authentication or setup failed").await;
                 }
                 return Err(error);
             }
         };
+        tracing::debug!(%remote, address = %peer.address, "binkp authenticated; scanning outbound mail");
         self.run_mail_job(false).await;
         let site = Arc::clone(&self.0);
         let address = peer.address.clone();
         let pickup = caller.is_none();
+        tracing::debug!(%remote, pickup, "binkp opening outbound queue");
         let queue = tokio::task::spawn_blocking(move || {
             Queue::open(&site.paths, &site.config, &address, pickup)
         })

@@ -44,7 +44,6 @@ use imp_term::{
 };
 use login::{Login, LoginIo};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, DuplexStream};
-use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time;
@@ -128,11 +127,9 @@ impl Daemon {
         let (config, diagnostics) =
             SystemConfig::load(system).map_err(|error| diagnostic_error(&error))?;
         let settings = MaxCtlSettings::parse(&config).map_err(|error| diagnostic_error(&error))?;
-        for diagnostic in diagnostics.iter().chain(&settings.diagnostics) {
-            log_diagnostic(diagnostic);
-        }
         let resolver = system_resolver(&config, Some(&settings))
             .with_context(|| format!("cannot use {} as the system directory", system.display()))?;
+        start_logging(&settings, &diagnostics, &resolver)?;
         let event_root = resolver.resolve(".")?;
         let v4 = &settings.v4;
         let database_path = resolver
@@ -186,7 +183,7 @@ impl Daemon {
         let mut accept_tasks = Vec::new();
         for &(transport, address) in v4.listeners.iter().filter(|_| !local) {
             let Some(address) = address else { continue };
-            let listener = TcpListener::bind(address).await.with_context(|| {
+            let listener = imp_net::listen::bind(address).with_context(|| {
                 format!(
                     "cannot listen for {} on {address}",
                     transport_name(transport)
@@ -352,6 +349,29 @@ pub async fn shutdown_requested() -> std::io::Result<()> {
     {
         tokio::signal::ctrl_c().await
     }
+}
+
+/// Opens any `Debug Log` first so it also records the configuration diagnostics.
+fn start_logging(
+    settings: &MaxCtlSettings,
+    diagnostics: &[Diagnostic],
+    resolver: &imp_paths::SysPath,
+) -> Result<()> {
+    if let Some(log) = &settings.v4.debug_log {
+        let path = resolver
+            .resolve(&log.path)
+            .with_context(|| format!("invalid Debug Log path {:?}", log.path))?;
+        if imp_core::telemetry::log_to_file(&path, &log.filter)
+            .with_context(|| format!("cannot start Debug Log {}", path.display()))?
+        {
+            tracing::info!(path = %path.display(), filter = %log.filter, "debug log enabled");
+        }
+    }
+    diagnostics
+        .iter()
+        .chain(&settings.diagnostics)
+        .for_each(log_diagnostic);
+    Ok(())
 }
 
 fn diagnostic_error(diagnostic: &Diagnostic) -> anyhow::Error {

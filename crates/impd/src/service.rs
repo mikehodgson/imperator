@@ -9,7 +9,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use impd::{Daemon, SHUTDOWN_MESSAGE};
-use tracing_subscriber::{EnvFilter, fmt::MakeWriter};
+use tracing_subscriber::fmt::MakeWriter;
 use windows_service::{
     define_windows_service,
     service::{
@@ -248,18 +248,18 @@ fn set_status(
 }
 
 fn init_logging() -> Result<()> {
-    let filter = std::env::var(imp_core::telemetry::LOG_ENV).unwrap_or_default();
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_new(if filter.trim().is_empty() {
-            "info"
-        } else {
-            &filter
-        })?)
+    use tracing_subscriber::{Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _};
+
+    let events = tracing_subscriber::fmt::layer()
         .with_ansi(false)
         .with_writer(EventWriter(eventlog::EventLog::new(
             NAME,
             log::Level::Trace,
         )?))
+        .with_filter(imp_core::telemetry::env_filter("info")?);
+    tracing_subscriber::registry()
+        .with(events)
+        .with(imp_core::telemetry::file_layer())
         .try_init()
         .map_err(|error| anyhow::anyhow!("install service log subscriber: {error}"))
 }

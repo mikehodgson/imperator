@@ -64,14 +64,9 @@ pub(crate) fn apply(settings: &mut Settings, directive: &Directive) -> Result<()
             settings.listen = if value.is_keyword("off") {
                 None
             } else {
-                // `*:port` listens on all IPv4 addresses.
-                let text = match value.text.strip_prefix("*:") {
-                    Some(port) => format!("0.0.0.0:{port}"),
-                    None => value.text.clone(),
-                };
                 Some(
-                    text.parse()
-                        .map_err(|_| error("invalid Binkp Listen address"))?,
+                    crate::v3_control::parse_listen_address(&value.text)
+                        .ok_or_else(|| error("invalid Binkp Listen address"))?,
                 )
             };
         }

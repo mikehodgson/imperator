@@ -136,10 +136,13 @@ in effect.
 | `Ban Allow <address-or-CIDR>` | none | Adds an IP address or network to the allow list; repeatable. When the list is not empty, only addresses on it may connect. |
 | `Admin Socket <path>` | platform default | Overrides the local admin endpoint. Unix relative paths are confined to the system directory and use mode `0600`; Windows accepts a full `\\.\pipe\<name>` or derives a per-system pipe name. See [admin-protocol.md](admin-protocol.md). |
 | `Charset Default <CP437\|CP850\|Latin-1\|UTF-8>` | `CP437` | Default charset for legacy/display text. |
+| `Debug Log <path\|off> [filter]` | off | Appends diagnostic events to a file, relative to the system directory, as well as the console or Windows event log. The optional filter uses `MAX_LOG` syntax and defaults to `info,imp=debug` (debug for every Imperator component). For example, `Debug Log logs\binkp.log info,imp_ftn=debug` traces binkp sessions frame by frame. Session passwords are never written. Restart `impd` to apply changes. |
 
 Listener addresses use standard socket syntax: IPv4 `127.0.0.1:2323` or IPv6
-`[::1]:2323`. `*:port` (for example `*:23`) listens on all IPv4 addresses, the
-same as `0.0.0.0:port`; use `[::]:port` for IPv6. `off` disables an individual transport. SSH remains disabled
+`[::1]:2323`. `*:port` (for example `*:23`) listens on every IPv4 and IPv6
+address through one dual-stack socket; `[::]:port` does the same. On a host
+without IPv6, both fall back to IPv4 only (`0.0.0.0:port`). Callers using IPv4 are
+logged and checked against `Ban` lists by their IPv4 address. `off` disables an individual transport. SSH remains disabled
 when loading a v3 file with no v4 keywords, so migration does not unexpectedly
 expose a new network service.
 
@@ -397,7 +400,7 @@ Binkp Listen 127.0.0.1:24554
 Binkp Peer 2:244/1@fidonet mail.example.net:24554 replace-with-a-unique-session-secret
 ```
 
-`Binkp Listen <address:port|off>` defaults to off; `*:port` listens on all IPv4 addresses. `Binkp Peer` is repeatable;
+`Binkp Listen <address:port|off>` defaults to off; `*:port` listens on every IPv4 and IPv6 address. `Binkp Peer` is repeatable;
 give each peer its full address and a separate, case-sensitive session
 password. Use `-` for the endpoint if the peer only calls you. Use `-` for
 the password to make the peer unsecured (see below). Use `Binkp

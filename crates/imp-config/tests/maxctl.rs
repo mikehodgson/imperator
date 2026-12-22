@@ -246,19 +246,50 @@ End System Section
 }
 
 #[test]
-fn star_listener_binds_all_ipv4_addresses() {
+fn star_listener_binds_every_address() {
     let settings = parse_text(
         "System Section\n Listen Telnet *:2323\n Binkp Listen *:24554\nEnd System Section\n",
     )
     .unwrap();
     assert_eq!(
         settings.v4.listener(Transport::Telnet),
-        Some("0.0.0.0:2323".parse().unwrap())
+        Some("[::]:2323".parse().unwrap())
     );
     assert_eq!(
         settings.v4.binkp.listen,
-        Some("0.0.0.0:24554".parse().unwrap())
+        Some("[::]:24554".parse().unwrap())
     );
+}
+
+#[test]
+fn debug_log_takes_a_path_and_optional_filter() {
+    let parse = |line: &str| {
+        parse_text(&format!("System Section\n {line}\nEnd System Section\n"))
+            .unwrap()
+            .v4
+            .debug_log
+    };
+    assert_eq!(parse("Listen Telnet off"), None);
+    let log = parse("Debug Log debug.log").unwrap();
+    assert_eq!(
+        (log.path.as_str(), log.filter.as_str()),
+        ("debug.log", "info,imp=debug")
+    );
+    let log = parse("Debug Log \"logs/binkp trace.log\" info,imp_ftn=trace").unwrap();
+    assert_eq!(
+        (log.path.as_str(), log.filter.as_str()),
+        ("logs/binkp trace.log", "info,imp_ftn=trace")
+    );
+    assert_eq!(parse("Debug Log off"), None);
+    let temp = tempfile::tempdir().unwrap();
+    let entry = temp.path().join("max.ctl");
+    fs::write(
+        &entry,
+        "System Section\n Debug Log debug.log\nEnd System Section\n",
+    )
+    .unwrap();
+    let (_, diagnostics) = SystemConfig::load(&entry).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]

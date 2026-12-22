@@ -48,7 +48,7 @@ pub use protocols::{
 };
 pub use reader::{MAX_PACKET_NAME, ReaderSettings};
 pub use v3_control::{
-    DisplayFileKeyword, EventAction, EventActionKind, LogMode, MatrixKeyword, MaxCtlSettings,
-    NodelistVersion, ParsedSetting, SessionKeyword, SshGuest, SystemFile, SystemKeyword,
-    SystemPath, SystemSettings, TossDirection, Transport, V4Settings,
+    DebugLog, DisplayFileKeyword, EventAction, EventActionKind, LogMode, MatrixKeyword,
+    MaxCtlSettings, NodelistVersion, ParsedSetting, SessionKeyword, SshGuest, SystemFile,
+    SystemKeyword, SystemPath, SystemSettings, TossDirection, Transport, V4Settings,
 };
