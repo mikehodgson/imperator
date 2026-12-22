@@ -83,6 +83,16 @@ def findings_for(path: str, text: str) -> list[str]:
             OLD_ENVIRONMENT_VARIABLES,
         ):
             for match in pattern.finditer(line):
+                if (
+                    pattern is OLD_EXECUTABLES
+                    and match[0].lower() == "maxctl"
+                    and re.search(r"\bmax\.ctl\b", line, re.IGNORECASE)
+                    and any(
+                        link.start(1) <= match.start() and match.end() <= link.end(1)
+                        for link in re.finditer(r"\]\([^)]*#([^)]+)\)", line)
+                    )
+                ):
+                    continue
                 if pattern is OLD_PRODUCT_IDENTIFIERS and any(
                     path == allowed_path and phrase in line
                     for allowed_path, phrase in HISTORICAL_PRODUCT_MENTIONS
