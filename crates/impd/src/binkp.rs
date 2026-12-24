@@ -1,9 +1,10 @@
 use std::{net::SocketAddr, time::Duration};
 
 use anyhow::{Context, Result};
-use imp_config::binkp::Settings;
+use imp_config::{SystemConfig, V4Settings};
 use imp_ftn::binkp::Mailer;
 use imp_paths::SysPath;
+use imp_store::Database;
 use tokio::{
     net::TcpListener,
     sync::oneshot,
@@ -24,14 +25,16 @@ impl Listener {
     pub(super) async fn bind(
         address: SocketAddr,
         paths: SysPath,
-        settings: &Settings,
+        control: &SystemConfig,
+        settings: &V4Settings,
+        db: Database,
     ) -> Result<(TcpListener, Mailer, SocketAddr)> {
-        let settings = settings.clone();
-        let mailer = tokio::task::spawn_blocking(move || Mailer::load(paths, &settings))
-            .await?
-            .context("load binkp mailer")?;
-        let socket = TcpListener::bind(address)
-            .await
+        let (control, settings) = (control.clone(), settings.clone());
+        let mailer =
+            tokio::task::spawn_blocking(move || Mailer::load(paths, &control, &settings, Some(db)))
+                .await?
+                .context("load binkp mailer")?;
+        let socket = imp_net::listen::bind(address)
             .with_context(|| format!("cannot listen for binkp on {address}"))?;
         let address = socket.local_addr()?;
         Ok((socket, mailer, address))
@@ -53,12 +56,20 @@ impl Listener {
                     }
                     result = socket.accept(), if calls.len() < MAX_SESSIONS => match result {
                         Ok((stream, remote)) => {
+                            let remote = imp_net::listen::canonical(remote);
+                            tracing::info!(%remote, "binkp connection");
                             let mailer = mailer.clone();
                             calls.spawn(async move {
                                 if let Err(error) = mailer.accept(stream).await {
                                     tracing::warn!(%remote, %error, "binkp session failed");
                                 }
                             });
+                            if calls.len() == MAX_SESSIONS {
+                                tracing::warn!(
+                                    sessions = MAX_SESSIONS,
+                                    "binkp session limit reached; new callers wait until one ends"
+                                );
+                            }
                         }
                         Err(error) => {
                             tracing::error!(%error, "binkp listener accept failed");

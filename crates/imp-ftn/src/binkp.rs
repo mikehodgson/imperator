@@ -8,11 +8,11 @@ use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use hmac::{Hmac, KeyInit as _, Mac as _};
 use imp_config::{
-    binkp::{Peer, Settings},
-    squish::SquishConfig,
+    AreaDefinitions, Diagnostic, SystemConfig, V4Settings, binkp::Peer, squish::SquishConfig,
 };
 use imp_core::ftn_address::FtnAddress;
 use imp_paths::SysPath;
+use imp_store::Database;
 use md5::Md5;
 use tokio::{net::TcpStream, time::timeout};
 
@@ -20,6 +20,7 @@ use self::{
     spool::Queue,
     wire::{Frame, Reader, command},
 };
+use crate::jobs::{self, Jobs};
 
 const MAX_FILE: u64 = 64 * 1024 * 1024;
 const SESSION_LIMIT: Duration = Duration::from_mins(15);
@@ -52,6 +53,12 @@ pub enum Error {
     /// Loading the Squish configuration failed.
     #[error(transparent)]
     Squish(#[from] imp_config::squish::LoadError),
+    /// The BBS area configuration could not be loaded.
+    #[error("load mailer message areas: {0}")]
+    Areas(Box<Diagnostic>),
+    /// Automatic processing could not be configured.
+    #[error("configure automatic mail processing: {0}")]
+    Jobs(#[from] jobs::Error),
     /// The outbound queue operation failed.
     #[error(transparent)]
     Bso(#[from] crate::bso::Error),
@@ -72,7 +79,9 @@ struct Site {
     paths: SysPath,
     config: SquishConfig,
     inbound: PathBuf,
+    inbox_index: usize,
     peers: Vec<Peer>,
+    jobs: Option<Jobs>,
 }
 
 impl Mailer {
@@ -81,22 +90,28 @@ impl Mailer {
     /// # Errors
     ///
     /// Returns configuration, path, and file errors.
-    pub fn load(paths: SysPath, settings: &Settings) -> Result<Self, Error> {
-        let config =
-            SquishConfig::load(&paths, settings.squish.as_deref().unwrap_or("squish.cfg"))?;
-        if config.addresses.is_empty() || settings.peers.is_empty() || config.outbound.is_empty() {
+    pub fn load(
+        paths: SysPath,
+        control: &SystemConfig,
+        settings: &V4Settings,
+        db: Option<Database>,
+    ) -> Result<Self, Error> {
+        let binkp = &settings.binkp;
+        let mut config =
+            SquishConfig::load(&paths, binkp.squish.as_deref().unwrap_or("squish.cfg"))?;
+        if config.addresses.is_empty() || binkp.peers.is_empty() || config.outbound.is_empty() {
             return Err(Error::Config(
                 "configure Squish Address and Outbound plus at least one Binkp Peer",
             ));
         }
-        let inbox = config
+        let inbox_index = config
             .inbound
             .iter()
-            .find(|dir| !dir.no_arc && !dir.no_pkt && !dir.no_echo)
+            .position(|dir| !dir.no_arc && !dir.no_pkt && !dir.no_echo)
             .ok_or(Error::Config(
                 "configure an unrestricted Squish NetFile inbound",
             ))?;
-        let inbound = paths.resolve(&inbox.path)?;
+        let inbound = paths.resolve(&config.inbound[inbox_index].path)?;
         match std::fs::metadata(&inbound) {
             Ok(metadata) if !metadata.is_dir() => {
                 return Err(Error::Spool(inbound, "inbound must be a directory"));
@@ -110,11 +125,29 @@ impl Mailer {
         }
         let adrs = addresses(&config);
         wire::frame(Some(wire::ADR), adrs.as_bytes())?;
+        let jobs = if binkp.auto_toss {
+            let areas =
+                AreaDefinitions::parse(control).map_err(|error| Error::Areas(Box::new(error)))?;
+            let db = if let Some(db) = db {
+                db
+            } else {
+                let path = paths.resolve(&settings.database_path)?;
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                Database::open(&path).map_err(jobs::Error::from)?
+            };
+            Some(Jobs::new(db, areas, settings.areafix.clone(), &mut config)?)
+        } else {
+            None
+        };
         Ok(Self(Arc::new(Site {
             paths,
             config,
             inbound,
-            peers: settings.peers.clone(),
+            inbox_index,
+            peers: binkp.peers.clone(),
+            jobs,
         })))
     }
 
@@ -124,7 +157,7 @@ impl Mailer {
     ///
     /// Returns errors on authentication, deadlines, protocol, or spool I/O.
     pub async fn accept(&self, stream: TcpStream) -> Result<(), Error> {
-        timeout(SESSION_LIMIT, self.session(stream, None)).await?
+        self.exchange(stream, None).await
     }
 
     /// Makes a single outgoing call, even when the peer's local queue is empty.
@@ -144,11 +177,57 @@ impl Mailer {
             .as_deref()
             .ok_or(Error::Config("Binkp Peer has no outbound endpoint"))?;
         let stream = timeout(Duration::from_secs(30), TcpStream::connect(endpoint)).await??;
-        timeout(SESSION_LIMIT, self.session(stream, Some(peer))).await?
+        self.exchange(stream, Some(peer)).await
     }
 
-    async fn session(&self, stream: TcpStream, caller: Option<&Peer>) -> Result<(), Error> {
+    async fn exchange(&self, stream: TcpStream, caller: Option<&Peer>) -> Result<(), Error> {
+        let mut started = false;
+        let result = timeout(SESSION_LIMIT, self.session(stream, caller, &mut started)).await;
+        // Even a failed exchange may already have published complete inbound files.
+        if started {
+            self.run_mail_job(true).await;
+        }
+        result?
+    }
+
+    async fn run_mail_job(&self, inbound: bool) {
+        if self.0.jobs.is_none() {
+            return;
+        }
+        let site = Arc::clone(&self.0);
+        let runtime = tokio::runtime::Handle::current();
+        let result = tokio::task::spawn_blocking(move || {
+            let Some(jobs) = &site.jobs else {
+                return Ok(());
+            };
+            if inbound {
+                runtime.block_on(jobs.toss(
+                    &site.paths,
+                    &site.config,
+                    Some(&site.config.inbound[site.inbox_index]),
+                ))
+            } else {
+                runtime.block_on(jobs.scan(&site.paths, &site.config, true))
+            }
+        })
+        .await;
+        let job = if inbound { "toss" } else { "scan" };
+        match result {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => tracing::error!(job, %error, "automatic FTN mail pass failed"),
+            Err(error) => tracing::error!(job, %error, "automatic FTN mail worker failed"),
+        }
+    }
+
+    async fn session(
+        &self,
+        stream: TcpStream,
+        caller: Option<&Peer>,
+        started: &mut bool,
+    ) -> Result<(), Error> {
         let remote: SocketAddr = stream.peer_addr()?;
+        let remote = SocketAddr::new(remote.ip().to_canonical(), remote.port());
+        tracing::debug!(%remote, outgoing = caller.is_some(), "binkp session opened");
         let (mut input, mut output) = stream.into_split();
         let mut reader = Reader::default();
         let authorized = timeout(
@@ -159,15 +238,19 @@ impl Mailer {
         let (peer, multiple) = match authorized {
             Ok(setup) => setup,
             Err(error) => {
+                tracing::debug!(%remote, %error, "binkp handshake failed");
                 if !matches!(error, Error::Rejected(_) | Error::Io(_)) {
                     note_error(&mut output, wire::ERR, "Authentication or setup failed").await;
                 }
                 return Err(error);
             }
         };
+        tracing::debug!(%remote, address = %peer.address, "binkp authenticated; scanning outbound mail");
+        self.run_mail_job(false).await;
         let site = Arc::clone(&self.0);
         let address = peer.address.clone();
         let pickup = caller.is_none();
+        tracing::debug!(%remote, pickup, "binkp opening outbound queue");
         let queue = tokio::task::spawn_blocking(move || {
             Queue::open(&site.paths, &site.config, &address, pickup)
         })
@@ -179,10 +262,13 @@ impl Mailer {
                 return Err(error);
             }
         };
+        let secure = peer.password().is_some();
         if pickup {
-            timeout(wire::IDLE, command(&mut output, wire::OK, "secure")).await??;
+            let status = if secure { "secure" } else { "non-secure" };
+            timeout(wire::IDLE, command(&mut output, wire::OK, status)).await??;
         }
-        tracing::info!(%remote, address = %peer.address, pickup, "binkp exchange started");
+        tracing::info!(%remote, address = %peer.address, pickup, secure, "binkp exchange started");
+        *started = true;
         let result =
             transfer::exchange(reader, input, &mut output, queue, &self.0.inbound, multiple).await;
         if let Err(error) = &result
@@ -251,20 +337,8 @@ impl Mailer {
                     }
                 }
                 Frame::Command(wire::PWD, bytes) if nonce.is_some() && !advertised.is_empty() => {
-                    let digest = wire::text(&bytes)?
-                        .strip_prefix(CRAM)
-                        .and_then(|value| hex::decode(value).ok())
-                        .filter(|digest| digest.len() == 16)
-                        .ok_or(Error::Authentication)?;
                     let nonce = nonce.ok_or(Error::Authentication)?;
-                    let mut matching = self.0.peers.iter().filter(|peer| {
-                        advertised.iter().any(|aka| aka.matches_aka(&peer.address))
-                            && cram(peer, &nonce).is_ok_and(|mac| mac.verify_slice(&digest).is_ok())
-                    });
-                    let peer = matching.next().ok_or(Error::Authentication)?;
-                    if matching.next().is_some() {
-                        return Err(Error::Authentication);
-                    }
+                    let peer = self.authenticate(wire::text(&bytes)?, &advertised, &nonce)?;
                     return Ok((peer, multiple));
                 }
                 Frame::Command(opcode @ (wire::ERR | wire::BSY), _) => {
@@ -273,17 +347,26 @@ impl Mailer {
                 Frame::Command(opcode, _) if opcode > wire::SKIP => {}
                 _ => return Err(Error::Protocol("unexpected handshake frame")),
             }
-            if let (Some(peer), Some(challenge)) = (caller, &challenge)
+            if let Some(peer) = caller
                 && !advertised.is_empty()
+                && (peer.password().is_none() || challenge.is_some())
             {
                 if !advertised.iter().any(|aka| aka.matches_aka(&peer.address)) {
                     return Err(Error::Authentication);
                 }
-                let digest = hex::encode(cram(peer, challenge)?.finalize().into_bytes());
-                command(output, wire::PWD, &format!("{CRAM}{digest}")).await?;
+                let secure = if let (Some(password), Some(challenge)) =
+                    (peer.password(), &challenge)
+                {
+                    let digest = hex::encode(cram(password, challenge)?.finalize().into_bytes());
+                    command(output, wire::PWD, &format!("{CRAM}{digest}")).await?;
+                    true
+                } else {
+                    command(output, wire::PWD, "-").await?;
+                    false
+                };
                 loop {
                     match reader.next(input).await? {
-                        Frame::Command(wire::OK, value) if value != b"non-secure" => {
+                        Frame::Command(wire::OK, value) if !secure || value != b"non-secure" => {
                             return Ok((peer, multiple));
                         }
                         Frame::Command(wire::NUL, _) => {}
@@ -294,6 +377,45 @@ impl Mailer {
                     }
                 }
             }
+        }
+    }
+
+    /// Matches a caller's `PWD` against exactly one configured peer.
+    fn authenticate(
+        &self,
+        value: &str,
+        advertised: &[FtnAddress],
+        nonce: &[u8],
+    ) -> Result<&Peer, Error> {
+        // `-` is the binkp "no password" value; only unsecured peers may use it.
+        let digest = if value == "-" {
+            None
+        } else {
+            Some(
+                value
+                    .strip_prefix(CRAM)
+                    .and_then(|value| hex::decode(value).ok())
+                    .filter(|digest| digest.len() == 16)
+                    .ok_or(Error::Authentication)?,
+            )
+        };
+        let matching: Vec<&Peer> =
+            self.0
+                .peers
+                .iter()
+                .filter(|peer| {
+                    advertised.iter().any(|aka| aka.matches_aka(&peer.address))
+                        && match (peer.password(), &digest) {
+                            (None, None) => true,
+                            (Some(password), Some(digest)) => cram(password, nonce)
+                                .is_ok_and(|mac| mac.verify_slice(digest).is_ok()),
+                            _ => false,
+                        }
+                })
+                .collect();
+        match matching.as_slice() {
+            [peer] => Ok(peer),
+            _ => Err(Error::Authentication),
         }
     }
 }
@@ -307,8 +429,8 @@ fn addresses(config: &SquishConfig) -> String {
         .join(" ")
 }
 
-fn cram(peer: &Peer, nonce: &[u8]) -> Result<Hmac<Md5>, Error> {
-    let mut mac = Hmac::<Md5>::new_from_slice(peer.password().as_bytes())
+fn cram(password: &str, nonce: &[u8]) -> Result<Hmac<Md5>, Error> {
+    let mut mac = Hmac::<Md5>::new_from_slice(password.as_bytes())
         .map_err(|_| Error::Config("invalid CRAM-MD5 key"))?;
     mac.update(nonce);
     Ok(mac)

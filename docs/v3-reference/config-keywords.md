@@ -61,7 +61,7 @@ directives instead.
 | `Nodelist Version <5\|6\|7\|FD>` | Nodelist format; v3 defaults to version `6`. |
 | `Log EchoMail <path>` | Optional [legacy export notification file](echotoss.md). |
 | `After Edit\|EchoMail\|Local Exit <number>` | Legacy exit-level hooks. |
-| `Message Show Ctl_A\|Seenby\|Private to <privilege>` | Message display access. |
+| `Message Show Ctl_A\|Seenby\|Private to <privilege>` | Message display access. `Private` lets that privilege (and callers with the `ShowPvt` mail flag) read, kill, and hurl other users' private messages; when omitted, no class has that access. |
 | `Message Send Unlisted <privilege> <cost>` | Unlisted netmail access and cost. |
 | `Message Edit Ask\|Assume <attribute> <privilege>` | Netmail attribute defaults. Attributes include `Private`, `Crash`, `FileAttach`, `KillSent`, `Hold`, `FileRequest`, `UpdateRequest`, `LocalAttach`, and `FromFile`. |
 

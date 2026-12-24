@@ -1,0 +1,3 @@
+[comment SPDX-License-Identifier: MIT]
+Choose ANSI if your client understands cursor positioning and terminal
+colour. Use TTY if you see escape sequences printed as text.

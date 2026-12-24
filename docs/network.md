@@ -85,6 +85,19 @@ exist, an Ed25519 key is generated and written in OpenSSH format:
 Existing Ed25519, ECDSA, and RSA keys (for example ones generated with
 `ssh-keygen`) are used as they are. Encrypted keys are not supported.
 
+For clients that do not negotiate an Ed25519 host key, such as SyncTERM
+1.9, configure a second host key in `System Section`:
+
+```text
+SSH HostKey Keys\ssh_host_ed25519_key
+SSH ECDSAHostKey Keys\ssh_host_ecdsa_key
+```
+
+After restarting `impd`, the server offers both keys. The ECDSA key must
+be P-256 (`ecdsa-sha2-nistp256`); Imperator generates it if the file is
+missing. Keep the original host key in place for clients that already
+trust it. Verify the second key's fingerprint before trusting it in a client.
+
 **Authentication.** Account passwords and registered public keys authenticate
 an active BBS user by name or alias. By default that caller goes straight to
 the BBS session; `SSH AutoLogin off` keeps the terminal login prompt. Set
@@ -196,6 +209,8 @@ itself) and defaults to `data` in the current directory. On start `impd`:
 on Unix, Ctrl-Break on Windows) starts a shutdown: sessions are warned and
 get `--grace` seconds (default 30) to finish. Logging goes to standard
 error; set `MAX_LOG` (for example `MAX_LOG=debug`) to change the level.
+To also keep a diagnostic file, add `Debug Log <path> [filter]` to
+`max.ctl` (see [Configuration](configuration.md#v4-additions-to-maxctl)).
 
 Alternatively, run `impd --local --system <dir>` from an interactive
 ANSI/UTF-8 terminal with the regular daemon stopped. This starts one

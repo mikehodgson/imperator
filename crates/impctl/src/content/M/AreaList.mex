@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+int msgareafindfirst(ref struct message_area_details: entry, string: name, int: flags);
+int msgareafindnext(ref struct message_area_details: entry);
+void msgareafindclose();
+int fileareafindfirst(ref struct file_area_details: entry, string: name, int: flags);
+int fileareafindnext(ref struct file_area_details: entry);
+void fileareafindclose();
+string strupper(string: text);
+
+int main(string: mode) {
+    struct message_area_details: message;
+    struct file_area_details: file;
+    int: found, shown;
+    char: more;
+
+    shown := 0;
+    more := 0;
+    if (strupper(mode) = "FILE") {
+        found := fileareafindfirst(file, "", 0);
+        while (found) {
+            print(file.area.name, "  ", file.area.description, "\r\n");
+            shown := shown + 1;
+            if (shown % 10 = 0)
+                if (do_more(more, "") = 0) goto files_done;
+            found := fileareafindnext(file);
+        }
+        files_done: fileareafindclose();
+    } else {
+        found := msgareafindfirst(message, "", 0);
+        while (found) {
+            print(message.area.name, "  ", message.area.description, "\r\n");
+            shown := shown + 1;
+            if (shown % 10 = 0)
+                if (do_more(more, "") = 0) goto messages_done;
+            found := msgareafindnext(message);
+        }
+        messages_done: msgareafindclose();
+    }
+    if (shown = 0) print("No accessible areas.\r\n");
+    return 0;
+}

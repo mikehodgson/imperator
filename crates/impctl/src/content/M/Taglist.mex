@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: MIT
+#include "starter.mh"
+
+unsigned int tag_queue_size();
+int tag_get_name(unsigned int: index, ref unsigned int: flags, ref string: name);
+
+int main() {
+    unsigned int: index, count, flags;
+    string: name;
+    char: more;
+    more := 0;
+    count := tag_queue_size();
+    if (count = 0) print("Your download queue is empty.\r\n");
+    for (index := 0; index < count; index := index + 1) {
+        if (tag_get_name(index, flags, name)) print(name, "\r\n");
+        if ((index + 1) % 10 = 0 and index + 1 < count)
+            if (do_more(more, "") = 0) return 0;
+    }
+    return 0;
+}

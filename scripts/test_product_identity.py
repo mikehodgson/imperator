@@ -18,6 +18,15 @@ class ProductIdentityTests(unittest.TestCase):
     def test_legacy_config_filenames_and_historical_references_are_not_rejected(self):
         self.assertEqual(findings_for("docs/configuration.md", "max.ctl Maximus 3.02"), [])
 
+    def test_legacy_executable_in_valid_config_link_fragment_is_not_rejected(self):
+        line = (
+            "`max.ctl` (see [Configuration](configuration.md#v4-additions-to-"
+            + "max"
+            + "ctl))."
+        )
+        self.assertEqual(findings_for("docs/network.md", line), [])
+        self.assertTrue(findings_for("docs/network.md", f"Run {'max' + 'ctl'}; {line}"))
+
     def test_identity_requirement_may_name_the_old_product_it_replaces(self):
         phrase = "Replace Maximus/" + "Maximus" + "4 when they name this project"
         self.assertEqual(findings_for("docs/requirements.md", phrase), [])

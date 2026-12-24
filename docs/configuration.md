@@ -19,9 +19,18 @@ The listeners default to loopback addresses on ports 2323 (Telnet), 5130
 Start the default system with `impd`, or select another with
 `impd --system <directory>`. Callers can sign
 in or register, then use the lobby to reach the message, file, account,
-and chat/help menus. The operator desk is restricted to the `Sysop` class.
+offline reader (`O`), and chat (`/`) menus. The operator desk (`#`) and
+MEX samples (`$`) are restricted to the `Sysop` class. Use `?` for help
+and `B` in the lobby for bulletins.
 RIP clients get a graphical lobby heading and the same access-filtered menu
 options as ANSI and TTY clients.
+
+In **Account settings**, `T` toggles hotkeys. With hotkeys off, press Enter
+after a menu choice. `E` switches between the line and full-screen message
+editors. TTY sessions always use the line editor; the full-screen preference
+takes effect in ANSI or AVATAR mode. If an existing installation's
+`menus.ctl` doesn't expose hotkeys, add `Chg_Hotkeys "" "T Toggle hotkeys"`
+to `Menu CHANGE` (or choose another unused key).
 
 The starter areas are `GENERAL` for local discussion, `SYSOP` for private
 comments to the operator, and `UPLOADS` under `File\Uploads`. The message and
@@ -32,11 +41,16 @@ for reference; only external drivers need active `Protocol` sections.
 The starter assets are editable. `menus.ctl` and `language.ctl` select the
 menus and `Lang\english.mad` directly; neither needs a legacy compiler.
 `Misc\Bad_Pwd` is the default final failed-sign-in screen, supplied as
-`.mec` and `.mer` with compiled TTY, ANSI, and RIP versions. The chat and
-help menu's **Access classes** option runs `M\Class.vm`, built by setup from
-the installed `M\Class.mex`. To rebuild an edited `.mex` or `.mec`, use
-`imp-tools mex` or `imp-tools mecca`. See
-[v3 layout](v3-reference/install-layout.md) for the legacy content roles.
+`.mec` and `.mer` with compiled TTY, ANSI, and RIP versions. Setup
+preserves the source bytes and compiles the bundled MECCA and MEX files.
+For example, the **Access classes** option runs `M\Class.vm`, compiled
+from the installed `M\Class.mex`. To rebuild an edited script, use
+`imp-tools mex`. To rebuild the login logo, run
+`imp-tools mecca data\Misc\Logo.mec` from the installation directory.
+It updates `.bbs` and `.gbs` from `.mec`, and `.rbs` if the matching `.mer`
+is present. See [MECCA source compilation](v3-reference/mecca-source.md) and
+[v3 layout](v3-reference/install-layout.md#stock-menu-and-display-entry-points)
+for the legacy content roles and the assets that have no default counterpart.
 
 To keep an existing v3 system instead, follow the
 [guided upgrade](migration-guide.md#guided-upgrade-with-impctl-init).
@@ -141,6 +155,7 @@ in effect.
 | `Listen RLogin <address:port>` | off | RLogin listener; use `off` to disable. |
 | `Listen SSH <address:port>` | off | SSH listener; use `off` to disable. An enabled SSH listener requires `SSH HostKey`. |
 | `SSH HostKey <path>` | unset | Host-key path, relative to the system directory. If the file is missing, `impd` generates an Ed25519 key there on first run (owner-only permissions on Unix). An existing OpenSSH-format key of any supported type (Ed25519, ECDSA, RSA) is used as is. |
+| `SSH ECDSAHostKey <path>` | unset | Additional ECDSA P-256 host key for clients such as SyncTERM 1.9. A missing file is generated with the same permissions as the primary host key. This does not replace `SSH HostKey`. |
 | `SSH Guest <name>` | unset | Reserves one SSH username, such as `new`, for guest access with no password or any password. It always opens the normal BBS sign-in; it never grants access to a BBS account with that name. `impctl init` sets `SSH Guest new` when SSH is enabled. |
 | `SSH AutoLogin [on\|off]` | on | Allows a successfully authenticated SSH account to bypass the BBS login prompt. A bare directive means on. |
 | `RLogin AutoLogin [on\|off]` | off | Trusts the unauthenticated RLogin server-user field to sign in as an existing account. Enable only on a listener reachable through a trusted gateway. Otherwise the field is editable at the name prompt. |
@@ -155,9 +170,13 @@ in effect.
 | `Ban Allow <address-or-CIDR>` | none | Adds an IP address or network to the allow list; repeatable. When the list is not empty, only addresses on it may connect. |
 | `Admin Socket <path>` | platform default | Overrides the local admin endpoint. Unix relative paths are confined to the system directory and use mode `0600`; Windows accepts a full `\\.\pipe\<name>` or derives a per-system pipe name. See [admin-protocol.md](admin-protocol.md). |
 | `Charset Default <CP437\|CP850\|Latin-1\|UTF-8>` | `CP437` | Default charset for legacy/display text. |
+| `Debug Log <path\|off> [filter]` | off | Appends diagnostic events to a file, relative to the system directory, as well as the console or Windows event log. The optional filter uses `MAX_LOG` syntax and defaults to `info,imp=debug` (debug for every Imperator component). For example, `Debug Log logs\binkp.log info,imp_ftn=debug` traces binkp sessions frame by frame. Session passwords are never written. Restart `impd` to apply changes. |
 
 Listener addresses use standard socket syntax: IPv4 `127.0.0.1:2323` or IPv6
-`[::1]:2323`. `off` disables an individual transport. SSH remains disabled
+`[::1]:2323`. `*:port` (for example `*:23`) listens on every IPv4 and IPv6
+address through one dual-stack socket; `[::]:port` does the same. On a host
+without IPv6, both fall back to IPv4 only (`0.0.0.0:port`). Callers using IPv4 are
+logged and checked against `Ban` lists by their IPv4 address. `off` disables an individual transport. SSH remains disabled
 when loading a v3 file with no v4 keywords, so migration does not unexpectedly
 expose a new network service.
 
@@ -353,8 +372,8 @@ links to the mail-processing behavior.
 ### AreaFix link administration
 
 `AreaFix Enable On` in `System Section` opts in to the robot and imports
-link state on the first `maxtoss` run. You can also import and edit the
-state explicitly with `impctl area-fix`:
+link state the first time `imptoss` or the automatic mailer starts. You can
+also import and edit the state explicitly with `impctl area-fix`:
 
 ```text
 impctl --system max.ctl area-fix list
@@ -377,7 +396,7 @@ and discovery to links granted that group. `AreaFix Help <path>` replaces
 the built-in `%HELP` text with a system-relative UTF-8 file. By default
 requests are not copied to the message base; `AreaFix Kill-Requests Off`
 retains a received netmail stub without the subject, command body or
-control lines. The original packets are still retained in the inbox.
+control lines. Standalone `imptoss in` retains the original packets in the inbox.
 `AreaFix Change-Passwords On` allows remote `%PWD` and `%PKTPWD`;
 they are off by default. Packet-password changes take effect after the
 request packet; the reply will use the new packet password on a direct route.
@@ -399,7 +418,7 @@ followed by a description; `;` and `#` start comment lines). Without
 a list the uplink is eligible for any valid tag. Set `AreaFix Group`
 and grant that group to the relevant uplinks and downlinks where needed.
 
-Run `maxtoss in` to initialize the generated file, then add
+Run `imptoss in` to initialize the generated file, then add
 `Include msgarea-areafix.ctl` at the top level of `max.ctl`. Restart
 `impd` to show the new BBS areas. Do not edit the generated file. A
 subsequent inbound pass will refresh it from the database, and the
@@ -415,9 +434,10 @@ Binkp Listen 127.0.0.1:24554
 Binkp Peer 2:244/1@fidonet mail.example.net:24554 replace-with-a-unique-session-secret
 ```
 
-`Binkp Listen <address:port|off>` defaults to off. `Binkp Peer` is repeatable;
+`Binkp Listen <address:port|off>` defaults to off; `*:port` listens on every IPv4 and IPv6 address. `Binkp Peer` is repeatable;
 give each peer its full address and a separate, case-sensitive session
-password. Use `-` for the endpoint if the peer only calls you. Use `Binkp
+password. Use `-` for the endpoint if the peer only calls you. Use `-` for
+the password to make the peer unsecured (see below). Use `Binkp
 Squish <path>` to override `squish.cfg`. The mailer uses the Squish `Address`
 and `Outbound` entries and delivers to the first unrestricted `NetFile`
 directory. Use a dedicated, trusted inbound directory, and protect the
@@ -430,17 +450,38 @@ Call a configured peer once with:
 imp-tools binkp 2:244/1@fidonet --system max.ctl
 ```
 
-Use a scheduler if you want regular polling. The mailer does not automatically
-toss inbound files or scan new messages: keep the `maxtoss` jobs above. Files
-the remote skips remain in the BSO; check the log for retained items.
+`Binkp Auto-Toss On` is the default. On both listener and poll calls, the
+mailer scans outgoing echomail and netmail after authentication, before
+opening the peer's BSO queue. After the exchange it tosses complete packets
+and bundles from the mailer's `NetFile` directory, even if the transfer
+failed after receiving some files. Successfully processed inputs are removed
+from that inbox; failed inputs and other file types stay in place. Mail job
+failures are logged separately from transfer failures. Mail forwarded or
+generated by a toss is available to scan on the next call.
+
+Set `Binkp Auto-Toss Off` to keep the mailer transport-only and use the
+scheduled mail jobs above instead. If you use `Binkp Squish`,
+schedule those as command actions and pass the same file with `--squish`. Set up a
+scheduler if you want regular polling: automatic tossing does not initiate
+calls. Files the remote skips remain in the BSO; check the log for retained items.
 Inbound sessions are limited to eight at a time, with a two-minute inactivity
 timeout and a 15-minute total timeout. Transfers are limited to 64 MiB per
 file and 256 MiB inbound per call. An inbound filename collision never
-overwrites existing mail; move processed files out of the inbox before the
-next retry if different content arrived under the same name.
+overwrites existing mail. If the collision persists on retry, inspect and
+rotate the retained file before trying again.
 
-CRAM-MD5 is required, not plaintext password authentication. It does not
+CRAM-MD5 is required for peers with a session password; plaintext password
+authentication is never used. It does not
 encrypt the exchange or authenticate the listener to the polling client.
+
+A peer configured with a `-` password is unsecured. Imperator sends
+`M_PWD -` when calling it and accepts `OK non-secure`. When it calls in,
+Imperator accepts `M_PWD -` only if the caller presents that peer's address,
+and answers `OK non-secure`. Anyone who can reach the listener can then
+claim that address and collect its queued mail, so use unsecured peers only
+on trusted networks. Rely on the Squish packet `Password` to protect inbound
+packets. Secured and unsecured settings must match on both sides: a secured
+peer never accepts a non-secure session.
 Use a trusted/private connection or tunnel, or use an external BSO mailer
 if you need additional binkp features. See the
 [wire and spool reference](v3-reference/binkp.md).

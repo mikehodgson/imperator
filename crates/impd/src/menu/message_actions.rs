@@ -97,12 +97,7 @@ pub(super) fn can_copy(
 
 impl Session<'_> {
     pub(super) fn moderate(&self, user: &User) -> bool {
-        self.sysop(user)
-            || self
-                .system
-                .writer
-                .mail_flags(user)
-                .contains(MailFlag::ShowPrivate)
+        !user.is_deleted() && self.system.writer.private_access().allows(user)
     }
 
     pub(super) fn change_any(&self, user: &User) -> bool {

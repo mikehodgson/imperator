@@ -18,7 +18,8 @@ References: v3 `max/m_enter.c`, `max/m_header.c`, `max/mh_tty.c`,
   Insert adds a line before its target. Delete takes an inclusive range.
   The built-in menu's `?` shows `Uses BoredHelp` or built-in instructions.
 - MaxEd is selected for ANSI or AVATAR callers who have not requested
-  the line editor. It wraps display rows at words and scrolls to keep
+  the line editor. `Chg_Editor` saves and confirms the preference; TTY
+  sessions still use BORED. MaxEd wraps display rows at words and scrolls to keep
   the cursor visible; only explicit Enter inserts a stored line break.
   Arrow, Home, End, Page, Insert and Delete keys work alongside the
   WordStar-style commands in `max/maxed.c`. Ctrl-Q S/D moves to either

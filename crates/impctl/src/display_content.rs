@@ -6,193 +6,144 @@ use imp_paths::SysPath;
 
 use crate::install::write_new;
 
-const SOURCES: &[(&str, &str, SourceKind)] = &[
-    (
-        "Misc/Logo.mec",
-        include_str!("content/Misc/Logo.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/Welcome.mec",
-        include_str!("content/Misc/Welcome.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/Application.mec",
-        include_str!("content/Misc/Application.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/NewUser1.mec",
-        include_str!("content/Misc/NewUser1.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/NewUser2.mec",
-        include_str!("content/Misc/NewUser2.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/ByeBye.mec",
-        include_str!("content/Misc/ByeBye.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/Busy.mec",
-        include_str!("content/Misc/Busy.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/TimeWarn.mec",
-        include_str!("content/Misc/TimeWarn.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/DayLimit.mec",
-        include_str!("content/Misc/DayLimit.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/NotFound.mec",
-        include_str!("content/Misc/NotFound.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/BadLogon.mec",
-        include_str!("content/Misc/BadLogon.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Misc/Bad_Pwd.mec",
-        include_str!("content/Misc/Bad_Pwd.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Hlp/Contents.mec",
-        include_str!("content/Hlp/Contents.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Hlp/Main.mec",
-        include_str!("content/Hlp/Main.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Hlp/Files.mec",
-        include_str!("content/Hlp/Files.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Hlp/Bored.mec",
-        include_str!("content/Hlp/Bored.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Hlp/MaxEd.mec",
-        include_str!("content/Hlp/MaxEd.mec"),
-        SourceKind::Mec,
-    ),
-    (
-        "Rip/Lobby.mer",
-        include_str!("content/Rip/Lobby.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/Logo.mer",
-        include_str!("content/Misc/Logo.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/Welcome.mer",
-        include_str!("content/Misc/Welcome.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/Application.mer",
-        include_str!("content/Misc/Application.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/NewUser1.mer",
-        include_str!("content/Misc/NewUser1.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/NewUser2.mer",
-        include_str!("content/Misc/NewUser2.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/ByeBye.mer",
-        include_str!("content/Misc/ByeBye.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/Busy.mer",
-        include_str!("content/Misc/Busy.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/TimeWarn.mer",
-        include_str!("content/Misc/TimeWarn.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/DayLimit.mer",
-        include_str!("content/Misc/DayLimit.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/NotFound.mer",
-        include_str!("content/Misc/NotFound.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/BadLogon.mer",
-        include_str!("content/Misc/BadLogon.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Misc/Bad_Pwd.mer",
-        include_str!("content/Misc/Bad_Pwd.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Hlp/Contents.mer",
-        include_str!("content/Hlp/Contents.mer"),
-        SourceKind::Mer,
-    ),
-    (
-        "Hlp/Main.mer",
-        include_str!("content/Hlp/Main.mer"),
-        SourceKind::Mer,
-    ),
-];
+macro_rules! displays {
+    ($kind:ident; $($installed:literal $(=> $source:literal)?),+ $(,)?) => {
+        &[$(($installed, displays!(@text $installed $($source)?), SourceKind::$kind)),+]
+    };
+    (@text $installed:literal $source:literal) => {
+        include_bytes!(concat!("content/", $source))
+    };
+    (@text $installed:literal) => {
+        include_bytes!(concat!("content/", $installed))
+    };
+}
+
+const TEXT: &[(&str, &[u8], SourceKind)] = displays!(Mec;
+    "Hlp/1stEdit.mec" => "Hlp/Bored.mec",
+    "Hlp/Bored.mec",
+    "Hlp/Change.mec",
+    "Hlp/Contents.mec",
+    "Hlp/Echo.mec",
+    "Hlp/Editor.mec",
+    "Hlp/FileHelp.mec" => "Hlp/Files.mec",
+    "Hlp/Files.mec",
+    "Hlp/FSED.mec" => "Hlp/MaxEd.mec",
+    "Hlp/Locate.mec",
+    "Hlp/Mail.mec",
+    "Hlp/Main.mec",
+    "Hlp/MaxEd.mec",
+    "Hlp/MB_Help.mec",
+    "Hlp/Msg.mec",
+    "Hlp/OLR.mec",
+    "Hlp/Rep_Edit.mec",
+    "Misc/Active_2.mec",
+    "Misc/Applic.mec" => "Misc/Application.mec",
+    "Misc/Application.mec",
+    "Misc/Attrib.mec",
+    "Misc/Bad_Pwd.mec",
+    "Misc/Bad_User.mec",
+    "Misc/BadLogon.mec",
+    "Misc/Barricad.mec",
+    "Misc/Browse.mec",
+    "Misc/Bul_Hdr.mec",
+    "Misc/Bul_Next.mec",
+    "Misc/Bulletin.mec",
+    "Misc/Busy.mec",
+    "Misc/ByeBye.mec",
+    "Misc/CantEntr.mec",
+    "Misc/ChatHelp.mec",
+    "Misc/Chg_No.mec",
+    "Misc/Chg_Sent.mec",
+    "Misc/DayLimit.mec",
+    "Misc/FFormat.mec",
+    "Misc/HdrEntry.mec",
+    "Misc/Leaving.mec",
+    "Misc/Logo.mec",
+    "Misc/MailChek.mec",
+    "Misc/MsgEntry.mec",
+    "Misc/MexInfo.mec",
+    "Misc/NewUser1.mec",
+    "Misc/NewUser2.mec",
+    "Misc/NoMail.mec",
+    "Misc/NoSpace.mec",
+    "Misc/NotFound.mec",
+    "Misc/NotIn.mec",
+    "Misc/Num_M.mec",
+    "Misc/OLR_Hdr.mec",
+    "Misc/Quotes.mec",
+    "Misc/Quotes_M.mec",
+    "Misc/Return.mec",
+    "Misc/Rookie.mec",
+    "Misc/ShellBye.mec",
+    "Misc/ShellHi.mec",
+    "Misc/Tag_File.mec",
+    "Misc/Tag_Msg.mec",
+    "Misc/TimeWarn.mec",
+    "Misc/TooSlow.mec",
+    "Misc/UedHelp.mec",
+    "Misc/Welcome.mec",
+    "Misc/Why_Ansi.mec",
+    "Misc/Why_FB.mec",
+    "Misc/Why_FSED.mec",
+    "Misc/Why_Hot.mec",
+    "Misc/Why_HU.mec",
+    "Misc/Why_PC.mec",
+    "Misc/Why_Pvt.mec",
+    "Misc/Why_RIP.mec",
+    "Misc/XferBaud.mec",
+    "Misc/XpDate.mec",
+    "Misc/XpTime.mec",
+    "Misc/YellReq.mec",
+    "Rip/MailChek.mec" => "Misc/MailChek.mec",
+);
+
+const RIP: &[(&str, &[u8], SourceKind)] = displays!(Mer;
+    "Hlp/Contents.mer",
+    "Hlp/Main.mer",
+    "Misc/Applic.mer" => "Misc/Application.mer",
+    "Misc/Application.mer",
+    "Misc/Bad_Pwd.mer",
+    "Misc/BadLogon.mer",
+    "Misc/Busy.mer",
+    "Misc/ByeBye.mer",
+    "Misc/DayLimit.mer",
+    "Misc/Logo.mer",
+    "Misc/NewUser1.mer",
+    "Misc/NewUser2.mer",
+    "Misc/NotFound.mer",
+    "Misc/TimeWarn.mer",
+    "Misc/Welcome.mer",
+    "Rip/File.mer" => "Rip/Max_File.mer",
+    "Rip/Lobby.mer",
+    "Rip/Max_Main.mer" => "Rip/Lobby.mer",
+    "Rip/Max_Msg.mer",
+    "Rip/Max_File.mer",
+    "Rip/Message.mer" => "Rip/Max_Msg.mer",
+    "Rip/TestRip.mer",
+);
 
 pub(super) fn output_paths() -> impl Iterator<Item = PathBuf> {
-    SOURCES.iter().flat_map(|(source, _, kind)| {
-        let source = PathBuf::from(source);
-        let mut paths = vec![
-            source.clone(),
-            source.with_extension(kind.output_extension()),
-        ];
-        if *kind == SourceKind::Mec {
-            paths.push(source.with_extension("gbs"));
-        }
-        paths
+    TEXT.iter().chain(RIP).flat_map(|(source, _, kind)| {
+        let source = Path::new(source);
+        std::iter::once(source.to_path_buf()).chain(
+            kind.output_extensions()
+                .iter()
+                .map(move |ext| source.with_extension(ext)),
+        )
     })
 }
 
 pub(super) fn install(directory: &Path) -> Result<()> {
     let paths = SysPath::new(directory)?;
-    for (source, text, kind) in SOURCES {
+    for (source, text, _) in TEXT.iter().chain(RIP) {
+        write_new(&directory.join(source), text)?;
+    }
+    for (source, _, kind) in TEXT.iter().chain(RIP) {
         let source_path = directory.join(source);
-        write_new(&source_path, text.as_bytes())?;
         let bytes = compiler::compile(&paths, source, *kind)
             .with_context(|| format!("could not compile default display {source}"))?;
-        write_new(&source_path.with_extension(kind.output_extension()), &bytes)?;
-        if *kind == SourceKind::Mec {
-            write_new(&source_path.with_extension("gbs"), &bytes)?;
+        for ext in kind.output_extensions() {
+            write_new(&source_path.with_extension(ext), &bytes)?;
         }
     }
     Ok(())

@@ -5,8 +5,10 @@ expression: snapshot
 !|*|e|c0B|T0010Imperator lobby
 <ESC>[96;40;25mImperator lobby:<ESC>[37m
 <ESC>[97mM<ESC>[37m Message desk              <ESC>[97mF<ESC>[37m File desk
-<ESC>[97mC<ESC>[37m Account settings          <ESC>[97mH<ESC>[37m Chat and help
-<ESC>[97mO<ESC>[37m Operator desk             <ESC>[97mU<ESC>[37m Caller list
-<ESC>[97mS<ESC>[37m Call statistics           <ESC>[97mV<ESC>[37m Server version
-<ESC>[97mG<ESC>[37m Sign off
+<ESC>[97mC<ESC>[37m Account settings          <ESC>[97mO<ESC>[37m Offline reader
+<ESC>[97m/<ESC>[37m Chat and help             <ESC>[97m#<ESC>[37m Operator desk
+<ESC>[97m$<ESC>[37m MEX samples               <ESC>[97mU<ESC>[37m Caller list
+<ESC>[97mS<ESC>[37m Call statistics           <ESC>[97mY<ESC>[37m Page the operator
+<ESC>[97mB<ESC>[37m Bulletins                 <ESC>[97mV<ESC>[37m Server version
+<ESC>[97m?<ESC>[37m Help                      <ESC>[97mG<ESC>[37m Sign off
 Select an option:

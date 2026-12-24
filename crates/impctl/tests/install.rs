@@ -10,7 +10,9 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use imp_config::{MadFile, MenuDefinitions, SystemConfig, Transport, V3Platform, expand_rle};
+use imp_config::{
+    MadFile, MenuCommand, MenuDefinitions, SystemConfig, Transport, V3Platform, expand_rle,
+};
 use imp_core::access::{AccessContext, AccessEvaluator};
 use imp_display::files::{self, ArtOptions, Document, Format, Source, Variant};
 use imp_display::interpreter::{self, Action, Host, Profile, Response};
@@ -19,7 +21,7 @@ use imp_paths::SysPath;
 use imp_store::password::{PasswordHash, Verification};
 use imp_store::{files as stored_files, messages, users};
 use imp_term::harness::VirtualScreen;
-use imp_term::{ColourDepth, OutputCharset, TerminalEncoder, VideoMode};
+use imp_term::{OutputCharset, TerminalEncoder, VideoMode};
 use impd::Daemon;
 use russh::{ChannelMsg, client};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -91,28 +93,29 @@ fn init_allows_the_explicit_current_directory() {
 
 #[test]
 fn init_current_directory_refuses_collisions_without_changes() {
-    let temp = tempfile::tempdir().unwrap();
-    fs::create_dir(temp.path().join("Misc")).unwrap();
-    fs::write(temp.path().join("Misc/Logo.mec"), b"existing").unwrap();
-    let output = impctl()
-        .current_dir(temp.path())
-        .args([
-            "--system",
-            ".",
-            "init",
-            "--non-interactive",
-            "--sysop-password",
-            "test",
-        ])
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    assert_eq!(
-        fs::read(temp.path().join("Misc/Logo.mec")).unwrap(),
-        b"existing"
-    );
-    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
-    assert_eq!(fs::read_dir(temp.path().join("Misc")).unwrap().count(), 1);
+    for (folder, file) in [("Misc", "Logo.mec"), ("M", "ChgDOB.vm")] {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join(folder);
+        fs::create_dir(&directory).unwrap();
+        let installed = directory.join(file);
+        fs::write(&installed, b"existing").unwrap();
+        let output = impctl()
+            .current_dir(temp.path())
+            .args([
+                "--system",
+                ".",
+                "init",
+                "--non-interactive",
+                "--sysop-password",
+                "test",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert_eq!(fs::read(installed).unwrap(), b"existing");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(directory).unwrap().count(), 1);
+    }
 }
 
 #[test]
@@ -255,10 +258,11 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     assert!(check.status.success(), "{check:?}");
     let report = String::from_utf8(check.stdout).unwrap();
     assert!(report.contains("OK: 0 error(s), 0 warning(s)"), "{report}");
+    check_stock_inventory(&system);
     check_installed_menus(&system);
     check_installed_language(&system);
     check_installed_displays(&system);
-    check_logo_snapshots(&system).await;
+    check_logo(&system).await;
     for file in [
         "max.ctl",
         "access.ctl",
@@ -309,9 +313,60 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         .unwrap();
     check_signup_and_login(&daemon).await;
     check_menu_snapshots(&daemon, secret).await;
+    check_stock_menu_commands(&daemon, secret).await;
     check_key_editor(&system);
     check_failed_password_display(&daemon).await;
     daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+fn check_stock_inventory(system: &Path) {
+    let paths = SysPath::new(system).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/v3/system");
+    let exceptions = [
+        "m/dorinfo.mex",
+        "m/forcepwd.mex",
+        "m/mexbank.mex",
+        "m/pstat.mex",
+        "m/regress.mex",
+        "misc/callinfo.mec",
+        "misc/doorsys.mec",
+        "misc/dorinfo.mec",
+        "misc/mexbank.mec",
+        "misc/mexbank.mer",
+        "misc/outside.mec",
+        "misc/wwiv.mec",
+    ];
+    let mut unmatched = Vec::new();
+    for folder in ["Hlp", "Misc", "Rip", "M"] {
+        for entry in fs::read_dir(fixture.join(folder)).unwrap() {
+            let file = entry.unwrap().file_name().into_string().unwrap();
+            let Some((base, extension)) = file.rsplit_once('.') else {
+                continue;
+            };
+            let outputs = match extension.to_ascii_lowercase().as_str() {
+                "mec" => &["bbs", "gbs"][..],
+                "mer" => &["rbs"],
+                "mex" => &["vm"],
+                _ => continue,
+            };
+            let relative = format!("{folder}/{file}");
+            if !paths.resolve(&relative).unwrap().is_file() {
+                unmatched.push(relative.to_ascii_lowercase());
+                continue;
+            }
+            for output in outputs {
+                let path = paths.resolve(&format!("{folder}/{base}.{output}")).unwrap();
+                let bytes =
+                    fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                assert!(!bytes.is_empty(), "{} is empty", path.display());
+                if *output == "vm" {
+                    imp_mex::Program::parse(&bytes).unwrap();
+                }
+            }
+        }
+    }
+    unmatched.sort_unstable();
+    assert_eq!(unmatched, exceptions);
 }
 
 fn check_installed_menus(system: &Path) {
@@ -324,7 +379,23 @@ fn check_installed_menus(system: &Path) {
         .split("## 3.")
         .next()
         .unwrap();
+    let paths = SysPath::new(system).unwrap();
+    let variant = Variant {
+        mode: VideoMode::Tty,
+        rip: false,
+        language: None,
+    };
     for menu in &menus.menus {
+        if let Some(header) = &menu.header_file {
+            check_installed_display(
+                &paths,
+                &header.path,
+                Variant {
+                    rip: header.levels.rip,
+                    ..variant
+                },
+            );
+        }
         for option in &menu.options {
             let keyword = option.keyword.to_ascii_lowercase();
             let row = matrix
@@ -338,9 +409,34 @@ fn check_installed_menus(system: &Path) {
                 })
                 .unwrap_or_else(|| panic!("missing compatibility row for {keyword}"));
             assert!(row.contains("| IMPLEMENTED |"), "{row}");
+            match option.command {
+                MenuCommand::DisplayFile => {
+                    check_installed_display(&paths, option.argument.as_deref().unwrap(), variant);
+                }
+                MenuCommand::Mex => {
+                    check_mex_image(&paths, option.argument.as_deref().unwrap());
+                }
+                _ => {}
+            }
         }
     }
     assert!(system.join("File").join("Uploads").is_dir());
+}
+
+fn check_installed_display(paths: &SysPath, path: &str, variant: Variant<'_>) {
+    match files::resolve(paths, path, variant).unwrap() {
+        Source::File(path, Format::Compiled) => assert!(path.is_file()),
+        Source::Mex(script) => check_mex_image(paths, &script),
+        source @ Source::File(..) => panic!("unexpected source for {path}: {source:?}"),
+    }
+}
+
+fn check_mex_image(paths: &SysPath, script: &str) {
+    let path = paths
+        .resolve_with_extensions(script, &[".vm"])
+        .unwrap()
+        .unwrap_or_else(|| panic!("missing VM image for {script}"));
+    imp_mex::Program::parse(&fs::read(path).unwrap()).unwrap();
 }
 
 async fn check_menu_snapshots(daemon: &Daemon, secret: &str) {
@@ -378,11 +474,129 @@ async fn check_menu_snapshots(daemon: &Daemon, secret: &str) {
             .join("\n")
             .replace('\x1b', "<ESC>");
         insta::assert_snapshot!(format!("fresh-menu-{mode}"), snapshot);
-        caller.write_all(b"o\r").await.unwrap();
+        caller.write_all(b"#\r").await.unwrap();
         let operator = read_until(&mut caller, "Select an option: ").await;
         assert!(operator.contains("Edit an account"), "{operator}");
+        if mode == "rip" {
+            caller.write_all(b"b\r").await.unwrap();
+            read_until(&mut caller, "Select an option: ").await;
+            caller.write_all(b"f\r").await.unwrap();
+            let file_desk = read_until(&mut caller, "Select an option: ").await;
+            assert!(
+                file_desk.contains("!|*|e|c0B|T0010Imperator file desk"),
+                "{file_desk}"
+            );
+            assert!(file_desk.contains("Choose a file area"), "{file_desk}");
+        }
         caller.shutdown().await.unwrap();
     }
+}
+
+async fn check_stock_menu_commands(daemon: &Daemon, secret: &str) {
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let mut caller = TcpStream::connect(address).await.unwrap();
+    read_until(&mut caller, "Name: ").await;
+    caller.write_all(b"Test Operator\r").await.unwrap();
+    read_until(&mut caller, "Password: ").await;
+    caller
+        .write_all(format!("{secret}\r").as_bytes())
+        .await
+        .unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+    for (key, expected) in [(b"s\r", "Calls:"), (b"b\r", "Board bulletins")] {
+        caller.write_all(key).await.unwrap();
+        let screen = read_until(&mut caller, "Select an option: ").await;
+        assert!(screen.contains(expected), "{screen}");
+    }
+
+    check_account_settings(&mut caller).await;
+
+    caller.write_all(b"o\r").await.unwrap();
+    let reader = read_until(&mut caller, "Select an option: ").await;
+    assert!(reader.contains("Download a QWK packet"), "{reader}");
+    caller.write_all(b"?\r").await.unwrap();
+    let help = read_until(&mut caller, "Select an option: ").await;
+    assert!(help.contains("Tag the message areas"), "{help}");
+    caller.write_all(b"m\r").await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+
+    caller.write_all(b"$\r").await.unwrap();
+    let samples = read_until(&mut caller, "Select an option: ").await;
+    assert!(samples.contains("MEX samples"), "{samples}");
+    caller.write_all(b"3\r").await.unwrap();
+    read_until(&mut caller, "Birth date").await;
+    caller.write_all(b"2000.02.29\r").await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
+    caller.write_all(b"d\r").await.unwrap();
+    let queue = read_until(&mut caller, "Select an option: ").await;
+    assert!(queue.contains("Your download queue is empty."), "{queue}");
+
+    let user = daemon
+        .database()
+        .read(|conn| users::find_by_name(conn, "Test Operator"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (user.dob_year, user.dob_month, user.dob_day),
+        (Some(2000), Some(2), Some(29))
+    );
+}
+
+async fn check_account_settings(caller: &mut TcpStream) {
+    let select = "Select an option: ";
+    caller.write_all(b"c\r").await.unwrap();
+    let settings = read_until(caller, select).await;
+    assert!(settings.contains("Toggle hotkeys"), "{settings}");
+    for (keys, expected) in [
+        (b"t\r".as_slice(), "Hotkeys on."),
+        (b"t", "Hotkeys off."),
+        (b"e\r", "Message editor: line editor."),
+        (b"e\r", "TTY mode uses the line editor"),
+    ] {
+        caller.write_all(keys).await.unwrap();
+        let screen = read_until(caller, select).await;
+        assert!(screen.contains(expected), "{screen}");
+    }
+
+    caller.write_all(b"v\r").await.unwrap();
+    read_until(caller, "Video [TTY/ANSI/AVATAR]").await;
+    caller.write_all(b"ansi\r").await.unwrap();
+    read_until(caller, select).await;
+    for (preference, expected) in [
+        (None, "MaxEd INS"),
+        (Some("Message editor: line editor."), "Enter message text"),
+        (Some("Message editor: full-screen editor."), "MaxEd INS"),
+    ] {
+        if let Some(preference) = preference {
+            caller.write_all(b"e\r").await.unwrap();
+            let screen = read_until(caller, select).await;
+            assert!(screen.contains(preference), "{screen}");
+        }
+        caller.write_all(b"b\r").await.unwrap();
+        read_until(caller, select).await;
+        caller.write_all(b"m\r").await.unwrap();
+        read_until(caller, select).await;
+        caller.write_all(b"e\r").await.unwrap();
+        read_until(caller, "To (Enter cancels): ").await;
+        caller.write_all(b"All\r").await.unwrap();
+        read_until(caller, "Subject (Enter cancels): ").await;
+        caller.write_all(b"Editor check\r").await.unwrap();
+        read_until(caller, expected).await;
+        if expected == "MaxEd INS" {
+            caller.write_all(b"\x0bq").await.unwrap();
+        } else {
+            caller.write_all(b".\r").await.unwrap();
+            read_until(caller, "Edit command: ").await;
+            caller.write_all(b"a\r").await.unwrap();
+        }
+        read_until(caller, select).await;
+        caller.write_all(b"b\r").await.unwrap();
+        read_until(caller, select).await;
+        caller.write_all(b"c\r").await.unwrap();
+        read_until(caller, select).await;
+    }
+    caller.write_all(b"b\r").await.unwrap();
+    read_until(caller, select).await;
 }
 
 fn check_installed_language(system: &Path) {
@@ -549,10 +763,19 @@ fn check_installed_displays(system: &Path) {
     }
 }
 
-async fn check_logo_snapshots(system: &Path) {
-    let logo = files::read(system.join("Misc").join("Logo.gbs"), Format::Compiled)
-        .await
-        .unwrap();
+async fn check_logo(system: &Path) {
+    let source = fs::read(system.join("Misc/Logo.mec")).unwrap();
+    assert_eq!(source, include_bytes!("../src/content/Misc/Logo.mec"));
+    let paths = SysPath::new(system).unwrap();
+    let compiled = imp_display::compiler::compile(
+        &paths,
+        "Misc/Logo.mec",
+        imp_display::compiler::SourceKind::Mec,
+    )
+    .unwrap();
+    assert_eq!(fs::read(system.join("Misc/Logo.bbs")).unwrap(), compiled);
+    assert_eq!(fs::read(system.join("Misc/Logo.gbs")).unwrap(), compiled);
+
     let caller = AccessContext {
         privilege: 0,
         real_privilege: 0,
@@ -561,32 +784,6 @@ async fn check_logo_snapshots(system: &Path) {
         alias: String::new(),
     };
     let access = AccessEvaluator::default();
-    for (name, mode, depth) in [
-        ("tty", VideoMode::Tty, ColourDepth::Classic16),
-        ("ansi-16", VideoMode::Ansi, ColourDepth::Classic16),
-        ("ansi-256", VideoMode::Ansi, ColourDepth::Indexed256),
-        ("ansi-truecolor", VideoMode::Ansi, ColourDepth::TrueColor),
-    ] {
-        let mut host = DisplayTestHost::new();
-        let profile = Profile {
-            access: &access,
-            caller: &caller,
-            class_keys: &[],
-            rip: false,
-            columns: 80,
-            art: ArtOptions::default(),
-        };
-        interpreter::render(
-            logo.bytes.clone(),
-            TerminalEncoder::new(mode, OutputCharset::Utf8).with_colour(depth, false),
-            &profile,
-            &mut host,
-        )
-        .await
-        .unwrap();
-        insta::assert_snapshot!(format!("fresh-logo-{name}"), host.screen.snapshot());
-    }
-
     let rip = files::read(system.join("Misc").join("Logo.rbs"), Format::Compiled)
         .await
         .unwrap();
@@ -679,8 +876,7 @@ async fn check_signup_and_login(daemon: &Daemon) {
     let address = daemon.address(Transport::Telnet).unwrap();
     let secret = "fresh signup password";
     let mut caller = TcpStream::connect(address).await.unwrap();
-    let logo = read_until(&mut caller, "Name: ").await;
-    assert!(logo.contains("Name: Caf"), "{logo}");
+    read_until(&mut caller, "Name: ").await;
     caller.write_all(b"Fresh Caller\r").await.unwrap();
     let application = read_until(&mut caller, "Apply for an account").await;
     assert!(application.contains("Account not found"));
@@ -723,6 +919,7 @@ async fn check_signup_and_login(daemon: &Daemon) {
     assert!(!signed_in.contains(secret));
     assert!(signed_in.contains("Imperator lobby:"));
     assert!(!signed_in.contains("Operator desk"));
+    assert!(!signed_in.contains("MEX samples"));
     caller.write_all(b"m\r").await.unwrap();
     let message = read_until(&mut caller, "Select an option: ").await;
     assert!(message.contains("Leave a private comment"), "{message:?}");
@@ -755,7 +952,7 @@ async fn check_signup_and_login(daemon: &Daemon) {
     }
     caller.write_all(b"b\r").await.unwrap();
     read_until(&mut caller, "Select an option: ").await;
-    caller.write_all(b"h\r").await.unwrap();
+    caller.write_all(b"/\r").await.unwrap();
     let help = read_until(&mut caller, "Select an option: ").await;
     assert!(help.contains("Access classes"), "{help}");
     caller.write_all(b"l\r").await.unwrap();
@@ -855,7 +1052,7 @@ async fn check_transports(daemon: &Daemon) {
                 .await
                 .unwrap();
         }
-        read_until_logo(&mut caller).await;
+        read_until_login(&mut caller).await;
     }
     let mut ssh = client::connect(
         Arc::new(client::Config::default()),
@@ -872,7 +1069,7 @@ async fn check_transports(daemon: &Daemon) {
         .unwrap();
     channel.request_shell(true).await.unwrap();
     let mut text = Vec::new();
-    while !logo_seen(&text) {
+    while !String::from_utf8_lossy(&text).contains("Name: ") {
         match channel.wait().await {
             Some(ChannelMsg::Data { data }) => {
                 text.extend_from_slice(&data);
@@ -882,29 +1079,26 @@ async fn check_transports(daemon: &Daemon) {
                 }
             }
             Some(_) => {}
-            None => panic!("SSH closed before the logo: {text:?}"),
+            None => panic!("SSH closed before the login prompt: {text:?}"),
         }
     }
 }
 
-async fn read_until_logo(stream: &mut TcpStream) {
+async fn read_until_login(stream: &mut TcpStream) {
     let mut text = Vec::new();
     let mut chunk = [0; 512];
-    while !logo_seen(&text) {
+    while !String::from_utf8_lossy(&text).contains("Name: ") {
         let count = stream.read(&mut chunk).await.unwrap();
-        assert_ne!(count, 0, "connection ended before the logo: {text:?}");
+        assert_ne!(
+            count, 0,
+            "connection ended before the login prompt: {text:?}"
+        );
         text.extend_from_slice(&chunk[..count]);
         if String::from_utf8_lossy(&text).contains("Enable RIP graphics? [Y/n] ") {
             stream.write_all(b"n").await.unwrap();
             text.clear();
         }
     }
-}
-
-fn logo_seen(bytes: &[u8]) -> bool {
-    let text = String::from_utf8_lossy(bytes);
-    text.contains("Name: ")
-        && (text.contains("Caf\u{e9} BBS") || bytes.windows(8).any(|s| s == b"Caf\x82 BBS"))
 }
 
 struct TestClient;

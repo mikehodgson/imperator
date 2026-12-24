@@ -1,0 +1,11 @@
+[comment SPDX-License-Identifier: MIT]
+Account settings
+
+Use E to switch between the line and full-screen message editors.
+Plain-text (TTY) sessions always use the line editor.
+Use T to toggle hotkeys: when off, press Enter after a menu choice.
+RIP mode requires hotkeys.
+
+Use the change menu to update your password, terminal display, or caller-list
+visibility. The terminal encoding must match your client.
+If you use SSH, you can also manage the keys allowed to sign in as you.

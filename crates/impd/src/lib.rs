@@ -44,7 +44,6 @@ use imp_term::{
 };
 use login::{Login, LoginIo};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, DuplexStream};
-use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time;
@@ -128,24 +127,23 @@ impl Daemon {
         let (config, diagnostics) =
             SystemConfig::load(system).map_err(|error| diagnostic_error(&error))?;
         let settings = MaxCtlSettings::parse(&config).map_err(|error| diagnostic_error(&error))?;
-        for diagnostic in diagnostics.iter().chain(&settings.diagnostics) {
-            log_diagnostic(diagnostic);
-        }
         let resolver = system_resolver(&config, Some(&settings))
             .with_context(|| format!("cannot use {} as the system directory", system.display()))?;
+        start_logging(&settings, &diagnostics, &resolver)?;
         let event_root = resolver.resolve(".")?;
         let v4 = &settings.v4;
-        let mailer = match v4.binkp.listen.filter(|_| !local) {
-            Some(address) => {
-                Some(binkp::Listener::bind(address, resolver.clone(), &v4.binkp).await?)
-            }
-            None => None,
-        };
-
         let database_path = resolver
             .resolve(&v4.database_path)
             .with_context(|| format!("invalid Path Database {:?}", v4.database_path))?;
         let database = open_database(database_path).await?;
+        let mailer = if let Some(address) = v4.binkp.listen.filter(|_| !local) {
+            Some(
+                binkp::Listener::bind(address, resolver.clone(), &config, v4, database.clone())
+                    .await?,
+            )
+        } else {
+            None
+        };
         let system_root = config.entry.parent().unwrap_or(&config.entry);
         #[cfg(unix)]
         let admin_endpoint =
@@ -185,7 +183,7 @@ impl Daemon {
         let mut accept_tasks = Vec::new();
         for &(transport, address) in v4.listeners.iter().filter(|_| !local) {
             let Some(address) = address else { continue };
-            let listener = TcpListener::bind(address).await.with_context(|| {
+            let listener = imp_net::listen::bind(address).with_context(|| {
                 format!(
                     "cannot listen for {} on {address}",
                     transport_name(transport)
@@ -353,6 +351,29 @@ pub async fn shutdown_requested() -> std::io::Result<()> {
     }
 }
 
+/// Opens any `Debug Log` first so it also records the configuration diagnostics.
+fn start_logging(
+    settings: &MaxCtlSettings,
+    diagnostics: &[Diagnostic],
+    resolver: &imp_paths::SysPath,
+) -> Result<()> {
+    if let Some(log) = &settings.v4.debug_log {
+        let path = resolver
+            .resolve(&log.path)
+            .with_context(|| format!("invalid Debug Log path {:?}", log.path))?;
+        if imp_core::telemetry::log_to_file(&path, &log.filter)
+            .with_context(|| format!("cannot start Debug Log {}", path.display()))?
+        {
+            tracing::info!(path = %path.display(), filter = %log.filter, "debug log enabled");
+        }
+    }
+    diagnostics
+        .iter()
+        .chain(&settings.diagnostics)
+        .for_each(log_diagnostic);
+    Ok(())
+}
+
 fn diagnostic_error(diagnostic: &Diagnostic) -> anyhow::Error {
     anyhow!("{}: {}", diagnostic.location, diagnostic.message)
 }
@@ -402,8 +423,17 @@ fn ssh_server(
     if generated {
         tracing::info!(path = %path.display(), "generated an SSH host key");
     }
+    let mut keys = vec![key];
+    if let Some(key) = &settings.ssh_ecdsa_host_key {
+        let path = resolver
+            .resolve(key)
+            .with_context(|| format!("invalid SSH ECDSAHostKey {key:?}"))?;
+        let (key, _) = ssh::load_or_generate_ecdsa_host_key(&path)
+            .with_context(|| format!("cannot load the SSH ECDSA host key {}", path.display()))?;
+        keys.push(key);
+    }
     let accounts = ssh_auth::SshAccounts::new(database.clone(), settings.ssh_guest.clone());
-    Ok(Some(SshServer::new(key, Arc::new(accounts))))
+    Ok(Some(SshServer::with_host_keys(keys, Arc::new(accounts))))
 }
 
 /// The display name of a transport.

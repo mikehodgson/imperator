@@ -200,9 +200,11 @@ spool; if a mailer consumes it before the database commit, delivery is
 at least once rather than exactly once.
 
 The optional binkp listener and `imp-tools binkp` poll use the same
-BSO without opening the message database. Mailer sessions are separate
-from interactive nodes and hand completed files to the tosser via the
-inbound directory. See [ADR-0016](decisions/0016-binkp-bso-mailer.md).
+BSO and are separate from interactive nodes. By default they run the
+standalone tosser's scan and toss passes before and after the exchange,
+respectively. Transport-only mode still hands completed files to the tosser
+via the inbound directory without the mailer opening the message database.
+See [ADR-0019](decisions/0019-binkp-automatic-mail-jobs.md).
 
 AreaFix updates subscriptions, queues replies and uplink requests, and
 creates new echoes in the inbound packet transaction. Once initialized,

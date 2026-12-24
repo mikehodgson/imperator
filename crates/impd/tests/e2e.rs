@@ -1092,6 +1092,53 @@ async fn ssh_guest_name_is_not_a_bbs_credential() {
 }
 
 #[tokio::test]
+async fn ssh_password_login_with_ecdsa_and_ed25519_host_keys() {
+    use russh::keys::{Algorithm, ssh_key::EcdsaCurve};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        MAX_CTL.replace(
+            "SSH Guest guest",
+            "SSH ECDSAHostKey keys\\ssh_host_ecdsa_key\n    SSH Guest guest",
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    add_account(&daemon).await;
+    let address = daemon.address(Transport::Ssh).unwrap();
+    for algorithm in [
+        Algorithm::Ecdsa {
+            curve: EcdsaCurve::NistP256,
+        },
+        Algorithm::Ed25519,
+    ] {
+        let config = client::Config {
+            preferred: russh::Preferred {
+                key: vec![algorithm].into(),
+                ..russh::Preferred::DEFAULT
+            },
+            ..client::Config::default()
+        };
+        let mut caller = client::connect(Arc::new(config), address, Client)
+            .await
+            .unwrap();
+        assert!(
+            caller
+                .authenticate_password("Ada Lovelace", "analytical-engine")
+                .await
+                .unwrap()
+                .success()
+        );
+        let mut shell = ssh_shell(&caller).await;
+        ssh_read_until(&mut shell, "Signed in.").await;
+        shell.data(&b"\ry"[..]).await.unwrap();
+        ssh_read_until(&mut shell, "Goodbye!").await;
+    }
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn ssh_account_logs_in_with_a_legacy_password_or_registered_key() {
     let system = system();
     let daemon = Daemon::start(system.path()).await.unwrap();
@@ -3525,6 +3572,9 @@ End Access
 Access Sysop
   Level 100
 End Access
+Matrix Section
+  Message Show Private to Sysop
+End Matrix Section
 MsgArea LOCAL
   Style Private Attach
 End MsgArea
@@ -4687,6 +4737,7 @@ async fn message_reader_displays_and_protects_private_messages() {
         system.path().join("max.ctl"),
         format!(
             "{MAX_CTL}\nAccess Normal\n Level 0\nEnd Access\nAccess Sysop\n Level 100\nEnd Access\n\
+         Matrix Section\n Message Show Private to Sysop\nEnd Matrix Section\n\
          MsgArea LOCAL\n Style Net\nEnd MsgArea\n\
          Menu MAIN\nRead_Next \"\" \"N Next\"\nRead_Previous \"\" \"P Previous\"\n\
          Read_Individual \"\" \"J Jump\"\nMsg_Current \"\" \"C Current\"\n\
@@ -4836,6 +4887,64 @@ async fn message_reader_displays_and_protects_private_messages() {
 }
 
 #[tokio::test]
+async fn private_messages_follow_show_private_policy_not_sysop_class() {
+    use imp_store::messages::{self, Attributes, MessageData};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nAccess Normal\n Level 0\nEnd Access\n\
+         Access Moderator\n Level 50\n Mail ShowPvt\nEnd Access\n\
+         Access Sysop\n Level 100\nEnd Access\n\
+         MsgArea LOCAL\n Style Net\nEnd MsgArea\n\
+         Menu MAIN\nRead_Next \"\" \"N Next\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    daemon
+        .database()
+        .write_async(|db| {
+            let hash = PasswordHash::hash("policy test secret")?;
+            for (name, privilege) in [("Test Operator", 100), ("Test Moderator", 50)] {
+                let mut user =
+                    User::new(name, hash.clone(), "2026-01-01T00:00:00".parse().unwrap());
+                user.priv_level = privilege;
+                user.flags.configured = true;
+                users::insert(db, &user)?;
+            }
+            let area = messages::ensure_area(db, "LOCAL")?;
+            messages::append(
+                db,
+                area,
+                &MessageData {
+                    from_name: "ENIGMA".into(),
+                    to_name: "Somebody Else".into(),
+                    subject: "Between users".into(),
+                    orig: Some("1:234/5".parse().unwrap()),
+                    dest: Some("1:234/6".parse().unwrap()),
+                    attributes: Attributes::PRIVATE,
+                    body: "Private body\r".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let address = daemon.address(Transport::Telnet).unwrap();
+    for (name, sees) in [("Test Operator", false), ("Test Moderator", true)] {
+        let (mut client, _) = telnet_logo(address).await;
+        menu_login(&mut client, name, "policy test secret").await;
+        let output = menu_command(&mut client, "n").await;
+        assert_eq!(output.contains("Private body"), sees, "{name}: {output:?}");
+    }
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
 async fn message_areas_filter_hidden_divisions_and_barricades() {
     let system = system();
     let root = system.path();
@@ -4953,7 +5062,7 @@ async fn change_menu_persists_caller_preferences() {
         ('f', "Tabs", None, "Saved."),
         ('g', "More", None, "Saved."),
         ('h', "Video", Some(("Video [", "ANSI")), "Saved."),
-        ('i', "Editor", None, "Saved."),
+        ('i', "Editor", None, "Message editor: line editor."),
         ('j', "Clear", None, "Saved."),
         ('k', "IBM", None, "Saved."),
         ('l', "Phone", Some(("Voice phone", "555-0100")), "Saved."),
@@ -4998,7 +5107,7 @@ async fn change_menu_persists_caller_preferences() {
     client.write_all(b"x\r").await.unwrap();
     read_until(&mut client, "RIP was not detected").await;
     client.write_all(b"w\r").await.unwrap();
-    read_until(&mut client, "Stored.").await;
+    read_until(&mut client, "Hotkeys on.").await;
     client.write_all(b"z").await.unwrap();
     read_until(&mut client, "Goodbye!").await;
     verify_preferences(&daemon, id).await;
@@ -5356,7 +5465,8 @@ async fn login_offers_rip_only_after_detection_and_resets_at_logoff() {
 
     let mut rip = TcpStream::connect(address).await.unwrap();
     let probes = read_until(&mut rip, "\x1b[c").await;
-    assert!(probes.contains("\x1b[!"));
+    let (_, after_rip_query) = probes.split_once("\x1b[!").unwrap();
+    assert!(after_rip_query.ends_with("\r\x1b[K\x1b[c"));
     rip.write_all(b"RIPSCRIP015400\x1b[?1;2cy").await.unwrap();
     let text = read_until(&mut rip, "RIP logo").await;
     assert!(text.contains("Enable RIP graphics?"));

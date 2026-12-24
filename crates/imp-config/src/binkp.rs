@@ -7,14 +7,27 @@ use imp_core::ftn_address::FtnAddress;
 use crate::{Diagnostic, Directive};
 
 /// Site-local mailer configuration.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     /// Address to listen on, if enabled.
     pub listen: Option<SocketAddr>,
     /// Site-relative Squish control file override.
     pub squish: Option<String>,
+    /// Scan before exchanges and toss received mail afterwards.
+    pub auto_toss: bool,
     /// Authorized mailer peers.
     pub peers: Vec<Peer>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            listen: None,
+            squish: None,
+            auto_toss: true,
+            peers: Vec::new(),
+        }
+    }
 }
 
 /// A configured binkp peer.
@@ -24,7 +37,7 @@ pub struct Peer {
     pub address: FtnAddress,
     /// Host and port for outgoing polls (absent for pickup-only peers).
     pub endpoint: Option<String>,
-    password: String,
+    password: Option<String>,
 }
 
 impl fmt::Debug for Peer {
@@ -38,8 +51,9 @@ impl fmt::Debug for Peer {
 
 impl Peer {
     /// Case-sensitive session password, independent of the FTN packet password.
-    pub fn password(&self) -> &str {
-        &self.password
+    /// `None` for an unsecured peer configured with `-`.
+    pub fn password(&self) -> Option<&str> {
+        self.password.as_deref()
     }
 }
 
@@ -51,15 +65,22 @@ pub(crate) fn apply(settings: &mut Settings, directive: &Directive) -> Result<()
                 None
             } else {
                 Some(
-                    value
-                        .text
-                        .parse()
-                        .map_err(|_| error("invalid Binkp Listen address"))?,
+                    crate::v3_control::parse_listen_address(&value.text)
+                        .ok_or_else(|| error("invalid Binkp Listen address"))?,
                 )
             };
         }
         [kind, path] if kind.is_keyword("squish") && !path.text.is_empty() => {
             settings.squish = Some(path.text.clone());
+        }
+        [kind, value] if kind.is_keyword("auto-toss") => {
+            settings.auto_toss = if value.is_keyword("on") {
+                true
+            } else if value.is_keyword("off") {
+                false
+            } else {
+                return Err(error("expected Binkp Auto-Toss On or Off"));
+            };
         }
         [kind, aka, endpoint, password] if kind.is_keyword("peer") => {
             let address: FtnAddress = aka
@@ -94,21 +115,24 @@ pub(crate) fn apply(settings: &mut Settings, directive: &Directive) -> Result<()
                 }
                 Some(endpoint.text.clone())
             };
-            if password.text == "-"
-                || !(1..=128).contains(&password.text.len())
+            let password = if password.text == "-" {
+                None
+            } else if !(1..=128).contains(&password.text.len())
                 || !password.text.bytes().all(|byte| byte.is_ascii_graphic())
             {
                 return Err(error(
-                    "Binkp Peer requires a nonempty printable session password",
+                    "Binkp Peer requires a printable session password or -",
                 ));
-            }
+            } else {
+                Some(password.text.clone())
+            };
             settings.peers.push(Peer {
                 address,
                 endpoint,
-                password: password.text.clone(),
+                password,
             });
         }
-        _ => return Err(error("expected Binkp Listen, Binkp Squish, or Binkp Peer")),
+        _ => return Err(error("expected Binkp Listen, Squish, Auto-Toss, or Peer")),
     }
     Ok(())
 }

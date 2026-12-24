@@ -16,6 +16,9 @@ No Maximus v3 or binkd implementation code is used.
   is not offered. CRAM protects the password in transit but does not encrypt
   mail or authenticate the listener to the caller; use a trusted link or
   private tunnel.
+- A peer configured with a `-` password is unsecured: both sides exchange
+  `PWD -` and `OK non-secure` instead of CRAM. The address must still match a
+  configured unsecured peer. Secured peers never accept a non-secure session.
 - `FILE` declares name, length, Unix timestamp, and offset. `GOT`/`SKIP` refer
   to the first three fields. `GET` requests a new offset; incoming interrupted
   transfers restart from zero rather than keeping partial files across sessions.
@@ -33,7 +36,8 @@ No Maximus v3 or binkd implementation code is used.
   Loose netmail is presented as `.pkt`; flow entries are consumed only after
   a matching `GOT`, applying keep/delete/truncate as requested. Skipped and
   unacknowledged files remain queued. `.hut`/`.hlo` mail waits for inbound
-  pickup. Tossing and scanning remain separate `maxtoss` operations.
+  pickup. The built-in mailer can [run the tosser automatically](../configuration.md#optional-binkp-mailer);
+  this does not change the wire exchange or require support from the peer.
 
 The Linux CI test runs the CLI and daemon against a separately installed
 `binkd`: `cargo test --locked -p imp-tools --test binkp binkd_interoperability -- --ignored`.

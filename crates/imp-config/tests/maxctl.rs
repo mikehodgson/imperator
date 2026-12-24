@@ -246,12 +246,63 @@ End System Section
 }
 
 #[test]
+fn star_listener_binds_every_address() {
+    let settings = parse_text(
+        "System Section\n Listen Telnet *:2323\n Binkp Listen *:24554\nEnd System Section\n",
+    )
+    .unwrap();
+    assert_eq!(
+        settings.v4.listener(Transport::Telnet),
+        Some("[::]:2323".parse().unwrap())
+    );
+    assert_eq!(
+        settings.v4.binkp.listen,
+        Some("[::]:24554".parse().unwrap())
+    );
+}
+
+#[test]
+fn debug_log_takes_a_path_and_optional_filter() {
+    let parse = |line: &str| {
+        parse_text(&format!("System Section\n {line}\nEnd System Section\n"))
+            .unwrap()
+            .v4
+            .debug_log
+    };
+    assert_eq!(parse("Listen Telnet off"), None);
+    let log = parse("Debug Log debug.log").unwrap();
+    assert_eq!(
+        (log.path.as_str(), log.filter.as_str()),
+        ("debug.log", "info,imp=debug")
+    );
+    let log = parse("Debug Log \"logs/binkp trace.log\" info,imp_ftn=trace").unwrap();
+    assert_eq!(
+        (log.path.as_str(), log.filter.as_str()),
+        ("logs/binkp trace.log", "info,imp_ftn=trace")
+    );
+    assert_eq!(parse("Debug Log off"), None);
+    let temp = tempfile::tempdir().unwrap();
+    let entry = temp.path().join("max.ctl");
+    fs::write(
+        &entry,
+        "System Section\n Debug Log debug.log\nEnd System Section\n",
+    )
+    .unwrap();
+    let (_, diagnostics) = SystemConfig::load(&entry).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn reports_invalid_v4_values_at_their_source_location() {
     for (directive, expected) in [
         ("Listen Telnet not-an-address", "invalid listener address"),
         ("Nodes 0", "Nodes must be greater than zero"),
         ("Ban Deny 192.0.2.0/99", "invalid CIDR prefix length"),
         ("Charset Default KOI8-R", "unsupported Charset Default"),
+        (
+            "Binkp Auto-Toss maybe",
+            "expected Binkp Auto-Toss On or Off",
+        ),
     ] {
         let error = parse_text(&format!(
             "System Section\n {directive}\nEnd System Section\n"

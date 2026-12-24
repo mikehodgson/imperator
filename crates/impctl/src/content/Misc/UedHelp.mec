@@ -1,0 +1,6 @@
+[comment SPDX-License-Identifier: MIT]
+Operator account editor
+
+Find an account by name. Check the displayed record before changing it.
+Use the editor's password reset rather than asking for the caller's old
+password. Account changes are recorded in the system log.
