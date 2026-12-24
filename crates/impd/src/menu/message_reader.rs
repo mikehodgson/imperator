@@ -222,6 +222,7 @@ impl Session<'_> {
         let current = self.reader.current(tag);
         let area_tag = tag.to_owned();
         let sysop_level = self.system.sysop_level;
+        let private = self.system.writer.private_access();
         Ok(login
             .database
             .read_async(move |db| {
@@ -230,6 +231,7 @@ impl Session<'_> {
                 };
                 let viewer = users::get_active(db, id)?;
                 let sysop = sysop_level.is_some_and(|level| viewer.priv_level >= level);
+                let may_see = private.allows(&viewer);
                 let selected = if matches!(target, Target::Number(_)) {
                     None
                 } else {
@@ -244,7 +246,7 @@ impl Session<'_> {
                     Target::Current => selected,
                     Target::Original | Target::Reply => {
                         let link = selected
-                            .filter(|message| visible(&viewer, sysop, message))
+                            .filter(|message| visible(&viewer, may_see, message))
                             .and_then(|message| match target {
                                 Target::Original => message.data.reply_to_uid,
                                 _ => message.data.replies.first().copied(),
@@ -266,7 +268,7 @@ impl Session<'_> {
                             let Some(candidate) = candidate else {
                                 break None;
                             };
-                            if visible(&viewer, sysop, &candidate) {
+                            if visible(&viewer, may_see, &candidate) {
                                 break Some(candidate);
                             }
                             number = candidate.number;
@@ -274,7 +276,7 @@ impl Session<'_> {
                     }
                 };
                 Ok(message
-                    .filter(|message| visible(&viewer, sysop, message))
+                    .filter(|message| visible(&viewer, may_see, message))
                     .map(|message| (message, sysop)))
             })
             .await?)

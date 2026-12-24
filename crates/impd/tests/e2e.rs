@@ -3572,6 +3572,9 @@ End Access
 Access Sysop
   Level 100
 End Access
+Matrix Section
+  Message Show Private to Sysop
+End Matrix Section
 MsgArea LOCAL
   Style Private Attach
 End MsgArea
@@ -4734,6 +4737,7 @@ async fn message_reader_displays_and_protects_private_messages() {
         system.path().join("max.ctl"),
         format!(
             "{MAX_CTL}\nAccess Normal\n Level 0\nEnd Access\nAccess Sysop\n Level 100\nEnd Access\n\
+         Matrix Section\n Message Show Private to Sysop\nEnd Matrix Section\n\
          MsgArea LOCAL\n Style Net\nEnd MsgArea\n\
          Menu MAIN\nRead_Next \"\" \"N Next\"\nRead_Previous \"\" \"P Previous\"\n\
          Read_Individual \"\" \"J Jump\"\nMsg_Current \"\" \"C Current\"\n\
@@ -4879,6 +4883,64 @@ async fn message_reader_displays_and_protects_private_messages() {
             .await
             .contains("Sysop access is required.")
     );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn private_messages_follow_show_private_policy_not_sysop_class() {
+    use imp_store::messages::{self, Attributes, MessageData};
+
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nAccess Normal\n Level 0\nEnd Access\n\
+         Access Moderator\n Level 50\n Mail ShowPvt\nEnd Access\n\
+         Access Sysop\n Level 100\nEnd Access\n\
+         MsgArea LOCAL\n Style Net\nEnd MsgArea\n\
+         Menu MAIN\nRead_Next \"\" \"N Next\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    daemon
+        .database()
+        .write_async(|db| {
+            let hash = PasswordHash::hash("policy test secret")?;
+            for (name, privilege) in [("Test Operator", 100), ("Test Moderator", 50)] {
+                let mut user =
+                    User::new(name, hash.clone(), "2026-01-01T00:00:00".parse().unwrap());
+                user.priv_level = privilege;
+                user.flags.configured = true;
+                users::insert(db, &user)?;
+            }
+            let area = messages::ensure_area(db, "LOCAL")?;
+            messages::append(
+                db,
+                area,
+                &MessageData {
+                    from_name: "ENIGMA".into(),
+                    to_name: "Somebody Else".into(),
+                    subject: "Between users".into(),
+                    orig: Some("1:234/5".parse().unwrap()),
+                    dest: Some("1:234/6".parse().unwrap()),
+                    attributes: Attributes::PRIVATE,
+                    body: "Private body\r".into(),
+                    ..MessageData::default()
+                },
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let address = daemon.address(Transport::Telnet).unwrap();
+    for (name, sees) in [("Test Operator", false), ("Test Moderator", true)] {
+        let (mut client, _) = telnet_logo(address).await;
+        menu_login(&mut client, name, "policy test secret").await;
+        let output = menu_command(&mut client, "n").await;
+        assert_eq!(output.contains("Private body"), sees, "{name}: {output:?}");
+    }
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 

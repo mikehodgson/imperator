@@ -24,6 +24,7 @@ use super::{
     change::saved,
     message_areas::hidden,
     message_reader::{ReadKind, View, matches_name, safe_line, screen_settings, visible},
+    message_write::PrivateAccess,
 };
 
 mod offline;
@@ -113,6 +114,7 @@ struct Scan {
     criteria: Match,
     caller: UserId,
     sysop_level: Option<u16>,
+    private: PrivateAccess,
     since: Option<Date>,
 }
 
@@ -127,12 +129,14 @@ impl Scan {
         let criteria = self.criteria.clone();
         let id = self.caller;
         let sysop_level = self.sysop_level;
+        let private = self.private.clone();
         let since = self.since;
         let (position, hits, sysop) = login
             .database
             .read_async(move |db| {
                 let viewer = users::get_active(db, id)?;
                 let sysop = sysop_level.is_some_and(|level| viewer.priv_level >= level);
+                let may_see = private.allows(&viewer);
                 let mut remaining = PAGE;
                 let mut hits = Vec::new();
                 while remaining > 0
@@ -157,7 +161,7 @@ impl Scan {
                                 .is_some_and(|stamp| stamp.date() >= since)
                         });
                         if dated
-                            && visible(&viewer, sysop, &message)
+                            && visible(&viewer, may_see, &message)
                             && criteria.matches(&viewer, &message)
                         {
                             hits.push((position.area, message));
@@ -330,6 +334,7 @@ impl Session<'_> {
             criteria,
             caller: id,
             sysop_level: self.system.sysop_level,
+            private: self.system.writer.private_access(),
             since: self.browse_since,
         }))
     }
