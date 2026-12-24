@@ -194,7 +194,7 @@ impl Session<'_> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        let sysop = self.sysop(&actor);
+        let may_see = self.moderate(&actor);
         let (allowed, attachment) = login
             .database
             .read_async(move |db| {
@@ -203,8 +203,8 @@ impl Session<'_> {
                     return Ok((false, None));
                 };
                 if !same_access(&current, &actor)
-                    || !visible(&current, sysop, &live)
-                    || !(sysop
+                    || !visible(&current, may_see, &live)
+                    || !(may_see
                         || is_author(&current, &live)
                         || matches_name(&current, &live.data.to_name))
                 {

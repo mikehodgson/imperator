@@ -1,4 +1,4 @@
-use std::fmt::Write as _;
+use std::{fmt::Write as _, sync::Arc};
 
 use anyhow::Result;
 use imp_config::{
@@ -54,9 +54,33 @@ pub(super) struct Settings {
     pub(super) charset: Charset,
     pub(super) upload_limit: usize,
     local_attach: Option<u16>,
-    mail_classes: Vec<(u16, MailFlags)>,
+    mail_classes: Arc<[(u16, MailFlags)]>,
     attr_gates: Vec<Gate>,
     unlisted: Option<(Option<u16>, u32)>,
+    show_private: Option<u16>,
+}
+
+/// v3 `CanSeeMsg`/`CanKillMsg` override: `Message Show Private to <class>` or the
+/// `ShowPvt` mail flag lets a caller see, kill, and hurl other users' private mail.
+#[derive(Clone)]
+pub(super) struct PrivateAccess {
+    level: Option<u16>,
+    mail_classes: Arc<[(u16, MailFlags)]>,
+}
+
+impl PrivateAccess {
+    pub(super) fn allows(&self, user: &User) -> bool {
+        permitted(user, self.level)
+            || mail_flags(&self.mail_classes, user).contains(MailFlag::ShowPrivate)
+    }
+}
+
+fn mail_flags(classes: &[(u16, MailFlags)], user: &User) -> MailFlags {
+    classes
+        .iter()
+        .filter(|(level, _)| *level <= user.priv_level)
+        .max_by_key(|(level, _)| *level)
+        .map_or_else(MailFlags::default, |(_, mail)| *mail)
 }
 
 impl Settings {
@@ -84,6 +108,7 @@ impl Settings {
                 .collect(),
             attr_gates: NETWORK_FLAGS.iter().map(|_| Gate::default()).collect(),
             unlisted: None,
+            show_private: None,
         };
         let level = |class: &str| {
             if class.eq_ignore_ascii_case("hidden") {
@@ -112,6 +137,16 @@ impl Settings {
                             settings.unlisted = Some((None, 0));
                         }
                     }
+                }
+                (MatrixKeyword::Message, [verb, what, to, class, ..])
+                    if verb.is_keyword("show")
+                        && what.is_keyword("private")
+                        && to.is_keyword("to") =>
+                {
+                    settings.show_private = level(&class.text).unwrap_or_else(|error| {
+                        tracing::warn!(%error, "invalid Message Show Private class");
+                        None
+                    });
                 }
                 (MatrixKeyword::Message, [verb, mode, flag, class, ..])
                     if verb.is_keyword("edit") =>
@@ -142,12 +177,17 @@ impl Settings {
                 _ => {}
             }
         }
+        settings.load_session(ctl);
+        settings
+    }
+
+    fn load_session(&mut self, ctl: &MaxCtlSettings) {
         for entry in &ctl.session {
             if let (SessionKeyword::Edit, [kind, name, ..]) =
                 (&entry.keyword, entry.arguments.as_slice())
                 && kind.is_keyword("menu")
             {
-                settings.editor_menu.clone_from(&name.text);
+                self.editor_menu.clone_from(&name.text);
             }
             if entry.keyword == SessionKeyword::MaxMessageSize {
                 match entry
@@ -155,20 +195,22 @@ impl Settings {
                     .first()
                     .and_then(|token| token.text.parse::<usize>().ok())
                 {
-                    Some(limit) if limit > 0 => settings.upload_limit = limit.min(MAX_DRAFT_BYTES),
+                    Some(limit) if limit > 0 => self.upload_limit = limit.min(MAX_DRAFT_BYTES),
                     _ => tracing::warn!("ignoring invalid MaxMsgSize"),
                 }
             }
         }
-        settings
     }
 
     pub(super) fn mail_flags(&self, user: &User) -> MailFlags {
-        self.mail_classes
-            .iter()
-            .filter(|(level, _)| *level <= user.priv_level)
-            .max_by_key(|(level, _)| *level)
-            .map_or_else(MailFlags::default, |(_, mail)| *mail)
+        mail_flags(&self.mail_classes, user)
+    }
+
+    pub(super) fn private_access(&self) -> PrivateAccess {
+        PrivateAccess {
+            level: self.show_private,
+            mail_classes: Arc::clone(&self.mail_classes),
+        }
     }
 
     pub(super) fn may_write(&self, user: &User, area: &MessageArea) -> bool {
@@ -503,7 +545,7 @@ impl Session<'_> {
         };
         let tag = area.name.clone();
         let actor = actor.clone();
-        let sysop = self.sysop(&actor);
+        let may_see = self.moderate(&actor);
         Ok(login
             .database
             .read_async(move |db| {
@@ -511,7 +553,7 @@ impl Session<'_> {
                     return Ok(None);
                 };
                 Ok(messages::by_uid(db, area.id, uid)?
-                    .filter(|message| visible(&actor, sysop, message)))
+                    .filter(|message| visible(&actor, may_see, message)))
             })
             .await?)
     }
