@@ -34,7 +34,7 @@ impl App {
                 "No"
             }
             .into(),
-            Kind::Lines => match draft.lines(setting, scope).len() {
+            Kind::Lines | Kind::Options(_) => match draft.lines(setting, scope).len() {
                 0 => "none".into(),
                 1 => "1 entry".into(),
                 count => format!("{count} entries"),
@@ -66,6 +66,7 @@ impl App {
                 .chain(archivers::FIELDS.iter().map(|field| field.1))
                 .map(Into::into)
                 .collect(),
+            Window::Door(door, _) => self.door_labels(*door),
             _ => self.rows(index),
         }
     }
@@ -132,6 +133,9 @@ impl App {
                 .iter()
                 .map(|line| printable(line))
                 .collect(),
+            window @ (Window::Doors(_) | Window::Door(..) | Window::Events(_)) => {
+                self.door_rows(window)
+            }
             Window::Links(_) => self.link_rows(),
             Window::Check(_) => {
                 let check = self.check();
@@ -278,6 +282,9 @@ impl App {
                     .and_then(|archivers| archivers.names().get(*archiver).cloned()),
             ),
             Window::Lines(label, ..) => (*label).into(),
+            window @ (Window::Doors(_) | Window::Door(..) | Window::Events(_)) => {
+                self.door_title(window)
+            }
             Window::Links(_) => "FTN Link Passwords".into(),
             Window::Check(_) => "Configuration Check".into(),
         }
@@ -332,6 +339,10 @@ impl App {
                 _,
             ) => "Space: Select  Enter: Accept  Esc: Cancel",
             (Some(_), _) => "Enter: Select  Esc: Cancel",
+            (None, Some(Window::Doors(_) | Window::Events(_))) => {
+                "Enter: Edit  Ins: Add  Del: Remove  Esc: Back  F1: Help"
+            }
+            (None, Some(Window::Door(..))) => "Enter: Edit  Del: Clear  Esc: Back  F1: Help",
             (None, Some(Window::Records(..) | Window::Archivers(_))) => {
                 "Enter: Edit  Ins: Add  F5: Copy  Del: Remove  Esc: Back  F1: Help"
             }
@@ -339,7 +350,7 @@ impl App {
                 "Enter: Edit  Ins: Add  F5: Copy  Del: Remove  [ ]: Move  Esc: Back  F1: Help"
             }
             (None, Some(Window::Lines(..))) => {
-                "Enter: Edit  Ins: Add  Del: Remove  Esc: Back  F1: Help"
+                "Enter: Edit  Ins: Add  Del: Remove  [ ]: Move  Esc: Back  F1: Help"
             }
             (None, Some(Window::Links(_))) => {
                 "Enter: Set password  Del: Clear  Esc: Back  F1: Help"
@@ -433,7 +444,22 @@ pub(super) fn help(window: Option<&Window>) -> &'static str {
             "Archivers pack and unpack offline-reader packets and file attaches. They are saved \
              to the archiver file named under File Options > Offline reader."
         }
-        Some(Window::Lines(..)) => "Enter edits an entry. Ins adds one and Del removes it.",
+        Some(Window::Lines(..)) => {
+            "Enter edits an entry. Ins adds one at the end and Del removes it. [ and ] (or \
+             Ctrl+Up and Ctrl+Down) move the highlighted entry."
+        }
+        Some(Window::Doors(_)) => {
+            "Door profiles name the programs that menus run with Xtern_Run (@name) and that \
+             the Leaving and Returning display files can call. Enter edits a door, Ins adds \
+             one, and Del removes it with its shared-data and FOSSIL lines. A door still used \
+             by a menu cannot be removed."
+        }
+        Some(Window::Door(..)) => {
+            "Enter edits a value. Changing the mode offers only the drop files that mode \
+             supports; dosbox adds the DOS directory, COM port, DOS command, and FOSSIL rows. \
+             Del clears the arguments, shared data, or FOSSIL driver."
+        }
+        Some(Window::Events(_)) => crate::events::HELP,
         Some(Window::Links(_)) => {
             "Enter sets a link's AreaFix password; Del clears it. Passwords are never shown. \
              They are saved to the SQLite database and need no restart."

@@ -72,29 +72,32 @@ and its current value. You edit settings, not control-file lines.
 
 | Menu | Settings |
 |---|---|
-| System | BBS and sysop names, task number, logging, default charset, local snoop, plain password storage, admin socket and debug log. |
+| System | BBS and sysop names, task number, logging, default charset, local snoop, plain password storage, admin socket and debug log. **Legacy v3 options** holds settings kept for v3 compatibility that Imperator does not act on. |
 | Paths and Files | System, miscellaneous, language, temporary, inbound, outbound, IPC and database paths, path remaps, and the password, access and callers files. |
 | Nodes and Logon | Nodes, idle timeout, logon time limit, new-user class, preregistered-only logon, first menu, and the alias, real-name, phone and single-word-name questions. |
 | Servers and Security | Telnet, RLogin and SSH listeners, SSH host keys, guest and auto-login, failed-login bans, and denied and allowed addresses. |
 | Access Classes | Add, copy, edit or remove `Access` classes: level, key, description, alias, time and call limits, baud limits, file limits and ratios, login file, and flags. See [access and ACS](v3-reference/access.md). |
 | Message Areas | Add, copy, edit, reorder or remove message areas and divisions: description, access, message base, style, EchoMail tag, origin, renumbering, attachment path, owner, menu replacements, overrides and barricades. A copy gets its own message base and no EchoMail tag. |
-| Message Options | Message size, private-mail visibility, control and SEEN-BY lines, netmail attributes, private-mail and attachment deletion, file attaches, unique message IDs, message tracking and the EchoMail log. |
+| Message Options | Comment area, message size, private-mail visibility, control and SEEN-BY lines, netmail attributes, private-mail and attachment deletion, file attaches, unique message IDs, message tracking and the EchoMail log. |
 | File Areas | Add, copy, edit, reorder or remove file areas and divisions: description, access, download and upload paths, file list, type, menu replacements, overrides and barricades. |
 | File Options | Transfer protocols, archivers in `compress.cfg`, the offline reader, file dates, upload space, log, duplicate and virus checks, and the staging path. |
-| Mail Networks | Set or clear an FTN link's AreaFix password. |
+| Doors and External Programs | Add, edit or remove door profiles: name, mode (`stdio`, `socket`, `telnet` or `dosbox`), drop file, program, arguments, and the caller details shared with the door. A `dosbox` door also has a DOS directory, COM port, DOS command and FOSSIL driver. Only the drop files the mode supports are offered. See [doors](doors.md). |
+| Events | Scheduled events in `eventsNN.bbs` (for the task number) and the `Event Action` lines that their `exit=` levels run. An event's exit level must have an action. |
+| Display and Menus | BBS menus (title, header, menu and header files, length, option width, colour, and the option lines themselves), display files, list formats, RIP graphics, the editor menu, and the first message and file areas. |
+| Mail Networks | Matrix and EchoMail settings: addresses, NetMail gating, nodelist version, FidoUser list and the after-edit exit levels; set or clear an FTN link's AreaFix password. |
 | Configuration Check | Errors and warnings from the same checks as `impctl config check`. |
 
-Doors, events, display files and menu definitions are not in `impcfg` yet.
-Edit those in the control files with a text editor. Full FTN and binkp forms
-belong to M13-E03.
+Full FTN and binkp forms belong to M13-E03. FileFix/TIC and QWK networking
+are planned post-launch (M14 and M15).
 
 | Key | Action |
 |---|---|
 | **Up/Down**, **PgUp/PgDn**, **Home/End** | Move the highlight. A letter jumps to the next row starting with it. |
 | **Enter** or **Right** | Open a menu or edit a setting. Yes/No settings switch immediately; choices, classes and flags open a pick list (**Space** marks flags). |
 | **Esc**, **Left** or **Backspace** | Go back. |
-| **Ins** or **+** | Add a list entry, class, area, division, protocol or archiver. |
-| **Del** or **-** | Restore a setting's default, or remove a list entry, record, division or password. |
+| **Ins** or **+** | Add a list entry, class, area, division, protocol, archiver, menu, door or event. |
+| **Del** or **-** | Restore a setting's default, or remove a list entry, record, division, door, event or password. |
+| **[** and **]**, or **Ctrl+Up/Down** | Move the highlighted area-list row or list entry, such as a menu option. |
 | **F5** | Copy the highlighted class, area, protocol or archiver. |
 | **F1** or **?** | Help for the highlighted item. |
 
@@ -105,6 +108,15 @@ past a division line moves it into or out of that division), and removing a
 division keeps its areas. Area, protocol and archiver names must be unique. A
 new block starts from a working template, such as a local Squish area or a
 batch protocol, that you then edit. The first row of every record is its name.
+
+A menu's **Options** row lists its option lines, such as
+`Goodbye Normal "Goodbye"`, in display order. Quote descriptions and key-poke
+text. A line Imperator would ignore, such as an unknown command, is refused.
+A new door asks for its name and program and starts as a `stdio` door with no
+drop file. Renaming a door updates its shared-data and FOSSIL lines, but not
+menus that run it, so a door still in use cannot be renamed. Events are entered as they appear after `Event`, such as
+`wkday 02:00 03:00 exit=7`. Configuration Check warns about events whose exit
+level has no `Event Action`.
 
 In a text field, **Ctrl+U** clears the input and a blank value restores the
 default. Each change is checked immediately. A change that would add a

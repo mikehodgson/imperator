@@ -33,6 +33,9 @@ pub(crate) enum Kind {
     Class,
     /// A repeatable directive with one value per line.
     Lines,
+    /// Whole lines of a block other than these property keywords, such as a
+    /// menu's options; quotes are kept as typed.
+    Options(&'static [&'static str]),
 }
 
 /// The label shown for a flag option, ignoring alternative spellings.
@@ -84,6 +87,11 @@ impl Setting {
     }
 
     fn matches(&self, directive: &Directive) -> bool {
+        if let Kind::Options(properties) = self.kind {
+            return !properties
+                .iter()
+                .any(|property| directive.keyword.text.eq_ignore_ascii_case(property));
+        }
         let words = self.words();
         let tokens: Vec<_> = std::iter::once(&directive.keyword)
             .chain(&directive.arguments)
@@ -96,10 +104,32 @@ impl Setting {
             })
     }
 
+    /// How many tokens of a matching line are keyword words.
+    fn prefix(&self) -> usize {
+        if matches!(self.kind, Kind::Options(_)) {
+            0
+        } else {
+            self.words().len()
+        }
+    }
+
+    /// The line for a formatted value.
+    pub(crate) fn line(&self, text: &str) -> String {
+        let written = self.written();
+        if text.is_empty() {
+            written
+        } else if written.is_empty() {
+            text.to_owned()
+        } else {
+            format!("{written} {text}")
+        }
+    }
+
     fn value_of(&self, directive: &Directive) -> String {
-        let quoted = matches!(self.kind, Kind::Words | Kind::Lines);
-        directive.arguments[self.words().len() - 1..]
-            .iter()
+        let quoted = matches!(self.kind, Kind::Words | Kind::Lines | Kind::Options(_));
+        std::iter::once(&directive.keyword)
+            .chain(&directive.arguments)
+            .skip(self.prefix())
             .map(|token| {
                 if quoted && token.quoted {
                     format!("\"{}\"", token.text)
@@ -116,6 +146,7 @@ impl Setting {
         match self.kind {
             Kind::Toggle => Ok(String::new()),
             Kind::Words | Kind::Lines => source::words(value),
+            Kind::Options(_) => source::quoted_words(value),
             Kind::Flags(_) | Kind::FlagLines(_) => {
                 let words = value
                     .split_whitespace()
@@ -150,6 +181,13 @@ pub(crate) struct Draft {
 }
 
 pub(crate) type Patches = BTreeMap<PathBuf, Vec<Patch>>;
+
+/// One change to a list of lines; see [`Draft::edit`].
+pub(crate) enum Edit<'a> {
+    Add(&'a Setting, String),
+    Set(&'a Setting, usize, String),
+    Remove(&'a Setting, usize),
+}
 
 impl Draft {
     pub(crate) fn open(control: &Control) -> Result<Self> {
@@ -315,7 +353,77 @@ impl Draft {
             }
             _ => bail!("That entry no longer exists"),
         }
-        self.commit(control, &patches)
+        self.commit_with(control, &patches, strict(setting))
+    }
+
+    /// Applies several list edits as one change. Rows refer to the lines
+    /// before the change; added lines go at the end of the scope in order.
+    pub(crate) fn edit(
+        &mut self,
+        control: &Control,
+        scope: &Scope,
+        edits: &[Edit<'_>],
+    ) -> Result<()> {
+        let mut patches = Patches::new();
+        let mut added = Vec::new();
+        for edit in edits {
+            let (setting, row) = match edit {
+                Edit::Add(setting, value) => {
+                    added.push(setting.line(&setting.format(value)?));
+                    continue;
+                }
+                Edit::Set(setting, row, _) | Edit::Remove(setting, row) => (setting, *row),
+            };
+            let directive = self
+                .scope(scope)
+                .into_iter()
+                .filter(|directive| setting.matches(directive))
+                .nth(row)
+                .context("That entry no longer exists")?;
+            if let Edit::Set(_, _, value) = edit {
+                let text = setting.format(value)?;
+                self.replace(control, &mut patches, setting, directive, &text)?;
+            } else {
+                self.remove_line(control, &mut patches, directive)?;
+            }
+        }
+        if !added.is_empty() {
+            self.insert_lines(control, &mut patches, scope, &added)?;
+        }
+        let strict = edits.iter().any(|edit| match edit {
+            Edit::Add(setting, _) | Edit::Set(setting, ..) | Edit::Remove(setting, _) => {
+                strict(setting)
+            }
+        });
+        self.commit_with(control, &patches, strict)
+    }
+
+    /// Swaps a list line with the one before (`up`) or after it.
+    pub(crate) fn move_line(
+        &mut self,
+        control: &Control,
+        setting: &Setting,
+        scope: &Scope,
+        row: usize,
+        up: bool,
+    ) -> Result<usize> {
+        let lines = self.lines(setting, scope);
+        let other = if up {
+            row.checked_sub(1)
+        } else {
+            Some(row + 1)
+        }
+        .filter(|&other| other < lines.len() && row < lines.len())
+        .context("That entry cannot move further")?;
+        self.edit(
+            control,
+            scope,
+            &[
+                Edit::Set(setting, row, lines[other].clone()),
+                Edit::Set(setting, other, lines[row].clone()),
+            ],
+        )?;
+        Ok(other)
     }
 
     pub(crate) fn remove_line(
@@ -350,17 +458,27 @@ impl Draft {
         let tokens: Vec<_> = std::iter::once(&directive.keyword)
             .chain(&directive.arguments)
             .collect();
-        let prefix = tokens[setting.words().len() - 1];
-        let start = source::token(bytes, prefix).context("Cannot locate the setting")?;
         let end =
             source::token(bytes, tokens[tokens.len() - 1]).context("Cannot locate the setting")?;
         let mut replacement = Vec::new();
-        if !text.is_empty() {
-            replacement.push(b' ');
-            replacement.extend(source::encode(bytes, text)?);
-        }
+        let start = match setting.prefix() {
+            0 => {
+                source::token(bytes, tokens[0])
+                    .context("Cannot locate the setting")?
+                    .start
+            }
+            words => {
+                if !text.is_empty() {
+                    replacement.push(b' ');
+                }
+                source::token(bytes, tokens[words - 1])
+                    .context("Cannot locate the setting")?
+                    .end
+            }
+        };
+        replacement.extend(source::encode(bytes, text)?);
         patches.entry(file.clone()).or_default().push(Patch {
-            span: start.end..end.end,
+            span: start..end.end,
             text: replacement,
         });
         Ok(())
@@ -374,16 +492,18 @@ impl Draft {
         scope: &Scope,
         texts: &[String],
     ) -> Result<()> {
-        let lines: Vec<_> = texts
-            .iter()
-            .map(|text| {
-                let mut line = setting.written();
-                if !text.is_empty() {
-                    line = format!("{line} {text}");
-                }
-                line
-            })
-            .collect();
+        let lines: Vec<_> = texts.iter().map(|text| setting.line(text)).collect();
+        self.insert_lines(control, patches, scope, &lines)
+    }
+
+    /// Adds whole lines at the end of a scope, creating its section if needed.
+    fn insert_lines(
+        &self,
+        control: &Control,
+        patches: &mut Patches,
+        scope: &Scope,
+        lines: &[String],
+    ) -> Result<()> {
         let (file, at, block) = if let Some(section) = self.targets(scope).pop() {
             let bytes = self.bytes(control, &section.end.file)?;
             let indent = section.directives.last().map_or_else(
@@ -398,7 +518,7 @@ impl Draft {
                 .context("Cannot locate the section end")?
                 .start;
             let mut block = Vec::new();
-            for line in &lines {
+            for line in lines {
                 block.extend_from_slice(&indent);
                 block.extend(source::encode(bytes, line)?);
                 block.extend_from_slice(source::newline(bytes));
@@ -452,6 +572,12 @@ impl Draft {
     /// Applies patches, then keeps them only if the configuration still
     /// loads and has no new errors.
     pub(crate) fn commit(&mut self, control: &Control, patches: &Patches) -> Result<()> {
+        self.commit_with(control, patches, false)
+    }
+
+    /// Like [`Self::commit`]; `strict` also refuses new warnings, for lines
+    /// such as menu options that the parser drops with only a warning.
+    fn commit_with(&mut self, control: &Control, patches: &Patches, strict: bool) -> Result<()> {
         let mut staged = self.staged.clone();
         for (file, patches) in patches {
             let bytes = self.bytes(control, file)?;
@@ -487,6 +613,15 @@ impl Draft {
                 message.unwrap_or_else(|| "the configuration would not be valid".into())
             );
         }
+        if strict && warnings(&check).count() > warnings(&self.check).count() {
+            let known: BTreeSet<_> = warnings(&self.check)
+                .map(|warning| &warning.message)
+                .collect();
+            let message = warnings(&check)
+                .find(|warning| !known.contains(&warning.message))
+                .map_or("the line would be ignored", |warning| &warning.message);
+            bail!("Not changed: {message}");
+        }
         self.staged = staged;
         self.config = config;
         self.check = check;
@@ -499,6 +634,17 @@ fn errors(check: &ConfigCheck) -> impl Iterator<Item = &imp_config::Diagnostic> 
         .diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.severity == Severity::Error)
+}
+
+fn warnings(check: &ConfigCheck) -> impl Iterator<Item = &imp_config::Diagnostic> {
+    check
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == Severity::Warning)
+}
+
+fn strict(setting: &Setting) -> bool {
+    matches!(setting.kind, Kind::Options(_))
 }
 
 fn section_name(kind: SectionKind) -> Result<&'static str> {

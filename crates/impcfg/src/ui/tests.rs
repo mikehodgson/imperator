@@ -246,7 +246,10 @@ fn passwords_remain_masked_and_conflicts_are_reported() -> anyhow::Result<()> {
     for _ in 0..3 {
         hotkey(&mut app, 'm');
     }
-    press(&mut app, &[KeyCode::Enter, KeyCode::Enter, KeyCode::Enter]);
+    press(
+        &mut app,
+        &[KeyCode::Enter, KeyCode::End, KeyCode::Enter, KeyCode::Enter],
+    );
     for ch in "new-test-password".chars() {
         press(&mut app, &[KeyCode::Char(ch)]);
     }
@@ -271,7 +274,10 @@ fn passwords_remain_masked_and_conflicts_are_reported() -> anyhow::Result<()> {
     for _ in 0..3 {
         hotkey(&mut app, 'm');
     }
-    press(&mut app, &[KeyCode::Enter, KeyCode::Enter, KeyCode::Enter]);
+    press(
+        &mut app,
+        &[KeyCode::Enter, KeyCode::End, KeyCode::Enter, KeyCode::Enter],
+    );
     replace(&mut app, "new-test-password");
     press(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
     hotkey(&mut app, 'y');
@@ -389,6 +395,143 @@ fn protocols_archivers_and_reader_settings_are_edited() -> anyhow::Result<()> {
     assert_eq!(
         fs::read_to_string(&entry)?,
         "System\n    Name Test\nEnd System\nProtocol Zmodem\n    Type Batch\n    LogFile Zmodem%K.Log\n    DownloadCmd Zmodem send %P %F\n    UploadCmd Zmodem receive %P %v\nEnd Protocol\nReader Section\n    Packet Name TESTBBS\nEnd Reader Section\n"
+    );
+    assert!(!ConfigCheck::run(&entry).has_errors());
+    Ok(())
+}
+
+#[test]
+fn doors_are_added_edited_renamed_and_saved() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    fs::write(&entry, b"System\n    Name Test\nEnd System\n")?;
+    fs::write(dir.path().join("door.exe"), b"")?;
+    let mut app = App::open(&entry);
+    hotkey(&mut app, 'd');
+    press(&mut app, &[KeyCode::Enter, KeyCode::Enter, KeyCode::Insert]);
+    replace(&mut app, "Lord");
+    replace(&mut app, "door.exe");
+    assert!(screen(&app).contains("Lord  stdio   door.exe"));
+
+    press(&mut app, &[KeyCode::Enter, KeyCode::Down, KeyCode::Enter]);
+    press(&mut app, &[KeyCode::Up, KeyCode::Enter]);
+    let door = screen(&app);
+    assert!(door.contains("door.sys"), "{door}");
+    assert!(door.contains("COM port"));
+    hotkey(&mut app, 's');
+    press(
+        &mut app,
+        &[
+            KeyCode::Enter,
+            KeyCode::Char(' '),
+            KeyCode::Down,
+            KeyCode::Char(' '),
+            KeyCode::Enter,
+        ],
+    );
+    press(&mut app, &[KeyCode::Home, KeyCode::Enter]);
+    replace(&mut app, "Lord2");
+    press(&mut app, &[KeyCode::Esc, KeyCode::Esc, KeyCode::Esc]);
+    hotkey(&mut app, 'y');
+    assert!(app.status.contains("restart impd"), "{}", app.status);
+    let text = fs::read_to_string(&entry)?;
+    assert!(
+        text.contains("    Door Profile Lord2 dosbox door.sys door.exe . 1 door.bat\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    Door Share Lord2 realname location\n"),
+        "{text}"
+    );
+    assert!(!text.contains("Lord "), "{text}");
+    assert!(!ConfigCheck::run(&entry).has_errors());
+    Ok(())
+}
+
+#[test]
+fn events_need_a_mapped_exit_level() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    fs::write(
+        &entry,
+        b"System\n    Name Test\n    Event Action 7 nightly exclusive maintenance\nEnd System\n",
+    )?;
+    let mut app = App::open(&entry);
+    hotkey(&mut app, 'e');
+    press(&mut app, &[KeyCode::Enter, KeyCode::Enter, KeyCode::Insert]);
+    replace(&mut app, "wkday 02:00 03:00 exit=9");
+    assert!(app.status.contains("errorlevel 9"), "{}", app.status);
+    replace(&mut app, "wkday 25:00");
+    assert!(app.status.contains("Start time"), "{}", app.status);
+    replace(&mut app, "wkday 02:00 03:00 exit=7");
+    assert!(screen(&app).contains("wkday 02:00 03:00 exit=7"));
+    press(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
+    hotkey(&mut app, 'y');
+    assert!(app.status.contains("events00.bbs"), "{}", app.status);
+    assert_eq!(
+        fs::read(dir.path().join("events00.bbs"))?,
+        b"Event wkday 02:00 03:00 exit=7\n"
+    );
+
+    fs::write(
+        &entry,
+        b"System\n    Name Test\n    Event Action 8 nightly exclusive maintenance\nEnd System\n",
+    )?;
+    let app = App::open(&entry);
+    assert!(
+        app.check()
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("exit level 7"))
+    );
+    Ok(())
+}
+
+#[test]
+fn menu_options_and_display_files_are_edited() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    fs::write(
+        &entry,
+        b"System\n    Name Test\nEnd System\nAccess Normal\n    Level 10\nEnd Access\n\
+          Menu MAIN\n    Title Main\n    Goodbye Normal \"Goodbye\"\nEnd Menu\n",
+    )?;
+    fs::write(dir.path().join("logo.bbs"), b"Hello")?;
+    let mut app = App::open(&entry);
+    hotkey(&mut app, 'd');
+    hotkey(&mut app, 'd');
+    press(&mut app, &[KeyCode::Enter, KeyCode::Enter, KeyCode::Enter]);
+    press(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Enter]);
+    assert!(screen(&app).contains("Goodbye Normal \"Goodbye\""));
+    press(&mut app, &[KeyCode::Insert]);
+    replace(&mut app, "Bogus Normal \"Nothing\"");
+    assert!(app.status.contains("Bogus"), "{}", app.status);
+    replace(&mut app, "Userlist Normal \"User list\"");
+    press(&mut app, &[KeyCode::Char('[')]);
+    let rows = screen(&app);
+    assert!(
+        rows.find("Userlist").unwrap_or(usize::MAX) < rows.find("Goodbye Normal").unwrap_or(0),
+        "{rows}"
+    );
+
+    press(&mut app, &[KeyCode::Esc, KeyCode::Esc, KeyCode::Esc]);
+    hotkey(&mut app, 'd');
+    press(&mut app, &[KeyCode::Enter, KeyCode::Enter]);
+    replace(&mut app, "nologo");
+    assert!(app.status.starts_with("Not changed"), "{}", app.status);
+    replace(&mut app, "logo");
+    press(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
+    hotkey(&mut app, 'y');
+    let text = fs::read_to_string(&entry)?;
+    assert!(
+        text.contains(
+            "Menu MAIN\n    Title Main\n    Userlist Normal \"User list\"\n    Goodbye Normal \"Goodbye\"\nEnd Menu\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("Session Section\n    Uses Logo logo\n"),
+        "{text}"
     );
     assert!(!ConfigCheck::run(&entry).has_errors());
     Ok(())

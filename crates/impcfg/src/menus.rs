@@ -12,6 +12,10 @@ pub(crate) enum Item {
     /// An ordered area list with divisions.
     Areas(&'static Records),
     Archivers,
+    /// `Door Profile` entries with their `Door Share` and `Door Fossil` lines.
+    Doors,
+    /// The scheduled-events file of this task.
+    Events,
     Links,
     Check,
 }
@@ -108,6 +112,9 @@ pub(crate) static MAIN: Menu = Menu {
         ("Message Options", Item::Menu(&MESSAGES)),
         ("File Areas", Item::Areas(&FILE_AREAS)),
         ("File Options", Item::Menu(&FILES)),
+        ("Doors and External Programs", Item::Menu(&DOORS)),
+        ("Events", Item::Menu(&EVENTS)),
+        ("Display and Menus", Item::Menu(&DISPLAY)),
         ("Mail Networks", Item::Menu(&NETWORKS)),
         ("Configuration Check", Item::Check),
     ],
@@ -203,6 +210,7 @@ static SYSTEM: Menu = Menu {
                  directory. The filter uses MAX_LOG syntax and defaults to info,imp=debug.",
             ),
         ),
+        ("Legacy v3 options", Item::Menu(&LEGACY)),
     ],
 };
 
@@ -491,7 +499,346 @@ static SERVERS: Menu = Menu {
 
 static NETWORKS: Menu = Menu {
     title: "Mail Networks",
-    items: &[("FTN link passwords", Item::Links)],
+    items: &[
+        (
+            "Addresses",
+            matrix(
+                "Address",
+                Kind::Lines,
+                "",
+                "This system's FidoNet addresses, such as 1:249/128; the first is the main one.",
+            ),
+        ),
+        (
+            "Gate NetMail",
+            matrix(
+                "Gate NetMail",
+                TOGGLE,
+                "No",
+                "Routes inter-zone NetMail through the zone gate.",
+            ),
+        ),
+        (
+            "Nodelist path",
+            matrix(
+                "Path NetInfo",
+                TEXT,
+                "",
+                "The directory that holds the compiled nodelist.",
+            ),
+        ),
+        (
+            "Nodelist version",
+            matrix(
+                "Nodelist Version",
+                Kind::Choice(&["5", "6", "7", "FD"]),
+                "6",
+                "The format of the compiled nodelist.",
+            ),
+        ),
+        (
+            "FidoUser list",
+            matrix(
+                "FidoUser",
+                TEXT,
+                "",
+                "The FidoUser.Lst file used to look up NetMail addresses by name.",
+            ),
+        ),
+        (
+            "NetMail exit level",
+            matrix(
+                "After Edit Exit",
+                Kind::Number(0, 255),
+                "",
+                "The v3 exit level after a caller enters NetMail.",
+            ),
+        ),
+        (
+            "EchoMail exit level",
+            matrix(
+                "After EchoMail Exit",
+                Kind::Number(0, 255),
+                "",
+                "The v3 exit level after a caller enters EchoMail.",
+            ),
+        ),
+        (
+            "Local mail exit level",
+            matrix(
+                "After Local Exit",
+                Kind::Number(0, 255),
+                "",
+                "The v3 exit level after a caller enters local mail.",
+            ),
+        ),
+        ("FTN link passwords", Item::Links),
+    ],
+};
+
+static DOORS: Menu = Menu {
+    title: "Doors and External Programs",
+    items: &[("Door profiles", Item::Doors)],
+};
+
+static EVENTS: Menu = Menu {
+    title: "Events",
+    items: &[
+        ("Scheduled events", Item::Events),
+        (
+            "Event actions",
+            system(
+                "Event Action",
+                Kind::Lines,
+                "",
+                "<exit level> <name> <shared|exclusive> <action>. Maps a scheduled event's \
+                 exit=N to what Imperator runs: command <program> [arguments], maxtoss \
+                 <in|out> [program], or maintenance (exclusive only).",
+            ),
+        ),
+    ],
+};
+
+static DISPLAY: Menu = Menu {
+    title: "Display and Menus",
+    items: &[
+        ("BBS menus", Item::Records(&BBS_MENUS)),
+        ("Display files", Item::Menu(&DISPLAY_FILES)),
+        ("List formats", Item::Menu(&FORMATS)),
+        (
+            "Detect RIP graphics",
+            session(
+                "Check RIP",
+                TOGGLE,
+                "No",
+                "Tests whether a caller's terminal supports RIP graphics at logon.",
+            ),
+        ),
+        (
+            "RIP path",
+            session(
+                "RIP Path",
+                TEXT,
+                "",
+                "The directory that holds RIP scenes and icons.",
+            ),
+        ),
+        (
+            "Editor menu",
+            session("Edit Menu", TEXT, "", "The menu shown by the line editor."),
+        ),
+        (
+            "First message area",
+            session(
+                "First Message Area",
+                TEXT,
+                "",
+                "The message area a new caller starts in.",
+            ),
+        ),
+        (
+            "First file area",
+            session(
+                "First File Area",
+                TEXT,
+                "",
+                "The file area a new caller starts in.",
+            ),
+        ),
+    ],
+};
+
+const DISPLAY_HELP: &str = "A display file shown at this point, without its extension. \
+    Leave it unset to show nothing.";
+
+macro_rules! display_files {
+    ($($name:literal),* ; $($hook:literal),*) => {
+        &[
+            $(($name, session(concat!("Uses|File ", $name), TEXT, "", DISPLAY_HELP)),)*
+            $((
+                $hook,
+                session(
+                    concat!("Uses|File ", $hook),
+                    Kind::Words,
+                    "",
+                    "A display file, or Door and a door profile name to run a door instead.",
+                ),
+            ),)*
+        ]
+    };
+}
+
+static DISPLAY_FILES: Menu = Menu {
+    title: "Display Files",
+    items: display_files!(
+        "Logo", "Application", "NewUser1", "NewUser2", "Welcome", "Rookie", "Quote",
+        "DayLimit", "TimeWarn", "TooSlow", "LocateHelp", "ContentsHelp", "XferBaud",
+        "FileAreas", "MsgAreas", "OpedHelp", "MagnetHelp", "MaxedHelp", "LoreHelp",
+        "BoredHelp", "ReplaceHelp", "InquireHelp", "ByeBye", "Barricade", "BadLogon",
+        "NoSpace", "BeginChat", "EndChat", "Shell_Leaving", "Shell_Returning", "NoMail",
+        "NotFound", "Cant_Enter_Area", "Filename_Format", "ScanHelp", "ProtocolDump",
+        "Tunes", "ListHelp", "HeaderHelp", "EntryHelp", "Configure";
+        "Leaving", "Returning"
+    ),
+};
+
+const FORMAT_HELP: &str = "A v3 format string, kept for v3 compatibility. Runs of spaces \
+    between words are written as one.";
+
+static FORMATS: Menu = Menu {
+    title: "List Formats",
+    items: &[
+        ("Time", session("Format Time", Kind::Words, "", FORMAT_HELP)),
+        ("Date", session("Format Date", Kind::Words, "", FORMAT_HELP)),
+        (
+            "Message area header",
+            session("Format MsgHeader", Kind::Words, "", FORMAT_HELP),
+        ),
+        (
+            "Message area line",
+            session("Format MsgFormat", Kind::Words, "", FORMAT_HELP),
+        ),
+        (
+            "Message area footer",
+            session("Format MsgFooter", Kind::Words, "", FORMAT_HELP),
+        ),
+        (
+            "File area header",
+            session("Format FileHeader", Kind::Words, "", FORMAT_HELP),
+        ),
+        (
+            "File area line",
+            session("Format FileFormat", Kind::Words, "", FORMAT_HELP),
+        ),
+        (
+            "File area footer",
+            session("Format FileFooter", Kind::Words, "", FORMAT_HELP),
+        ),
+    ],
+};
+
+const LEGACY_HELP: &str = "Kept for v3 compatibility; Imperator does not act on it.";
+
+static LEGACY: Menu = Menu {
+    title: "Legacy v3 Options",
+    items: &[
+        (
+            "Minimum logon speed",
+            session("Min Logon Baud", Kind::Number(0, 65535), "", LEGACY_HELP),
+        ),
+        (
+            "Minimum non-TTY speed",
+            session("Min NonTTY Baud", Kind::Number(0, 65535), "", LEGACY_HELP),
+        ),
+        (
+            "Minimum RIP speed",
+            session("Min RIP Baud", Kind::Number(0, 65535), "", LEGACY_HELP),
+        ),
+        (
+            "Compatible local baud",
+            session("Compatible Local Baud", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "Status line",
+            session("StatusLine", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "Arrow keys to read",
+            session("Arrow Keys to Read", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "Strict time limit",
+            session("Strict Time Limit", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "Character set",
+            session(
+                "Charset",
+                Kind::Choice(&["Chinese", "Swedish"]),
+                "",
+                LEGACY_HELP,
+            ),
+        ),
+        (
+            "Global high bit",
+            session("Global High Bit", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "Check ANSI",
+            session("Check ANSI", TOGGLE, "No", LEGACY_HELP),
+        ),
+        ("Yell off", session("Yell Off", TOGGLE, "No", LEGACY_HELP)),
+        (
+            "Save directories",
+            session("Save Directories", TEXT, "", LEGACY_HELP),
+        ),
+        (
+            "Input timeout",
+            session("Input Timeout", Kind::Number(1, 255), "", LEGACY_HELP),
+        ),
+        (
+            "Local input timeout",
+            session("Local Input Timeout", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "Local editor",
+            session("Local Editor", Kind::Words, "", LEGACY_HELP),
+        ),
+        (
+            "External chat",
+            session("Chat External", Kind::Words, "", LEGACY_HELP),
+        ),
+        (
+            "Capture chat",
+            session("Chat Capture On", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "No real-name kludge",
+            session("No RealName Kludge", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "Disable editor user list",
+            session("Edit Disable UserList", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "Disable MaxEd",
+            session("Edit Disable Magnet|MaxEd", TOGGLE, "No", LEGACY_HELP),
+        ),
+        (
+            "After-call exit level",
+            session("After Call Exit", Kind::Number(0, 255), "", LEGACY_HELP),
+        ),
+        (
+            "File list margin",
+            session("FileList Margin", Kind::Number(0, 255), "", LEGACY_HELP),
+        ),
+        (
+            "Track exclude file",
+            session("Track Exclude", TEXT, "", LEGACY_HELP),
+        ),
+        (
+            "Protocol control file",
+            session("ProtocolCtl", TEXT, "", LEGACY_HELP),
+        ),
+        (
+            "Message data file",
+            session("MessageData", TEXT, "", LEGACY_HELP),
+        ),
+        ("File data file", session("FileData", TEXT, "", LEGACY_HELP)),
+        (
+            "Area change keys",
+            session("Area Change Keys", TEXT, "", LEGACY_HELP),
+        ),
+        (
+            "Highest file area",
+            session("Highest FileArea", TEXT, "", LEGACY_HELP),
+        ),
+        (
+            "Highest message area",
+            session("Highest MsgArea", TEXT, "", LEGACY_HELP),
+        ),
+        ("Menu path", session("Menu Path", TEXT, "", LEGACY_HELP)),
+    ],
 };
 
 const CLASS_HELP: &str = "The lowest access class that is allowed this.";
@@ -499,6 +846,15 @@ const CLASS_HELP: &str = "The lowest access class that is allowed this.";
 static MESSAGES: Menu = Menu {
     title: "Message Options",
     items: &[
+        (
+            "Comment area",
+            session(
+                "Comment Area",
+                TEXT,
+                "",
+                "The message area that receives callers' comments to the sysop.",
+            ),
+        ),
         (
             "Largest message",
             session(
@@ -726,7 +1082,7 @@ static FILES: Menu = Menu {
         (
             "Protocol exit level",
             session(
-                "External Protocol Errorlevel",
+                "External Protocol|BatchProtocol|BatchExitProtocol|ExitProtocol Errorlevel",
                 Kind::Number(0, 255),
                 "",
                 "The exit level of a v3 external-protocol batch file.",
@@ -814,6 +1170,13 @@ pub(crate) static FILE_AREAS: Records = Records {
     noun: "area",
     kind: SectionKind::FileArea,
     fields: FILE_AREA,
+};
+
+pub(crate) static BBS_MENUS: Records = Records {
+    title: "BBS Menus",
+    noun: "menu",
+    kind: SectionKind::Menu,
+    fields: BBS_MENU,
 };
 
 pub(crate) static PROTOCOLS: Records = Records {
@@ -981,6 +1344,91 @@ static FILE_AREA: &[Setting] = &[
     AREA_SHARED[0],
     AREA_SHARED[1],
     AREA_SHARED[2],
+];
+
+/// The keywords of a menu block that are not options.
+const MENU_PROPERTIES: &[&str] = &[
+    "MenuHeader",
+    "SilentMenuHeader",
+    "Title",
+    "MenuFile",
+    "HeaderFile",
+    "MenuLength",
+    "OptionWidth",
+    "MenuColour",
+    "MenuColor",
+    "Reset",
+    "App",
+    "Application",
+];
+
+static BBS_MENU: &[Setting] = &[
+    class(
+        "Title",
+        "Title",
+        Kind::Words,
+        "",
+        "The menu title; %t is the time left.",
+    ),
+    class(
+        "Options",
+        "",
+        Kind::Options(MENU_PROPERTIES),
+        "",
+        "One line per option: [modifiers] <command> [argument] <access> \"description\" \
+         [\"key poke\"], such as Goodbye Demoted \"Goodbye\". [ and ] move an option; \
+         options appear in this order.",
+    ),
+    class(
+        "Header",
+        "MenuHeader|SilentMenuHeader",
+        Kind::Choice(&["None", "Message", "File", "Change", "Chat"]),
+        "None",
+        "The status line shown above the menu.",
+    ),
+    class(
+        "Header file",
+        "HeaderFile",
+        Kind::Words,
+        "",
+        "<file> [Novice] [Regular] [Expert] [RIP]. Shown before the menu, for the listed \
+         help levels (all but RIP when none are listed).",
+    ),
+    class(
+        "Menu file",
+        "MenuFile",
+        Kind::Words,
+        "",
+        "<file> [Novice] [Regular] [Expert] [RIP]. Shown instead of the generated option list.",
+    ),
+    class(
+        "Menu length",
+        "MenuLength",
+        Kind::Number(0, 65535),
+        "0",
+        "The number of lines the menu file takes, so hotkeys work while it is shown.",
+    ),
+    class(
+        "Option width",
+        "OptionWidth",
+        Kind::Number(6, 80),
+        "20",
+        "The column width of each option in the generated list.",
+    ),
+    class(
+        "Menu colour",
+        "MenuColour|MenuColor",
+        Kind::Number(0, 255),
+        "",
+        "The colour attribute used to echo a hotkey pressed while the menu file shows.",
+    ),
+    class(
+        "Reset",
+        "Reset",
+        TOGGLE,
+        "No",
+        "Resets a RIP caller's screen before running an option.",
+    ),
 ];
 
 static PROTOCOL: &[Setting] = &[
@@ -1230,3 +1678,6 @@ static CLASS: &[Setting] = &[
         "A 32-bit value tested by access expressions, in decimal or hexadecimal (0x...).",
     ),
 ];
+
+#[cfg(test)]
+mod coverage;

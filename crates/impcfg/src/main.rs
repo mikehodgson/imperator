@@ -3,6 +3,8 @@
 mod archivers;
 mod blocks;
 mod ctl;
+mod doors;
+mod events;
 mod links;
 mod menus;
 mod model;

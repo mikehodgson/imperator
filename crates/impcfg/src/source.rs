@@ -99,23 +99,54 @@ pub(crate) fn argument(value: &str) -> Result<String> {
     )
 }
 
-/// Writes space-separated values; a double-quoted value may contain spaces.
-pub(crate) fn words(value: &str) -> Result<String> {
+/// Splits typed text into values and whether each was double-quoted; a
+/// quoted value may contain spaces.
+pub(crate) fn split(value: &str) -> Result<Vec<(String, bool)>> {
     let mut words = Vec::new();
     let mut rest = value.trim_start();
     while !rest.is_empty() {
-        let (word, tail) = if let Some(quoted) = rest.strip_prefix('"') {
+        let (word, quoted, tail) = if let Some(quoted) = rest.strip_prefix('"') {
             let end = quoted
                 .find('"')
                 .ok_or_else(|| anyhow::anyhow!("Close the quoted value"))?;
-            (&quoted[..end], &quoted[end + 1..])
+            (&quoted[..end], true, &quoted[end + 1..])
         } else {
             let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-            (&rest[..end], &rest[end..])
+            (&rest[..end], false, &rest[end..])
         };
-        words.push(argument(word)?);
+        words.push((word.to_owned(), quoted));
         rest = tail.trim_start();
     }
+    Ok(words)
+}
+
+/// Writes space-separated values; a double-quoted value may contain spaces.
+pub(crate) fn words(value: &str) -> Result<String> {
+    let words = split(value)?
+        .iter()
+        .map(|(word, _)| argument(word))
+        .collect::<Result<Vec<_>>>()?;
+    ensure!(!words.is_empty(), "A value is required");
+    Ok(words.join(" "))
+}
+
+/// Like [`words`], but keeps the quotes as typed, for lines where quoting
+/// is significant, such as a menu option's description and key poke.
+pub(crate) fn quoted_words(value: &str) -> Result<String> {
+    let words = split(value)?
+        .iter()
+        .map(|(word, quoted)| {
+            if *quoted {
+                ensure!(
+                    !word.contains('"') && !word.chars().any(char::is_control),
+                    "Values cannot contain quotes or control characters"
+                );
+                Ok(format!("\"{word}\""))
+            } else {
+                argument(word)
+            }
+        })
+        .collect::<Result<Vec<_>>>()?;
     ensure!(!words.is_empty(), "A value is required");
     Ok(words.join(" "))
 }

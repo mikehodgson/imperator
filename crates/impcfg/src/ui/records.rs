@@ -40,6 +40,7 @@ impl App {
             Window::Archivers(row) => {
                 (*row < self.archivers.as_ref()?.names().len()).then_some(Window::Archiver(*row, 0))
             }
+            Window::Doors(row) => (*row < self.doors().len()).then_some(Window::Door(*row, 0)),
             _ => None,
         }
     }
@@ -77,7 +78,7 @@ impl App {
                     }
                 })
             }
-            _ => None,
+            _ => self.door_input(),
         }
     }
 
@@ -107,7 +108,7 @@ impl App {
                 String::new(),
                 Target::NewArchiver(None, false),
             )),
-            _ => None,
+            _ => self.door_add(),
         };
     }
 
@@ -183,7 +184,7 @@ impl App {
                 self.archive(|archivers| archivers.set(index, keyword, None));
                 None
             }
-            _ => None,
+            _ => self.door_delete(),
         }
     }
 
@@ -198,7 +199,10 @@ impl App {
             Action::DeleteArchiver(index) => {
                 self.archive(|archivers| archivers.delete(index));
             }
-            Action::DeleteLine(..) | Action::ClearPassword(_) => {}
+            Action::DeleteLine(..)
+            | Action::ClearPassword(_)
+            | Action::DeleteDoor(_)
+            | Action::DeleteEvent(_) => {}
         }
     }
 
@@ -251,17 +255,21 @@ impl App {
         done
     }
 
+    /// Moves an area-list row or a list line up or down.
     pub(super) fn move_entry(&mut self, up: bool) {
-        let Some(Window::Areas(records, row)) = self.stack.last() else {
-            return;
+        let mut moved = 0;
+        let changed = match self.stack.last() {
+            Some(&Window::Areas(records, row)) => self.apply(|draft, control| {
+                moved = draft.move_entry(control, records.kind, row, up)?;
+                Ok(())
+            }),
+            Some(&Window::Lines(_, setting, scope, row)) => self.apply(|draft, control| {
+                moved = draft.move_line(control, setting, &scope, row, up)?;
+                Ok(())
+            }),
+            _ => return,
         };
-        let (records, row) = (*records, *row);
-        let mut moved = row;
-        if self.apply(|draft, control| {
-            moved = draft.move_entry(control, records.kind, row, up)?;
-            Ok(())
-        }) && let Some(window) = self.stack.last_mut()
-        {
+        if changed && let Some(window) = self.stack.last_mut() {
             *super::cursor(window) = moved;
         }
     }

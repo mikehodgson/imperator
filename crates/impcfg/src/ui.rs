@@ -1,5 +1,6 @@
 //! SCFG-style menus: a stack of pop-up windows over a full-screen backdrop.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -9,10 +10,13 @@ use imp_config::{ConfigCheck, SectionKind};
 use crate::archivers::Archivers;
 use crate::blocks::Add;
 use crate::ctl::{Control, display_name};
+use crate::doors::Field;
+use crate::events::Events;
 use crate::links::Links;
 use crate::menus::{self, Item, Menu, Records};
 use crate::model::{Draft, Kind, Scope, Setting, option_label, option_matches};
 
+mod doors;
 mod draw;
 mod records;
 
@@ -23,6 +27,7 @@ pub(crate) struct App {
     opened: ConfigCheck,
     draft: Option<Draft>,
     archivers: Option<Archivers>,
+    events: Option<Events>,
     links: Links,
     stack: Vec<Window>,
     dialog: Option<Dialog>,
@@ -44,6 +49,10 @@ enum Window {
     /// One archiver: row 0 is its name, then its fields.
     Archiver(usize, usize),
     Lines(&'static str, &'static Setting, Scope, usize),
+    Doors(usize),
+    /// One door: its fields depend on the door's mode.
+    Door(usize, usize),
+    Events(usize),
     Links(usize),
     Check(usize),
 }
@@ -84,6 +93,11 @@ enum Target {
     RenameArchiver(usize),
     ArchiverField(usize, &'static str),
     Password(usize),
+    NewDoor,
+    NewDoorProgram(String),
+    DoorField(usize, Field),
+    /// Edits an event, or adds one with `None`.
+    Event(Option<usize>),
 }
 
 #[derive(Clone, Copy)]
@@ -93,6 +107,8 @@ enum Action {
     DeleteArchiver(usize),
     DeleteLine(&'static Setting, Scope, usize),
     ClearPassword(usize),
+    DeleteDoor(usize),
+    DeleteEvent(usize),
 }
 
 const SAVE: [&str; 3] = ["Yes", "No", "Cancel"];
@@ -104,6 +120,7 @@ impl App {
             opened: ConfigCheck::run(system),
             draft: None,
             archivers: None,
+            events: None,
             links: Links::open(None),
             stack: vec![Window::Menu(&menus::MAIN, 0)],
             dialog: None,
@@ -124,19 +141,49 @@ impl App {
         if !self.archivers.as_ref().is_some_and(Archivers::dirty) {
             self.archivers = None;
         }
+        if !self.events.as_ref().is_some_and(Events::dirty) {
+            self.events = self
+                .draft
+                .as_ref()
+                .and_then(|draft| Events::open(&draft.config).ok());
+        }
         self.control = control;
         self.opened = opened;
     }
 
-    fn check(&self) -> &ConfigCheck {
-        self.draft
-            .as_ref()
-            .map_or(&self.opened, |draft| &draft.check)
+    /// The configuration check, with warnings for events whose exit level
+    /// no Event Action handles.
+    fn check(&self) -> Cow<'_, ConfigCheck> {
+        let Some(draft) = &self.draft else {
+            return Cow::Borrowed(&self.opened);
+        };
+        let unmapped = self.events.as_ref().map_or_default(|events| {
+            imp_config::MaxCtlSettings::parse(&draft.config)
+                .map_or_default(|settings| events.unmapped(&settings))
+        });
+        if unmapped.is_empty() {
+            return Cow::Borrowed(&draft.check);
+        }
+        let mut check = draft.check.clone();
+        let file = self.events.as_ref().map(|events| events.file.clone());
+        for (line, level) in unmapped {
+            check.diagnostics.push(imp_config::Diagnostic {
+                location: imp_config::SourceLocation {
+                    file: file.clone().unwrap_or_default(),
+                    line,
+                    column: 1,
+                },
+                severity: imp_config::Severity::Warning,
+                message: format!("event exit level {level} has no Event Action"),
+            });
+        }
+        Cow::Owned(check)
     }
 
     fn dirty(&self) -> bool {
         self.draft.as_ref().is_some_and(Draft::dirty)
             || self.archivers.as_ref().is_some_and(Archivers::dirty)
+            || self.events.as_ref().is_some_and(Events::dirty)
             || self.links.pending.is_some()
     }
 
@@ -236,6 +283,8 @@ impl App {
                 Some(Item::Records(records)) => Some(Window::Records(records, 0)),
                 Some(Item::Areas(records)) => Some(Window::Areas(records, 0)),
                 Some(Item::Archivers) => self.open_archivers().then_some(Window::Archivers(0)),
+                Some(Item::Doors) => Some(Window::Doors(0)),
+                Some(Item::Events) => self.open_events().then_some(Window::Events(0)),
                 Some(Item::Links) => Some(Window::Links(0)),
                 Some(Item::Check) => Some(Window::Check(0)),
                 Some(Item::Setting(..)) | None => None,
@@ -308,7 +357,7 @@ impl App {
                 self.apply(|draft, control| draft.set(control, setting, &scope, value));
                 return;
             }
-            Kind::Lines => {
+            Kind::Lines | Kind::Options(_) => {
                 let label = draw::label(self.stack.last());
                 self.stack.push(Window::Lines(label, setting, scope, 0));
                 return;
@@ -371,7 +420,7 @@ impl App {
             )),
             _ => {
                 if let Some((setting, scope)) = self.setting() {
-                    if setting.kind != Kind::Lines {
+                    if !matches!(setting.kind, Kind::Lines | Kind::Options(_)) {
                         self.apply(|draft, control| draft.set(control, setting, &scope, None));
                     }
                     None
@@ -386,11 +435,21 @@ impl App {
     }
 
     fn help(&mut self) {
-        let (title, text) = if let Some((setting, _)) = self.setting() {
+        let door = match self.stack.last() {
+            Some(&Window::Door(index, row)) => self
+                .doors()
+                .into_iter()
+                .nth(index)
+                .and_then(|door| door.fields().get(row).copied()),
+            _ => None,
+        };
+        let (title, text) = if let Some(field) = door {
+            (field.label().to_owned(), field.help().to_owned())
+        } else if let Some((setting, _)) = self.setting() {
             let mut text = setting.help.to_owned();
             text.push_str(match setting.kind {
                 Kind::Toggle => "\n\nEnter switches Yes and No.",
-                Kind::Lines => "\n\nEnter opens the list.",
+                Kind::Lines | Kind::Options(_) => "\n\nEnter opens the list.",
                 _ => "\n\nEnter edits. Del restores the default.",
             });
             (draw::label(self.stack.last()).to_owned(), text)
@@ -456,6 +515,7 @@ impl App {
             1 => {
                 self.links.pending = None;
                 self.archivers = None;
+                self.events = None;
                 if let Some(control) = &self.control {
                     let entry = control.entry().to_owned();
                     self.reload(&entry);
@@ -495,6 +555,14 @@ impl App {
                 return false;
             }
             messages.push(format!("Saved {}.", display_name(&archivers.file)));
+        }
+        if let Some(events) = self.events.as_mut().filter(|events| events.dirty()) {
+            let saved = control.lock().and_then(|_lock| events.save(|| Ok(())));
+            if let Err(error) = saved {
+                self.status = printable(&format!("{error:#}"));
+                return false;
+            }
+            messages.push(format!("Saved {}.", display_name(&events.file)));
         }
         if let Some(draft) = self.draft.as_ref().filter(|draft| draft.dirty()) {
             match control.save_files(draft.staged()) {
@@ -540,6 +608,7 @@ impl App {
                     self.status = printable(&error.to_string());
                 }
             }
+            Action::DeleteDoor(_) | Action::DeleteEvent(_) => self.door_confirm(action),
             action => self.confirm_record(action),
         }
         self.clamp();
@@ -599,14 +668,19 @@ impl App {
                 self.apply(|draft, control| draft.set(control, setting, scope, value))
             }
             Target::Line(setting, scope, row) => {
-                if value.is_some() {
-                    self.apply(|draft, control| {
-                        draft.set_line(control, setting, scope, *row, value)
-                    })
-                } else {
+                if value.is_none() {
                     self.status = "A value is required.".into();
-                    false
+                    return false;
                 }
+                let done = self
+                    .apply(|draft, control| draft.set_line(control, setting, scope, *row, value));
+                if done && row.is_none() {
+                    let last = self.lines(setting, scope).len().saturating_sub(1);
+                    if let Some(window) = self.stack.last_mut() {
+                        *cursor(window) = last;
+                    }
+                }
+                done
             }
             Target::Password(link) => match self.links.stage(*link, Some(text.to_owned())) {
                 Ok(()) => true,
@@ -615,6 +689,10 @@ impl App {
                     false
                 }
             },
+            Target::NewDoor
+            | Target::NewDoorProgram(_)
+            | Target::DoorField(..)
+            | Target::Event(_) => self.commit_door(text.trim(), target),
             target => self.commit_record(text.trim(), target),
         }
     }
@@ -668,6 +746,11 @@ impl App {
                         if self.apply(|draft, control| {
                             draft.set(control, setting, scope, value.as_deref())
                         }) {
+                            return;
+                        }
+                    }
+                    Target::DoorField(..) => {
+                        if self.commit_door(value.as_deref().unwrap_or_default(), &target) {
                             return;
                         }
                     }
@@ -749,6 +832,9 @@ fn cursor(window: &mut Window) -> &mut usize {
         | Window::Archivers(row)
         | Window::Archiver(_, row)
         | Window::Lines(.., row)
+        | Window::Doors(row)
+        | Window::Door(_, row)
+        | Window::Events(row)
         | Window::Links(row)
         | Window::Check(row) => row,
     }
@@ -765,6 +851,9 @@ fn cursor_of(window: Option<&Window>) -> usize {
             | Window::Archivers(row)
             | Window::Archiver(_, row)
             | Window::Lines(.., row)
+            | Window::Doors(row)
+            | Window::Door(_, row)
+            | Window::Events(row)
             | Window::Links(row)
             | Window::Check(row),
         ) => *row,
