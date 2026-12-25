@@ -63,75 +63,70 @@ and [control-file syntax](v3-reference/config-syntax.md).
 
 Build `impcfg` with `cargo build -p impcfg`, or run `cargo run -p impcfg -- --system data`.
 `--system` accepts a fresh or upgraded system directory, or the entry `.CTL`
-file itself. It defaults to `data` and does not connect to `impd`. The home
-screen offers a shortcut for the existing **System Name** and replacing or
-clearing an existing FTN link's **AreaFix password**. Press **F2** for the BBS
-settings below. The editor is not included in the release packages yet.
+file itself. It defaults to `data` and does not connect to `impd`. The editor
+is not included in the release packages yet.
 
-1. Use **Left/Right** or **Tab** to switch groups, **Up/Down** to select a row,
-   or **F1** for contextual help.
-2. Use **Enter** to edit. Inside a form use **Ctrl+U** to clear the input,
-   **Enter** to stage, or **Esc** to cancel. In FTN links, **Del** stages
-   clearing a password. Existing passwords are never displayed.
-3. Check **Review** before saving. Validation uses the same checks as
-   `impctl config check`; **Diagnostics** shows severity and source locations.
-   Parser text is hidden because it can contain values. Validation errors
-   block saving. **D** discards all unsaved changes; **Q** or **Esc** quits.
-4. On **Review**, highlight the source you want and press **Enter** to save
-   only that source. A control-file save requires restarting `impd`. A
-   committed AreaFix password is read from SQLite on subsequent requests and
-   does not need a restart.
+`impcfg` is a menu-driven editor in the style of Synchronet's SCFG. Each menu
+opens as a pop-up window over the previous one, and each row shows a setting
+and its current value. You edit settings, not control-file lines.
 
-### Whole-BBS editors
-
-Press **F2**, then use **Left/Right** to choose a group. Each row shows the
-file and line that owns the setting, including settings in `Include`d files.
-Press **Enter** on a setting to edit it using the syntax shown in **F1** and
-the references below. Use a **+** row to add a setting or section, **Insert**
-on a section header to add a body statement, and **Delete** to stage removal.
-Deleting a named section removes its full block. In a block template,
-**Ctrl+J** or **Alt+Enter** inserts a line; **Enter** stages the block.
-
-| Group | Editing path |
+| Menu | Settings |
 |---|---|
-| Identity, paths and storage | `System` covers board and sysop names, legacy paths and file references, logging, `Task`, `Path Database`, `Path Remap`, and `Admin Socket`. |
-| Caller networking and authentication | `Listen` for each transport, `SSH HostKey`, `SSH Guest`, `SSH AutoLogin`, `RLogin AutoLogin`, and the `Ban` settings. |
-| Session and node limits | `Nodes`, `Idle Timeout`, and [Session settings](v3-reference/config-keywords.md), including `Logon Timelimit`. |
-| Access classes | Add an `Access` block; use its header and body rows for class names, aliases, levels, keys, limits, flags, and login-file references. See [access and ACS](v3-reference/access.md). |
-| Local message and file areas | Add, edit, or remove `MsgArea` and `FileArea` blocks, including download/upload paths, ACS, and menu overrides. Existing division markers have their own rows. See [area definitions](v3-reference/areas.md). |
-| Menus | Set `First Menu`, add, edit, or remove `Menu` blocks, and use **Insert** on a header for a menu option or other setting. See [menu commands](v3-reference/menu-commands.md). |
-| Language, colours and display files | `Language`, `Colors`, `Charset Default`, and Session display, RIP and `Uses` references. Edit references, not the artwork or language source. |
-| Protocols, archives and offline reader | `Protocol`, Session transfer settings, `Reader`, and CP437 `Archiver` definitions in the reader's selected archiver file (default `compress.cfg`). Insert archive fields from the archiver header; retain any `DOS`, `OS2`, or `NT` prefix when replacing a command. See [transfer configuration](v3-reference/transfer-config.md). |
-| Scheduled events | Add `Event Action` mappings in the control file, then add, edit or remove `Event` lines in the file selected by `Task`. The first save can create that event file. See [scheduled events](#scheduled-events). |
-| Doors | `Door Profile`, `Door Share`, `Door Fossil`, and Session hooks; use the Menus editor for `Xtern_*` invocations. See [native doors](#native-doors) and [DOSBox doors](#dosbox-doors). |
+| System | BBS and sysop names, task number, logging, default charset, local snoop, plain password storage, admin socket and debug log. |
+| Paths and Files | System, miscellaneous, language, temporary, inbound, outbound, IPC and database paths, path remaps, and the password, access and callers files. |
+| Nodes and Logon | Nodes, idle timeout, logon time limit, new-user class, preregistered-only logon, first menu, and the alias, real-name, phone and single-word-name questions. |
+| Servers and Security | Telnet, RLogin and SSH listeners, SSH host keys, guest and auto-login, failed-login bans, and denied and allowed addresses. |
+| Access Classes | Add, copy, edit or remove `Access` classes: level, key, description, alias, time and call limits, baud limits, file limits and ratios, login file, and flags. See [access and ACS](v3-reference/access.md). |
+| Mail Networks | Set or clear an FTN link's AreaFix password. |
+| Configuration Check | Errors and warnings from the same checks as `impctl config check`. |
 
-Use **F3** for diagnostics and **R** to review staged operations in order,
-then **Enter** to save. **D** discards, and **Esc** returns to the editor or
-home screen. Stage one file at a time; save definitions before adding
-references in a different file. New unresolved references block a save;
-existing unresolved references reported by the editor remain warnings.
-Review and diagnostics omit command arguments and secret values.
-No commands run in the editor. It does not edit includes, unknown keywords,
-compiled files, content, or scripts. Full FTN and binkp editing belongs to
-M13-E03.
+Message and file areas, protocols, archivers, the offline reader, doors,
+events, display files and menu definitions are not in `impcfg` yet. Edit
+those in the control files with a text editor. Full FTN and binkp forms
+belong to M13-E03.
 
-File saves change only the staged statements and blocks, in their original files,
-without flattening includes or rewriting comments, unknown directives, or
-encoding. If a control file or the selected credential changed since you
-opened the system, reopen it and review the new state before retrying. Do
-not save concurrently with an external file editor; the `.impcfg.lock` file
-coordinates `impcfg` instances but cannot lock out other tools.
+| Key | Action |
+|---|---|
+| **Up/Down**, **PgUp/PgDn**, **Home/End** | Move the highlight. A letter jumps to the next row starting with it. |
+| **Enter** or **Right** | Open a menu or edit a setting. Yes/No settings switch immediately; choices, classes and flags open a pick list (**Space** marks flags). |
+| **Esc**, **Left** or **Backspace** | Go back. |
+| **Ins** or **+** | Add a list entry or access class. |
+| **Del** or **-** | Restore a setting's default, or remove a list entry, class or password. |
+| **F5** | Copy the highlighted access class. |
+| **F1** or **?** | Help for the highlighted item. |
+
+In a text field, **Ctrl+U** clears the input and a blank value restores the
+default. Each change is checked immediately. A change that would add a
+configuration error, such as removing a class that `Logon Level` or an access
+expression still uses, is refused and the reason is shown. Passwords are never
+displayed. Parser text is hidden in Configuration Check because it can contain
+values. No commands run in the editor.
+
+When you leave a top-level menu, or quit, with unsaved changes, `impcfg` asks
+**Save changes?** **Yes** saves, **No** discards and **Cancel** keeps editing.
+Saving changed control files requires restarting `impd`. A saved AreaFix
+password is read from SQLite on subsequent requests and does not need a
+restart.
+
+Saves change only the edited values, lines and blocks, in their original
+files, without flattening includes or rewriting comments, unknown directives,
+or encoding. New settings go at the end of their existing section; a missing
+section is added to the entry file. If a control file or the selected credential
+changed since you opened the system, reopen it and review the new state before
+retrying. Do not save concurrently with an external file editor; the
+`.impcfg.lock` file coordinates `impcfg` instances but cannot lock out other
+tools.
 
 Each replacement reports the private `.impcfg-backup-*` directory
 holding the exact prior file. If replacement fails, the error reports where
-to look for that backup. A new file has no backup and is never published
-over an existing file. To undo a completed save, stop the daemon, verify
-that there are no intervening edits to keep, and restore the backed-up file
-to its original location. Restart the daemon afterward. Do not copy backups
-to a public location: they may contain credentials. On Linux, run as the
-account that owns the board files; replacements are owner-only. On Windows,
-replacement preserves the existing DACL and backup access is limited to the
-editing account and SYSTEM.
+to look for that backup. When several files change, they are saved one at a
+time and an error lists the files already saved. To undo a completed save,
+stop the daemon, verify that there are no intervening edits to keep, and
+restore the backed-up file to its original location. Restart the daemon
+afterward. Do not copy backups to a public location: they may contain
+credentials. On Linux, run as the account that owns the board files;
+replacements are owner-only. On Windows, replacement preserves the existing
+DACL and backup access is limited to the editing account and SYSTEM.
 
 The SQLite save is a separate transaction: it never creates or migrates a
 database, and a failure does not roll back a control-file save you already

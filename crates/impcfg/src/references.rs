@@ -10,7 +10,7 @@ use imp_core::access::AccessEvaluator;
 use imp_paths::SysPath;
 
 #[derive(Default)]
-pub(super) struct References(Vec<Problem>);
+pub(crate) struct References(Vec<Problem>);
 
 struct Problem {
     location: SourceLocation,
@@ -27,13 +27,15 @@ const PATH: &str = "Path cannot be resolved inside the configured system";
 const FILE: &str = "Referenced file or directory could not be resolved";
 
 impl References {
-    pub(super) fn inspect(config: &SystemConfig) -> Self {
+    pub(crate) fn inspect(config: &SystemConfig) -> Self {
         let mut references = Self::default();
         let settings = MaxCtlSettings::parse(config).ok();
         let path = system_resolver(config, settings.as_ref()).ok();
-        let access = AccessDefinitions::parse(config)
-            .ok()
-            .map(|classes| classes.evaluator());
+        let classes = AccessDefinitions::parse(config).ok();
+        let access = classes.as_ref().map(AccessDefinitions::evaluator);
+        if let (Some(settings), Some(classes)) = (&settings, &classes) {
+            references.logon_level(settings, classes);
+        }
         let menus = MenuDefinitions::parse(config).ok();
         references.menus(
             path.as_ref(),
@@ -122,6 +124,27 @@ impl References {
             }
         }
         references
+    }
+
+    fn logon_level(&mut self, settings: &MaxCtlSettings, classes: &AccessDefinitions) {
+        let level = settings.session.iter().rev().find(|setting| {
+            setting.keyword == SessionKeyword::Logon
+                && setting
+                    .arguments
+                    .first()
+                    .is_some_and(|token| token.is_keyword("level"))
+        });
+        if let Some(name) = level.and_then(|setting| setting.arguments.get(1)) {
+            let known = name.text.parse::<u16>().is_ok()
+                || classes.classes.iter().any(|class| {
+                    class.name.eq_ignore_ascii_case(&name.text)
+                        || class
+                            .alias
+                            .as_deref()
+                            .is_some_and(|alias| alias.eq_ignore_ascii_case(&name.text))
+                });
+            self.require(known, &name.location, ACCESS, &name.text);
+        }
     }
 
     fn session(
@@ -317,7 +340,7 @@ impl References {
         }
     }
 
-    pub(super) fn report(self, baseline: &Self, check: &mut ConfigCheck) {
+    pub(crate) fn report(self, baseline: &Self, check: &mut ConfigCheck) {
         let mut existing = BTreeMap::<(&PathBuf, &str, &str), usize>::new();
         for problem in &baseline.0 {
             *existing
@@ -342,7 +365,7 @@ impl References {
         }
     }
 
-    pub(super) fn is_safe_message(message: &str) -> bool {
+    pub(crate) fn is_safe_message(message: &str) -> bool {
         [ACCESS, MENU, DOOR, ACTION, DISPLAY, PATH, FILE].contains(&message)
     }
 }

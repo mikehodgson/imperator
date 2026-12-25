@@ -42,11 +42,9 @@ The status column uses these values:
 
 ## 1. Files and artifacts
 
-The [offline configuration editor](configuration.md#whole-bbs-editors)
-edits supported BBS statements in their original CTL sources, including
-included area, menu, access, language, colour, protocol and reader files.
-It also edits the task's event file and the reader's archiver definitions.
-It does not convert or modify the compiled artifacts or content those
+The [offline configuration editor](configuration.md#edit-configuration-offline)
+edits system, path, logon, server and access-class settings in their
+original CTL sources, including included files. It does not convert or modify the compiled artifacts or content those
 settings reference.
 
 | v3 artifact | Typical path | v4 treatment | Story | Status |
