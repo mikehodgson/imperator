@@ -945,7 +945,7 @@ fn validate_file_date(directive: &crate::Directive, arguments: &[Token]) -> Resu
     Ok(())
 }
 
-fn is_v4_root(directive: &crate::Directive) -> bool {
+pub(crate) fn is_v4_root(directive: &crate::Directive) -> bool {
     match directive.keyword.text.to_ascii_lowercase().as_str() {
         "listen" | "nodes" | "admin" | "door" | "binkp" | "areafix" => true,
         "ssh" | "rlogin" | "idle" | "ban" | "charset" | "event" | "debug" => {

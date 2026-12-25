@@ -42,6 +42,11 @@ The status column uses these values:
 
 ## 1. Files and artifacts
 
+The [offline configuration editor](configuration.md#edit-configuration-offline)
+edits system, path, logon, server and access-class settings in their
+original CTL sources, including included files. It does not convert or modify the compiled artifacts or content those
+settings reference.
+
 | v3 artifact | Typical path | v4 treatment | Story | Status |
 |---|---|---|---|---|
 | `max.ctl` (+ `Include`d files) | `C:\Max\max.ctl` | [Lexer and loader](v3-reference/config-syntax.md) read blocks and follow includes; System, Matrix, Session, and v4 settings are typed by [`MaxCtlSettings`](v3-reference/config-keywords.md). Runtime consumers are implemented by later stories. | M1-E01, M1-E02-S01..S03 | PARSED |

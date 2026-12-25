@@ -1,0 +1,47 @@
+[[milestone]]
+id = "M14"
+title = "Post-release: file echoes and FileFix"
+goal = "After Imperator 1.0, distribute files over FTN with TIC files, let downlinks manage file echo subscriptions through FileFix, and configure both from impcfg. This milestone does not gate 1.0."
+
+[[milestone.epic]]
+id = "M14-E01"
+title = "File echoes and FileFix"
+labels = ["area:ftn", "area:file"]
+summary = "Add TIC processing, file echo hatching, and a FileFix manager, with their configuration settings and impcfg editors (REQ-FTN-08)."
+
+[[milestone.epic.story]]
+id = "M14-E01-S01"
+title = "TIC processing and hatching"
+summary = "Add file echo settings: file echo definitions mapped to file areas, TIC inbound and bad-TIC paths, and per-link TIC passwords and file echo subscriptions stored alongside the AreaFix link records. Toss inbound TIC files with their attached files into the mapped file areas, checking the sender, password, and CRC. Add the file to the SQLite catalogue with its description, then forward it with a new TIC to subscribed links through the BSO. Provide an imptoss command to hatch a local file into a file echo."
+reqs = ["REQ-FTN-08"]
+v3 = []
+deps = ["M11-E05-S01", "M11-E03-S03", "M7-E01-S04"]
+ac = [
+  "Integration tests for a valid TIC, a bad password, a CRC mismatch, an unknown file echo, and a replaced file",
+  "Two-node E2E test: a hatched file arrives in the downlink's file area and is listed with its description",
+  "Document the new settings in the configuration reference; impctl config check validates them",
+]
+
+[[milestone.epic.story]]
+id = "M14-E01-S02"
+title = "FileFix request processing"
+summary = "Add FileFix settings (enable, robot names, help file, uplinks, access groups, and auto-create policy). Intercept netmail to the configured FileFix robot names at our AKAs. Authenticate as AreaFix does, and support +TAG, -TAG, wildcards, %LIST, %QUERY, %UNLINKED, %HELP, and %RESEND. Reply with a netmail report, forward requests for file echoes we don't carry to the configured uplinks, and log each action."
+reqs = ["REQ-FTN-08", "REQ-FTN-06"]
+v3 = []
+deps = ["M14-E01-S01", "M11-E05-S03"]
+ac = [
+  "Integration tests for each command, a bad password, and a file echo denied by access group",
+  "Two-node E2E test: a downlink links a file echo through FileFix and receives the next hatched file",
+]
+
+[[milestone.epic.story]]
+id = "M14-E01-S03"
+title = "Configure file echoes and FileFix in impcfg"
+summary = "Under impcfg's Mail Networks menu, edit file echo definitions and their file areas, TIC paths and passwords, per-link file echo subscriptions, and FileFix policy, groups, and uplinks."
+reqs = ["REQ-SYSOP-06", "REQ-FTN-08"]
+v3 = []
+deps = ["M14-E01-S02", "M13-E03-S01", "M13-E02-S02"]
+ac = [
+  "Add a file echo, link a downlink to it, and change FileFix policy without editing files manually",
+  "Verify TIC processing and FileFix use the saved settings in a two-node test; mask TIC and FileFix passwords",
+]

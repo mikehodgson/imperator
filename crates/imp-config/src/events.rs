@@ -184,11 +184,11 @@ impl LineParser<'_> {
             event.days = self.parse_days(days);
         }
         if let Some(start) = words.next() {
-            event.start = self.parse_time(start);
+            event.start = self.parse_time(start, false);
         }
         for word in words {
             if word.starts_with(|c: char| c.is_ascii_digit()) {
-                event.end = self.parse_time(word);
+                event.end = self.parse_time(word, true);
             } else {
                 self.parse_flag(&mut event, word);
             }
@@ -217,13 +217,13 @@ impl LineParser<'_> {
         days
     }
 
-    fn parse_time(&mut self, word: &str) -> EventTime {
+    fn parse_time(&mut self, word: &str, end: bool) -> EventTime {
         let mut parts = word.split(':').filter(|part| !part.is_empty());
         let time = EventTime {
             hour: leading_number(parts.next().unwrap_or_default()),
             minute: leading_number(parts.next().unwrap_or_default()),
         };
-        if time.hour > 23 || time.minute > 59 {
+        if (time.hour > 23 || time.minute > 59) && !(end && time.hour == 24 && time.minute == 0) {
             self.warn(format!("bad event time `{word}`"));
         }
         time

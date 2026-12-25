@@ -21,6 +21,8 @@ Each ADR records one decision. To supersede a decision, add a new ADR that refer
 | [ADR-0015](0015-dosbox-client-serial.md) | Run DOS doors through DOSBox-X client-mode serial | Accepted |
 | [ADR-0016](0016-binkp-bso-mailer.md) | Exchange FidoNet mail through an optional BSO mailer | Accepted |
 | [ADR-0017](0017-areafix-area-authority.md) | Make SQLite authoritative for AreaFix state | Accepted |
+| [ADR-0018](0018-impcfg-source-saves.md) | Save each impcfg configuration source independently | Accepted |
 | [ADR-0019](0019-binkp-automatic-mail-jobs.md) | Run mail processing around built-in binkp calls | Accepted |
+| [ADR-0020](0020-impcfg-scfg-menus.md) | Edit configuration through SCFG-style menus | Accepted |
 
 Template: copy any ADR and set its fields: Status (Proposed, Accepted, or Superseded by ADR-xxxx), Context, Decision, and Consequences.

@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M13"
 title = "Post-release: impcfg configuration TUI"
-goal = "After Imperator 1.0, ship impcfg: a friendly, keyboard-driven Ratatui and Crossterm tool, consistent with impcon, for configuring the entire BBS, including FTN messaging networks and the built-in binkp server. This milestone does not gate 1.0."
+goal = "After Imperator 1.0, ship impcfg: a friendly, keyboard-driven configuration tool for the entire BBS, including FTN messaging networks and the built-in binkp server. It uses an SCFG-style menu system organized by sysop task, built on the same Ratatui and Crossterm stack and monochrome theme as impcon. This milestone does not gate 1.0."
 
 [[milestone.epic]]
 id = "M13-E01"
@@ -37,42 +37,54 @@ ac = [
 id = "M13-E02"
 title = "Whole-BBS configuration"
 labels = ["area:config", "area:tui"]
-summary = "Provide guided editors for the BBS configuration surface, not just the initial setup prompts."
+summary = "Replace the line-based guided editors with an SCFG-style menu editor (ADR-0020): nested pop-up menus organized by sysop task (system, servers, access, message areas, mail networks, file areas, doors, events, display), named settings with typed editors, and list editors for repeated entries. Keep the safe-save layer from M13-E01 and do not offer raw control-line editing."
 
 [[milestone.epic.story]]
 id = "M13-E02-S01"
-title = "System, access, and caller networking"
-summary = "Edit board identity, system paths, storage, session and node settings, Telnet/RLogin/SSH listeners, authentication settings, and access classes."
+title = "Menu shell, typed settings, and system configuration"
+summary = "Build the pop-up window stack, lightbar menus, hotkeys, per-item help, and the Save changes? prompt shown when leaving a changed section. Add a typed settings model (text, number, yes/no, choice, flags, path, access class, duration, address, secret) and list editors (add, copy, paste, delete) that write minimal edits through the existing validation and save pipeline, including edits that span several sources. Cover system identity, paths and logging, nodes and sessions, new-user and logon options, Telnet/RLogin/SSH listeners, SSH keys, connection bans, and access classes."
 reqs = ["REQ-SYSOP-06", "REQ-COMPAT-01"]
 deps = ["M13-E01-S02"]
 ac = [
-  "Change node limits, a listener and access classes on fresh and upgraded fixtures, then verify the effective configuration with impctl config check",
-  "Surface invalid values and unresolved path or access references in the affected editor before saving",
+  "Change node limits, a listener and access classes on fresh and upgraded fixtures through menus without typing control-file syntax, then verify the effective configuration with impctl config check",
+  "Surface invalid values and unresolved path or access references against the affected setting before the save prompt; a section with errors cannot be saved",
+  "Remove the raw-line guided editors; directives without an editor are preserved on disk unchanged",
 ]
 
 [[milestone.epic.story]]
 id = "M13-E02-S02"
-title = "Areas, menus, presentation, and integrations"
-summary = "Edit local message and file areas, menus, language and display settings, protocols, archives and offline readers, scheduled events, doors, and external transfers. Configure references to content and scripts without turning impcfg into an asset or script editor."
-reqs = ["REQ-SYSOP-06", "REQ-SYSOP-04"]
-deps = ["M13-E01-S02"]
+title = "Message and file areas, transfers, and offline readers"
+summary = "Add Message Areas, Message Options, File Areas, and File Options menus: divisions and area lists with typed area settings, private-message and netmail editing policies, transfer protocols, archivers, and QWK offline-reader settings."
+reqs = ["REQ-SYSOP-06", "REQ-MSG-01", "REQ-FILE-01"]
+deps = ["M13-E02-S01"]
 ac = [
-  "Add, edit, and remove area, menu, and event entries; show broken references before saving",
-  "Check the configuration reference against the UI to verify that every supported BBS setting has an editing path",
+  "Add, copy, edit, reorder, and remove message and file areas and divisions; show broken references before saving",
+  "Add an external protocol and an archiver, and change offline-reader limits, then verify them with impctl config check",
+]
+
+[[milestone.epic.story]]
+id = "M13-E02-S03"
+title = "Doors, events, display, and menus"
+summary = "Add Doors and External Programs, Events, and Display, Language and Menus menus: door profiles and drop-file settings, scheduled events and their actions, language, colours and display files, and BBS menus with their options. Configure references to content and scripts without turning impcfg into an asset or script editor."
+reqs = ["REQ-SYSOP-06", "REQ-SYSOP-04", "REQ-DOOR-01"]
+deps = ["M13-E02-S01"]
+ac = [
+  "Add, edit, and remove door, event, menu, and menu-option entries; show broken references before saving",
+  "Check the configuration reference against the menu tree to verify that every supported BBS setting has an editing path",
 ]
 
 [[milestone.epic]]
 id = "M13-E03"
 title = "Messaging networks and binkp"
 labels = ["area:config", "area:tui", "area:ftn"]
-summary = "Configure FTN echomail and netmail, mail routing, AreaFix, and the built-in binkp listener and peers."
+summary = "Add a Mail Networks menu to configure FTN echomail and netmail, mail routing, AreaFix, and the built-in binkp listener and peers."
 
 [[milestone.epic.story]]
 id = "M13-E03-S01"
 title = "FTN networks, routes, and AreaFix"
-summary = "Edit local FTN addresses and AKAs, echomail and netmail mappings, Squish and BSO paths, links, packet passwords, routing and flavours, and AreaFix policy, groups, uplinks, and subscriptions."
+summary = "Under Mail Networks, edit local FTN addresses and AKAs, echomail and netmail mappings, Squish and BSO paths, links, packet passwords, routing and flavours, and AreaFix policy, groups, uplinks, and subscriptions."
 reqs = ["REQ-SYSOP-06", "REQ-FTN-04", "REQ-FTN-05", "REQ-FTN-06"]
-deps = ["M13-E01-S02", "M11-E03-S04", "M11-E05-S03"]
+deps = ["M13-E01-S02", "M13-E02-S01", "M11-E03-S04", "M11-E05-S03"]
 ac = [
   "Configure multiple FTN identities, an echo, a netmail route, and an AreaFix subscription without editing files manually",
   "Verify the tosser and AreaFix use the saved settings; edit initialized subscriptions in SQLite, not in generated include files",
@@ -100,7 +112,7 @@ id = "M13-E04-S01"
 title = "Package and verify impcfg"
 summary = "Include impcfg in Windows and Linux distribution packages and document its workflow, including when to reload or restart the daemon."
 reqs = ["REQ-SYSOP-06", "REQ-NFR-06"]
-deps = ["M13-E02-S01", "M13-E02-S02", "M13-E03-S02", "M12-E01-S04"]
+deps = ["M13-E02-S01", "M13-E02-S02", "M13-E02-S03", "M13-E03-S02", "M12-E01-S04"]
 ac = [
   "Launch impcfg from installed Windows and Linux packages and complete a documented configuration workflow covering the BBS, FTN, and binkp",
   "Document how to select a system, navigate, validate, save or discard changes, recover from save failures, and use the unchanged CLI workflow",

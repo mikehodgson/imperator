@@ -1,0 +1,47 @@
+[[milestone]]
+id = "M15"
+title = "Post-release: QWK networking"
+goal = "After Imperator 1.0, exchange conference mail with QWK networks as a node or a hub, reusing the QWK packet code, and configure it from impcfg. This milestone does not gate 1.0."
+
+[[milestone.epic]]
+id = "M15-E01"
+title = "QWK networking"
+labels = ["area:msg", "area:qwk"]
+summary = "Add QWK network node and hub support, with their configuration settings and impcfg editors (REQ-MSG-09)."
+
+[[milestone.epic.story]]
+id = "M15-E01-S01"
+title = "QWK network node"
+summary = "Add QWK network settings: hubs with their packet ID, credentials, transport (FTP or a local directory) and schedule, and conference-to-message-area mappings. On a schedule or command, export new local messages as a REP packet, exchange packets with the hub, and import the hub's QWK packet into the mapped areas with network kludges and duplicate checks."
+reqs = ["REQ-MSG-09"]
+v3 = []
+deps = ["M6-E03-S03", "M8-E03-S02"]
+ac = [
+  "Integration tests for export, import, duplicate packets, and an unmapped conference",
+  "E2E test exchanges messages with a test hub over a local directory transport",
+  "Document the new settings in the configuration reference; impctl config check validates them",
+]
+
+[[milestone.epic.story]]
+id = "M15-E01-S02"
+title = "QWK network hub"
+summary = "Add hub settings for authorised network nodes and their subscribed conferences. Let those nodes download network packets and upload REP packets, which are imported as network mail and re-exported to the other nodes without echoing messages back to their origin."
+reqs = ["REQ-MSG-09"]
+v3 = []
+deps = ["M15-E01-S01"]
+ac = [
+  "Two-node E2E test: a message posted on one node reaches the other through this hub",
+  "Unauthorised nodes and unsubscribed conferences are rejected",
+]
+
+[[milestone.epic.story]]
+id = "M15-E01-S03"
+title = "Configure QWK networks in impcfg"
+summary = "Under impcfg's Mail Networks menu, edit QWK network hubs and nodes, conference-to-area mappings, exchange schedules and transport, and packet credentials."
+reqs = ["REQ-SYSOP-06", "REQ-MSG-09"]
+v3 = []
+deps = ["M15-E01-S02", "M13-E02-S02"]
+ac = [
+  "Configure a QWK network hub connection and map its conferences to message areas without editing files manually",
+  "Verify a node exchange uses the saved settings; mask QWK network credentials",
+]
