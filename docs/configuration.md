@@ -77,12 +77,15 @@ and its current value. You edit settings, not control-file lines.
 | Nodes and Logon | Nodes, idle timeout, logon time limit, new-user class, preregistered-only logon, first menu, and the alias, real-name, phone and single-word-name questions. |
 | Servers and Security | Telnet, RLogin and SSH listeners, SSH host keys, guest and auto-login, failed-login bans, and denied and allowed addresses. |
 | Access Classes | Add, copy, edit or remove `Access` classes: level, key, description, alias, time and call limits, baud limits, file limits and ratios, login file, and flags. See [access and ACS](v3-reference/access.md). |
+| Message Areas | Add, copy, edit, reorder or remove message areas and divisions: description, access, message base, style, EchoMail tag, origin, renumbering, attachment path, owner, menu replacements, overrides and barricades. A copy gets its own message base and no EchoMail tag. |
+| Message Options | Message size, private-mail visibility, control and SEEN-BY lines, netmail attributes, private-mail and attachment deletion, file attaches, unique message IDs, message tracking and the EchoMail log. |
+| File Areas | Add, copy, edit, reorder or remove file areas and divisions: description, access, download and upload paths, file list, type, menu replacements, overrides and barricades. |
+| File Options | Transfer protocols, archivers in `compress.cfg`, the offline reader, file dates, upload space, log, duplicate and virus checks, and the staging path. |
 | Mail Networks | Set or clear an FTN link's AreaFix password. |
 | Configuration Check | Errors and warnings from the same checks as `impctl config check`. |
 
-Message and file areas, protocols, archivers, the offline reader, doors,
-events, display files and menu definitions are not in `impcfg` yet. Edit
-those in the control files with a text editor. Full FTN and binkp forms
+Doors, events, display files and menu definitions are not in `impcfg` yet.
+Edit those in the control files with a text editor. Full FTN and binkp forms
 belong to M13-E03.
 
 | Key | Action |
@@ -90,10 +93,18 @@ belong to M13-E03.
 | **Up/Down**, **PgUp/PgDn**, **Home/End** | Move the highlight. A letter jumps to the next row starting with it. |
 | **Enter** or **Right** | Open a menu or edit a setting. Yes/No settings switch immediately; choices, classes and flags open a pick list (**Space** marks flags). |
 | **Esc**, **Left** or **Backspace** | Go back. |
-| **Ins** or **+** | Add a list entry or access class. |
-| **Del** or **-** | Restore a setting's default, or remove a list entry, class or password. |
-| **F5** | Copy the highlighted access class. |
+| **Ins** or **+** | Add a list entry, class, area, division, protocol or archiver. |
+| **Del** or **-** | Restore a setting's default, or remove a list entry, record, division or password. |
+| **F5** | Copy the highlighted class, area, protocol or archiver. |
 | **F1** or **?** | Help for the highlighted item. |
+
+In an area list, divisions show as `[name]` with their areas indented, and
+`[end name]` closes them. **Ins** adds an area or a division after the
+highlighted row, **Ctrl+Up/Down** or **[** and **]** move a row (moving an area
+past a division line moves it into or out of that division), and removing a
+division keeps its areas. Area, protocol and archiver names must be unique. A
+new block starts from a working template, such as a local Squish area or a
+batch protocol, that you then edit. The first row of every record is its name.
 
 In a text field, **Ctrl+U** clears the input and a blank value restores the
 default. Each change is checked immediately. A change that would add a

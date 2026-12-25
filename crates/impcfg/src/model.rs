@@ -25,13 +25,28 @@ pub(crate) enum Kind {
     /// `on` or `off`.
     Switch,
     Choice(&'static [&'static str]),
+    /// Options written together on one line; `|` separates accepted spellings.
     Flags(&'static [&'static str]),
+    /// Options written one per line, such as a protocol's `Type` lines.
+    FlagLines(&'static [&'static str]),
     /// The name of an access class.
     Class,
     /// A repeatable directive with one value per line.
     Lines,
 }
 
+/// The label shown for a flag option, ignoring alternative spellings.
+pub(crate) fn option_label(option: &str) -> &str {
+    option.split('|').next().unwrap_or(option)
+}
+
+pub(crate) fn option_matches(option: &str, value: &str) -> bool {
+    option
+        .split('|')
+        .any(|spelling| spelling.eq_ignore_ascii_case(value))
+}
+
+#[derive(Clone, Copy)]
 pub(crate) struct Setting {
     pub(crate) label: &'static str,
     /// Keyword words; `|` separates accepted spellings, the first is written.
@@ -41,11 +56,15 @@ pub(crate) struct Setting {
     pub(crate) help: &'static str,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Where a setting lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
+    /// Top-level directives and the System section.
     System,
-    Session,
-    Class(String),
+    /// Every section of one kind, such as Session or Reader.
+    Section(SectionKind),
+    /// The n-th section of a named kind, such as one access class or area.
+    Block(SectionKind, usize),
 }
 
 impl Setting {
@@ -78,9 +97,16 @@ impl Setting {
     }
 
     fn value_of(&self, directive: &Directive) -> String {
+        let quoted = matches!(self.kind, Kind::Words | Kind::Lines);
         directive.arguments[self.words().len() - 1..]
             .iter()
-            .map(|token| token.text.as_str())
+            .map(|token| {
+                if quoted && token.quoted {
+                    format!("\"{}\"", token.text)
+                } else {
+                    token.text.clone()
+                }
+            })
             .collect::<Vec<_>>()
             .join(" ")
     }
@@ -89,7 +115,8 @@ impl Setting {
     pub(crate) fn format(&self, value: &str) -> Result<String> {
         match self.kind {
             Kind::Toggle => Ok(String::new()),
-            Kind::Words | Kind::Flags(_) | Kind::Lines => {
+            Kind::Words | Kind::Lines => source::words(value),
+            Kind::Flags(_) | Kind::FlagLines(_) => {
                 let words = value
                     .split_whitespace()
                     .map(source::argument)
@@ -122,7 +149,7 @@ pub(crate) struct Draft {
     baseline: References,
 }
 
-type Patches = BTreeMap<PathBuf, Vec<Patch>>;
+pub(crate) type Patches = BTreeMap<PathBuf, Vec<Patch>>;
 
 impl Draft {
     pub(crate) fn open(control: &Control) -> Result<Self> {
@@ -148,7 +175,7 @@ impl Draft {
         !self.staged.is_empty()
     }
 
-    fn bytes<'a>(&'a self, control: &'a Control, path: &Path) -> Result<&'a [u8]> {
+    pub(crate) fn bytes<'a>(&'a self, control: &'a Control, path: &Path) -> Result<&'a [u8]> {
         self.staged
             .get(path)
             .map(Vec::as_slice)
@@ -156,25 +183,38 @@ impl Draft {
             .context("not a loaded control file")
     }
 
+    pub(crate) fn sections(&self, kind: SectionKind) -> impl Iterator<Item = &Section> {
+        self.config.items.iter().filter_map(move |item| match item {
+            ConfigItem::Section(section) if section.kind == kind => Some(section),
+            _ => None,
+        })
+    }
+
+    fn targets(&self, scope: &Scope) -> Vec<&Section> {
+        match *scope {
+            Scope::System => self.sections(SectionKind::System).collect(),
+            Scope::Section(kind) => self.sections(kind).collect(),
+            Scope::Block(kind, index) => self.sections(kind).nth(index).into_iter().collect(),
+        }
+    }
+
     fn scope(&self, scope: &Scope) -> Vec<&Directive> {
+        let targets = self.targets(scope);
         let mut found = Vec::new();
         for item in &self.config.items {
-            match (item, scope) {
-                (ConfigItem::Directive(directive), Scope::System) => found.push(directive),
-                (ConfigItem::Section(section), _) if in_scope(section, scope) => {
+            match item {
+                ConfigItem::Directive(directive) if *scope == Scope::System => {
+                    found.push(directive);
+                }
+                ConfigItem::Section(section)
+                    if targets.iter().any(|target| std::ptr::eq(*target, section)) =>
+                {
                     found.extend(&section.directives);
                 }
                 _ => {}
             }
         }
         found
-    }
-
-    fn container(&self, scope: &Scope) -> Option<&Section> {
-        self.config.items.iter().rev().find_map(|item| match item {
-            ConfigItem::Section(section) if in_scope(section, scope) => Some(section),
-            _ => None,
-        })
     }
 
     /// The effective value, or `None` when the default applies.
@@ -185,7 +225,7 @@ impl Draft {
             .filter(|directive| setting.matches(directive));
         match setting.kind {
             Kind::Toggle => matching.next().map(|_| "Yes".to_owned()),
-            Kind::Flags(_) => {
+            Kind::Flags(_) | Kind::FlagLines(_) => {
                 let flags: Vec<_> = matching
                     .map(|directive| setting.value_of(directive))
                     .collect();
@@ -219,10 +259,10 @@ impl Draft {
             .filter(|directive| setting.matches(directive))
             .collect();
         let mut patches = Patches::new();
-        let keep = match value {
-            Some(_) if setting.kind != Kind::Toggle || matching.is_empty() => matching.last(),
-            Some(_) => return Ok(()),
-            None => None,
+        let keep = match (value, setting.kind) {
+            (_, Kind::FlagLines(_)) | (None, _) => None,
+            (Some(_), Kind::Toggle) if !matching.is_empty() => return Ok(()),
+            (Some(_), _) => matching.last(),
         };
         for directive in &matching {
             if keep.is_none_or(|kept| !std::ptr::eq(*kept, *directive))
@@ -237,7 +277,11 @@ impl Draft {
                 Some(directive) => {
                     self.replace(control, &mut patches, setting, directive, &text)?;
                 }
-                None => self.insert(control, &mut patches, setting, scope, &text)?,
+                None if matches!(setting.kind, Kind::FlagLines(_)) => {
+                    let lines: Vec<_> = text.split(' ').map(str::to_owned).collect();
+                    self.insert(control, &mut patches, setting, scope, &lines)?;
+                }
+                None => self.insert(control, &mut patches, setting, scope, &[text])?,
             }
         }
         self.commit(control, &patches)
@@ -267,133 +311,14 @@ impl Draft {
             (Some(directive), None) => self.remove_line(control, &mut patches, directive)?,
             (None, Some(value)) if index.is_none() => {
                 let text = setting.format(value)?;
-                self.insert(control, &mut patches, setting, scope, &text)?;
+                self.insert(control, &mut patches, setting, scope, &[text])?;
             }
             _ => bail!("That entry no longer exists"),
         }
         self.commit(control, &patches)
     }
 
-    pub(crate) fn classes(&self) -> Vec<String> {
-        self.config
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                ConfigItem::Section(section) if section.kind == SectionKind::Access => section
-                    .header
-                    .arguments
-                    .first()
-                    .map(|name| name.text.clone()),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn class(&self, name: &str) -> Option<&Section> {
-        self.config.items.iter().find_map(|item| match item {
-            ConfigItem::Section(section) if in_scope(section, &Scope::Class(name.to_owned())) => {
-                Some(section)
-            }
-            _ => None,
-        })
-    }
-
-    /// Adds a class with v3 defaults, or a copy of `from` placed after it.
-    pub(crate) fn add_class(
-        &mut self,
-        control: &Control,
-        name: &str,
-        from: Option<&str>,
-    ) -> Result<()> {
-        ensure!(
-            name.chars()
-                .next()
-                .is_some_and(|ch| ch.is_ascii_alphabetic())
-                && name
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_'),
-            "Class names start with a letter and use only letters, digits, or underscores"
-        );
-        ensure!(
-            !self
-                .classes()
-                .iter()
-                .any(|class| class.eq_ignore_ascii_case(name)),
-            "A class named {name} already exists"
-        );
-        let mut patches = Patches::new();
-        let anchor = match from {
-            Some(from) => Some(self.class(from).context("That class no longer exists")?),
-            None => self.config.items.iter().rev().find_map(|item| match item {
-                ConfigItem::Section(section) if section.kind == SectionKind::Access => {
-                    Some(section)
-                }
-                _ => None,
-            }),
-        };
-        let file = anchor.map_or_else(
-            || self.config.entry.clone(),
-            |section| section.end.file.clone(),
-        );
-        let bytes = self.bytes(control, &file)?;
-        let nl = source::newline(bytes);
-        let at = match anchor {
-            Some(section) => source::line(bytes, section.end.line).map(|line| line.end),
-            None => Some(bytes.len()),
-        }
-        .context("Cannot locate the access class block")?;
-        let mut text = Vec::new();
-        if at > 0 && bytes[at - 1] != b'\n' {
-            text.extend_from_slice(nl);
-        }
-        if let (Some(section), Some(_)) = (anchor, from) {
-            let header = &section.header;
-            let start = source::line(bytes, header.keyword.location.line)
-                .context("Cannot locate the class")?
-                .start;
-            let old = header.arguments.first().context("Class has no name")?;
-            let old = source::token(bytes, old).context("Cannot locate the class name")?;
-            text.extend_from_slice(&bytes[start..old.start]);
-            text.extend(source::encode(bytes, name)?);
-            text.extend_from_slice(&bytes[old.end..at]);
-            if !text.ends_with(b"\n") {
-                text.extend_from_slice(nl);
-            }
-        } else {
-            for line in [
-                format!("Access {name}"),
-                "    Level 10".into(),
-                "End Access".into(),
-            ] {
-                text.extend(source::encode(bytes, &line)?);
-                text.extend_from_slice(nl);
-            }
-        }
-        patches
-            .entry(file)
-            .or_default()
-            .push(Patch { span: at..at, text });
-        self.commit(control, &patches)
-    }
-
-    pub(crate) fn delete_class(&mut self, control: &Control, name: &str) -> Result<()> {
-        let section = self.class(name).context("That class no longer exists")?;
-        let file = section.end.file.clone();
-        let bytes = self.bytes(control, &file)?;
-        let start = source::line(bytes, section.header.keyword.location.line);
-        let end = source::line(bytes, section.end.line);
-        let (Some(start), Some(end)) = (start, end) else {
-            bail!("Cannot locate the access class block");
-        };
-        let mut patches = Patches::new();
-        patches.entry(file).or_default().push(Patch {
-            span: start.start..end.end,
-            text: Vec::new(),
-        });
-        self.commit(control, &patches)
-    }
-
-    fn remove_line(
+    pub(crate) fn remove_line(
         &self,
         control: &Control,
         patches: &mut Patches,
@@ -447,13 +372,19 @@ impl Draft {
         patches: &mut Patches,
         setting: &Setting,
         scope: &Scope,
-        text: &str,
+        texts: &[String],
     ) -> Result<()> {
-        let mut line = setting.written();
-        if !text.is_empty() {
-            line = format!("{line} {text}");
-        }
-        let (file, at, block) = if let Some(section) = self.container(scope) {
+        let lines: Vec<_> = texts
+            .iter()
+            .map(|text| {
+                let mut line = setting.written();
+                if !text.is_empty() {
+                    line = format!("{line} {text}");
+                }
+                line
+            })
+            .collect();
+        let (file, at, block) = if let Some(section) = self.targets(scope).pop() {
             let bytes = self.bytes(control, &section.end.file)?;
             let indent = section.directives.last().map_or_else(
                 || {
@@ -466,31 +397,24 @@ impl Draft {
             let at = source::line(bytes, section.end.line)
                 .context("Cannot locate the section end")?
                 .start;
-            let mut block = indent;
-            block.extend(source::encode(bytes, &line)?);
-            block.extend_from_slice(source::newline(bytes));
+            let mut block = Vec::new();
+            for line in &lines {
+                block.extend_from_slice(&indent);
+                block.extend(source::encode(bytes, line)?);
+                block.extend_from_slice(source::newline(bytes));
+            }
             (section.end.file.clone(), at, block)
         } else {
-            let name = match scope {
-                Scope::System => "System",
-                Scope::Session => "Session",
-                Scope::Class(_) => bail!("That class no longer exists"),
+            let (name, file) = match scope {
+                Scope::System => ("System", self.config.entry.clone()),
+                Scope::Section(kind) => (section_name(*kind)?, self.home(*kind)),
+                Scope::Block(..) => bail!("That entry no longer exists"),
             };
-            let file = self.config.entry.clone();
             let bytes = self.bytes(control, &file)?;
-            let nl = source::newline(bytes);
-            let mut block = Vec::new();
-            if !bytes.is_empty() && !bytes.ends_with(b"\n") {
-                block.extend_from_slice(nl);
-            }
-            for text in [
-                format!("{name} Section"),
-                format!("    {line}"),
-                format!("End {name} Section"),
-            ] {
-                block.extend(source::encode(bytes, &text)?);
-                block.extend_from_slice(nl);
-            }
+            let mut text = vec![format!("{name} Section")];
+            text.extend(lines.iter().map(|line| format!("    {line}")));
+            text.push(format!("End {name} Section"));
+            let block = append(bytes, &text)?;
             (file, bytes.len(), block)
         };
         patches.entry(file).or_default().push(Patch {
@@ -500,9 +424,34 @@ impl Draft {
         Ok(())
     }
 
+    /// The loaded file that conventionally holds sections of a kind, such as
+    /// `protocol.ctl`, or the entry file.
+    pub(crate) fn home(&self, kind: SectionKind) -> PathBuf {
+        let name = match kind {
+            SectionKind::Access => "access.ctl",
+            SectionKind::MsgArea => "msgarea.ctl",
+            SectionKind::FileArea => "filearea.ctl",
+            SectionKind::Protocol => "protocol.ctl",
+            SectionKind::Reader => "reader.ctl",
+            SectionKind::Menu => "menus.ctl",
+            SectionKind::Language => "language.ctl",
+            SectionKind::Colors => "colors.ctl",
+            _ => "",
+        };
+        self.config
+            .files
+            .iter()
+            .find(|file| {
+                file.file_name()
+                    .is_some_and(|file| file.eq_ignore_ascii_case(name))
+            })
+            .unwrap_or(&self.config.entry)
+            .clone()
+    }
+
     /// Applies patches, then keeps them only if the configuration still
     /// loads and has no new errors.
-    fn commit(&mut self, control: &Control, patches: &Patches) -> Result<()> {
+    pub(crate) fn commit(&mut self, control: &Control, patches: &Patches) -> Result<()> {
         let mut staged = self.staged.clone();
         for (file, patches) in patches {
             let bytes = self.bytes(control, file)?;
@@ -552,17 +501,30 @@ fn errors(check: &ConfigCheck) -> impl Iterator<Item = &imp_config::Diagnostic> 
         .filter(|diagnostic| diagnostic.severity == Severity::Error)
 }
 
-fn in_scope(section: &Section, scope: &Scope) -> bool {
-    match scope {
-        Scope::System => section.kind == SectionKind::System,
-        Scope::Session => section.kind == SectionKind::Session,
-        Scope::Class(name) => {
-            section.kind == SectionKind::Access
-                && section
-                    .header
-                    .arguments
-                    .first()
-                    .is_some_and(|token| token.text.eq_ignore_ascii_case(name))
-        }
+fn section_name(kind: SectionKind) -> Result<&'static str> {
+    Ok(match kind {
+        SectionKind::System => "System",
+        SectionKind::Session => "Session",
+        SectionKind::Matrix => "Matrix",
+        SectionKind::Reader => "Reader",
+        SectionKind::Equipment => "Equipment",
+        SectionKind::Language => "Language",
+        SectionKind::Colors => "Colors",
+        _ => bail!("That entry no longer exists"),
+    })
+}
+
+/// Encodes whole lines for appending at the end of a file, starting a new
+/// line first when the file does not end with one.
+pub(crate) fn append(bytes: &[u8], lines: &[String]) -> Result<Vec<u8>> {
+    let nl = source::newline(bytes);
+    let mut block = Vec::new();
+    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+        block.extend_from_slice(nl);
     }
+    for line in lines {
+        block.extend(source::encode(bytes, line)?);
+        block.extend_from_slice(nl);
+    }
+    Ok(block)
 }

@@ -104,7 +104,7 @@ fn access_classes_are_added_copied_edited_and_removed_as_blocks() -> anyhow::Res
     replace(&mut app, "Staff");
     press(&mut app, &[KeyCode::Insert]);
     replace(&mut app, "Guest");
-    press(&mut app, &[KeyCode::Enter, KeyCode::Enter]);
+    press(&mut app, &[KeyCode::Enter, KeyCode::Down, KeyCode::Enter]);
     replace(&mut app, "5");
     hotkey(&mut app, 'f');
     press(&mut app, &[KeyCode::Enter]);
@@ -243,7 +243,9 @@ fn passwords_remain_masked_and_conflicts_are_reported() -> anyhow::Result<()> {
     drop(database);
     fs::write(&entry, b"System\nName Original\nEnd System\n")?;
     let mut app = App::open(&entry);
-    hotkey(&mut app, 'm');
+    for _ in 0..3 {
+        hotkey(&mut app, 'm');
+    }
     press(&mut app, &[KeyCode::Enter, KeyCode::Enter, KeyCode::Enter]);
     for ch in "new-test-password".chars() {
         press(&mut app, &[KeyCode::Char(ch)]);
@@ -266,7 +268,9 @@ fn passwords_remain_masked_and_conflicts_are_reported() -> anyhow::Result<()> {
     assert!(!screen(&app).contains("external-change"));
 
     let mut app = App::open(&entry);
-    hotkey(&mut app, 'm');
+    for _ in 0..3 {
+        hotkey(&mut app, 'm');
+    }
     press(&mut app, &[KeyCode::Enter, KeyCode::Enter, KeyCode::Enter]);
     replace(&mut app, "new-test-password");
     press(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
@@ -278,5 +282,114 @@ fn passwords_remain_masked_and_conflicts_are_reported() -> anyhow::Result<()> {
         Some("new-test-password")
     );
     assert_eq!(stored[0].credentials.packet, link.credentials.packet);
+    Ok(())
+}
+
+fn typed(app: &mut App, value: &str) {
+    for ch in value.chars() {
+        press(app, &[KeyCode::Char(ch)]);
+    }
+    press(app, &[KeyCode::Enter]);
+}
+
+#[test]
+fn message_areas_are_copied_grouped_and_moved() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    let areas = dir.path().join("msgarea.ctl");
+    fs::write(
+        &entry,
+        b"System\n    Name Test\nEnd System\nAccess Normal\n    Level 10\nEnd Access\nInclude msgarea.ctl\n",
+    )?;
+    fs::write(
+        &areas,
+        b"MsgArea General\n    Desc General chat\n    ACS Normal\n    Style Squish Echo\n    Path Msg\\General\n    Tag GENERAL\nEnd MsgArea\n",
+    )?;
+    let mut app = App::open(&entry);
+    hotkey(&mut app, 'm');
+    press(&mut app, &[KeyCode::Enter, KeyCode::F(5)]);
+    typed(&mut app, "General");
+    assert!(app.status.contains("already exists"), "{}", app.status);
+    replace(&mut app, "Chat");
+    press(&mut app, &[KeyCode::Insert, KeyCode::Down, KeyCode::Enter]);
+    typed(&mut app, "Fun");
+    press(&mut app, &[KeyCode::Up, KeyCode::Char(']')]);
+    let list = screen(&app);
+    assert!(list.contains("[Fun]") && list.contains("  Chat") && list.contains("[end Fun]"));
+
+    press(&mut app, &[KeyCode::Esc]);
+    hotkey(&mut app, 'y');
+    assert!(app.status.contains("Saved msgarea.ctl"), "{}", app.status);
+    assert_eq!(
+        fs::read_to_string(&areas)?,
+        "MsgArea General\n    Desc General chat\n    ACS Normal\n    Style Squish Echo\n    Path Msg\\General\n    Tag GENERAL\nEnd MsgArea\nMsgDivisionBegin Fun Normal Misc\\Fun Fun\nMsgArea Chat\n    Desc General chat\n    ACS Normal\n    Style Squish Echo\n    Path Msg\\Chat\nEnd MsgArea\nMsgDivisionEnd\n"
+    );
+    assert!(!ConfigCheck::run(&entry).has_errors());
+
+    press(
+        &mut app,
+        &[
+            KeyCode::Enter,
+            KeyCode::Down,
+            KeyCode::Enter,
+            KeyCode::Down,
+            KeyCode::Enter,
+        ],
+    );
+    replace(&mut app, "Nobody");
+    assert!(app.status.starts_with("Not changed"), "{}", app.status);
+    press(&mut app, &[KeyCode::Esc, KeyCode::Esc, KeyCode::Delete]);
+    hotkey(&mut app, 'y');
+    let list = screen(&app);
+    assert!(!list.contains("[Fun]") && list.contains("Chat"));
+    Ok(())
+}
+
+#[test]
+fn protocols_archivers_and_reader_settings_are_edited() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    fs::write(&entry, b"System\n    Name Test\nEnd System\n")?;
+    let mut app = App::open(&entry);
+    hotkey(&mut app, 'f');
+    hotkey(&mut app, 'f');
+    press(&mut app, &[KeyCode::Enter, KeyCode::Enter, KeyCode::Insert]);
+    typed(&mut app, "Zmodem");
+    press(
+        &mut app,
+        &[KeyCode::Esc, KeyCode::Down, KeyCode::Enter, KeyCode::Insert],
+    );
+    typed(&mut app, "ZIP");
+    press(
+        &mut app,
+        &[KeyCode::Enter, KeyCode::Down, KeyCode::Down, KeyCode::Enter],
+    );
+    replace(&mut app, "nonsense");
+    assert!(app.status.starts_with("Not changed"), "{}", app.status);
+    replace(&mut app, "0,504b0304");
+    press(
+        &mut app,
+        &[
+            KeyCode::Esc,
+            KeyCode::Esc,
+            KeyCode::Down,
+            KeyCode::Enter,
+            KeyCode::Down,
+            KeyCode::Enter,
+        ],
+    );
+    typed(&mut app, "TESTBBS");
+    press(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
+    hotkey(&mut app, 'y');
+    assert!(app.status.contains("Saved compress.cfg"), "{}", app.status);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("compress.cfg"))?,
+        "Archiver ZIP\n    Extension zip\n    Ident 0,504b0304\nEnd Archiver\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&entry)?,
+        "System\n    Name Test\nEnd System\nProtocol Zmodem\n    Type Batch\n    LogFile Zmodem%K.Log\n    DownloadCmd Zmodem send %P %F\n    UploadCmd Zmodem receive %P %v\nEnd Protocol\nReader Section\n    Packet Name TESTBBS\nEnd Reader Section\n"
+    );
+    assert!(!ConfigCheck::run(&entry).has_errors());
     Ok(())
 }

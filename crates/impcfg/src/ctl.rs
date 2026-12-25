@@ -241,6 +241,38 @@ pub(crate) fn save_existing(
     })
 }
 
+/// Creates a file that did not exist, without replacing one that appeared.
+pub(crate) fn save_new(
+    source: &Path,
+    contents: &[u8],
+    validate: impl Fn() -> Result<()>,
+) -> Result<Option<io::Error>> {
+    validate()?;
+    let parent = source.parent().context("missing source directory")?;
+    let directory = parent.join(format!(".impcfg-stage-{:016x}", rand::random::<u64>()));
+    private::create_dir(&directory).context("could not create a private staging directory")?;
+    let publish = || -> Result<()> {
+        let replacement = staged(&directory, contents)?;
+        validate()?;
+        replacement
+            .persist_noclobber(source)
+            .context("Cannot create the file without replacing an existing one")?;
+        Ok(())
+    };
+    let result = publish();
+    if let Err(error) = fs::remove_dir(&directory) {
+        let context = format!(
+            "Could not remove staging directory {}: {error}",
+            directory.display()
+        );
+        return result
+            .map(|()| Some(io::Error::other(context.clone())))
+            .with_context(|| context);
+    }
+    result?;
+    Ok(sync_parent(parent))
+}
+
 fn staged(directory: &Path, contents: &[u8]) -> io::Result<NamedTempFile> {
     let mut file = NamedTempFile::new_in(directory)?;
     file.write_all(contents)?;

@@ -1,5 +1,7 @@
 //! Offline configuration editor for Imperator.
 
+mod archivers;
+mod blocks;
 mod ctl;
 mod links;
 mod menus;

@@ -99,6 +99,27 @@ pub(crate) fn argument(value: &str) -> Result<String> {
     )
 }
 
+/// Writes space-separated values; a double-quoted value may contain spaces.
+pub(crate) fn words(value: &str) -> Result<String> {
+    let mut words = Vec::new();
+    let mut rest = value.trim_start();
+    while !rest.is_empty() {
+        let (word, tail) = if let Some(quoted) = rest.strip_prefix('"') {
+            let end = quoted
+                .find('"')
+                .ok_or_else(|| anyhow::anyhow!("Close the quoted value"))?;
+            (&quoted[..end], &quoted[end + 1..])
+        } else {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            (&rest[..end], &rest[end..])
+        };
+        words.push(argument(word)?);
+        rest = tail.trim_start();
+    }
+    ensure!(!words.is_empty(), "A value is required");
+    Ok(words.join(" "))
+}
+
 /// Applies patches to a copy of the bytes; patches must not overlap.
 pub(crate) fn apply(bytes: &[u8], patches: &[Patch]) -> Vec<u8> {
     let mut sorted: Vec<&Patch> = patches.iter().collect();
@@ -140,5 +161,10 @@ mod tests {
         assert_eq!(indent(cp437, 2), b"  ");
         assert_eq!(argument("Two words").ok().as_deref(), Some("\"Two words\""));
         assert!(argument("bad\"quote").is_err());
+        assert_eq!(
+            words(r#"sz  "C:\Program Files\x" %F"#).ok().as_deref(),
+            Some(r#"sz "C:\Program Files\x" %F"#)
+        );
+        assert!(words("\"open").is_err());
     }
 }

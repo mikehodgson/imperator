@@ -1,17 +1,17 @@
 //! The menu tree and the settings each menu edits.
 
-use crate::model::{Kind, Setting};
+use imp_config::SectionKind;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Where {
-    System,
-    Session,
-}
+use crate::model::{Kind, Scope, Setting};
 
 pub(crate) enum Item {
     Menu(&'static Menu),
-    Setting(Where, Setting),
-    Classes,
+    Setting(Scope, Setting),
+    /// A list of named blocks, such as access classes or protocols.
+    Records(&'static Records),
+    /// An ordered area list with divisions.
+    Areas(&'static Records),
+    Archivers,
     Links,
     Check,
 }
@@ -19,6 +19,15 @@ pub(crate) enum Item {
 pub(crate) struct Menu {
     pub(crate) title: &'static str,
     pub(crate) items: &'static [(&'static str, Item)],
+}
+
+/// A kind of named block and the settings of one block.
+pub(crate) struct Records {
+    pub(crate) title: &'static str,
+    /// What one block is called, such as "class".
+    pub(crate) noun: &'static str,
+    pub(crate) kind: SectionKind,
+    pub(crate) fields: &'static [Setting],
 }
 
 const fn setting(
@@ -42,7 +51,7 @@ const fn system(
     default: &'static str,
     help: &'static str,
 ) -> Item {
-    Item::Setting(Where::System, setting(keyword, kind, default, help))
+    Item::Setting(Scope::System, setting(keyword, kind, default, help))
 }
 
 const fn session(
@@ -51,7 +60,34 @@ const fn session(
     default: &'static str,
     help: &'static str,
 ) -> Item {
-    Item::Setting(Where::Session, setting(keyword, kind, default, help))
+    Item::Setting(
+        Scope::Section(SectionKind::Session),
+        setting(keyword, kind, default, help),
+    )
+}
+
+const fn matrix(
+    keyword: &'static str,
+    kind: Kind,
+    default: &'static str,
+    help: &'static str,
+) -> Item {
+    Item::Setting(
+        Scope::Section(SectionKind::Matrix),
+        setting(keyword, kind, default, help),
+    )
+}
+
+const fn reader(
+    keyword: &'static str,
+    kind: Kind,
+    default: &'static str,
+    help: &'static str,
+) -> Item {
+    Item::Setting(
+        Scope::Section(SectionKind::Reader),
+        setting(keyword, kind, default, help),
+    )
 }
 
 const TEXT: Kind = Kind::Text;
@@ -67,7 +103,11 @@ pub(crate) static MAIN: Menu = Menu {
         ("Paths and Files", Item::Menu(&PATHS)),
         ("Nodes and Logon", Item::Menu(&LOGON)),
         ("Servers and Security", Item::Menu(&SERVERS)),
-        ("Access Classes", Item::Classes),
+        ("Access Classes", Item::Records(&CLASSES)),
+        ("Message Areas", Item::Areas(&MSG_AREAS)),
+        ("Message Options", Item::Menu(&MESSAGES)),
+        ("File Areas", Item::Areas(&FILE_AREAS)),
+        ("File Options", Item::Menu(&FILES)),
         ("Mail Networks", Item::Menu(&NETWORKS)),
         ("Configuration Check", Item::Check),
     ],
@@ -454,6 +494,576 @@ static NETWORKS: Menu = Menu {
     items: &[("FTN link passwords", Item::Links)],
 };
 
+const CLASS_HELP: &str = "The lowest access class that is allowed this.";
+
+static MESSAGES: Menu = Menu {
+    title: "Message Options",
+    items: &[
+        (
+            "Largest message",
+            session(
+                "MaxMsgSize",
+                Kind::Number(1024, 65536),
+                "8192",
+                "The largest message, in bytes, a caller may upload.",
+            ),
+        ),
+        (
+            "Read others' private mail",
+            matrix(
+                "Message Show Private To",
+                Kind::Class,
+                "nobody",
+                "This class (and callers with the ShowPvt mail flag) may read, kill, and \
+                 forward other users' private messages.",
+            ),
+        ),
+        (
+            "See control lines",
+            matrix("Message Show Ctl_A To", Kind::Class, "nobody", CLASS_HELP),
+        ),
+        (
+            "See SEEN-BY lines",
+            matrix("Message Show Seenby To", Kind::Class, "nobody", CLASS_HELP),
+        ),
+        (
+            "Unlisted netmail",
+            matrix(
+                "Message Send Unlisted",
+                Kind::Words,
+                "",
+                "<class> <cost>: who may send netmail to nodes missing from the nodelist, \
+                 and the charge in cents.",
+            ),
+        ),
+        ("Netmail attributes", Item::Menu(&ATTRIBUTES)),
+        (
+            "Delete private mail",
+            session(
+                "Kill Private",
+                Kind::Choice(&["Never", "Always", "Ask"]),
+                "Never",
+                "Whether a private message is deleted after its recipient reads it.",
+            ),
+        ),
+        (
+            "Delete read attachments",
+            session(
+                "Kill Attach",
+                Kind::Words,
+                "",
+                "<Never|Always|Ask> [class]: whether a file attach is deleted once it is \
+                 received.",
+            ),
+        ),
+        (
+            "Attachment base",
+            session(
+                "Attach Base",
+                TEXT,
+                "",
+                "The message base that indexes local file attaches.",
+            ),
+        ),
+        (
+            "Attachment path",
+            session(
+                "Attach Path",
+                TEXT,
+                "",
+                "The directory that holds local file attaches.",
+            ),
+        ),
+        (
+            "Attachment archiver",
+            session(
+                "Attach Archiver",
+                TEXT,
+                "",
+                "The archiver used to compress local file attaches.",
+            ),
+        ),
+        (
+            "Mail checker deletes",
+            session("Mailchecker Kill", Kind::Class, "", CLASS_HELP),
+        ),
+        (
+            "Mail checker replies",
+            session("Mailchecker Reply", Kind::Class, "", CLASS_HELP),
+        ),
+        (
+            "Unique message IDs",
+            session(
+                "Use UMSGIDs",
+                TOGGLE,
+                "No",
+                "Numbers every message by a unique ID that never changes.",
+            ),
+        ),
+        (
+            "Tracking base",
+            session(
+                "Track Base",
+                TEXT,
+                "",
+                "The message-tracking database. Tracking is off when this is unset.",
+            ),
+        ),
+        (
+            "Tracking viewers",
+            session("Track View", Kind::Class, "", CLASS_HELP),
+        ),
+        (
+            "Tracking editors",
+            session("Track Modify", Kind::Class, "", CLASS_HELP),
+        ),
+        (
+            "EchoMail log",
+            matrix(
+                "Log EchoMail",
+                TEXT,
+                "",
+                "Names each area that received EchoMail, for an external tosser.",
+            ),
+        ),
+    ],
+};
+
+const ATTRIBUTE_ASK: &str = "The lowest class asked whether to set this attribute on netmail.";
+const ATTRIBUTE_ASSUME: &str = "The lowest class whose netmail gets this attribute by default.";
+
+macro_rules! attributes {
+    ($($name:literal),*) => {
+        &[$(
+            (
+                concat!("Ask ", $name),
+                matrix(concat!("Message Edit Ask ", $name), Kind::Class, "nobody", ATTRIBUTE_ASK),
+            ),
+            (
+                concat!("Assume ", $name),
+                matrix(
+                    concat!("Message Edit Assume ", $name),
+                    Kind::Class,
+                    "nobody",
+                    ATTRIBUTE_ASSUME,
+                ),
+            ),
+        )*]
+    };
+}
+
+static ATTRIBUTES: Menu = Menu {
+    title: "Netmail Attributes",
+    items: attributes!(
+        "Private",
+        "Crash",
+        "FileAttach",
+        "KillSent",
+        "Hold",
+        "FileRequest",
+        "UpdateRequest",
+        "LocalAttach",
+        "FromFile"
+    ),
+};
+
+static FILES: Menu = Menu {
+    title: "File Options",
+    items: &[
+        ("Transfer protocols", Item::Records(&PROTOCOLS)),
+        ("Archivers", Item::Archivers),
+        ("Offline reader", Item::Menu(&READER)),
+        (
+            "File dates",
+            session(
+                "File Date",
+                Kind::Words,
+                "Automatic mm-dd-yy",
+                "<Automatic|Manual|None> [mm-dd-yy|dd-mm-yy|yy-mm-dd|yymmdd]: where file \
+                 dates come from and how they are shown.",
+            ),
+        ),
+        (
+            "Minimum free upload space",
+            session(
+                "Upload Space Free",
+                Kind::Number(0, 4_294_967_295),
+                "0",
+                "Kilobytes that must be free before uploads are accepted.",
+            ),
+        ),
+        (
+            "Upload log",
+            session("Upload Log", TEXT, "", "Appends a line for each upload."),
+        ),
+        (
+            "Duplicate check",
+            session(
+                "Upload Check Dupe",
+                TOGGLE,
+                "No",
+                "Refuses an upload whose name is already in a file area.",
+            ),
+        ),
+        (
+            "Duplicate check ignores extension",
+            session(
+                "Upload Check Dupe Extension",
+                TOGGLE,
+                "No",
+                "Compares upload names without their extensions.",
+            ),
+        ),
+        (
+            "Virus check",
+            session(
+                "Upload Check Virus",
+                Kind::Words,
+                "",
+                "A command run on each staged upload; a failure quarantines the file.",
+            ),
+        ),
+        (
+            "Protocol exit level",
+            session(
+                "External Protocol Errorlevel",
+                Kind::Number(0, 255),
+                "",
+                "The exit level of a v3 external-protocol batch file.",
+            ),
+        ),
+        (
+            "Staging path",
+            session(
+                "Stage Path",
+                TEXT,
+                "",
+                "Where files from slow or staged areas are copied before a download.",
+            ),
+        ),
+    ],
+};
+
+static READER: Menu = Menu {
+    title: "Offline Reader",
+    items: &[
+        (
+            "Archiver file",
+            reader(
+                "Archivers",
+                TEXT,
+                "compress.cfg",
+                "The file that defines archivers for packets.",
+            ),
+        ),
+        (
+            "Packet name",
+            reader(
+                "Packet Name",
+                TEXT,
+                "",
+                "The base name of QWK packets, up to eight characters.",
+            ),
+        ),
+        (
+            "Work directory",
+            reader(
+                "Work Directory",
+                TEXT,
+                "",
+                "Scratch space for building and unpacking packets.",
+            ),
+        ),
+        (
+            "Phone number",
+            reader(
+                "Phone Number",
+                TEXT,
+                "",
+                "The phone number written in packet headers.",
+            ),
+        ),
+        (
+            "Messages per packet",
+            reader(
+                "Max Messages",
+                Kind::Number(0, 65535),
+                "",
+                "The most messages in one downloaded packet.",
+            ),
+        ),
+    ],
+};
+
+pub(crate) static CLASSES: Records = Records {
+    title: "Access Classes",
+    noun: "class",
+    kind: SectionKind::Access,
+    fields: CLASS,
+};
+
+pub(crate) static MSG_AREAS: Records = Records {
+    title: "Message Areas",
+    noun: "area",
+    kind: SectionKind::MsgArea,
+    fields: MSG_AREA,
+};
+
+pub(crate) static FILE_AREAS: Records = Records {
+    title: "File Areas",
+    noun: "area",
+    kind: SectionKind::FileArea,
+    fields: FILE_AREA,
+};
+
+pub(crate) static PROTOCOLS: Records = Records {
+    title: "Transfer Protocols",
+    noun: "protocol",
+    kind: SectionKind::Protocol,
+    fields: PROTOCOL,
+};
+
+const DESCRIPTION: Setting = class(
+    "Description",
+    "Desc|Description",
+    TEXT,
+    "",
+    "Shown in area lists.",
+);
+
+const ACCESS: Setting = class(
+    "Access",
+    "ACS",
+    TEXT,
+    "",
+    "An access expression, such as a class name, that may use this area.",
+);
+
+const AREA_SHARED: [Setting; 4] = [
+    class(
+        "Menu name",
+        "MenuName",
+        Kind::Lines,
+        "",
+        "<menu> <replacement>: shows the replacement menu in this area.",
+    ),
+    class(
+        "Override",
+        "Override",
+        Kind::Lines,
+        "",
+        "<menu> <command> <access> [key]: changes who may use a menu option here.",
+    ),
+    class(
+        "Barricade",
+        "Barricade",
+        Kind::Words,
+        "",
+        "<menu> <file>: a privilege file that applies inside this area.",
+    ),
+    class("Owner", "Owner", TEXT, "", "The user who owns this area."),
+];
+
+static MSG_AREA: &[Setting] = &[
+    DESCRIPTION,
+    ACCESS,
+    class(
+        "Message base",
+        "Path",
+        TEXT,
+        "",
+        "The message base: a Squish base name, or a directory of *.MSG files.",
+    ),
+    class(
+        "Style",
+        "Style",
+        Kind::Flags(&[
+            "Squish",
+            "*.MSG|SDM",
+            "Pvt|Private",
+            "Pub|Public",
+            "ReadOnly",
+            "HiBit|HighBit",
+            "Net|Matrix",
+            "Echo|EchoMail",
+            "Conf|Conference",
+            "Loc|Local",
+            "Anon|Anonymous",
+            "NoNameKludge",
+            "RealName",
+            "Alias",
+            "Audit",
+            "Hidden",
+            "Attach",
+            "NoMailCheck",
+        ]),
+        "Squish Local Pub",
+        "The base format, the area type, and who may post what.",
+    ),
+    class(
+        "EchoMail tag",
+        "Tag",
+        TEXT,
+        "",
+        "The area tag exchanged with other systems.",
+    ),
+    class(
+        "Origin",
+        "Origin",
+        Kind::Words,
+        "",
+        "<address|.> <seen-by address|.> [text]: the origin line of EchoMail.",
+    ),
+    class(
+        "Renumber",
+        "Renum",
+        Kind::Words,
+        "",
+        "<Max|Days> <n>: purges the oldest messages beyond a count or age.",
+    ),
+    class(
+        "Attachment path",
+        "AttachPath",
+        TEXT,
+        "",
+        "Where file attaches posted in this area are stored.",
+    ),
+    AREA_SHARED[3],
+    AREA_SHARED[0],
+    AREA_SHARED[1],
+    AREA_SHARED[2],
+];
+
+static FILE_AREA: &[Setting] = &[
+    DESCRIPTION,
+    ACCESS,
+    class(
+        "Download path",
+        "Download",
+        TEXT,
+        "",
+        "The directory files are downloaded from; it must exist.",
+    ),
+    class(
+        "Upload path",
+        "Upload",
+        TEXT,
+        "",
+        "Where uploads to this area are placed.",
+    ),
+    class(
+        "File list",
+        "FileList",
+        TEXT,
+        "files.bbs in the download path",
+        "The list of file names and descriptions.",
+    ),
+    class(
+        "Type",
+        "Type",
+        Kind::Flags(&[
+            "Slow",
+            "Staged",
+            "NoNew",
+            "CD",
+            "Hidden",
+            "DateAuto",
+            "DateManual",
+            "DateList",
+            "FreeTime",
+            "FreeSize|FreeBytes",
+            "Free",
+            "NoIndex",
+        ]),
+        "",
+        "How the area's files are stored, dated, and charged.",
+    ),
+    AREA_SHARED[0],
+    AREA_SHARED[1],
+    AREA_SHARED[2],
+];
+
+static PROTOCOL: &[Setting] = &[
+    class(
+        "Type",
+        "Type",
+        Kind::FlagLines(&["Batch", "Bi", "Opus", "Errorlevel"]),
+        "",
+        "Batch sends several files at once, Bi sends both ways, Opus writes an Opus \
+         control file, and Errorlevel reports success by exit code.",
+    ),
+    class(
+        "Download command",
+        "DownloadCmd",
+        Kind::Words,
+        "",
+        "The command that sends files. %P is the connection, %F the file list, %K the node.",
+    ),
+    class(
+        "Upload command",
+        "UploadCmd",
+        Kind::Words,
+        "",
+        "The command that receives files. %v is the upload directory.",
+    ),
+    class(
+        "Log file",
+        "LogFile",
+        TEXT,
+        "",
+        "The protocol's transfer log; files listed there count as sent or received.",
+    ),
+    class(
+        "Control file",
+        "ControlFile",
+        TEXT,
+        "",
+        "A file listing what to send, written before the command runs.",
+    ),
+    class(
+        "Download line",
+        "DownloadString",
+        Kind::Words,
+        "",
+        "The control-file line for each file sent; %s is the file name.",
+    ),
+    class(
+        "Upload line",
+        "UploadString",
+        Kind::Words,
+        "",
+        "The control-file line for each file received.",
+    ),
+    class(
+        "Download keyword",
+        "DownloadKeyword",
+        TEXT,
+        "",
+        "The word in a log line that marks a file sent.",
+    ),
+    class(
+        "Upload keyword",
+        "UploadKeyword",
+        TEXT,
+        "",
+        "The word in a log line that marks a file received.",
+    ),
+    class(
+        "File name word",
+        "FilenameWord",
+        Kind::Number(0, 255),
+        "",
+        "Which word of a log line, counting from 0, is the file name.",
+    ),
+    class(
+        "Description word",
+        "DescriptWord",
+        Kind::Number(0, 255),
+        "",
+        "Which word of a log line is an upload's description; 0 means none.",
+    ),
+];
+
 const ACCESS_FLAGS: &[&str] = &[
     "UploadAny",
     "DloadHidden",
@@ -492,7 +1102,7 @@ const fn class(
     }
 }
 
-pub(crate) static CLASS: &[Setting] = &[
+static CLASS: &[Setting] = &[
     class(
         "Level",
         "Level",

@@ -61,22 +61,16 @@ impl References {
                 let location = &directive.keyword.location;
                 let value = |skip| joined(directive.arguments.get(skip..).unwrap_or_default());
                 match (kind, word.as_str()) {
+                    (None, "msgdivisionbegin" | "filedivisionbegin") => {
+                        references.access(access.as_ref(), directive.arguments.get(1));
+                    }
                     (None | Some(SectionKind::System), _) => {
                         references.system_path(path.as_ref(), directive, &word);
                     }
                     (Some(SectionKind::MsgArea | SectionKind::FileArea), "acs" | "override") => {
                         let override_line = word == "override";
                         let index = if override_line { 2 } else { 0 };
-                        if let Some(access) = &access
-                            && let Some(expr) = directive.arguments.get(index)
-                        {
-                            references.require(
-                                access.validate(&expr.text).is_ok(),
-                                &expr.location,
-                                ACCESS,
-                                &expr.text,
-                            );
-                        }
+                        references.access(access.as_ref(), directive.arguments.get(index));
                         if override_line && let Some(target) = arg {
                             references.require(
                                 has_menu(&target.text),
@@ -327,6 +321,17 @@ impl References {
                 FILE
             };
             self.require(found, location, message, value);
+        }
+    }
+
+    fn access(&mut self, access: Option<&AccessEvaluator>, expr: Option<&imp_config::Token>) {
+        if let (Some(access), Some(expr)) = (access, expr) {
+            self.require(
+                access.validate(&expr.text).is_ok(),
+                &expr.location,
+                ACCESS,
+                &expr.text,
+            );
         }
     }
 

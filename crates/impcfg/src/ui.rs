@@ -4,32 +4,45 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use imp_config::{ConfigCheck, Diagnostic, Severity};
-use ratatui::Frame;
-use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{Block, Clear, List, ListState, Paragraph, Wrap};
+use imp_config::{ConfigCheck, SectionKind};
 
+use crate::archivers::Archivers;
+use crate::blocks::Add;
 use crate::ctl::{Control, display_name};
 use crate::links::Links;
-use crate::menus::{self, Item, Menu, Where};
-use crate::model::{Draft, Kind, Scope, Setting};
-use crate::references::References;
+use crate::menus::{self, Item, Menu, Records};
+use crate::model::{Draft, Kind, Scope, Setting, option_label, option_matches};
+
+mod draw;
+mod records;
+
+use draw::printable;
 
 pub(crate) struct App {
     control: Option<Control>,
     opened: ConfigCheck,
     draft: Option<Draft>,
+    archivers: Option<Archivers>,
     links: Links,
     stack: Vec<Window>,
     dialog: Option<Dialog>,
     status: String,
 }
 
+type Rec = &'static Records;
+
 enum Window {
     Menu(&'static Menu, usize),
-    Classes(usize),
-    Class(String, usize),
+    /// The blocks of a kind.
+    Records(Rec, usize),
+    /// One block: row 0 is its name, then its fields.
+    Record(Rec, usize, usize),
+    Areas(Rec, usize),
+    /// The division begun on an area-list row.
+    Division(Rec, usize, usize),
+    Archivers(usize),
+    /// One archiver: row 0 is its name, then its fields.
+    Archiver(usize, usize),
     Lines(&'static str, &'static Setting, Scope, usize),
     Links(usize),
     Check(usize),
@@ -60,12 +73,24 @@ enum Dialog {
 enum Target {
     Setting(&'static Setting, Scope),
     Line(&'static Setting, Scope, Option<usize>),
-    NewClass(Option<String>),
+    /// A new block after a row (or at the end), copying it if asked.
+    NewBlock(Rec, Option<usize>, bool),
+    Rename(Rec, usize),
+    /// Chooses what to add to an area list after a row.
+    AddEntry(Rec, Option<usize>),
+    NewEntry(Rec, Option<usize>, Add),
+    DivisionField(Rec, usize, usize),
+    NewArchiver(Option<usize>, bool),
+    RenameArchiver(usize),
+    ArchiverField(usize, &'static str),
     Password(usize),
 }
 
+#[derive(Clone, Copy)]
 enum Action {
-    DeleteClass(String),
+    DeleteBlock(Rec, usize),
+    DeleteEntry(Rec, usize),
+    DeleteArchiver(usize),
     DeleteLine(&'static Setting, Scope, usize),
     ClearPassword(usize),
 }
@@ -78,6 +103,7 @@ impl App {
             control: None,
             opened: ConfigCheck::run(system),
             draft: None,
+            archivers: None,
             links: Links::open(None),
             stack: vec![Window::Menu(&menus::MAIN, 0)],
             dialog: None,
@@ -95,6 +121,9 @@ impl App {
         if self.links.pending.is_none() {
             self.links = Links::open(control.as_ref());
         }
+        if !self.archivers.as_ref().is_some_and(Archivers::dirty) {
+            self.archivers = None;
+        }
         self.control = control;
         self.opened = opened;
     }
@@ -106,7 +135,9 @@ impl App {
     }
 
     fn dirty(&self) -> bool {
-        self.draft.as_ref().is_some_and(Draft::dirty) || self.links.pending.is_some()
+        self.draft.as_ref().is_some_and(Draft::dirty)
+            || self.archivers.as_ref().is_some_and(Archivers::dirty)
+            || self.links.pending.is_some()
     }
 
     /// Handles one key; returns true when the editor should exit.
@@ -123,11 +154,16 @@ impl App {
 
     fn window_key(&mut self, key: KeyEvent) -> bool {
         let len = self.rows(self.stack.len() - 1).len();
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let Some(window) = self.stack.last_mut() else {
             return false;
         };
         let cursor = cursor(window);
         match key.code {
+            KeyCode::Up if control => self.move_entry(true),
+            KeyCode::Down if control => self.move_entry(false),
+            KeyCode::Char('[') => self.move_entry(true),
+            KeyCode::Char(']') => self.move_entry(false),
             KeyCode::Up => *cursor = cursor.checked_sub(1).unwrap_or(len.saturating_sub(1)),
             KeyCode::Down => *cursor = if *cursor + 1 >= len { 0 } else { *cursor + 1 },
             KeyCode::PageUp | KeyCode::Home => *cursor = 0,
@@ -154,6 +190,7 @@ impl App {
             .map(|step| (*cursor + step) % rows.len())
             .find(|&row| {
                 rows[row]
+                    .trim_start()
                     .chars()
                     .next()
                     .is_some_and(|first| first.eq_ignore_ascii_case(&ch))
@@ -178,10 +215,13 @@ impl App {
     fn setting(&self) -> Option<(&'static Setting, Scope)> {
         match self.stack.last()? {
             Window::Menu(menu, row) => match &menu.items.get(*row)?.1 {
-                Item::Setting(place, setting) => Some((setting, scope(*place))),
+                Item::Setting(scope, setting) => Some((setting, *scope)),
                 _ => None,
             },
-            Window::Class(name, row) => Some((menus::CLASS.get(*row)?, Scope::Class(name.clone()))),
+            Window::Record(records, index, row) => Some((
+                records.fields.get(row.checked_sub(1)?)?,
+                Scope::Block(records.kind, *index),
+            )),
             _ => None,
         }
     }
@@ -193,17 +233,14 @@ impl App {
         let window = match self.stack.last() {
             Some(Window::Menu(menu, row)) => match menu.items.get(*row).map(|item| &item.1) {
                 Some(Item::Menu(menu)) => Some(Window::Menu(menu, 0)),
-                Some(Item::Classes) => Some(Window::Classes(0)),
+                Some(Item::Records(records)) => Some(Window::Records(records, 0)),
+                Some(Item::Areas(records)) => Some(Window::Areas(records, 0)),
+                Some(Item::Archivers) => self.open_archivers().then_some(Window::Archivers(0)),
                 Some(Item::Links) => Some(Window::Links(0)),
                 Some(Item::Check) => Some(Window::Check(0)),
                 Some(Item::Setting(..)) | None => None,
             },
-            Some(Window::Classes(row)) => self
-                .draft
-                .as_ref()
-                .and_then(|draft| draft.classes().get(*row).cloned())
-                .map(|name| Window::Class(name, 0)),
-            _ => None,
+            _ => self.open_record(),
         };
         if let Some(window) = window {
             let needs_draft = !matches!(window, Window::Menu(..) | Window::Check(_));
@@ -217,17 +254,18 @@ impl App {
         }
         if let Some((setting, scope)) = self.setting() {
             self.edit(setting, scope);
+        } else if let Some(dialog) = self.record_input() {
+            self.dialog = Some(dialog);
         } else {
             match self.stack.last() {
                 Some(Window::Lines(label, setting, scope, row)) => {
                     let lines = self.lines(setting, scope);
                     if let Some(text) = lines.get(*row) {
-                        self.dialog = Some(Dialog::Input {
-                            title: (*label).into(),
-                            text: text.clone(),
-                            secret: false,
-                            target: Target::Line(setting, scope.clone(), Some(*row)),
-                        });
+                        self.dialog = Some(input(
+                            *label,
+                            text.clone(),
+                            Target::Line(setting, *scope, Some(*row)),
+                        ));
                     }
                 }
                 Some(Window::Links(row)) if self.link_count() > *row => {
@@ -246,7 +284,7 @@ impl App {
     fn edit(&mut self, setting: &'static Setting, scope: Scope) {
         let Some(draft) = &self.draft else { return };
         let current = draft.value(setting, &scope);
-        let title = self.labels(self.stack.len() - 1)[cursor_of(self.stack.last())].clone();
+        let title = draw::label(self.stack.last()).to_owned();
         let pick = |options: Vec<String>, chosen| {
             let cursor = options
                 .iter()
@@ -261,7 +299,7 @@ impl App {
                 options,
                 cursor,
                 chosen,
-                target: Target::Setting(setting, scope.clone()),
+                target: Target::Setting(setting, scope),
             }
         };
         self.dialog = Some(match setting.kind {
@@ -271,7 +309,7 @@ impl App {
                 return;
             }
             Kind::Lines => {
-                let label = menu_label(self.stack.last());
+                let label = draw::label(self.stack.last());
                 self.stack.push(Window::Lines(label, setting, scope, 0));
                 return;
             }
@@ -279,29 +317,16 @@ impl App {
             Kind::Choice(options) => {
                 pick(options.iter().map(|&option| option.into()).collect(), None)
             }
-            Kind::Class => pick(draft.classes(), None),
-            Kind::Flags(options) => {
-                let set: Vec<String> = current
-                    .clone()
-                    .unwrap_or_default()
-                    .split_whitespace()
-                    .map(str::to_ascii_lowercase)
-                    .collect();
-                let chosen = options
-                    .iter()
-                    .map(|option| set.contains(&option.to_ascii_lowercase()))
-                    .collect();
-                pick(
-                    options.iter().map(|&option| option.into()).collect(),
-                    Some(chosen),
-                )
+            Kind::Class => pick(draft.blocks(SectionKind::Access), None),
+            Kind::Flags(options) | Kind::FlagLines(options) => {
+                let (options, chosen) = flags(options, current.as_deref().unwrap_or_default());
+                pick(options, Some(chosen))
             }
-            Kind::Text | Kind::Words | Kind::Number(..) => Dialog::Input {
+            Kind::Text | Kind::Words | Kind::Number(..) => input(
                 title,
-                text: current.unwrap_or_default(),
-                secret: false,
-                target: Target::Setting(setting, scope),
-            },
+                current.unwrap_or_default(),
+                Target::Setting(setting, scope),
+            ),
         });
     }
 
@@ -319,60 +344,24 @@ impl App {
     }
 
     fn add(&mut self) {
-        match self.stack.last() {
-            Some(Window::Classes(_)) => {
-                self.dialog = Some(Dialog::Input {
-                    title: "New class name".into(),
-                    text: String::new(),
-                    secret: false,
-                    target: Target::NewClass(None),
-                });
-            }
-            Some(Window::Lines(label, setting, scope, _)) => {
-                self.dialog = Some(Dialog::Input {
-                    title: (*label).into(),
-                    text: String::new(),
-                    secret: false,
-                    target: Target::Line(setting, scope.clone(), None),
-                });
-            }
-            _ => {}
-        }
-    }
-
-    fn copy(&mut self) {
-        if let Some(Window::Classes(row)) = self.stack.last()
-            && let Some(name) = self
-                .draft
-                .as_ref()
-                .and_then(|draft| draft.classes().get(*row).cloned())
-        {
-            self.dialog = Some(Dialog::Input {
-                title: format!("Copy {name} as"),
-                text: String::new(),
-                secret: false,
-                target: Target::NewClass(Some(name)),
-            });
+        if let Some(Window::Lines(label, setting, scope, _)) = self.stack.last() {
+            self.dialog = Some(input(
+                *label,
+                String::new(),
+                Target::Line(setting, *scope, None),
+            ));
+        } else {
+            self.add_record();
         }
     }
 
     fn delete(&mut self) {
         let confirm = match self.stack.last() {
-            Some(Window::Classes(row)) => self
-                .draft
-                .as_ref()
-                .and_then(|draft| draft.classes().get(*row).cloned())
-                .map(|name| {
-                    (
-                        format!("Delete access class {name}?"),
-                        Action::DeleteClass(name),
-                    )
-                }),
             Some(Window::Lines(_, setting, scope, row)) => {
                 (*row < self.lines(setting, scope).len()).then(|| {
                     (
                         "Delete this entry?".into(),
-                        Action::DeleteLine(setting, scope.clone(), *row),
+                        Action::DeleteLine(setting, *scope, *row),
                     )
                 })
             }
@@ -381,12 +370,14 @@ impl App {
                 Action::ClearPassword(*row),
             )),
             _ => {
-                if let Some((setting, scope)) = self.setting()
-                    && setting.kind != Kind::Lines
-                {
-                    self.apply(|draft, control| draft.set(control, setting, &scope, None));
+                if let Some((setting, scope)) = self.setting() {
+                    if setting.kind != Kind::Lines {
+                        self.apply(|draft, control| draft.set(control, setting, &scope, None));
+                    }
+                    None
+                } else {
+                    self.delete_record()
                 }
-                None
             }
         };
         if let Some((message, action)) = confirm {
@@ -402,28 +393,9 @@ impl App {
                 Kind::Lines => "\n\nEnter opens the list.",
                 _ => "\n\nEnter edits. Del restores the default.",
             });
-            (menu_label(self.stack.last()).to_owned(), text)
+            (draw::label(self.stack.last()).to_owned(), text)
         } else {
-            let text = match self.stack.last() {
-                Some(Window::Classes(_)) => {
-                    "Enter edits a class. Ins adds one, F5 copies the highlighted class, Del removes it. \
-                     A class still used by an access expression or Logon Level cannot be removed."
-                }
-                Some(Window::Lines(..)) => "Enter edits an entry. Ins adds one and Del removes it.",
-                Some(Window::Links(_)) => {
-                    "Enter sets a link's AreaFix password; Del clears it. Passwords are never shown. \
-                     They are saved to the SQLite database and need no restart."
-                }
-                Some(Window::Check(_)) => {
-                    "Errors and warnings from the same checks as impctl config check. Parser text is \
-                     hidden because it may contain credentials."
-                }
-                _ => {
-                    "Up/Down or a letter selects, Enter opens, and Esc goes back. Leaving a changed \
-                     section asks whether to save. Saved control files take effect when impd restarts."
-                }
-            };
-            ("Help".into(), text.into())
+            ("Help".into(), draw::help(self.stack.last()).into())
         };
         self.dialog = Some(Dialog::Help(title, text));
     }
@@ -483,6 +455,7 @@ impl App {
             0 if !self.save() => return false,
             1 => {
                 self.links.pending = None;
+                self.archivers = None;
                 if let Some(control) = &self.control {
                     let entry = control.entry().to_owned();
                     self.reload(&entry);
@@ -510,6 +483,18 @@ impl App {
                 return false;
             }
             messages.push("Saved the AreaFix password; no restart needed.".to_owned());
+        }
+        if let Some(archivers) = self
+            .archivers
+            .as_mut()
+            .filter(|archivers| archivers.dirty())
+        {
+            let saved = control.lock().and_then(|_lock| archivers.save(|| Ok(())));
+            if let Err(error) = saved {
+                self.status = printable(&format!("{error:#}"));
+                return false;
+            }
+            messages.push(format!("Saved {}.", display_name(&archivers.file)));
         }
         if let Some(draft) = self.draft.as_ref().filter(|draft| draft.dirty()) {
             match control.save_files(draft.staged()) {
@@ -545,9 +530,6 @@ impl App {
 
     fn confirm(&mut self, action: Action) {
         match action {
-            Action::DeleteClass(name) => {
-                self.apply(|draft, control| draft.delete_class(control, &name));
-            }
             Action::DeleteLine(setting, scope, row) => {
                 self.apply(|draft, control| {
                     draft.set_line(control, setting, &scope, Some(row), None)
@@ -558,7 +540,13 @@ impl App {
                     self.status = printable(&error.to_string());
                 }
             }
+            action => self.confirm_record(action),
         }
+        self.clamp();
+    }
+
+    /// Keeps the cursor on an existing row after the list changed.
+    fn clamp(&mut self) {
         let len = self.rows(self.stack.len() - 1).len();
         let Some(window) = self.stack.last_mut() else {
             return;
@@ -620,21 +608,6 @@ impl App {
                     false
                 }
             }
-            Target::NewClass(from) => {
-                let done = self
-                    .apply(|draft, control| draft.add_class(control, text.trim(), from.as_deref()));
-                if done
-                    && let (Some(Window::Classes(row)), Some(draft)) =
-                        (self.stack.last_mut(), &self.draft)
-                {
-                    *row = draft
-                        .classes()
-                        .iter()
-                        .position(|name| name.eq_ignore_ascii_case(text.trim()))
-                        .unwrap_or(*row);
-                }
-                done
-            }
             Target::Password(link) => match self.links.stage(*link, Some(text.to_owned())) {
                 Ok(()) => true,
                 Err(error) => {
@@ -642,6 +615,7 @@ impl App {
                     false
                 }
             },
+            target => self.commit_record(text.trim(), target),
         }
     }
 
@@ -689,12 +663,28 @@ impl App {
                     }
                     None => options.get(cursor).cloned(),
                 };
-                if let Target::Setting(setting, scope) = &target
-                    && self.apply(|draft, control| {
-                        draft.set(control, setting, scope, value.as_deref())
-                    })
-                {
-                    return;
+                match &target {
+                    Target::Setting(setting, scope) => {
+                        if self.apply(|draft, control| {
+                            draft.set(control, setting, scope, value.as_deref())
+                        }) {
+                            return;
+                        }
+                    }
+                    Target::AddEntry(records, row) => {
+                        let how = if cursor == 0 {
+                            Add::Area
+                        } else {
+                            Add::Division
+                        };
+                        self.dialog = Some(input(
+                            format!("New {} name", if cursor == 0 { "area" } else { "division" }),
+                            String::new(),
+                            Target::NewEntry(records, *row, how),
+                        ));
+                        return;
+                    }
+                    _ => return,
                 }
             }
             _ => {}
@@ -717,381 +707,47 @@ impl App {
     fn link_count(&self) -> usize {
         self.links.list.as_ref().map_or(0, Vec::len)
     }
+}
 
-    fn value(&self, setting: &Setting, scope: &Scope) -> String {
-        let Some(draft) = &self.draft else {
-            return String::new();
-        };
-        match setting.kind {
-            Kind::Toggle => if draft.value(setting, scope).is_some() {
-                "Yes"
-            } else {
-                "No"
-            }
-            .into(),
-            Kind::Lines => match draft.lines(setting, scope).len() {
-                0 => "none".into(),
-                1 => "1 entry".into(),
-                count => format!("{count} entries"),
-            },
-            _ => draft.value(setting, scope).unwrap_or_else(|| {
-                if setting.default.is_empty() {
-                    "(not set)".into()
-                } else {
-                    setting.default.into()
-                }
-            }),
-        }
-    }
-
-    /// The selectable labels of a window, used for hotkeys.
-    fn labels(&self, index: usize) -> Vec<String> {
-        match &self.stack[index] {
-            Window::Menu(menu, _) => menu
-                .items
-                .iter()
-                .map(|(label, _)| (*label).into())
-                .collect(),
-            Window::Class(..) => menus::CLASS
-                .iter()
-                .map(|setting| setting.label.into())
-                .collect(),
-            _ => self.rows(index),
-        }
-    }
-
-    fn rows(&self, index: usize) -> Vec<String> {
-        let pair = |label: &str, value: String, width: usize| {
-            format!("{label:<width$}  {}", printable(&value))
-        };
-        match &self.stack[index] {
-            Window::Menu(menu, _) => {
-                let width = menu
-                    .items
-                    .iter()
-                    .map(|(label, _)| label.len())
-                    .max()
-                    .unwrap_or(0);
-                menu.items
-                    .iter()
-                    .map(|(label, item)| match item {
-                        Item::Setting(place, setting) => {
-                            pair(label, self.value(setting, &scope(*place)), width)
-                        }
-                        Item::Check => {
-                            let check = self.check();
-                            pair(
-                                label,
-                                format!(
-                                    "{} errors, {} warnings",
-                                    check.count(Severity::Error),
-                                    check.count(Severity::Warning)
-                                ),
-                                width,
-                            )
-                        }
-                        _ => (*label).into(),
-                    })
-                    .collect()
-            }
-            Window::Classes(_) => self.class_rows(),
-            Window::Class(name, _) => {
-                let scope = Scope::Class(name.clone());
-                let width = menus::CLASS
-                    .iter()
-                    .map(|setting| setting.label.len())
-                    .max()
-                    .unwrap_or(0);
-                menus::CLASS
-                    .iter()
-                    .map(|setting| pair(setting.label, self.value(setting, &scope), width))
-                    .collect()
-            }
-            Window::Lines(_, setting, scope, _) => self
-                .lines(setting, scope)
-                .iter()
-                .map(|line| printable(line))
-                .collect(),
-            Window::Links(_) => self.link_rows(),
-            Window::Check(_) => {
-                let check = self.check();
-                if check.diagnostics.is_empty() {
-                    vec!["No problems found.".into()]
-                } else {
-                    check
-                        .by_file()
-                        .into_iter()
-                        .flat_map(|(_, diagnostics)| diagnostics.into_iter().map(diagnostic_line))
-                        .collect()
-                }
-            }
-        }
-    }
-
-    fn class_rows(&self) -> Vec<String> {
-        let Some(draft) = &self.draft else {
-            return Vec::new();
-        };
-        let classes = draft.classes();
-        let width = classes.iter().map(String::len).max().unwrap_or(0);
-        classes
-            .iter()
-            .map(|name| {
-                let scope = Scope::Class(name.clone());
-                let level = self.value(&menus::CLASS[0], &scope);
-                format!("{:<width$}  Level {level}", printable(name))
-            })
-            .collect()
-    }
-
-    fn link_rows(&self) -> Vec<String> {
-        match &self.links.list {
-            Ok(links) => links
-                .iter()
-                .enumerate()
-                .map(|(index, link)| {
-                    let state = match &self.links.pending {
-                        Some(change) if change.link == index && change.replacement.is_some() => {
-                            "changed"
-                        }
-                        Some(change) if change.link == index => "cleared",
-                        _ if link.credentials.robot.is_some() => "set",
-                        _ => "not set",
-                    };
-                    format!(
-                        "{:<20}  AreaFix password: {state}",
-                        printable(&link.address.to_string())
-                    )
-                })
-                .collect(),
-            Err(error) => vec![printable(&error.to_string())],
-        }
-    }
-
-    fn title(&self, index: usize) -> String {
-        match &self.stack[index] {
-            Window::Menu(menu, _) => menu.title.into(),
-            Window::Classes(_) => "Access Classes".into(),
-            Window::Class(name, _) => format!("Access Class: {}", printable(name)),
-            Window::Lines(label, ..) => (*label).into(),
-            Window::Links(_) => "FTN Link Passwords".into(),
-            Window::Check(_) => "Configuration Check".into(),
-        }
-    }
-
-    pub(crate) fn draw(&self, frame: &mut Frame<'_>) {
-        let area = frame.area();
-        let path = self.control.as_ref().map_or_else(
-            || self.opened.entry.clone(),
-            |control| control.entry().to_owned(),
-        );
-        let changed = if self.dirty() { " [changed]" } else { "" };
-        frame.render_widget(
-            Block::bordered().title(
-                ratatui::text::Line::from(format!(
-                    " Imperator Configuration - {}{changed} ",
-                    printable(&path.display().to_string())
-                ))
-                .style(Style::new().add_modifier(Modifier::BOLD)),
-            ),
-            area,
-        );
-        for index in 0..self.stack.len() {
-            self.draw_window(frame, index);
-        }
-        if let Some(dialog) = &self.dialog {
-            draw_dialog(frame, dialog);
-        }
-        let hint = if self.status.is_empty() {
-            self.hint().into()
-        } else {
-            self.status.clone()
-        };
-        let line = Rect::new(
-            area.x + 1,
-            area.bottom().saturating_sub(2),
-            area.width.saturating_sub(2),
-            1,
-        );
-        frame.render_widget(Paragraph::new(hint), line);
-    }
-
-    fn hint(&self) -> &'static str {
-        match (&self.dialog, self.stack.last()) {
-            (Some(Dialog::Input { .. }), _) => {
-                "Enter: Accept  Esc: Cancel  Ctrl+U: Clear  Blank: Default"
-            }
-            (
-                Some(Dialog::Pick {
-                    chosen: Some(_), ..
-                }),
-                _,
-            ) => "Space: Select  Enter: Accept  Esc: Cancel",
-            (Some(_), _) => "Enter: Select  Esc: Cancel",
-            (None, Some(Window::Classes(_))) => {
-                "Enter: Edit  Ins: Add  F5: Copy  Del: Remove  Esc: Back  F1: Help"
-            }
-            (None, Some(Window::Lines(..))) => {
-                "Enter: Edit  Ins: Add  Del: Remove  Esc: Back  F1: Help"
-            }
-            (None, Some(Window::Links(_))) => {
-                "Enter: Set password  Del: Clear  Esc: Back  F1: Help"
-            }
-            (None, Some(Window::Check(_))) => "Up/Down: Scroll  Esc: Back  F1: Help",
-            (None, Some(Window::Menu(_, _))) if self.stack.len() == 1 => {
-                "Enter: Open  Esc: Quit  F1: Help"
-            }
-            _ => "Enter: Edit  Del: Default  Esc: Back  F1: Help",
-        }
-    }
-
-    fn draw_window(&self, frame: &mut Frame<'_>, index: usize) {
-        let rows = self.rows(index);
-        let title = self.title(index);
-        let area = frame.area();
-        let content = rows
-            .iter()
-            .map(|row| row.chars().count())
-            .max()
-            .unwrap_or(0)
-            .max(title.len() + 2);
-        let offset = u16::try_from(index).unwrap_or(u16::MAX);
-        let x = area.x + 2 + offset.saturating_mul(3);
-        let y = area.y + 1 + offset;
-        let max_width = area.right().saturating_sub(x + 1);
-        let max_height = area.bottom().saturating_sub(y + 2);
-        let width = u16::try_from(content + 4)
-            .unwrap_or(u16::MAX)
-            .min(max_width);
-        let height = u16::try_from(rows.len().max(1) + 2)
-            .unwrap_or(u16::MAX)
-            .min(max_height);
-        if width < 4 || height < 3 {
-            return;
-        }
-        let rect = Rect::new(x, y, width, height);
-        let top = index + 1 == self.stack.len() && self.dialog.is_none();
-        let mut state =
-            ListState::default().with_selected(Some(cursor_of(Some(&self.stack[index]))));
-        let list =
-            List::new(rows)
-                .block(Block::bordered().title(
-                    ratatui::text::Line::from(format!(" {title} ")).style(if top {
-                        Style::new().add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::new()
-                    }),
-                ))
-                .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
-        frame.render_widget(Clear, rect);
-        frame.render_stateful_widget(list, rect, &mut state);
+fn input(title: impl Into<String>, text: String, target: Target) -> Dialog {
+    Dialog::Input {
+        title: title.into(),
+        text,
+        secret: false,
+        target,
     }
 }
 
-fn draw_dialog(frame: &mut Frame<'_>, dialog: &Dialog) {
-    let (title, lines, selected): (&str, Vec<String>, Option<usize>) = match dialog {
-        Dialog::Input {
-            title,
-            text,
-            secret,
-            ..
-        } => {
-            let shown = if *secret {
-                "*".repeat(text.chars().count())
-            } else {
-                printable(text)
-            };
-            (title, vec![format!("{shown}_")], None)
-        }
-        Dialog::Pick {
-            title,
-            options,
-            cursor,
-            chosen,
-            ..
-        } => (
-            title,
-            options
-                .iter()
-                .enumerate()
-                .map(|(index, option)| match chosen {
-                    Some(chosen) => format!(
-                        "[{}] {}",
-                        if chosen[index] { 'x' } else { ' ' },
-                        printable(option)
-                    ),
-                    None => printable(option),
-                })
-                .collect(),
-            Some(*cursor),
-        ),
-        Dialog::Confirm(message, _) => ("Confirm", vec![message.clone(), "Yes / No".into()], None),
-        Dialog::Save { cursor, .. } => (
-            "Save changes?",
-            SAVE.iter().map(|&choice| choice.into()).collect(),
-            Some(*cursor),
-        ),
-        Dialog::Help(title, text) => (title, vec![text.clone()], None),
-    };
-    let area = frame.area();
-    let width = area
-        .width
-        .saturating_sub(4)
-        .min(if matches!(dialog, Dialog::Help(..)) {
-            70
-        } else {
-            50
-        });
-    let text_rows: usize = lines
+/// The options of a flag pick and which are chosen. Values the editor does
+/// not know are kept as extra chosen options so saving never drops them.
+fn flags(options: &[&str], current: &str) -> (Vec<String>, Vec<bool>) {
+    let values: Vec<&str> = current.split_whitespace().collect();
+    let mut labels: Vec<String> = options
         .iter()
-        .map(|line| {
-            line.split('\n')
-                .map(|part| part.chars().count() / usize::from(width.saturating_sub(2).max(1)) + 1)
-                .sum::<usize>()
-        })
-        .sum();
-    let height = u16::try_from(text_rows + 2)
-        .unwrap_or(u16::MAX)
-        .min(area.height.saturating_sub(2));
-    let rect = Rect::new(
-        area.x + (area.width.saturating_sub(width)) / 2,
-        area.y + (area.height.saturating_sub(height)) / 2,
-        width,
-        height,
-    );
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered().title(
-        ratatui::text::Line::from(format!(" {} ", printable(title)))
-            .style(Style::new().add_modifier(Modifier::BOLD)),
-    );
-    if let Some(selected) = selected {
-        let mut state = ListState::default().with_selected(Some(selected));
-        let list = List::new(lines)
-            .block(block)
-            .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
-        frame.render_stateful_widget(list, rect, &mut state);
-    } else {
-        frame.render_widget(
-            Paragraph::new(lines.join("\n"))
-                .block(block)
-                .wrap(Wrap { trim: false }),
-            rect,
-        );
+        .map(|&option| option_label(option).to_owned())
+        .collect();
+    let mut chosen: Vec<bool> = options
+        .iter()
+        .map(|option| values.iter().any(|value| option_matches(option, value)))
+        .collect();
+    for value in values {
+        if !options.iter().any(|option| option_matches(option, value)) {
+            labels.push(value.to_owned());
+            chosen.push(true);
+        }
     }
-}
-
-fn scope(place: Where) -> Scope {
-    match place {
-        Where::System => Scope::System,
-        Where::Session => Scope::Session,
-    }
+    (labels, chosen)
 }
 
 fn cursor(window: &mut Window) -> &mut usize {
     match window {
         Window::Menu(_, row)
-        | Window::Classes(row)
-        | Window::Class(_, row)
+        | Window::Records(_, row)
+        | Window::Record(.., row)
+        | Window::Areas(_, row)
+        | Window::Division(.., row)
+        | Window::Archivers(row)
+        | Window::Archiver(_, row)
         | Window::Lines(.., row)
         | Window::Links(row)
         | Window::Check(row) => row,
@@ -1102,41 +758,18 @@ fn cursor_of(window: Option<&Window>) -> usize {
     match window {
         Some(
             Window::Menu(_, row)
-            | Window::Classes(row)
-            | Window::Class(_, row)
+            | Window::Records(_, row)
+            | Window::Record(.., row)
+            | Window::Areas(_, row)
+            | Window::Division(.., row)
+            | Window::Archivers(row)
+            | Window::Archiver(_, row)
             | Window::Lines(.., row)
             | Window::Links(row)
             | Window::Check(row),
         ) => *row,
         None => 0,
     }
-}
-
-fn menu_label(window: Option<&Window>) -> &'static str {
-    match window {
-        Some(Window::Menu(menu, row)) => menu.items.get(*row).map_or("", |item| item.0),
-        Some(Window::Class(_, row)) => menus::CLASS.get(*row).map_or("", |setting| setting.label),
-        Some(Window::Lines(label, ..)) => label,
-        _ => "",
-    }
-}
-
-pub(crate) fn diagnostic_line(diagnostic: &Diagnostic) -> String {
-    let kind = match diagnostic.severity {
-        Severity::Info => "Ignored",
-        Severity::Warning => "Warning",
-        Severity::Error => "Error",
-    };
-    let location = printable(&diagnostic.location.to_string());
-    if References::is_safe_message(&diagnostic.message) {
-        format!("{kind} {location}: {}", diagnostic.message)
-    } else {
-        format!("{kind} {location}")
-    }
-}
-
-pub(crate) fn printable(text: &str) -> String {
-    text.chars().filter(|ch| !ch.is_control()).collect()
 }
 
 #[cfg(test)]
