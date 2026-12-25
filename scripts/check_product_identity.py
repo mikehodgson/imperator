@@ -28,6 +28,8 @@ LEGACY_COMMANDS = {
         "crates/imp-config/src/maxctl.rs",
         "crates/imp-config/src/v3_control.rs",
         "crates/imp-config/tests/maxctl.rs",
+        "crates/impcfg/src/menus.rs",
+        "crates/impcfg/src/references.rs",
         "crates/imp-tools/Cargo.toml",
         "crates/imp-tools/src/main.rs",
         "crates/imp-tools/src/maxtoss.rs",

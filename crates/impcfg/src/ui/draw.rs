@@ -1,5 +1,7 @@
 //! Window rows, titles, hints, and rendering.
 
+use std::path::{Path, PathBuf};
+
 use imp_config::{Diagnostic, Severity};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -139,13 +141,19 @@ impl App {
             Window::Links(_) => self.link_rows(),
             Window::Check(_) => {
                 let check = self.check();
+                let entry = self.entry();
+                let base = entry.parent().unwrap_or(Path::new(""));
                 if check.diagnostics.is_empty() {
                     vec!["No problems found.".into()]
                 } else {
                     check
                         .by_file()
                         .into_iter()
-                        .flat_map(|(_, diagnostics)| diagnostics.into_iter().map(diagnostic_line))
+                        .flat_map(|(_, diagnostics)| {
+                            diagnostics
+                                .into_iter()
+                                .map(|diagnostic| diagnostic_line(diagnostic, base))
+                        })
                         .collect()
                 }
             }
@@ -290,18 +298,25 @@ impl App {
         }
     }
 
-    pub(crate) fn draw(&self, frame: &mut Frame<'_>) {
-        let area = frame.area();
-        let path = self.control.as_ref().map_or_else(
+    fn entry(&self) -> PathBuf {
+        self.control.as_ref().map_or_else(
             || self.opened.entry.clone(),
             |control| control.entry().to_owned(),
-        );
+        )
+    }
+
+    pub(crate) fn draw(&self, frame: &mut Frame<'_>) {
+        let area = frame.area();
+        let path = self.entry();
         let changed = if self.dirty() { " [changed]" } else { "" };
+        let prefix = " Imperator Configuration - ";
+        let room = usize::from(area.width)
+            .saturating_sub(prefix.chars().count() + changed.chars().count() + 3);
         frame.render_widget(
             Block::bordered().title(
                 ratatui::text::Line::from(format!(
-                    " Imperator Configuration - {}{changed} ",
-                    printable(&path.display().to_string())
+                    "{prefix}{}{changed} ",
+                    tail(&printable(&path.display().to_string()), room)
                 ))
                 .style(Style::new().add_modifier(Modifier::BOLD)),
             ),
@@ -567,13 +582,16 @@ fn draw_dialog(frame: &mut Frame<'_>, dialog: &Dialog) {
     }
 }
 
-pub(crate) fn diagnostic_line(diagnostic: &Diagnostic) -> String {
+/// Formats a check row, showing files under the configuration directory by relative path.
+pub(crate) fn diagnostic_line(diagnostic: &Diagnostic, base: &Path) -> String {
     let kind = match diagnostic.severity {
         Severity::Info => "Ignored",
         Severity::Warning => "Warning",
         Severity::Error => "Error",
     };
-    let location = printable(&diagnostic.location.to_string());
+    let at = &diagnostic.location;
+    let file = at.file.strip_prefix(base).unwrap_or(&at.file);
+    let location = printable(&format!("{}:{}:{}", file.display(), at.line, at.column));
     if References::is_safe_message(&diagnostic.message) {
         format!("{kind} {location}: {}", diagnostic.message)
     } else {
@@ -583,4 +601,16 @@ pub(crate) fn diagnostic_line(diagnostic: &Diagnostic) -> String {
 
 pub(crate) fn printable(text: &str) -> String {
     text.chars().filter(|ch| !ch.is_control()).collect()
+}
+
+/// Keeps the end of `text`, marking a cut with `…`, so it fits in `room` columns.
+fn tail(text: &str, room: usize) -> String {
+    let len = text.chars().count();
+    if len <= room {
+        return text.to_owned();
+    }
+    let keep = room.saturating_sub(1);
+    let mut cut: String = text.chars().skip(len - keep).collect();
+    cut.insert(0, '…');
+    cut
 }
