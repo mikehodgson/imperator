@@ -131,6 +131,7 @@ The COMPAT requirements apply when an existing v3 system is upgraded (REQ-INST-0
 | REQ-MSG-06 | M | Netmail: address entry, crash/hold/file-attach and request flags per privilege, and matrix credit/debit. |
 | REQ-MSG-07 | M | QWK offline reader: build `.QWK` packets (control.dat, messages.dat, ndx), upload `.REP`, and honour `reader.ctl` limits. |
 | REQ-MSG-08 | M | Message storage is the v4 SQLite schema: reply links, kludges, SEEN-BY/PATH, FTN origin, and attributes (MsgAPI flag set) are kept. |
+| REQ-MSG-09 | C | After Imperator 1.0: QWK networking. Exchange conference mail with a QWK network hub as a node, and optionally serve QWK network nodes as a hub, mapping network conferences to message areas. |
 
 ## 9. Files (FILE)
 
@@ -207,6 +208,7 @@ the door is not actually given.
 | REQ-FTN-05 | M | Read the Squish configuration (`squish.cfg`, `AREAS.BBS`) so existing setups keep working; v4-only settings go in `max.ctl`. |
 | REQ-FTN-06 | M | An AreaFix echo manager. Downlinks send netmail to `AreaFix` with their password to list, link (`+TAG`), and unlink (`-TAG`) echo areas, and to query (`%LIST`, `%QUERY`, `%UNLINKED`, `%HELP`). Every request gets a reply. Uplink forwarding and the sysop's settings (per-link access groups, area creation) are configured in `max.ctl` and `squish.cfg`. This goes beyond v3 and is required for Imperator 1.0. |
 | REQ-FTN-07 | C | A built-in binkp mailer. Otherwise sysops use an external BSO mailer such as binkd. |
+| REQ-FTN-08 | C | After Imperator 1.0: file echoes. Toss inbound TIC files into file areas, hatch and forward files to linked nodes, and provide a FileFix manager so downlinks can link and unlink file echoes by netmail, like AreaFix. |
 
 ## 14. Sysop console and administration (SYSOP)
 
