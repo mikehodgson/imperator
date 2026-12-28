@@ -19,7 +19,12 @@ use imp_store::{
     messages::{self, MessageData},
 };
 use impd::Daemon;
-use tokio::{net::TcpStream, process::Command, time::timeout};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::TcpStream,
+    process::Command,
+    time::timeout,
+};
 
 const A: &str = "2:244/1@fidonet";
 const B: &str = "2:244/2@fidonet";
@@ -184,13 +189,15 @@ fn assert_ok(output: &Output) {
 async fn daemon_poll_and_pickup_consume_only_acknowledged_spool_entries() {
     let receiver = Site::new(
         B,
-        &format!("Binkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - {SECRET}"),
+        &format!(
+            "Log File max.log\nBinkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - {SECRET}"
+        ),
     );
     let daemon = Daemon::start(receiver.path()).await.unwrap();
     let endpoint = daemon.binkp_address().unwrap();
     let wrong = Site::new(
         A,
-        &format!("Binkp Auto-Toss Off\nBinkp Peer {B} {endpoint} Wrong"),
+        &format!("Log File max.log\nBinkp Auto-Toss Off\nBinkp Peer {B} {endpoint} Wrong"),
     );
     let queued = wrong.packet(B, Flavour::Normal, 32);
     assert!(!wrong.poll(B).await.status.success());
@@ -198,7 +205,7 @@ async fn daemon_poll_and_pickup_consume_only_acknowledged_spool_entries() {
 
     let sender = Site::new(
         A,
-        &format!("Binkp Auto-Toss Off\nBinkp Peer {B} {endpoint} {SECRET}"),
+        &format!("Log File max.log\nBinkp Auto-Toss Off\nBinkp Peer {B} {endpoint} {SECRET}"),
     );
     let loose = sender.packet(B, Flavour::Crash, 17);
     let retained = sender.packet(B, Flavour::Hold, 23);
@@ -251,8 +258,187 @@ async fn daemon_poll_and_pickup_consume_only_acknowledged_spool_entries() {
             .len(),
         0
     );
+    verify_session_logs(&receiver, &sender, &wrong).await;
     daemon.shutdown("done", Duration::ZERO).await;
     assert!(TcpStream::connect(endpoint).await.is_err());
+}
+
+async fn verify_session_logs(receiver: &Site, sender: &Site, wrong: &Site) {
+    let receiver_log = timeout(Duration::from_secs(5), async {
+        loop {
+            let log = fs::read_to_string(receiver.path().join("max.log")).unwrap();
+            if log.contains("BinkP incoming completed") {
+                break log;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let completed = receiver_log
+        .lines()
+        .find(|line| line.contains("BinkP incoming completed"))
+        .unwrap();
+    assert!(
+        completed.contains(&format!(
+            "ip=127.0.0.1 ftn={A} system=\"Test system\" authenticated=true"
+        )),
+        "{completed}"
+    );
+    assert!(
+        completed.contains("sent=1 files/1048607 bytes received=4 files/1048616 bytes"),
+        "{completed}"
+    );
+    assert!(completed.contains("security=secure"), "{completed}");
+    assert!(
+        receiver_log
+            .lines()
+            .any(|line| line.contains("BinkP incoming failed")
+                && line.contains("authenticated=false")),
+        "{receiver_log}"
+    );
+    let sender_log = fs::read_to_string(sender.path().join("max.log")).unwrap();
+    assert!(
+        sender_log
+            .lines()
+            .any(|line| line.contains("BinkP outgoing completed")
+                && line.contains(&format!(
+                    "ip=127.0.0.1 ftn={B} system=\"Test system\" authenticated=true"
+                ))
+                && line.contains("sent=4 files/1048616 bytes received=1 files/1048607 bytes")),
+        "{sender_log}"
+    );
+    let wrong_log = fs::read_to_string(wrong.path().join("max.log")).unwrap();
+    assert!(wrong_log.contains("BinkP outgoing failed"), "{wrong_log}");
+    assert!(
+        !receiver_log.contains(SECRET)
+            && !sender_log.contains(SECRET)
+            && !wrong_log.contains("Wrong")
+    );
+}
+
+#[tokio::test]
+async fn failed_handshake_logs_untrusted_identity_safely() {
+    let receiver = Site::new(
+        B,
+        &format!(
+            "Log File max.log\nBinkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - -"
+        ),
+    );
+    let daemon = Daemon::start(receiver.path()).await.unwrap();
+    let mut stream = TcpStream::connect(daemon.binkp_address().unwrap())
+        .await
+        .unwrap();
+    for (opcode, value) in [(0u8, "SYS fake\nforged"), (1, A)] {
+        let length = u16::try_from(value.len() + 1).unwrap() | 0x8000;
+        stream.write_all(&length.to_be_bytes()).await.unwrap();
+        stream.write_all(&[opcode]).await.unwrap();
+        stream.write_all(value.as_bytes()).await.unwrap();
+    }
+    stream.shutdown().await.unwrap();
+    let log = timeout(Duration::from_secs(5), async {
+        loop {
+            let log = fs::read_to_string(receiver.path().join("max.log")).unwrap();
+            if log.contains("BinkP incoming failed") {
+                break log;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let line = log
+        .lines()
+        .find(|line| line.contains("BinkP incoming failed"))
+        .unwrap();
+    assert!(
+        line.contains(&format!(
+            "ip=127.0.0.1 ftn={A} system=\"fakeforged\" authenticated=false"
+        )),
+        "{log}"
+    );
+    assert!(
+        line.contains("sent=0 files/0 bytes received=0 files/0 bytes"),
+        "{log}"
+    );
+    assert_eq!(log.lines().count(), 2, "{log}");
+    daemon.shutdown("done", Duration::ZERO).await;
+}
+
+#[tokio::test]
+async fn interrupted_exchange_logs_completed_files() {
+    let receiver = Site::new(
+        B,
+        &format!(
+            "Log File max.log\nBinkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - -"
+        ),
+    );
+    let daemon = Daemon::start(receiver.path()).await.unwrap();
+    let mut stream = TcpStream::connect(daemon.binkp_address().unwrap())
+        .await
+        .unwrap();
+    for (opcode, value) in [(0, "SYS Partial Sender"), (1, A), (2, "-")] {
+        write_frame(&mut stream, Some(opcode), value.as_bytes()).await;
+    }
+    read_command(&mut stream, 4).await;
+    write_frame(&mut stream, Some(3), b"partial.pkt 3 0 0").await;
+    write_frame(&mut stream, None, b"abc").await;
+    read_command(&mut stream, 6).await;
+    stream.shutdown().await.unwrap();
+    let log = timeout(Duration::from_secs(5), async {
+        loop {
+            let log = fs::read_to_string(receiver.path().join("max.log")).unwrap();
+            if log.contains("BinkP incoming failed") {
+                break log;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let line = log
+        .lines()
+        .find(|line| line.contains("BinkP incoming failed"))
+        .unwrap();
+    assert!(
+        line.contains("system=\"Partial Sender\" authenticated=true"),
+        "{line}"
+    );
+    assert!(
+        line.contains("sent=0 files/0 bytes received=1 files/3 bytes"),
+        "{line}"
+    );
+    assert!(line.contains("security=unsecured"), "{line}");
+    assert_eq!(
+        fs::read(receiver.path().join("in").join("partial.pkt")).unwrap(),
+        b"abc"
+    );
+    daemon.shutdown("done", Duration::ZERO).await;
+}
+
+async fn write_frame(stream: &mut TcpStream, opcode: Option<u8>, value: &[u8]) {
+    let length = u16::try_from(value.len() + usize::from(opcode.is_some())).unwrap();
+    let header = length | if opcode.is_some() { 0x8000 } else { 0 };
+    stream.write_all(&header.to_be_bytes()).await.unwrap();
+    if let Some(opcode) = opcode {
+        stream.write_all(&[opcode]).await.unwrap();
+    }
+    stream.write_all(value).await.unwrap();
+}
+
+async fn read_command(stream: &mut TcpStream, expected: u8) {
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let header = stream.read_u16().await.unwrap();
+            let mut payload = vec![0; usize::from(header & 0x7fff)];
+            stream.read_exact(&mut payload).await.unwrap();
+            if header & 0x8000 != 0 && payload.first() == Some(&expected) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

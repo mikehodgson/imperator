@@ -55,6 +55,17 @@ pub enum LogMode {
     Numeric(u8),
 }
 
+impl From<LogMode> for imp_core::syslog::LogMode {
+    fn from(mode: LogMode) -> Self {
+        match mode {
+            LogMode::Terse => Self::TERSE,
+            LogMode::Verbose => Self::VERBOSE,
+            LogMode::Trace => Self::TRACE,
+            LogMode::Numeric(level) => Self(level),
+        }
+    }
+}
+
 /// A decoded legacy setting with its source location and remaining values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedSetting<K> {

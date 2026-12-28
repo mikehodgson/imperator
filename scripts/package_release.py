@@ -11,7 +11,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAMS = ("impctl", "impd", "imp-import", "imp-tools", "impcon")
+PROGRAMS = ("impctl", "impd", "imp-import", "imp-tools", "impcon", "impcfg")
 SUFFIX = ".exe" if os.name == "nt" else ""
 
 

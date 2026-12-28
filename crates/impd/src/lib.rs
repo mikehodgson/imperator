@@ -164,6 +164,9 @@ impl Daemon {
         let name: Arc<str> = Arc::from(settings.system.name.as_deref().unwrap_or("Imperator"));
         let login =
             Arc::new(Login::new(&config, &settings, resolver.clone(), database.clone()).await?);
+        let mailer = mailer.map(|listener| {
+            binkp::Listener::configure(listener, &login, settings.system.name.as_deref())
+        });
         let event_login = Arc::clone(&login);
         let console = (Arc::clone(&login.chat), login.log_path.clone());
         let ssh = ssh.map(|ssh| ssh.with_file_transfers(login.menus.is_enabled()));
@@ -648,7 +651,13 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
                 (ending, Some(call.user.clone()))
             }
             Ok(None) => {
-                tracing::info!(user = user.id, "account unavailable or already online");
+                tracing::info!(
+                    user = user.id,
+                    node = node.node(),
+                    transport = transport_name(transport),
+                    %peer,
+                    "account unavailable or already online"
+                );
                 let _ = time::timeout(
                     Duration::from_secs(2),
                     io.write(b"\r\nThis account is unavailable or already online.\r\n"),
@@ -805,7 +814,13 @@ where
         chat::Activity::Menu,
         deadline,
     );
-    tracing::info!(user = call.user.id, "caller authenticated");
+    tracing::info!(
+        user = call.user.id,
+        node = online.node,
+        transport = transport_name(online.connection.transport),
+        peer = %online.connection.peer.ip(),
+        "caller authenticated"
+    );
     let (operator, mut commands) = operator::Handle::new();
     presence.enable_console(Arc::clone(&io.snoop), operator);
     tokio::select! {

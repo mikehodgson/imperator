@@ -5354,8 +5354,13 @@ async fn login_checks_names_and_passwords_and_shows_configured_displays() {
         .unwrap();
     assert!(user.flags.last_logon_failed);
     let log = std::fs::read_to_string(root.join("max.log")).unwrap();
-    assert!(log.contains("MAX  Calling: enigma"), "{log}");
-    assert!(log.contains("Password retry limit reached"), "{log}");
+    assert!(log.contains("MAX  Calling: enigma [node "), "{log}");
+    assert!(log.contains(", Telnet, 127.0.0.1]"), "{log}");
+    assert!(
+        log.lines()
+            .any(|line| line.contains("Password retry limit reached [node ")),
+        "{log}"
+    );
     assert!(!log.contains("incorrect-secret") && !log.contains("analytical-engine"));
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }

@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use imp_config::{AccessDefinitions, DisplayFileKeyword, LogMode, MaxCtlSettings, SessionKeyword};
+use imp_config::{AccessDefinitions, DisplayFileKeyword, MaxCtlSettings, SessionKeyword};
 use imp_core::charset::{Charset, ControlMode};
-use imp_core::syslog::{LogMode as Severity, Priority, SysLog, SysLogOptions};
+use imp_core::syslog::{Priority, SysLog, SysLogOptions};
 use imp_display::language::{Param, StringId};
 use imp_net::{Gate, RemoteUser, SshMethod};
 use imp_paths::{PathError, SysPath};
@@ -51,6 +51,10 @@ struct AutoLogin {
 }
 
 impl Login {
+    pub(crate) fn system_log(&self) -> Option<Arc<SysLog>> {
+        self.log.clone()
+    }
+
     pub(crate) async fn new(
         config: &imp_config::SystemConfig,
         settings: &MaxCtlSettings,
@@ -63,12 +67,7 @@ impl Login {
         let menus = crate::menu::Menus::load(config, settings, paths.clone(), &access)?;
         menus.flush_echo_toss(&database).await;
         let displays = LoginDisplays::new(config, settings, paths.clone(), &access).await?;
-        let mode = match settings.system.log_mode {
-            LogMode::Terse => Severity::TERSE,
-            LogMode::Verbose => Severity::VERBOSE,
-            LogMode::Trace => Severity::TRACE,
-            LogMode::Numeric(level) => Severity(level),
-        };
+        let mode = settings.system.log_mode.into();
         let log_name = settings.system.log_file.clone();
         let task = settings.system.task;
         let actions = settings.v4.event_actions.clone();
@@ -212,7 +211,8 @@ impl Login {
         }
 
         if let Some(user) = user {
-            self.log(
+            self.log_attempt(
+                io,
                 StringId::LogCalling,
                 &[Param::Text(&name)],
                 b"+Login requested by %s",
@@ -221,7 +221,7 @@ impl Login {
             return self.password(io, user, peer, gate).await;
         }
         if !self.allows_name(&name) {
-            self.log(StringId::LogBadName, &[], b"!Rejected caller name")
+            self.log_attempt(io, StringId::LogBadName, &[], b"!Rejected caller name")
                 .await?;
             io.prompt(
                 &self.displays,
@@ -233,7 +233,8 @@ impl Login {
             return Ok(None);
         }
 
-        self.log(
+        self.log_attempt(
+            io,
             StringId::LogUnknownName,
             &[Param::Text(&name)],
             b"!No account for %s",
@@ -307,7 +308,8 @@ impl Login {
         self.database
             .write_async(move |db| users::mark_failed_login(db, id))
             .await?;
-        self.log(
+        self.log_attempt(
+            io,
             StringId::LogInvalidPassword,
             &[],
             b"!Password retry limit reached",
@@ -331,6 +333,28 @@ impl Login {
         params: &[Param<'_>],
         fallback: &[u8],
     ) -> Result<()> {
+        self.log_with_context(id, params, fallback, None).await
+    }
+
+    async fn log_attempt<R, W>(
+        &self,
+        io: &LoginIo<R, W>,
+        id: StringId,
+        params: &[Param<'_>],
+        fallback: &[u8],
+    ) -> Result<()> {
+        let context = attempt_context(io.mex.node, io.transport, io.peer);
+        self.log_with_context(id, params, fallback, Some(&context))
+            .await
+    }
+
+    async fn log_with_context(
+        &self,
+        id: StringId,
+        params: &[Param<'_>],
+        fallback: &[u8],
+        context: Option<&str>,
+    ) -> Result<()> {
         let Some(log) = self.log.clone() else {
             return Ok(());
         };
@@ -349,10 +373,19 @@ impl Login {
             .map_or((Priority::Important, text), |priority| {
                 (priority, &text[1..])
             });
-        let line: String = text.chars().filter(|ch| !ch.is_control()).collect();
+        let mut line: String = text.chars().filter(|ch| !ch.is_control()).collect();
+        if let Some(context) = context {
+            line.push_str(" [");
+            line.push_str(context);
+            line.push(']');
+        }
         tokio::task::spawn_blocking(move || log.log(priority, line.trim_start())).await??;
         Ok(())
     }
+}
+
+fn attempt_context(node: u16, transport: imp_config::Transport, peer: IpAddr) -> String {
+    format!("node {node}, {}, {peer}", crate::transport_name(transport))
 }
 
 pub(crate) fn has_setting(
