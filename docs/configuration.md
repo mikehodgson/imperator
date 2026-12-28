@@ -482,6 +482,14 @@ scheduled mail jobs above instead. If you use `Binkp Squish`,
 schedule those as command actions and pass the same file with `--squish`. Set up a
 scheduler if you want regular polling: automatic tossing does not initiate
 calls. Files the remote skips remain in the BSO; check the log for retained items.
+When `Log File` is configured, incoming and outgoing BinkP connections and
+their outcomes are recorded in the system log. Summaries include the peer IP,
+FTN address, advertised system name (when supplied), authentication status,
+whether the configured peer is secured, duration, and counts and full sizes of successfully transferred files (not
+wire-byte counts, which can differ for resumed transfers). An FTN
+address advertised before authentication and the system name are unverified;
+an unsecured peer can claim its configured address. BinkP sessions do not
+occupy BBS nodes. Normal log-mode filtering applies.
 Inbound sessions are limited to eight at a time, with a two-minute inactivity
 timeout and a 15-minute total timeout. Transfers are limited to 64 MiB per
 file and 256 MiB inbound per call. An inbound filename collision never

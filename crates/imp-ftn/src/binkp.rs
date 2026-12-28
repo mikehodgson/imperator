@@ -10,7 +10,10 @@ use hmac::{Hmac, KeyInit as _, Mac as _};
 use imp_config::{
     AreaDefinitions, Diagnostic, SystemConfig, V4Settings, binkp::Peer, squish::SquishConfig,
 };
-use imp_core::ftn_address::FtnAddress;
+use imp_core::{
+    ftn_address::FtnAddress,
+    syslog::{Priority, SysLog},
+};
 use imp_paths::SysPath;
 use imp_store::Database;
 use md5::Md5;
@@ -72,7 +75,42 @@ pub enum Error {
 
 /// Validated configuration shared by incoming and outgoing sessions.
 #[derive(Debug, Clone)]
-pub struct Mailer(Arc<Site>);
+pub struct Mailer {
+    site: Arc<Site>,
+    log: Option<Arc<SysLog>>,
+    system_name: Option<String>,
+}
+
+#[derive(Default)]
+struct SessionReport {
+    address: Option<FtnAddress>,
+    system: Option<String>,
+    authenticated: bool,
+    secure: Option<bool>,
+    sent_files: u64,
+    sent_bytes: u64,
+    received_files: u64,
+    received_bytes: u64,
+}
+
+impl SessionReport {
+    fn record_system_bytes(&mut self, value: &[u8]) {
+        if let Ok(value) = wire::text(value) {
+            self.record_system(value);
+        }
+    }
+
+    fn record_system(&mut self, value: &str) {
+        if let Some(name) = value.strip_prefix("SYS ") {
+            self.system = Some(
+                name.chars()
+                    .filter(|ch| !ch.is_control())
+                    .take(128)
+                    .collect(),
+            );
+        }
+    }
+}
 
 #[derive(Debug)]
 struct Site {
@@ -141,14 +179,26 @@ impl Mailer {
         } else {
             None
         };
-        Ok(Self(Arc::new(Site {
-            paths,
-            config,
-            inbound,
-            inbox_index,
-            peers: binkp.peers.clone(),
-            jobs,
-        })))
+        Ok(Self {
+            site: Arc::new(Site {
+                paths,
+                config,
+                inbound,
+                inbox_index,
+                peers: binkp.peers.clone(),
+                jobs,
+            }),
+            log: None,
+            system_name: None,
+        })
+    }
+
+    /// Configures the system log and local system name for BinkP sessions.
+    #[must_use]
+    pub fn with_system_log(mut self, log: Option<Arc<SysLog>>, name: Option<String>) -> Self {
+        self.log = log;
+        self.system_name = name;
+        self
     }
 
     /// Accepts one authenticated incoming call and exchanges queued mail.
@@ -167,7 +217,7 @@ impl Mailer {
     /// Returns an error if the peer or its endpoint is not configured, or the exchange fails.
     pub async fn poll(&self, address: &FtnAddress) -> Result<(), Error> {
         let peer = self
-            .0
+            .site
             .peers
             .iter()
             .find(|peer| peer.address.matches_aka(address))
@@ -176,25 +226,115 @@ impl Mailer {
             .endpoint
             .as_deref()
             .ok_or(Error::Config("Binkp Peer has no outbound endpoint"))?;
-        let stream = timeout(Duration::from_secs(30), TcpStream::connect(endpoint)).await??;
+        let stream = match timeout(Duration::from_secs(30), TcpStream::connect(endpoint)).await {
+            Ok(Ok(stream)) => stream,
+            Ok(Err(error)) => {
+                self.log_session(
+                    Priority::Critical,
+                    format!("BinkP outgoing connection failed endpoint={endpoint} ftn={address}: {error}"),
+                )
+                .await;
+                return Err(error.into());
+            }
+            Err(error) => {
+                self.log_session(
+                    Priority::Critical,
+                    format!("BinkP outgoing connection failed endpoint={endpoint} ftn={address}: {error}"),
+                )
+                .await;
+                return Err(error.into());
+            }
+        };
         self.exchange(stream, Some(peer)).await
     }
 
     async fn exchange(&self, stream: TcpStream, caller: Option<&Peer>) -> Result<(), Error> {
+        let remote = stream.peer_addr()?;
+        let ip = remote.ip().to_canonical();
+        let direction = if caller.is_some() {
+            "outgoing"
+        } else {
+            "incoming"
+        };
+        let mut report = SessionReport {
+            address: caller.map(|peer| peer.address.clone()),
+            ..SessionReport::default()
+        };
+        let started_at = std::time::Instant::now();
+        self.log_session(
+            Priority::Important,
+            format!("BinkP {direction} connection ip={ip}"),
+        )
+        .await;
         let mut started = false;
-        let result = timeout(SESSION_LIMIT, self.session(stream, caller, &mut started)).await;
+        let result = match timeout(
+            SESSION_LIMIT,
+            self.session(stream, caller, &mut started, &mut report),
+        )
+        .await
+        {
+            Ok(result) => result,
+            Err(error) => Err(error.into()),
+        };
+        let address = report
+            .address
+            .as_ref()
+            .map_or_else(|| "unknown".to_owned(), ToString::to_string);
+        let system = report.system.as_deref().unwrap_or("unknown");
+        let security = match report.secure {
+            Some(true) => "secure",
+            Some(false) => "unsecured",
+            None => "unknown",
+        };
+        let outcome = match &result {
+            Ok(()) => "completed".to_owned(),
+            Err(error) => format!("failed: {error}"),
+        };
+        self.log_session(
+            if result.is_ok() { Priority::Important } else { Priority::Critical },
+            format!(
+                "BinkP {direction} {outcome} ip={ip} ftn={address} system={system:?} authenticated={} security={security} duration={}s sent={} files/{} bytes received={} files/{} bytes",
+                report.authenticated, started_at.elapsed().as_secs(), report.sent_files,
+                report.sent_bytes, report.received_files, report.received_bytes
+            ),
+        ).await;
         // Even a failed exchange may already have published complete inbound files.
         if started {
             self.run_mail_job(true).await;
         }
-        result?
+        result
+    }
+
+    async fn log_session(&self, priority: Priority, message: String) {
+        if let Some(log) = self.log.clone() {
+            match tokio::task::spawn_blocking(move || log.log(priority, &message)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => tracing::error!(%error, "could not write BinkP system log"),
+                Err(error) => tracing::error!(%error, "BinkP system log worker failed"),
+            }
+        }
+    }
+
+    async fn send_system_name(
+        &self,
+        output: &mut tokio::net::tcp::OwnedWriteHalf,
+    ) -> Result<(), Error> {
+        if let Some(name) = &self.system_name {
+            let clean: String = name
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .take(128)
+                .collect();
+            command(output, wire::NUL, &format!("SYS {clean}")).await?;
+        }
+        Ok(())
     }
 
     async fn run_mail_job(&self, inbound: bool) {
-        if self.0.jobs.is_none() {
+        if self.site.jobs.is_none() {
             return;
         }
-        let site = Arc::clone(&self.0);
+        let site = Arc::clone(&self.site);
         let runtime = tokio::runtime::Handle::current();
         let result = tokio::task::spawn_blocking(move || {
             let Some(jobs) = &site.jobs else {
@@ -224,6 +364,7 @@ impl Mailer {
         stream: TcpStream,
         caller: Option<&Peer>,
         started: &mut bool,
+        report: &mut SessionReport,
     ) -> Result<(), Error> {
         let remote: SocketAddr = stream.peer_addr()?;
         let remote = SocketAddr::new(remote.ip().to_canonical(), remote.port());
@@ -232,7 +373,7 @@ impl Mailer {
         let mut reader = Reader::default();
         let authorized = timeout(
             wire::IDLE,
-            self.setup(&mut reader, &mut input, &mut output, caller),
+            self.setup(&mut reader, &mut input, &mut output, caller, report),
         )
         .await?;
         let (peer, multiple) = match authorized {
@@ -245,9 +386,12 @@ impl Mailer {
                 return Err(error);
             }
         };
+        report.address = Some(peer.address.clone());
+        report.authenticated = true;
+        report.secure = Some(peer.password().is_some());
         tracing::debug!(%remote, address = %peer.address, "binkp authenticated; scanning outbound mail");
         self.run_mail_job(false).await;
-        let site = Arc::clone(&self.0);
+        let site = Arc::clone(&self.site);
         let address = peer.address.clone();
         let pickup = caller.is_none();
         tracing::debug!(%remote, pickup, "binkp opening outbound queue");
@@ -269,8 +413,16 @@ impl Mailer {
         }
         tracing::info!(%remote, address = %peer.address, pickup, secure, "binkp exchange started");
         *started = true;
-        let result =
-            transfer::exchange(reader, input, &mut output, queue, &self.0.inbound, multiple).await;
+        let result = transfer::exchange(
+            reader,
+            input,
+            &mut output,
+            queue,
+            &self.site.inbound,
+            multiple,
+            report,
+        )
+        .await;
         if let Err(error) = &result
             && !matches!(error, Error::Rejected(_) | Error::Io(_))
         {
@@ -285,7 +437,9 @@ impl Mailer {
         input: &mut tokio::net::tcp::OwnedReadHalf,
         output: &mut tokio::net::tcp::OwnedWriteHalf,
         caller: Option<&'a Peer>,
+        report: &mut SessionReport,
     ) -> Result<(&'a Peer, bool), Error> {
+        self.send_system_name(output).await?;
         command(output, wire::NUL, "VER Imperator binkp/1.1").await?;
         let nonce = if caller.is_none() {
             let nonce: [u8; 32] = rand::random();
@@ -300,7 +454,7 @@ impl Mailer {
             command(output, wire::NUL, "OPT MB").await?;
             None
         };
-        command(output, wire::ADR, &addresses(&self.0.config)).await?;
+        command(output, wire::ADR, &addresses(&self.site.config)).await?;
         let mut advertised = Vec::<FtnAddress>::new();
         let mut multiple = false;
         let mut challenge = None;
@@ -324,6 +478,8 @@ impl Mailer {
                         }
                     } else if value.starts_with("VER ") && value.ends_with(" binkp/1.1") {
                         multiple = true;
+                    } else {
+                        report.record_system(value);
                     }
                 }
                 Frame::Command(wire::ADR, bytes) if advertised.is_empty() => {
@@ -334,6 +490,9 @@ impl Mailer {
                         .map_err(|_| Error::Authentication)?;
                     if advertised.is_empty() || advertised.len() > 64 {
                         return Err(Error::Authentication);
+                    }
+                    if caller.is_none() {
+                        report.address = advertised.first().cloned();
                     }
                 }
                 Frame::Command(wire::PWD, bytes) if nonce.is_some() && !advertised.is_empty() => {
@@ -369,7 +528,7 @@ impl Mailer {
                         Frame::Command(wire::OK, value) if !secure || value != b"non-secure" => {
                             return Ok((peer, multiple));
                         }
-                        Frame::Command(wire::NUL, _) => {}
+                        Frame::Command(wire::NUL, value) => report.record_system_bytes(&value),
                         Frame::Command(opcode @ (wire::ERR | wire::BSY), _) => {
                             return Err(Error::Rejected(opcode));
                         }
@@ -400,7 +559,7 @@ impl Mailer {
             )
         };
         let matching: Vec<&Peer> =
-            self.0
+            self.site
                 .peers
                 .iter()
                 .filter(|peer| {

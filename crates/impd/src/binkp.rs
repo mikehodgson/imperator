@@ -22,6 +22,19 @@ pub(super) struct Listener {
 }
 
 impl Listener {
+    pub(super) fn configure(
+        (socket, mailer, address): (TcpListener, Mailer, SocketAddr),
+        login: &crate::login::Login,
+        name: Option<&str>,
+    ) -> (TcpListener, Mailer, SocketAddr) {
+        let name = Some(name.unwrap_or("Imperator").to_owned());
+        (
+            socket,
+            mailer.with_system_log(login.system_log(), name),
+            address,
+        )
+    }
+
     pub(super) async fn bind(
         address: SocketAddr,
         paths: SysPath,

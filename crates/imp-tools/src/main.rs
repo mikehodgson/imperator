@@ -1,11 +1,13 @@
 //! Imperator utilities: display compilation, file maintenance, transfers, and mail tools.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use imp_config::{MaxCtlSettings, SystemConfig, system_resolver};
 use imp_core::ftn_address::FtnAddress;
+use imp_core::syslog::{SysLog, SysLogOptions};
 use imp_display::compiler::{SourceKind, compile};
 use imp_ftn::binkp::Mailer;
 use imp_paths::SysPath;
@@ -68,7 +70,32 @@ fn main() -> Result<()> {
                 tracing::warn!(%diagnostic, "binkp configuration diagnostic");
             }
             let paths = system_resolver(&config, Some(&settings))?;
-            let mailer = Mailer::load(paths, &config, &settings.v4, None)?;
+            let log = settings
+                .system
+                .log_file
+                .as_deref()
+                .map(|name| -> Result<_> {
+                    let path = paths.resolve(name).context("invalid Log File path")?;
+                    Ok(Arc::new(SysLog::open(
+                        path,
+                        SysLogOptions {
+                            mode: settings.system.log_mode.into(),
+                            ..SysLogOptions::default()
+                        },
+                    )?))
+                })
+                .transpose()?;
+            let mailer = Mailer::load(paths, &config, &settings.v4, None)?.with_system_log(
+                log,
+                Some(
+                    settings
+                        .system
+                        .name
+                        .as_deref()
+                        .unwrap_or("Imperator")
+                        .to_owned(),
+                ),
+            );
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?

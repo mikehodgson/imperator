@@ -250,7 +250,7 @@ impl SshHandler {
     }
 
     fn accept(&mut self, user: &str, method: SshMethod) -> Auth {
-        tracing::debug!(peer = %self.peer, user, ?method, "ssh authentication accepted");
+        tracing::debug!(peer = %self.peer, transport = "SSH", user, ?method, "ssh authentication accepted");
         self.user = Some(RemoteUser::Ssh {
             user: user.to_owned(),
             method,
@@ -346,7 +346,7 @@ impl russh::server::Handler for SshHandler {
         if let Some(account) = self.authenticator.password(self.peer, user, password).await {
             return Ok(self.accept(user, SshMethod::Password { account }));
         }
-        tracing::info!(peer = %self.peer, user, "ssh password rejected");
+        tracing::info!(peer = %self.peer, transport = "SSH", user, "ssh password rejected");
         Ok(Auth::reject())
     }
 

@@ -12,7 +12,7 @@ use tokio::{
 };
 
 use super::{
-    Error, FileId, MAX_FILE, decode_name,
+    Error, FileId, MAX_FILE, SessionReport, decode_name,
     spool::{self, Item, Queue},
     wire::{self, Frame, Reader},
 };
@@ -84,6 +84,7 @@ struct Exchange<'a> {
     active: bool,
     received: u64,
     offers: u32,
+    report: &'a mut SessionReport,
 }
 
 impl Exchange<'_> {
@@ -235,6 +236,8 @@ impl Exchange<'_> {
         drop(rx.file);
         let target = rx.target.clone();
         if spool::publish(rx.stage, rx.target, rx.id.size).await? {
+            self.report.received_files += 1;
+            self.report.received_bytes += rx.id.size;
             self.reply(wire::GOT, &rx.id.args())
         } else {
             tracing::warn!(path = %target.display(), "binkp inbound name collision; delivery deferred");
@@ -276,6 +279,8 @@ impl Exchange<'_> {
             .ok_or(Error::Protocol("no current outbound file"))?;
         drop(tx.file);
         if opcode == wire::GOT {
+            self.report.sent_files += 1;
+            self.report.sent_bytes += tx.item.id.size;
             let queue = self
                 .queue
                 .take()
@@ -321,6 +326,7 @@ pub(super) async fn exchange(
     queue: Queue,
     inbox: &Path,
     multiple: bool,
+    report: &mut SessionReport,
 ) -> Result<(), Error> {
     let mut state = Exchange {
         queue: Some(queue),
@@ -333,6 +339,7 @@ pub(super) async fn exchange(
         active: false,
         received: 0,
         offers: 0,
+        report,
     };
     let mut pending = None;
     loop {
