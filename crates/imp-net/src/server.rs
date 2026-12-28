@@ -20,7 +20,7 @@ use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::Instant;
 
 use crate::connection::{Connection, Transport};
-use crate::gate::{Gate, GateSettings, Verdict};
+use crate::gate::{Gate, GateSettings, IpNet, Verdict};
 use crate::nodes::{NodeLease, NodeManager};
 use crate::rlogin::{self, RloginOptions};
 use crate::ssh::SshServer;
@@ -44,6 +44,8 @@ pub struct ServerSettings {
     pub idle_timeout: Duration,
     /// Admission settings.
     pub gate: GateSettings,
+    /// Peers allowed to supply PROXY v2 headers.
+    pub proxy_allow: Vec<IpNet>,
     /// Telnet settings.
     pub telnet: TelnetOptions,
     /// RLogin settings.
@@ -60,6 +62,7 @@ impl Default for ServerSettings {
             nodes: 32,
             idle_timeout: Duration::from_mins(15),
             gate: GateSettings::default(),
+            proxy_allow: Vec::new(),
             telnet: TelnetOptions::default(),
             rlogin: RloginOptions::default(),
             ssh: None,
@@ -349,22 +352,59 @@ impl Server {
         terminal
     }
 
-    fn admit(&self, transport: Transport, stream: TcpStream, peer: SocketAddr) {
+    fn admit(&self, transport: Transport, mut stream: TcpStream, peer: SocketAddr) {
+        let server = self.clone();
+        if !self
+            .inner
+            .settings
+            .proxy_allow
+            .iter()
+            .any(|net| net.contains(peer.ip()))
+        {
+            if self.permit(transport, peer) {
+                self.inner.tasks.spawn(async move {
+                    server.connect(transport, stream, peer, None).await;
+                });
+            }
+            return;
+        }
+        self.inner.tasks.spawn(async move {
+            let proxy =
+                match crate::proxy::receive(&mut stream, peer, &server.inner.settings.proxy_allow)
+                    .await
+                {
+                    Ok(proxy) => proxy,
+                    Err(error) => {
+                        tracing::warn!(?transport, %peer, %error, "PROXY header failed");
+                        return;
+                    }
+                };
+            let client = proxy.as_ref().and_then(|info| info.source).unwrap_or(peer);
+            if server.permit(transport, client) {
+                server.connect(transport, stream, client, proxy).await;
+            }
+        });
+    }
+
+    fn permit(&self, transport: Transport, peer: SocketAddr) -> bool {
         match self.inner.gate.check(peer.ip(), Instant::now()) {
             Verdict::Admit => {}
             verdict => {
                 tracing::info!(?transport, %peer, ?verdict, "connection refused");
-                return;
+                return false;
             }
         }
         tracing::info!(?transport, %peer, "connection");
-        let server = self.clone();
-        self.inner.tasks.spawn(async move {
-            server.connect(transport, stream, peer).await;
-        });
+        true
     }
 
-    async fn connect(&self, transport: Transport, stream: TcpStream, peer: SocketAddr) {
+    async fn connect(
+        &self,
+        transport: Transport,
+        stream: TcpStream,
+        peer: SocketAddr,
+        proxy: Option<crate::proxy::ProxyInfo>,
+    ) {
         let settings = &self.inner.settings;
         let connection = match transport {
             Transport::Telnet => telnet::accept(stream, peer, &settings.telnet).await,
@@ -376,7 +416,10 @@ impl Server {
             Transport::Local => return,
         };
         match connection {
-            Ok(connection) => self.run_connection(connection).await,
+            Ok(mut connection) => {
+                connection.info.proxy = proxy;
+                self.run_connection(connection).await;
+            }
             Err(error) => tracing::info!(?transport, %peer, %error, "connection setup failed"),
         }
     }

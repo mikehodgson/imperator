@@ -9,6 +9,7 @@ pub mod connection;
 pub mod gate;
 pub mod listen;
 pub mod nodes;
+pub mod proxy;
 pub mod rlogin;
 pub mod server;
 pub mod ssh;

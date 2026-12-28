@@ -207,7 +207,17 @@ impl Mailer {
     ///
     /// Returns errors on authentication, deadlines, protocol, or spool I/O.
     pub async fn accept(&self, stream: TcpStream) -> Result<(), Error> {
-        self.exchange(stream, None).await
+        let remote = stream.peer_addr()?;
+        self.accept_from(stream, remote).await
+    }
+
+    /// Accepts an incoming call using the verified original remote address.
+    ///
+    /// # Errors
+    ///
+    /// Returns errors on authentication, deadlines, protocol, or spool I/O.
+    pub async fn accept_from(&self, stream: TcpStream, remote: SocketAddr) -> Result<(), Error> {
+        self.exchange(stream, None, remote).await
     }
 
     /// Makes a single outgoing call, even when the peer's local queue is empty.
@@ -245,11 +255,16 @@ impl Mailer {
                 return Err(error.into());
             }
         };
-        self.exchange(stream, Some(peer)).await
+        let remote = stream.peer_addr()?;
+        self.exchange(stream, Some(peer), remote).await
     }
 
-    async fn exchange(&self, stream: TcpStream, caller: Option<&Peer>) -> Result<(), Error> {
-        let remote = stream.peer_addr()?;
+    async fn exchange(
+        &self,
+        stream: TcpStream,
+        caller: Option<&Peer>,
+        remote: SocketAddr,
+    ) -> Result<(), Error> {
         let ip = remote.ip().to_canonical();
         let direction = if caller.is_some() {
             "outgoing"
@@ -269,7 +284,7 @@ impl Mailer {
         let mut started = false;
         let result = match timeout(
             SESSION_LIMIT,
-            self.session(stream, caller, &mut started, &mut report),
+            self.session(stream, caller, remote, &mut started, &mut report),
         )
         .await
         {
@@ -363,10 +378,10 @@ impl Mailer {
         &self,
         stream: TcpStream,
         caller: Option<&Peer>,
+        remote: SocketAddr,
         started: &mut bool,
         report: &mut SessionReport,
     ) -> Result<(), Error> {
-        let remote: SocketAddr = stream.peer_addr()?;
         let remote = SocketAddr::new(remote.ip().to_canonical(), remote.port());
         tracing::debug!(%remote, outgoing = caller.is_some(), "binkp session opened");
         let (mut input, mut output) = stream.into_split();

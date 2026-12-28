@@ -366,6 +366,48 @@ async fn failed_handshake_logs_untrusted_identity_safely() {
 }
 
 #[tokio::test]
+async fn trusted_proxy_address_is_logged_for_binkp() {
+    let receiver = Site::new(
+        B,
+        &format!(
+            "Log File max.log\nProxy Allow 127.0.0.1\nBinkp Auto-Toss Off\nBinkp Listen 127.0.0.1:0\nBinkp Peer {A} - -"
+        ),
+    );
+    let daemon = Daemon::start(receiver.path()).await.unwrap();
+    let mut stream = TcpStream::connect(daemon.binkp_address().unwrap())
+        .await
+        .unwrap();
+    let mut header = b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c".to_vec();
+    header.extend_from_slice(&[192, 0, 2, 11, 198, 51, 100, 1, 0x04, 0xd2, 0x5f, 0xe6]);
+    stream.write_all(&header).await.unwrap();
+    for (opcode, value) in [(0u8, "SYS Proxy Test"), (1, A)] {
+        write_frame(&mut stream, Some(opcode), value.as_bytes()).await;
+    }
+    stream.shutdown().await.unwrap();
+    let log = timeout(Duration::from_secs(5), async {
+        loop {
+            let log = fs::read_to_string(receiver.path().join("max.log")).unwrap();
+            if log.contains("BinkP incoming failed") {
+                break log;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        log.contains("BinkP incoming connection ip=192.0.2.11"),
+        "{log}"
+    );
+    assert!(
+        log.lines()
+            .any(|line| line.contains("BinkP incoming failed") && line.contains("ip=192.0.2.11")),
+        "{log}"
+    );
+    daemon.shutdown("done", Duration::ZERO).await;
+}
+
+#[tokio::test]
 async fn interrupted_exchange_logs_completed_files() {
     let receiver = Site::new(
         B,

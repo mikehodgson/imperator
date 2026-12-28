@@ -30,6 +30,7 @@ const V4: &[&str] = &[
     "Ban Duration",
     "Ban Deny",
     "Ban Allow",
+    "Proxy Allow",
     "Charset Default",
     "Event Action",
     "Debug Log",

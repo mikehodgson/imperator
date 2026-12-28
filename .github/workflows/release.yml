@@ -46,7 +46,7 @@ jobs:
             export CC_x86_64_unknown_linux_musl=musl-gcc
           fi
           cargo test --workspace --all-features "${options[@]}"
-          cargo build --release -p impctl -p impd -p imp-import -p imp-tools -p impcon "${options[@]}"
+          cargo build --release -p impctl -p impd -p imp-import -p imp-tools -p impcon -p impcfg "${options[@]}"
           python scripts/package_release.py "target/$TARGET/release" "dist/imperator-$TARGET.$ARCHIVE"
       - name: Select native package version
         shell: bash

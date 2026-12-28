@@ -72,6 +72,8 @@ pub struct ConnectionInfo {
     pub transport: Transport,
     /// The caller's address.
     pub peer: SocketAddr,
+    /// Trusted PROXY v2 metadata, when supplied by an allowed proxy.
+    pub proxy: Option<crate::proxy::ProxyInfo>,
     /// The Telnet TTYPE, RLogin terminal, or SSH `TERM` value.
     pub term_type: Option<String>,
     /// The SSH `COLORTERM` value.
@@ -105,6 +107,7 @@ impl ConnectionInfo {
         Self {
             transport,
             peer,
+            proxy: None,
             term_type: None,
             colorterm: None,
             remote_user: None,

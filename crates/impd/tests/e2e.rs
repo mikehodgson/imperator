@@ -37,6 +37,41 @@ fn system() -> tempfile::TempDir {
     dir
 }
 
+#[tokio::test]
+async fn configured_proxy_client_address_controls_telnet_admission() {
+    let root = system();
+    let ctl = MAX_CTL.replace(
+        "End System Section",
+        "Proxy Allow 127.0.0.1\nBan Deny 192.0.2.9\nEnd System Section",
+    );
+    std::fs::write(root.path().join("max.ctl"), ctl).unwrap();
+    let daemon = Daemon::start(root.path()).await.unwrap();
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let header = |source| {
+        let mut bytes = b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c".to_vec();
+        bytes.extend_from_slice(&[192, 0, 2, source, 198, 51, 100, 1, 0x04, 0xd2, 0, 23]);
+        bytes
+    };
+    let mut denied = TcpStream::connect(address).await.unwrap();
+    denied.write_all(&header(9)).await.unwrap();
+    let mut byte = [0; 1];
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), denied.read(&mut byte))
+            .await
+            .unwrap()
+            .unwrap_or(0),
+        0
+    );
+    let mut accepted = TcpStream::connect(address).await.unwrap();
+    accepted.write_all(&header(10)).await.unwrap();
+    assert!(
+        read_until(&mut accepted, "Imperator")
+            .await
+            .contains("Imperator")
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
 #[cfg(feature = "test-drivers")]
 #[path = "fixtures/native_doors.rs"]
 mod native_doors;

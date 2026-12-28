@@ -19,6 +19,7 @@ System Section
     % SSH Guest new
     % SSH AutoLogin on
     % RLogin AutoLogin off
+    % Proxy Allow 192.0.2.10
 
     % Optional binkp listener and peer (requires squish.cfg).
     % Binkp Listen 127.0.0.1:24554

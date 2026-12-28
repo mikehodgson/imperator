@@ -186,6 +186,7 @@ in effect.
 | `Ban Duration <duration>` | `1h` | Default temporary-ban length. |
 | `Ban Deny <address-or-CIDR>` | none | Adds an IP address or network to the deny list; repeatable. |
 | `Ban Allow <address-or-CIDR>` | none | Adds an IP address or network to the allow list; repeatable. When the list is not empty, only addresses on it may connect. |
+| `Proxy Allow <address-or-CIDR>` | none | Trusts this proxy address or network to send PROXY protocol v2 headers; repeatable. |
 | `Admin Socket <path>` | platform default | Overrides the local admin endpoint. Unix relative paths are confined to the system directory and use mode `0600`; Windows accepts a full `\\.\pipe\<name>` or derives a per-system pipe name. See [admin-protocol.md](admin-protocol.md). |
 | `Charset Default <CP437\|CP850\|Latin-1\|UTF-8>` | `CP437` | Default charset for legacy/display text. |
 | `Debug Log <path\|off> [filter]` | off | Appends diagnostic events to a file, relative to the system directory, as well as the console or Windows event log. The optional filter uses `MAX_LOG` syntax and defaults to `info,imp=debug` (debug for every Imperator component). For example, `Debug Log logs\binkp.log info,imp_ftn=debug` traces binkp sessions frame by frame. Session passwords are never written. Restart `impd` to apply changes. |
@@ -197,6 +198,23 @@ without IPv6, both fall back to IPv4 only (`0.0.0.0:port`). Callers using IPv4 a
 logged and checked against `Ban` lists by their IPv4 address. `off` disables an individual transport. SSH remains disabled
 when loading a v3 file with no v4 keywords, so migration does not unexpectedly
 expose a new network service.
+
+`Proxy Allow` applies to Telnet, RLogin, SSH and BinkP TCP listeners, not the
+local administration socket. Only list proxies that prevent clients from
+supplying forged headers: a trusted proxy can assert any source address, and
+interactive BBS bans and rate limits use that address. BinkP logs it but does
+not use the interactive admission gate. With no entries, PROXY
+headers are not interpreted. Headers from other peers remain ordinary protocol
+bytes and may cause the connection to fail.
+
+Trusted peers may connect without a header; server-first protocols wait up to
+one second for a signature. A partial signature that does not complete in that
+time is treated as application data; after a complete signature, the rest of
+the header must arrive within five seconds. Version 2
+TCP/IPv4, TCP/IPv6, unspecified-address and LOCAL headers are supported;
+malformed or unsupported headers are rejected. Source and destination
+addresses and raw TLVs are available to BBS session code, but TLVs are not
+interpreted as authentication or transport security. PROXY v1 is not supported.
 
 `Path Remap` accepts a DOS-style source and native target, for example
 `Path Remap C:\Max\ /opt/max`. It is applied by the same confined path

@@ -494,6 +494,15 @@ static SERVERS: Menu = Menu {
                 "When this list is not empty, only these addresses or networks may connect.",
             ),
         ),
+        (
+            "Trusted PROXY v2 senders",
+            system(
+                "Proxy Allow",
+                Kind::Lines,
+                "",
+                "IP addresses or CIDR networks trusted to provide client addresses on all TCP listeners.",
+            ),
+        ),
     ],
 };
 

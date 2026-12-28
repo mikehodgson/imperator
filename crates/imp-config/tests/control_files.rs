@@ -154,7 +154,7 @@ fn accepts_binkp_system_directives_without_diagnostics() {
     let entry = temp.path().join("max.ctl");
     fs::write(
         &entry,
-        "System Section\n Binkp Listen *:24554\n Binkp Peer 2:244/1 mail.example.net:24554 secret\nEnd System Section\n",
+        "System Section\n Binkp Listen *:24554\n Binkp Peer 2:244/1 mail.example.net:24554 secret\n Proxy Allow 192.0.2.0/24\nEnd System Section\n",
     )
     .unwrap();
     let (_, notes) = SystemConfig::load(&entry).unwrap();

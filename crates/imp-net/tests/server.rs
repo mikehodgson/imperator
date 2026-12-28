@@ -1,5 +1,5 @@
 //! The server loop: node limits, admission, and shutdown.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::unused_async_trait_impl)]
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -104,6 +104,190 @@ async fn denied_addresses_are_dropped() {
         .unwrap()
         .unwrap_or(0);
     assert_eq!(n, 0);
+}
+
+#[tokio::test]
+async fn proxy_address_drives_admission_and_reaches_the_session() {
+    let settings = ServerSettings {
+        proxy_allow: vec!["127.0.0.1".parse().unwrap()],
+        gate: GateSettings {
+            deny: vec!["192.0.2.9".parse().unwrap()],
+            ..GateSettings::default()
+        },
+        ..ServerSettings::default()
+    };
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let server = Server::new(
+        settings,
+        Arc::new(move |session: Session| {
+            let tx = tx.clone();
+            async move {
+                tx.send(session.connection.info).unwrap();
+            }
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    server.serve(Transport::Telnet, listener).unwrap();
+    let mut denied = TcpStream::connect(address).await.unwrap();
+    denied.write_all(&proxy_header(9)).await.unwrap();
+    let mut buf = [0; 1];
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(3), denied.read(&mut buf))
+            .await
+            .unwrap()
+            .unwrap_or(0),
+        0
+    );
+    assert!(rx.try_recv().is_err());
+
+    let mut accepted = TcpStream::connect(address).await.unwrap();
+    accepted.write_all(&proxy_header(10)).await.unwrap();
+    let info = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(info.peer, "192.0.2.10:1234".parse().unwrap());
+    assert_eq!(
+        info.proxy.unwrap().destination.unwrap(),
+        "198.51.100.1:23".parse().unwrap()
+    );
+    server.shutdown("bye", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn untrusted_proxy_header_cannot_bypass_admission() {
+    let (_server, address) = start(ServerSettings {
+        proxy_allow: vec!["192.0.2.0/24".parse().unwrap()],
+        gate: GateSettings {
+            deny: vec!["127.0.0.1".parse().unwrap()],
+            ..GateSettings::default()
+        },
+        ..ServerSettings::default()
+    })
+    .await;
+    let mut client = TcpStream::connect(address).await.unwrap();
+    let _ = client.write_all(&proxy_header(10)).await;
+    let mut buf = [0; 1];
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(3), client.read(&mut buf))
+            .await
+            .unwrap()
+            .unwrap_or(0),
+        0
+    );
+}
+
+fn proxy_header(last: u8) -> Vec<u8> {
+    let mut bytes = b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c".to_vec();
+    bytes.extend_from_slice(&[192, 0, 2, last, 198, 51, 100, 1, 0x04, 0xd2, 0, 23]);
+    bytes
+}
+
+#[tokio::test]
+async fn proxy_header_precedes_rlogin_handshake() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let server = Server::new(
+        ServerSettings {
+            proxy_allow: vec!["127.0.0.1".parse().unwrap()],
+            ..ServerSettings::default()
+        },
+        Arc::new(move |session: Session| {
+            let tx = tx.clone();
+            async move {
+                tx.send(session.connection.info).unwrap();
+            }
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    server.serve(Transport::RLogin, listener).unwrap();
+    let mut client = TcpStream::connect(address).await.unwrap();
+    client.write_all(&proxy_header(7)).await.unwrap();
+    client
+        .write_all(b"\0user\0user\0xterm/38400\0")
+        .await
+        .unwrap();
+    let info = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(info.peer, "192.0.2.7:1234".parse().unwrap());
+    assert_eq!(info.term_type.as_deref(), Some("xterm"));
+    assert!(info.proxy.is_some());
+    server.shutdown("bye", Duration::from_secs(1)).await;
+}
+
+struct SshClient;
+
+impl russh::client::Handler for SshClient {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        _: &russh::keys::PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        Ok(true)
+    }
+}
+
+struct RecordGuest(tokio::sync::mpsc::UnboundedSender<std::net::SocketAddr>);
+
+impl imp_net::Authenticator for RecordGuest {
+    fn guest<'a>(
+        &'a self,
+        peer: std::net::SocketAddr,
+        _: &'a str,
+    ) -> imp_net::ssh::AuthFuture<'a, bool> {
+        self.0.send(peer).unwrap();
+        Box::pin(async { true })
+    }
+}
+
+#[tokio::test]
+async fn proxy_address_reaches_ssh_authentication_and_session() {
+    let (auth_tx, mut auth_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let key =
+        russh::keys::PrivateKey::random(&mut rand::rng(), russh::keys::Algorithm::Ed25519).unwrap();
+    let ssh = imp_net::SshServer::new(key, Arc::new(RecordGuest(auth_tx)));
+    let server = Server::new(
+        ServerSettings {
+            proxy_allow: vec!["127.0.0.1".parse().unwrap()],
+            ssh: Some(ssh),
+            ..ServerSettings::default()
+        },
+        Arc::new(move |session: Session| {
+            let tx = tx.clone();
+            async move {
+                tx.send(session.connection.info).unwrap();
+            }
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    server.serve(Transport::Ssh, listener).unwrap();
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    socket.write_all(&proxy_header(8)).await.unwrap();
+    let mut client = russh::client::connect_stream(
+        Arc::new(russh::client::Config::default()),
+        socket,
+        SshClient,
+    )
+    .await
+    .unwrap();
+    assert!(client.authenticate_none("guest").await.unwrap().success());
+    let channel = client.channel_open_session().await.unwrap();
+    channel.request_shell(true).await.unwrap();
+    let expected = "192.0.2.8:1234".parse().unwrap();
+    assert_eq!(auth_rx.recv().await.unwrap(), expected);
+    let info = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(info.peer, expected);
+    assert!(info.proxy.is_some());
+    server.shutdown("bye", Duration::from_secs(1)).await;
 }
 
 #[tokio::test]

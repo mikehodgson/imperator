@@ -246,6 +246,8 @@ pub struct V4Settings {
     pub ban_deny: Vec<String>,
     /// CIDR allow-list entries.
     pub ban_allow: Vec<String>,
+    /// Trusted PROXY protocol sender addresses and networks.
+    pub proxy_allow: Vec<String>,
     /// Optional local admin endpoint override.
     pub admin_socket: Option<String>,
     /// Default legacy/display text charset.
@@ -301,6 +303,7 @@ impl Default for V4Settings {
             ban_duration: Duration::from_hours(1),
             ban_deny: Vec::new(),
             ban_allow: Vec::new(),
+            proxy_allow: Vec::new(),
             admin_socket: None,
             charset_default: Charset::Cp437,
             event_actions: Vec::new(),
@@ -959,7 +962,7 @@ fn validate_file_date(directive: &crate::Directive, arguments: &[Token]) -> Resu
 pub(crate) fn is_v4_root(directive: &crate::Directive) -> bool {
     match directive.keyword.text.to_ascii_lowercase().as_str() {
         "listen" | "nodes" | "admin" | "door" | "binkp" | "areafix" => true,
-        "ssh" | "rlogin" | "idle" | "ban" | "charset" | "event" | "debug" => {
+        "ssh" | "rlogin" | "idle" | "ban" | "proxy" | "charset" | "event" | "debug" => {
             directive.arguments.first().is_some_and(|token| {
                 match directive.keyword.text.to_ascii_lowercase().as_str() {
                     "ssh" => matches!(
@@ -972,6 +975,7 @@ pub(crate) fn is_v4_root(directive: &crate::Directive) -> bool {
                         token.text.to_ascii_lowercase().as_str(),
                         "attempts" | "window" | "duration" | "deny" | "allow"
                     ),
+                    "proxy" => token.is_keyword("allow"),
                     "charset" => token.is_keyword("default"),
                     "event" => token.is_keyword("action"),
                     "debug" => token.is_keyword("log"),
@@ -1011,6 +1015,13 @@ fn parse_v4(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Dia
             Ok(())
         }
         "ban" => parse_ban(v4, directive),
+        "proxy" => {
+            require_argument_count(directive, 2)?;
+            let cidr = argument(directive, 1, "IP address or CIDR")?;
+            validate_cidr(cidr, directive)?;
+            v4.proxy_allow.push(cidr.text.clone());
+            Ok(())
+        }
         "event" => parse_event_action(v4, directive),
         "door" => crate::doors::apply(&mut v4.doors, directive),
         "binkp" => crate::binkp::apply(&mut v4.binkp, directive),

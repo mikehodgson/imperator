@@ -201,6 +201,8 @@ System Section
     Ban Duration 1h
     Ban Deny 192.0.2.0/24
     Ban Allow 2001:db8::1
+    Proxy Allow 192.0.2.0/24
+    Proxy Allow 2001:db8::1
     Admin Socket /tmp/imp-admin.sock
     Charset Default UTF-8
 End System Section
@@ -238,6 +240,7 @@ End System Section
     assert_eq!(settings.v4.ban_duration, Duration::from_secs(3600));
     assert_eq!(settings.v4.ban_deny, ["192.0.2.0/24"]);
     assert_eq!(settings.v4.ban_allow, ["2001:db8::1"]);
+    assert_eq!(settings.v4.proxy_allow, ["192.0.2.0/24", "2001:db8::1"]);
     assert_eq!(
         settings.v4.admin_socket.as_deref(),
         Some("/tmp/imp-admin.sock")
@@ -298,6 +301,7 @@ fn reports_invalid_v4_values_at_their_source_location() {
         ("Listen Telnet not-an-address", "invalid listener address"),
         ("Nodes 0", "Nodes must be greater than zero"),
         ("Ban Deny 192.0.2.0/99", "invalid CIDR prefix length"),
+        ("Proxy Allow 192.0.2.0/99", "invalid CIDR prefix length"),
         ("Charset Default KOI8-R", "unsupported Charset Default"),
         (
             "Binkp Auto-Toss maybe",

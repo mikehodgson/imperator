@@ -53,7 +53,10 @@ impl Listener {
         Ok((socket, mailer, address))
     }
 
-    pub(super) fn start((socket, mailer, address): (TcpListener, Mailer, SocketAddr)) -> Self {
+    pub(super) fn start(
+        (socket, mailer, address): (TcpListener, Mailer, SocketAddr),
+        proxy_allow: Vec<imp_net::IpNet>,
+    ) -> Self {
         tracing::info!(transport = "binkp", %address, "listening");
         let (stop, mut stopping) = oneshot::channel();
         let task = tokio::spawn(async move {
@@ -68,12 +71,21 @@ impl Listener {
                         }
                     }
                     result = socket.accept(), if calls.len() < MAX_SESSIONS => match result {
-                        Ok((stream, remote)) => {
+                        Ok((mut stream, remote)) => {
                             let remote = imp_net::listen::canonical(remote);
-                            tracing::info!(%remote, "binkp connection");
                             let mailer = mailer.clone();
+                            let proxy_allow = proxy_allow.clone();
                             calls.spawn(async move {
-                                if let Err(error) = mailer.accept(stream).await {
+                                let proxy = match imp_net::proxy::receive(&mut stream, remote, &proxy_allow).await {
+                                    Ok(proxy) => proxy,
+                                    Err(error) => {
+                                        tracing::warn!(%remote, %error, "binkp PROXY header failed");
+                                        return;
+                                    }
+                                };
+                                let remote = proxy.as_ref().and_then(|info| info.source).unwrap_or(remote);
+                                tracing::info!(%remote, "binkp connection");
+                                if let Err(error) = mailer.accept_from(stream, remote).await {
                                     tracing::warn!(%remote, %error, "binkp session failed");
                                 }
                             });

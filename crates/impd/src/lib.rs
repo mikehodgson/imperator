@@ -122,6 +122,7 @@ impl Daemon {
         Ok((daemon, terminal))
     }
 
+    #[allow(clippy::too_many_lines)]
     async fn start_mode(system: &Path, mode: StartupMode) -> Result<Self> {
         let local = matches!(mode, StartupMode::Local);
         let (config, diagnostics) =
@@ -132,6 +133,12 @@ impl Daemon {
         start_logging(&settings, &diagnostics, &resolver)?;
         let event_root = resolver.resolve(".")?;
         let v4 = &settings.v4;
+        let proxy_allow = v4
+            .proxy_allow
+            .iter()
+            .map(|entry| entry.parse())
+            .collect::<Result<Vec<_>, _>>()
+            .context("invalid Proxy Allow entry")?;
         let database_path = resolver
             .resolve(&v4.database_path)
             .with_context(|| format!("invalid Path Database {:?}", v4.database_path))?;
@@ -176,6 +183,7 @@ impl Daemon {
                 idle_timeout: v4.idle_timeout,
                 gate: GateSettings::from_config(v4)
                     .context("invalid Ban Deny or Ban Allow entry")?,
+                proxy_allow: proxy_allow.clone(),
                 ssh,
                 ..ServerSettings::default()
             },
@@ -221,7 +229,7 @@ impl Daemon {
             admin_shutdown,
             database,
             runner,
-            mailer: mailer.map(binkp::Listener::start),
+            mailer: mailer.map(|listener| binkp::Listener::start(listener, proxy_allow)),
         })
     }
 
