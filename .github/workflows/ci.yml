@@ -49,7 +49,7 @@ jobs:
       - name: Verify native distribution
         shell: bash
         run: |
-          packages=(-p impctl -p impd -p imp-import -p imp-tools -p impcon)
+          packages=(-p impctl -p impd -p imp-import -p imp-tools -p impcon -p impcfg)
           if [[ "$RUNNER_OS" == Windows ]]; then
             cargo build --locked "${packages[@]}" --target x86_64-pc-windows-msvc \
               --config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]'

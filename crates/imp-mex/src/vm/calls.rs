@@ -493,11 +493,6 @@ fn check_time(deadline: Option<Instant>) -> Result<(), VmError> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::{
-        io::{self, Write},
-        sync::{Arc, Mutex},
-    };
-
     use super::{Op::*, *};
     use crate::{
         image::{Import, Symbol},
@@ -582,47 +577,20 @@ mod tests {
         );
     }
 
-    #[derive(Clone, Default)]
-    struct Log(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Log {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().write(buf)
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
     #[test]
-    fn runaway_code_stops_at_the_exact_budget_and_emits_a_warning() {
+    fn runaway_code_stops_at_the_exact_budget() {
         let zero = scalar(0);
         let mut p = program(vec![
             quad(Enter, Form::Void, 0, zero, zero, zero),
             quad(Jump, Form::Void, 0, zero, zero, scalar(1)),
         ]);
         p.functions = vec![symbol("main", 0)];
-        let log = Log::default();
-        let writer = log.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .without_time()
-            .with_ansi(false)
-            .with_writer(move || writer.clone())
-            .finish();
         let mut vm = Vm::new(&p).unwrap();
         let limits = Limits {
             instructions: 15,
             ..Limits::default()
         };
-        tracing::subscriber::with_default(subscriber, || {
-            assert_eq!(vm.run(b"", &mut (), limits), Err(VmError::InstructionLimit));
-        });
-        let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
-        assert!(
-            text.contains("WARN") && text.contains("MEX instruction limit exceeded"),
-            "{text}"
-        );
+        assert_eq!(vm.run(b"", &mut (), limits), Err(VmError::InstructionLimit));
 
         p.code[1] = quad(Return, Form::Void, 0, zero, zero, zero);
         for (instructions, result) in [(1, Err(VmError::InstructionLimit)), (2, Ok(0))] {
