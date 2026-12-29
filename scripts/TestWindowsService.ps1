@@ -54,6 +54,13 @@ try {
         throw 'Uninstall did not preserve the board.'
     }
     Write-Output "Windows Service verified. Test system retained at $system"
+} catch {
+    $failure = $_
+    & sc.exe queryex Imperator
+    Get-WinEvent -FilterHashtable @{
+        LogName = 'Application'; ProviderName = 'Imperator'; StartTime = $since
+    } -ErrorAction SilentlyContinue | Format-List TimeCreated, LevelDisplayName, Message | Out-String | Write-Output
+    throw $failure
 } finally {
     if ($registered) {
         & $impd service uninstall

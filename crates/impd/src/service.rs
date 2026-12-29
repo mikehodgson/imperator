@@ -151,7 +151,10 @@ fn service_entry() -> Result<()> {
             .block_on(serve(system, *grace, status, receiver))
     })();
     if let Err(error) = &result {
-        tracing::error!(%error, "Imperator service failed");
+        tracing::error!(
+            error = format_args!("{error:#}"),
+            "Imperator service failed"
+        );
     }
     set_status(
         status,
