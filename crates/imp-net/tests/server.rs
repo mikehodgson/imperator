@@ -136,15 +136,20 @@ async fn connection_rate_is_shared_across_listeners() {
 
 #[tokio::test]
 async fn banning_an_address_disconnects_its_active_session() {
-    let (server, address) = start(ServerSettings::default()).await;
+    let (server, address) = start(ServerSettings {
+        gate: GateSettings {
+            ban_attempts: 1,
+            ..GateSettings::default()
+        },
+        ..ServerSettings::default()
+    })
+    .await;
     let mut client = TcpStream::connect(address).await.unwrap();
     assert!(read_until(&mut client, "node 1").await.contains("node 1"));
 
-    server.gate().ban(
-        address.ip(),
-        Duration::from_secs(60),
-        tokio::time::Instant::now(),
-    );
+    server
+        .gate()
+        .record_failure(address.ip(), tokio::time::Instant::now());
 
     let mut buf = [0; 1];
     assert_eq!(
