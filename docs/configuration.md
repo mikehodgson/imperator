@@ -70,6 +70,15 @@ is not included in the release packages yet.
 opens as a pop-up window over the previous one, and each row shows a setting
 and its current value. You edit settings, not control-file lines.
 
+For scripts or quick edits, `impctl config ban set` changes `rate`,
+`rate-window`, `attempts`, `window`, or `duration`; for example,
+`impctl --system data config ban set attempts 8`. Add or remove address
+entries with `impctl --system data config ban add deny 192.0.2.0/24` and
+`impctl --system data config ban remove deny 192.0.2.0/24` (use `allow`
+instead of `deny` for the allow list). The command validates the resulting
+configuration, preserves unrelated file contents, and refuses to overwrite a
+control file changed concurrently. Restart `impd` to apply the changes.
+
 | Menu | Settings |
 |---|---|
 | System | BBS and sysop names, task number, logging, default charset, local snoop, plain password storage, admin socket and debug log. **Legacy v3 options** holds settings kept for v3 compatibility that Imperator does not act on. |

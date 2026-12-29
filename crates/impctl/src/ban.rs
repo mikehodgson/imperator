@@ -1,11 +1,11 @@
 //! Offline editing for shared IP bans and connection limits.
 
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, ensure};
 use clap::{Subcommand, ValueEnum};
 use imp_config::{ConfigItem, Directive, MaxCtlSettings, SystemConfig};
 use tempfile::NamedTempFile;
@@ -36,7 +36,7 @@ pub(crate) enum Command {
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
-enum ScalarSetting {
+pub(crate) enum ScalarSetting {
     Rate,
     RateWindow,
     Attempts,
@@ -47,17 +47,17 @@ enum ScalarSetting {
 impl ScalarSetting {
     const fn keyword(self) -> &'static str {
         match self {
-            Self::Rate => "rate",
-            Self::RateWindow => "ratewindow",
-            Self::Attempts => "attempts",
-            Self::Window => "window",
-            Self::Duration => "duration",
+            Self::Rate => "Rate",
+            Self::RateWindow => "RateWindow",
+            Self::Attempts => "Attempts",
+            Self::Window => "Window",
+            Self::Duration => "Duration",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
-enum AddressList {
+pub(crate) enum AddressList {
     Deny,
     Allow,
 }
@@ -65,16 +65,24 @@ enum AddressList {
 impl AddressList {
     const fn keyword(self) -> &'static str {
         match self {
-            Self::Deny => "deny",
-            Self::Allow => "allow",
+            Self::Deny => "Deny",
+            Self::Allow => "Allow",
         }
     }
 }
 
 pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
-    let (config, _) = SystemConfig::load(system)
-        .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
-    MaxCtlSettings::parse(&config)
+    let mut original_files: BTreeMap<PathBuf, Vec<u8>> = BTreeMap::new();
+    let (config, _) = SystemConfig::load_with_reader(system, |file| {
+        if let Some(contents) = original_files.get(file) {
+            return Ok(contents.clone());
+        }
+        let contents = fs::read(file)?;
+        original_files.insert(file.to_owned(), contents.clone());
+        Ok(contents)
+    })
+    .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
+    let current_settings = MaxCtlSettings::parse(&config)
         .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
 
     let mut staged = BTreeMap::new();
@@ -89,22 +97,44 @@ pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
             if let Some(target) = target {
                 stage_line(
                     &mut staged,
+                    &original_files,
                     &target.keyword.location.file,
                     target.keyword.location.line,
                     Some(directive.as_bytes()),
                 )?;
             } else {
-                stage_append(&mut staged, &config.entry, directive.as_bytes())?;
+                stage_append(
+                    &mut staged,
+                    &original_files,
+                    &config.entry,
+                    directive.as_bytes(),
+                )?;
             }
         }
         Command::Add { list, address } => {
             ensure_single_token(&address)?;
+            let current = match list {
+                AddressList::Deny => &current_settings.v4.ban_deny,
+                AddressList::Allow => &current_settings.v4.ban_allow,
+            };
+            ensure!(
+                !current
+                    .iter()
+                    .any(|entry| entry.eq_ignore_ascii_case(&address)),
+                "address is already present in the {} list",
+                list.keyword()
+            );
             let directive = format!("Ban {} {address}", list.keyword());
-            stage_append(&mut staged, &config.entry, directive.as_bytes())?;
+            stage_append(
+                &mut staged,
+                &original_files,
+                &config.entry,
+                directive.as_bytes(),
+            )?;
         }
         Command::Remove { list, address } => {
             ensure_single_token(&address)?;
-            let found: Vec<_> = directives(&config)
+            let mut found: Vec<_> = directives(&config)
                 .into_iter()
                 .filter(|directive| {
                     is_ban(directive, list.keyword())
@@ -114,10 +144,26 @@ pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
                             .is_some_and(|value| value.text.eq_ignore_ascii_case(&address))
                 })
                 .collect();
-            ensure!(!found.is_empty(), "address is not present in the {} list", list.keyword());
+            ensure!(
+                !found.is_empty(),
+                "address is not present in the {} list",
+                list.keyword()
+            );
+            found.sort_by(|left, right| {
+                left.keyword
+                    .location
+                    .file
+                    .cmp(&right.keyword.location.file)
+                    .then_with(|| right.keyword.location.line.cmp(&left.keyword.location.line))
+            });
+            found.dedup_by(|left, right| {
+                left.keyword.location.file == right.keyword.location.file
+                    && left.keyword.location.line == right.keyword.location.line
+            });
             for directive in found {
                 stage_line(
                     &mut staged,
+                    &original_files,
                     &directive.keyword.location.file,
                     directive.keyword.location.line,
                     None,
@@ -130,13 +176,13 @@ pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
         staged
             .get(file)
             .cloned()
-            .map(Ok)
-            .unwrap_or_else(|| fs::read(file))
+            .or_else(|| original_files.get(file).cloned())
+            .ok_or_else(|| std::io::Error::other("configuration file was not in the original load"))
     })
     .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
     MaxCtlSettings::parse(&candidate)
         .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
-    publish(staged)?;
+    publish(staged, &original_files)?;
     println!("Updated ban settings; restart impd to apply.");
     Ok(())
 }
@@ -173,13 +219,21 @@ fn is_ban(directive: &Directive, keyword: &str) -> bool {
 
 fn stage_line(
     staged: &mut BTreeMap<PathBuf, Vec<u8>>,
+    original_files: &BTreeMap<PathBuf, Vec<u8>>,
     file: &Path,
     line: usize,
     replacement: Option<&[u8]>,
 ) -> Result<()> {
-    let contents = staged
-        .entry(file.to_owned())
-        .or_insert_with(|| fs::read(file).expect("config loader already read this file"));
+    if !staged.contains_key(file) {
+        staged.insert(
+            file.to_owned(),
+            original_files
+                .get(file)
+                .context("source file was not in the original load")?
+                .clone(),
+        );
+    }
+    let contents = staged.get_mut(file).context("file was not staged")?;
     let (start, end) = line_range(contents, line)
         .with_context(|| format!("invalid source location {}:{line}", file.display()))?;
     let original = &contents[start..end];
@@ -245,12 +299,20 @@ fn line_range(contents: &[u8], line: usize) -> Option<(usize, usize)> {
 
 fn stage_append(
     staged: &mut BTreeMap<PathBuf, Vec<u8>>,
+    original_files: &BTreeMap<PathBuf, Vec<u8>>,
     file: &Path,
     directive: &[u8],
 ) -> Result<()> {
-    let contents = staged
-        .entry(file.to_owned())
-        .or_insert_with(|| fs::read(file).expect("config loader already read this file"));
+    if !staged.contains_key(file) {
+        staged.insert(
+            file.to_owned(),
+            original_files
+                .get(file)
+                .context("source file was not in the original load")?
+                .clone(),
+        );
+    }
+    let contents = staged.get_mut(file).context("file was not staged")?;
     let newline: &[u8] = if contents.windows(2).any(|pair| pair == b"\r\n") {
         b"\r\n"
     } else {
@@ -264,7 +326,10 @@ fn stage_append(
     Ok(())
 }
 
-fn publish(staged: BTreeMap<PathBuf, Vec<u8>>) -> Result<()> {
+fn publish(
+    staged: BTreeMap<PathBuf, Vec<u8>>,
+    original_files: &BTreeMap<PathBuf, Vec<u8>>,
+) -> Result<()> {
     let mut replacements = Vec::new();
     for (path, updated) in staged {
         let metadata = fs::symlink_metadata(&path)
@@ -274,10 +339,15 @@ fn publish(staged: BTreeMap<PathBuf, Vec<u8>>) -> Result<()> {
             "refusing to replace non-regular control file {}",
             path.display()
         );
-        let original = fs::read(&path)?;
+        let original = original_files
+            .get(&path)
+            .context("source file was not in the original load")?
+            .clone();
         let mut replacement = NamedTempFile::new_in(path.parent().context("missing parent")?)?;
         replacement.write_all(&updated)?;
-        replacement.as_file().set_permissions(metadata.permissions())?;
+        replacement
+            .as_file()
+            .set_permissions(metadata.permissions())?;
         replacement.as_file().sync_all()?;
         replacements.push((path, original, replacement));
     }

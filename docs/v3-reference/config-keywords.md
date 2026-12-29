@@ -122,7 +122,11 @@ and `Configure`. The shipped `max.ctl` uses a subset of this list.
 ## v4-only settings
 
 `Ban Rate` and `Ban RateWindow` configure v4's per-address connection rate
-limit; they have no v3 equivalent.
+limit. `Ban Attempts`, `Ban Window`, and `Ban Duration` configure temporary
+bans after failed logins. Repeat `Ban Deny <address-or-CIDR>` to reject
+addresses and `Ban Allow <address-or-CIDR>` to restrict access to an allow
+list. `impctl config ban` can edit these settings offline. They have no v3
+equivalent.
 
 v4-only keywords are documented with defaults and examples in
 [`docs/configuration.md`](../configuration.md). They are all valid within the
