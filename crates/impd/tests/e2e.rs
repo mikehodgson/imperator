@@ -5318,7 +5318,7 @@ async fn login_checks_names_and_passwords_and_shows_configured_displays() {
     let root = system.path();
     std::fs::write(root.join("max.ctl"), MAX_CTL.replace(
         "End System Section",
-        "    Log File max.log\nEnd System Section\nSession Section\n Logon Preregistered\n Uses Welcome hello\n Uses BadLogon badlogon\nEnd Session Section\nLanguage Section\n Language english\nEnd Language Section",
+        "    Log File max.log\n    Ban Attempts 10\nEnd System Section\nSession Section\n Logon Preregistered\n Uses Welcome hello\n Uses BadLogon badlogon\nEnd Session Section\nLanguage Section\n Language english\nEnd Language Section",
     )).unwrap();
     std::fs::create_dir(root.join("Lang")).unwrap();
     std::fs::write(
