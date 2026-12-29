@@ -460,6 +460,19 @@ static SERVERS: Menu = Menu {
             ),
         ),
         (
+            "Connections per address",
+            system(
+                "Ban Rate",
+                Kind::Number(1, 1000),
+                "10",
+                "Connections allowed per address within the connection window.",
+            ),
+        ),
+        (
+            "Connection window",
+            system("Ban RateWindow", TEXT, "1m", DURATION_HELP),
+        ),
+        (
             "Failed logins before ban",
             system(
                 "Ban Attempts",

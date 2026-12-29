@@ -181,6 +181,8 @@ in effect.
 | `Path Remap <DOS-prefix> <native-prefix>` | none | Maps a v3 path prefix to a Windows or Linux path. Longest source prefixes take precedence. |
 | `Nodes <positive integer>` | `32` | Maximum simultaneous nodes. |
 | `Idle Timeout <duration>` | `15m` | Idle-session timeout. Durations accept seconds (`s`), minutes (`m`), hours (`h`), or bare seconds. |
+| `Ban Rate <positive integer>` | `10` | Connections admitted per IP address in the connection window. |
+| `Ban RateWindow <duration>` | `1m` | Sliding window for counting connections. |
 | `Ban Attempts <positive integer>` | `5` | Failed logins before a temporary ban. |
 | `Ban Window <duration>` | `15m` | Window for counting failed logins. |
 | `Ban Duration <duration>` | `1h` | Default temporary-ban length. |

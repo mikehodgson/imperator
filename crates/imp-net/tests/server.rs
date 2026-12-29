@@ -107,6 +107,34 @@ async fn denied_addresses_are_dropped() {
 }
 
 #[tokio::test]
+async fn connection_rate_is_shared_across_listeners() {
+    let (server, telnet) = start(ServerSettings {
+        gate: GateSettings {
+            rate_limit: 1,
+            rate_window: Duration::from_secs(60),
+            ..GateSettings::default()
+        },
+        ..ServerSettings::default()
+    })
+    .await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let rlogin = listener.local_addr().unwrap();
+    server.serve(Transport::RLogin, listener).unwrap();
+
+    let mut first = TcpStream::connect(telnet).await.unwrap();
+    assert!(read_until(&mut first, "node 1").await.contains("node 1"));
+    let mut second = TcpStream::connect(rlogin).await.unwrap();
+    let mut buf = [0; 1];
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), second.read(&mut buf))
+            .await
+            .unwrap()
+            .unwrap_or(0),
+        0
+    );
+}
+
+#[tokio::test]
 async fn proxy_address_drives_admission_and_reaches_the_session() {
     let settings = ServerSettings {
         proxy_allow: vec!["127.0.0.1".parse().unwrap()],

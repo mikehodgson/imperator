@@ -121,6 +121,9 @@ and `Configure`. The shipped `max.ctl` uses a subset of this list.
 
 ## v4-only settings
 
+`Ban Rate` and `Ban RateWindow` configure v4's per-address connection rate
+limit; they have no v3 equivalent.
+
 v4-only keywords are documented with defaults and examples in
 [`docs/configuration.md`](../configuration.md). They are all valid within the
 System section and are deliberately new names, so a v3 configuration keeps

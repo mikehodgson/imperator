@@ -196,6 +196,8 @@ System Section
     Path Remap C:\Max\ /opt/max
     Nodes 16
     Idle Timeout 45s
+    Ban Rate 4
+    Ban RateWindow 30s
     Ban Attempts 3
     Ban Window 2m
     Ban Duration 1h
@@ -235,6 +237,8 @@ End System Section
     assert_eq!(settings.v4.path_remaps.len(), 1);
     assert_eq!(settings.v4.nodes, 16);
     assert_eq!(settings.v4.idle_timeout, Duration::from_secs(45));
+    assert_eq!(settings.v4.ban_rate, 4);
+    assert_eq!(settings.v4.ban_rate_window, Duration::from_secs(30));
     assert_eq!(settings.v4.ban_attempts, 3);
     assert_eq!(settings.v4.ban_window, Duration::from_secs(120));
     assert_eq!(settings.v4.ban_duration, Duration::from_secs(3600));
@@ -300,6 +304,7 @@ fn reports_invalid_v4_values_at_their_source_location() {
     for (directive, expected) in [
         ("Listen Telnet not-an-address", "invalid listener address"),
         ("Nodes 0", "Nodes must be greater than zero"),
+        ("Ban Rate 0", "Ban Rate must be greater than zero"),
         ("Ban Deny 192.0.2.0/99", "invalid CIDR prefix length"),
         ("Proxy Allow 192.0.2.0/99", "invalid CIDR prefix length"),
         ("Charset Default KOI8-R", "unsupported Charset Default"),

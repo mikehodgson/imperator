@@ -113,7 +113,7 @@ impl Default for GateSettings {
 }
 
 impl GateSettings {
-    /// Settings from the v4 `Ban` keywords, with the default rate limit.
+    /// Settings from the v4 `Ban` keywords.
     ///
     /// # Errors
     ///
@@ -128,10 +128,11 @@ impl GateSettings {
         Ok(Self {
             deny: parse(&v4.ban_deny)?,
             allow: parse(&v4.ban_allow)?,
+            rate_limit: v4.ban_rate,
+            rate_window: v4.ban_rate_window,
             ban_attempts: v4.ban_attempts,
             ban_window: v4.ban_window,
             ban_duration: v4.ban_duration,
-            ..Self::default()
         })
     }
 }
@@ -406,11 +407,15 @@ mod tests {
         let mut v4 = imp_config::V4Settings {
             ban_deny: vec!["10.0.0.0/8".to_owned()],
             ban_attempts: 2,
+            ban_rate: 3,
+            ban_rate_window: Duration::from_secs(30),
             ..Default::default()
         };
         let settings = GateSettings::from_config(&v4).unwrap();
         assert_eq!(settings.deny.len(), 1);
         assert_eq!(settings.ban_attempts, 2);
+        assert_eq!(settings.rate_limit, 3);
+        assert_eq!(settings.rate_window, Duration::from_secs(30));
         v4.ban_allow = vec!["nonsense".to_owned()];
         assert!(GateSettings::from_config(&v4).is_err());
     }
