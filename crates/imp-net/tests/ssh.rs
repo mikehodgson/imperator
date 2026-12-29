@@ -191,13 +191,7 @@ async fn address_banned_after_connect_cannot_authenticate_as_ssh_guest() {
         Duration::from_secs(60),
         tokio::time::Instant::now(),
     );
-    assert!(
-        !client
-            .authenticate_none("guest")
-            .await
-            .unwrap()
-            .success()
-    );
+    assert!(!client.authenticate_none("guest").await.unwrap().success());
 }
 
 #[tokio::test]

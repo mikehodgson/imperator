@@ -62,11 +62,6 @@ pub trait Authenticator: Send + Sync + 'static {
         Box::pin(async { None })
     }
 
-    pub(crate) fn with_gate(mut self, gate: Arc<Gate>) -> Self {
-        self.gate = Some(gate);
-        self
-    }
-
     /// The account `user` proved with the key whose SHA-256 fingerprint is
     /// `fingerprint`. The client has proven that it holds the key.
     fn public_key<'a>(
@@ -168,6 +163,11 @@ impl SshServer {
         self
     }
 
+    pub(crate) fn with_gate(mut self, gate: Arc<Gate>) -> Self {
+        self.gate = Some(gate);
+        self
+    }
+
     /// Runs the SSH protocol on an accepted socket until the caller starts
     /// a shell, and returns the shell as a connection.
     ///
@@ -249,9 +249,9 @@ struct SshHandler {
 
 impl SshHandler {
     fn peer_allowed(&self) -> bool {
-        self.gate.as_ref().is_none_or(|gate| {
-            !gate.is_blocked(self.peer.ip(), Instant::now())
-        })
+        self.gate
+            .as_ref()
+            .is_none_or(|gate| !gate.is_blocked(self.peer.ip(), Instant::now()))
     }
 
     fn file_access(&self) -> bool {

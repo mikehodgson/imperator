@@ -270,12 +270,10 @@ impl Gate {
         {
             return true;
         }
-        self.lock()
-            .get_mut(&address)
-            .is_some_and(|peer| {
-                peer.prune(now, &self.settings);
-                peer.banned_until.is_some()
-            })
+        self.lock().get_mut(&address).is_some_and(|peer| {
+            peer.prune(now, &self.settings);
+            peer.banned_until.is_some()
+        })
     }
 
     pub(crate) async fn wait_until_blocked(&self, address: IpAddr) {
@@ -304,10 +302,7 @@ impl Gate {
     /// Bans `address` for `duration`.
     pub fn ban(&self, address: IpAddr, duration: Duration, now: Instant) {
         let address = canonical(address);
-        self.lock()
-            .entry(address)
-            .or_default()
-            .banned_until = Some(now + duration);
+        self.lock().entry(address).or_default().banned_until = Some(now + duration);
         let _ = self.bans.send(address);
     }
 
