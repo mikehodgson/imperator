@@ -25,6 +25,8 @@ const V4: &[&str] = &[
     "SSH AutoLogin",
     "RLogin AutoLogin",
     "Idle Timeout",
+    "Ban Rate",
+    "Ban RateWindow",
     "Ban Attempts",
     "Ban Window",
     "Ban Duration",

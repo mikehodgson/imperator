@@ -73,7 +73,6 @@ pub(crate) async fn run(
         crate::chat::Activity::Transfer,
         deadline,
     );
-    session.gate.record_success(connection.info.peer.ip());
     let (stream, mut bridge) = io::duplex(64 * 1024);
     let (done_tx, done) = oneshot::channel();
     let mut files = OfflineFiles {

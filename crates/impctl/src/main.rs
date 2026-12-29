@@ -16,6 +16,7 @@ use imp_config::{ConfigCheck, MaxCtlSettings, Severity, SystemConfig};
 use imp_store::Database;
 
 mod areafix;
+mod ban;
 mod install;
 mod user_keys;
 
@@ -87,6 +88,9 @@ enum ConfigCommand {
         /// The entry control file, or a system directory containing `max.ctl`.
         path: Option<PathBuf>,
     },
+    /// Edit IP bans, rate limits and failed-login protection offline.
+    #[command(subcommand)]
+    Ban(ban::Command),
 }
 
 fn main() -> Result<ExitCode> {
@@ -105,6 +109,10 @@ fn main() -> Result<ExitCode> {
             } else {
                 ExitCode::SUCCESS
             })
+        }
+        Command::Config(ConfigCommand::Ban(command)) => {
+            ban::run(&cli.system, command)?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::UserKeys(command) => {
             user_keys::run(&cli.system, command)?;

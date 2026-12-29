@@ -191,6 +191,18 @@ def verify_preserved():
         assert row and row[0] == CALLER and MESSAGE in row[1], row
 
 
+def configure_login_smoke_test(board):
+    config = board / "max.ctl"
+    lines = config.read_bytes().splitlines(keepends=True)
+    matches = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") == b"System Section"]
+    if len(matches) != 1 or not lines[matches[0]].endswith(b"\n"):
+        raise RuntimeError("expected one System Section in the installed max.ctl")
+    line = lines[matches[0]]
+    ending = b"\r\n" if line.endswith(b"\r\n") else b"\n"
+    lines.insert(matches[0] + 1, b"    Ban Attempts 10" + ending)
+    config.write_bytes(b"".join(lines))
+
+
 def test_install(package, work):
     kind = package.suffix
     if WINDOWS:
@@ -218,6 +230,7 @@ def test_install(package, work):
             print(installer_log())
         result.check_returncode()
     verify_board(tools, BOARD, work)
+    configure_login_smoke_test(BOARD)
     if not WINDOWS:
         run("systemd-analyze", "verify", "/usr/lib/systemd/system/imperator.service")
     sysop_password = secrets.token_urlsafe(24)

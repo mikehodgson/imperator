@@ -29,6 +29,7 @@ use tokio::time::Instant;
 use crate::connection::{
     Connection, ConnectionInfo, Link, RemoteUser, SshFileRequest, SshMethod, Transport, control,
 };
+use crate::gate::Gate;
 
 /// Longest terminal type kept.
 const MAX_TERM_TYPE: usize = 40;
@@ -45,32 +46,43 @@ const STREAM_BUFFER: usize = 16 * 1024;
 /// A boxed authentication future.
 pub type AuthFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// The outcome of checking SSH credentials.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthOutcome {
+    /// The credentials identify this BBS account.
+    Accepted(i64),
+    /// The credentials were rejected.
+    Rejected,
+    /// The credentials could not be checked because of an operational error.
+    Unavailable,
+}
+
 /// Decides who may log in over SSH.
 ///
 /// Every method defaults to refusing. The login policy (BBS passwords,
 /// registered keys, the guest account) is supplied by the session layer.
 pub trait Authenticator: Send + Sync + 'static {
-    /// The account that `user` proved with `password`, if any.
+    /// Checks the account that `user` proves with `password`.
     fn password<'a>(
         &'a self,
         peer: SocketAddr,
         user: &'a str,
         password: &'a str,
-    ) -> AuthFuture<'a, Option<i64>> {
+    ) -> AuthFuture<'a, AuthOutcome> {
         let _ = (peer, user, password);
-        Box::pin(async { None })
+        Box::pin(async { AuthOutcome::Rejected })
     }
 
-    /// The account `user` proved with the key whose SHA-256 fingerprint is
-    /// `fingerprint`. The client has proven that it holds the key.
+    /// Checks the account `user` proves with the key whose SHA-256
+    /// fingerprint is `fingerprint`. The client has proven it holds the key.
     fn public_key<'a>(
         &'a self,
         peer: SocketAddr,
         user: &'a str,
         fingerprint: &'a str,
-    ) -> AuthFuture<'a, Option<i64>> {
+    ) -> AuthFuture<'a, AuthOutcome> {
         let _ = (peer, user, fingerprint);
-        Box::pin(async { None })
+        Box::pin(async { AuthOutcome::Rejected })
     }
 
     /// Whether `user` may log in as a guest without credentials.
@@ -95,6 +107,7 @@ impl Authenticator for AllowGuests {
 pub struct SshServer {
     config: Arc<russh::server::Config>,
     authenticator: Arc<dyn Authenticator>,
+    gate: Option<Arc<Gate>>,
     setup_timeout: Duration,
     file_transfers: bool,
 }
@@ -141,6 +154,7 @@ impl SshServer {
         Self {
             config: Arc::new(config),
             authenticator,
+            gate: None,
             setup_timeout: Duration::from_secs(60),
             file_transfers: false,
         }
@@ -160,6 +174,11 @@ impl SshServer {
         self
     }
 
+    pub(crate) fn with_gate(mut self, gate: Arc<Gate>) -> Self {
+        self.gate = Some(gate);
+        self
+    }
+
     /// Runs the SSH protocol on an accepted socket until the caller starts
     /// a shell, and returns the shell as a connection.
     ///
@@ -173,6 +192,7 @@ impl SshServer {
         let handler = SshHandler {
             peer,
             authenticator: Arc::clone(&self.authenticator),
+            gate: self.gate.clone(),
             user: None,
             channel: None,
             term_type: None,
@@ -225,6 +245,7 @@ async fn disconnect(handle: &Handle) {
 struct SshHandler {
     peer: SocketAddr,
     authenticator: Arc<dyn Authenticator>,
+    gate: Option<Arc<Gate>>,
     user: Option<RemoteUser>,
     channel: Option<Channel<Msg>>,
     term_type: Option<String>,
@@ -238,6 +259,24 @@ struct SshHandler {
 }
 
 impl SshHandler {
+    fn peer_allowed(&self) -> bool {
+        self.gate
+            .as_ref()
+            .is_none_or(|gate| !gate.is_blocked(self.peer.ip(), Instant::now()))
+    }
+
+    fn credential_result(&self, outcome: AuthOutcome) {
+        if let Some(gate) = &self.gate {
+            match outcome {
+                AuthOutcome::Accepted(_) => gate.record_success(self.peer.ip()),
+                AuthOutcome::Rejected => {
+                    gate.record_failure(self.peer.ip(), Instant::now());
+                }
+                AuthOutcome::Unavailable => {}
+            }
+        }
+    }
+
     fn file_access(&self) -> bool {
         self.file_transfers
             && matches!(
@@ -333,17 +372,25 @@ impl russh::server::Handler for SshHandler {
     type Error = russh::Error;
 
     async fn auth_none(&mut self, user: &str) -> Result<Auth, Self::Error> {
-        if self.authenticator.guest(self.peer, user).await {
+        if self.peer_allowed() && self.authenticator.guest(self.peer, user).await {
             return Ok(self.accept(user, SshMethod::Guest));
         }
         Ok(Auth::reject())
     }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+        if !self.peer_allowed() {
+            return Ok(Auth::reject());
+        }
         if self.authenticator.guest(self.peer, user).await {
             return Ok(self.accept(user, SshMethod::Guest));
         }
-        if let Some(account) = self.authenticator.password(self.peer, user, password).await {
+        let account = self.authenticator.password(self.peer, user, password).await;
+        if !self.peer_allowed() {
+            return Ok(Auth::reject());
+        }
+        self.credential_result(account);
+        if let AuthOutcome::Accepted(account) = account {
             return Ok(self.accept(user, SshMethod::Password { account }));
         }
         tracing::info!(peer = %self.peer, transport = "SSH", user, "ssh password rejected");
@@ -355,12 +402,19 @@ impl russh::server::Handler for SshHandler {
         user: &str,
         key: VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
+        if !self.peer_allowed() {
+            return Ok(Auth::reject());
+        }
         let fingerprint = key.public_key.fingerprint(HashAlg::Sha256).to_string();
-        if let Some(account) = self
+        let account = self
             .authenticator
             .public_key(self.peer, user, &fingerprint)
-            .await
-        {
+            .await;
+        if !self.peer_allowed() {
+            return Ok(Auth::reject());
+        }
+        self.credential_result(account);
+        if let AuthOutcome::Accepted(account) = account {
             return Ok(self.accept(
                 user,
                 SshMethod::PublicKey {

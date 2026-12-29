@@ -236,6 +236,10 @@ pub struct V4Settings {
     pub nodes: usize,
     /// Disconnect idle sessions after this duration.
     pub idle_timeout: Duration,
+    /// Connections allowed per address within the rate window.
+    pub ban_rate: usize,
+    /// Window in which connections are counted.
+    pub ban_rate_window: Duration,
     /// Failed logins before a temporary ban.
     pub ban_attempts: u32,
     /// Window in which failed logins are counted.
@@ -298,6 +302,8 @@ impl Default for V4Settings {
             path_remaps: Vec::new(),
             nodes: 32,
             idle_timeout: Duration::from_mins(15),
+            ban_rate: 10,
+            ban_rate_window: Duration::from_mins(1),
             ban_attempts: 5,
             ban_window: Duration::from_mins(15),
             ban_duration: Duration::from_hours(1),
@@ -973,7 +979,13 @@ pub(crate) fn is_v4_root(directive: &crate::Directive) -> bool {
                     "idle" => token.is_keyword("timeout"),
                     "ban" => matches!(
                         token.text.to_ascii_lowercase().as_str(),
-                        "attempts" | "window" | "duration" | "deny" | "allow"
+                        "attempts"
+                            | "window"
+                            | "duration"
+                            | "deny"
+                            | "allow"
+                            | "rate"
+                            | "ratewindow"
                     ),
                     "proxy" => token.is_keyword("allow"),
                     "charset" => token.is_keyword("default"),
@@ -1287,6 +1299,18 @@ fn parse_ban(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Di
         .map(|token| token.text.to_ascii_lowercase())
         .as_deref()
     {
+        Some("rate") => {
+            require_argument_count(directive, 2)?;
+            v4.ban_rate = parse_positive(
+                argument(directive, 1, "connection count")?,
+                directive,
+                "Ban Rate must be greater than zero",
+            )?;
+        }
+        Some("ratewindow") => {
+            require_argument_count(directive, 2)?;
+            v4.ban_rate_window = parse_duration(argument(directive, 1, "duration")?, directive)?;
+        }
         Some("attempts") => {
             require_argument_count(directive, 2)?;
             v4.ban_attempts = parse_positive(

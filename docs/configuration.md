@@ -70,6 +70,17 @@ is not included in the release packages yet.
 opens as a pop-up window over the previous one, and each row shows a setting
 and its current value. You edit settings, not control-file lines.
 
+For scripts or quick edits, `impctl config ban set` changes `rate`,
+`rate-window`, `attempts`, `window`, or `duration`; for example,
+`impctl --system data config ban set attempts 8`. Add or remove address
+entries with `impctl --system data config ban add deny 192.0.2.0/24` and
+`impctl --system data config ban remove deny 192.0.2.0/24` (use `allow`
+instead of `deny` for the allow list). The command validates the resulting
+configuration, preserves unrelated file contents, and refuses to overwrite a
+control file changed concurrently. Restart `impd` to apply the changes.
+If the same list entry is defined in multiple control files, consolidate those
+entries first; the command refuses to make a split-file removal.
+
 | Menu | Settings |
 |---|---|
 | System | BBS and sysop names, task number, logging, default charset, local snoop, plain password storage, admin socket and debug log. **Legacy v3 options** holds settings kept for v3 compatibility that Imperator does not act on. |
@@ -181,6 +192,8 @@ in effect.
 | `Path Remap <DOS-prefix> <native-prefix>` | none | Maps a v3 path prefix to a Windows or Linux path. Longest source prefixes take precedence. |
 | `Nodes <positive integer>` | `32` | Maximum simultaneous nodes. |
 | `Idle Timeout <duration>` | `15m` | Idle-session timeout. Durations accept seconds (`s`), minutes (`m`), hours (`h`), or bare seconds. |
+| `Ban Rate <positive integer>` | `10` | Connections admitted per IP address in the connection window. |
+| `Ban RateWindow <duration>` | `1m` | Sliding window for counting connections. |
 | `Ban Attempts <positive integer>` | `5` | Failed logins before a temporary ban. |
 | `Ban Window <duration>` | `15m` | Window for counting failed logins. |
 | `Ban Duration <duration>` | `1h` | Default temporary-ban length. |

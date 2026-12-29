@@ -230,12 +230,16 @@ impl std::fmt::Debug for Server {
 impl Server {
     /// A server that runs `handler` for each caller.
     #[must_use]
-    pub fn new(settings: ServerSettings, handler: Arc<dyn SessionHandler>) -> Self {
+    pub fn new(mut settings: ServerSettings, handler: Arc<dyn SessionHandler>) -> Self {
         let (shutdown, _) = watch::channel(None);
+        let gate = Arc::new(Gate::new(settings.gate.clone()));
+        if let Some(ssh) = settings.ssh.take() {
+            settings.ssh = Some(ssh.with_gate(Arc::clone(&gate)));
+        }
         Self {
             inner: Arc::new(Inner {
                 nodes: NodeManager::new(settings.nodes),
-                gate: Arc::new(Gate::new(settings.gate.clone())),
+                gate,
                 settings,
                 handler,
                 shutdown,
@@ -460,7 +464,13 @@ impl Server {
             gate: Arc::clone(&self.inner.gate),
             events: events_rx,
         };
-        self.inner.handler.run(session).await;
+        let handler = self.inner.handler.run(session);
+        tokio::select! {
+            () = handler => {}
+            () = self.inner.gate.wait_until_blocked(peer.ip()) => {
+                tracing::info!(?transport, %peer, "disconnecting banned address");
+            }
+        }
         tracing::info!(?transport, %peer, "session end");
     }
 
