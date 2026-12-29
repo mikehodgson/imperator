@@ -85,14 +85,8 @@ fn edits_ban_values_and_address_lists() -> Result<(), Box<dyn std::error::Error>
         std::time::Duration::from_secs(45)
     );
     assert_eq!(settings.v4.ban_attempts, 8);
-    assert_eq!(
-        settings.v4.ban_window,
-        std::time::Duration::from_secs(30 * 60)
-    );
-    assert_eq!(
-        settings.v4.ban_duration,
-        std::time::Duration::from_secs(2 * 60 * 60)
-    );
+    assert_eq!(settings.v4.ban_window, std::time::Duration::from_mins(30));
+    assert_eq!(settings.v4.ban_duration, std::time::Duration::from_hours(2));
     assert_eq!(settings.v4.ban_deny, ["192.0.2.0/24"]);
     assert_eq!(settings.v4.ban_allow, ["198.51.100.0/24"]);
     Ok(())
@@ -150,6 +144,43 @@ fn edits_settings_in_included_control_files() -> Result<(), Box<dyn std::error::
     assert_eq!(
         std::fs::read(&entry)?,
         b"Include security.ctl\nSystem Section\nEnd System Section\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn does_not_edit_ignored_sections_or_partially_remove_across_files()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempfile::tempdir()?;
+    let entry = directory.path().join("max.ctl");
+    let first = directory.path().join("first.ctl");
+    let second = directory.path().join("second.ctl");
+    std::fs::write(
+        &entry,
+        b"Include first.ctl\nInclude second.ctl\nSystem Section\nEnd System Section\nSection ignored\n    Ban Attempts 99\nEnd Section\n",
+    )?;
+    let deny = b"Ban Deny 203.0.113.0/24\n";
+    std::fs::write(&first, deny)?;
+    std::fs::write(&second, deny)?;
+
+    let output = run(directory.path(), &["set", "attempts", "7"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let output = run(directory.path(), &["remove", "deny", "203.0.113.0/24"]);
+    assert!(!output.status.success());
+    assert_eq!(std::fs::read(&first)?, deny);
+    assert_eq!(std::fs::read(&second)?, deny);
+
+    let (config, _) = imp_config::SystemConfig::load(&entry)?;
+    let settings = imp_config::MaxCtlSettings::parse(&config)?;
+    assert_eq!(settings.v4.ban_attempts, 7);
+    assert!(
+        std::fs::read(&entry)?
+            .windows(b"Ban Attempts 99".len())
+            .any(|line| line == b"Ban Attempts 99")
     );
     Ok(())
 }

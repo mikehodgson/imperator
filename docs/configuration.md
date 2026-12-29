@@ -78,6 +78,8 @@ entries with `impctl --system data config ban add deny 192.0.2.0/24` and
 instead of `deny` for the allow list). The command validates the resulting
 configuration, preserves unrelated file contents, and refuses to overwrite a
 control file changed concurrently. Restart `impd` to apply the changes.
+If the same list entry is defined in multiple control files, consolidate those
+entries first; the command refuses to make a split-file removal.
 
 | Menu | Settings |
 |---|---|

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
 use clap::{Subcommand, ValueEnum};
-use imp_config::{ConfigItem, Directive, MaxCtlSettings, SystemConfig};
+use imp_config::{ConfigItem, Directive, MaxCtlSettings, SectionKind, SystemConfig};
 use tempfile::NamedTempFile;
 
 #[derive(Debug, Subcommand)]
@@ -72,6 +72,26 @@ impl AddressList {
 }
 
 pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
+    let (config, original_files) = load_configuration(system)?;
+    let current_settings = MaxCtlSettings::parse(&config)
+        .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
+    let staged = stage_command(command, &config, &original_files, &current_settings)?;
+    let (candidate, _) = SystemConfig::load_with_reader(&config.entry, |file| {
+        staged
+            .get(file)
+            .cloned()
+            .or_else(|| original_files.get(file).cloned())
+            .ok_or_else(|| std::io::Error::other("configuration file was not in the original load"))
+    })
+    .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
+    MaxCtlSettings::parse(&candidate)
+        .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
+    publish(staged, &original_files)?;
+    println!("Updated ban settings; restart impd to apply.");
+    Ok(())
+}
+
+fn load_configuration(system: &Path) -> Result<(SystemConfig, BTreeMap<PathBuf, Vec<u8>>)> {
     let mut original_files: BTreeMap<PathBuf, Vec<u8>> = BTreeMap::new();
     let (config, _) = SystemConfig::load_with_reader(system, |file| {
         if let Some(contents) = original_files.get(file) {
@@ -82,22 +102,27 @@ pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
         Ok(contents)
     })
     .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
-    let current_settings = MaxCtlSettings::parse(&config)
-        .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
+    Ok((config, original_files))
+}
 
+fn stage_command(
+    command: Command,
+    config: &SystemConfig,
+    original_files: &BTreeMap<PathBuf, Vec<u8>>,
+    current_settings: &MaxCtlSettings,
+) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
     let mut staged = BTreeMap::new();
     match command {
         Command::Set { setting, value } => {
             ensure_single_token(&value)?;
             let directive = format!("Ban {} {value}", setting.keyword());
-            let target = directives(&config)
+            let target = directives(config)
                 .into_iter()
-                .filter(|directive| is_ban(directive, setting.keyword()))
-                .last();
+                .rfind(|directive| is_ban(directive, setting.keyword()));
             if let Some(target) = target {
                 stage_line(
                     &mut staged,
-                    &original_files,
+                    original_files,
                     &target.keyword.location.file,
                     target.keyword.location.line,
                     Some(directive.as_bytes()),
@@ -105,7 +130,7 @@ pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
             } else {
                 stage_append(
                     &mut staged,
-                    &original_files,
+                    original_files,
                     &config.entry,
                     directive.as_bytes(),
                 )?;
@@ -127,14 +152,14 @@ pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
             let directive = format!("Ban {} {address}", list.keyword());
             stage_append(
                 &mut staged,
-                &original_files,
+                original_files,
                 &config.entry,
                 directive.as_bytes(),
             )?;
         }
         Command::Remove { list, address } => {
             ensure_single_token(&address)?;
-            let mut found: Vec<_> = directives(&config)
+            let mut found: Vec<_> = directives(config)
                 .into_iter()
                 .filter(|directive| {
                     is_ban(directive, list.keyword())
@@ -160,10 +185,17 @@ pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
                 left.keyword.location.file == right.keyword.location.file
                     && left.keyword.location.line == right.keyword.location.line
             });
+            ensure!(
+                found
+                    .iter()
+                    .all(|directive| directive.keyword.location.file
+                        == found[0].keyword.location.file),
+                "matching entries are in multiple control files; consolidate them before removing"
+            );
             for directive in found {
                 stage_line(
                     &mut staged,
-                    &original_files,
+                    original_files,
                     &directive.keyword.location.file,
                     directive.keyword.location.line,
                     None,
@@ -171,20 +203,7 @@ pub(crate) fn run(system: &Path, command: Command) -> Result<()> {
             }
         }
     }
-
-    let (candidate, _) = SystemConfig::load_with_reader(&config.entry, |file| {
-        staged
-            .get(file)
-            .cloned()
-            .or_else(|| original_files.get(file).cloned())
-            .ok_or_else(|| std::io::Error::other("configuration file was not in the original load"))
-    })
-    .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
-    MaxCtlSettings::parse(&candidate)
-        .map_err(|error| anyhow::anyhow!("{}: {}", error.location, error.message))?;
-    publish(staged, &original_files)?;
-    println!("Updated ban settings; restart impd to apply.");
-    Ok(())
+    Ok(staged)
 }
 
 fn ensure_single_token(value: &str) -> Result<()> {
@@ -204,7 +223,10 @@ fn directives(config: &SystemConfig) -> Vec<&Directive> {
         .iter()
         .flat_map(|item| match item {
             ConfigItem::Directive(directive) => std::slice::from_ref(directive),
-            ConfigItem::Section(section) => section.directives.as_slice(),
+            ConfigItem::Section(section) if section.kind == SectionKind::System => {
+                section.directives.as_slice()
+            }
+            ConfigItem::Section(_) => &[],
         })
         .collect()
 }
@@ -330,6 +352,10 @@ fn publish(
     staged: BTreeMap<PathBuf, Vec<u8>>,
     original_files: &BTreeMap<PathBuf, Vec<u8>>,
 ) -> Result<()> {
+    ensure!(
+        staged.len() <= 1,
+        "one command cannot update multiple control files"
+    );
     let mut replacements = Vec::new();
     for (path, updated) in staged {
         let metadata = fs::symlink_metadata(&path)
