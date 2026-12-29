@@ -71,6 +71,12 @@ server-user field pre-fills the editable name; only an explicitly trusted
 RLogin listener auto-logs in that account. An SSH password or a registered
 key can authenticate a BBS account without prompting twice.
 
+In v4, rejected SSH passwords and verified public keys count toward the
+same per-IP temporary-ban threshold as BBS password failures on Telnet,
+RLogin and SSH. Successful SSH credential authentication clears previous
+failures; a credential-free guest or authentication-method probe does not.
+Operational errors during credential verification do not count as failures.
+
 Imported v3 plaintext is converted to Argon2id during import; it is never
 stored as plaintext in v4. An imported v3 MD5 digest is upgraded to Argon2id
 after a successful password check in either the BBS or SSH login. This

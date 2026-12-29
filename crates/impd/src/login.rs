@@ -126,7 +126,9 @@ impl Login {
         W: AsyncWrite + Unpin + Send,
     {
         if let Some(user) = self.transport_account(remote_user).await? {
-            gate.record_success(peer);
+            if matches!(remote_user, Some(RemoteUser::RLogin { .. })) {
+                gate.record_success(peer);
+            }
             return Ok(Some(user));
         }
         let initial = match remote_user {

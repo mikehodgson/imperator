@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use imp_config::SshGuest;
-use imp_net::ssh::{AuthFuture, Authenticator};
+use imp_net::ssh::{AuthFuture, AuthOutcome, Authenticator};
 use imp_store::{Database, ssh_keys, users};
 use tokio::sync::Semaphore;
 
@@ -41,14 +41,15 @@ impl Authenticator for SshAccounts {
         peer: SocketAddr,
         user: &'a str,
         password: &'a str,
-    ) -> AuthFuture<'a, Option<i64>> {
+    ) -> AuthFuture<'a, AuthOutcome> {
         Box::pin(async move {
             if !valid_login_input(user) || password.len() > 1024 {
-                return None;
+                return AuthOutcome::Rejected;
             }
+
             let Ok(permit) = self.checks.clone().try_acquire_owned() else {
                 tracing::warn!(%peer, "SSH password verification capacity reached");
-                return None;
+                return AuthOutcome::Unavailable;
             };
             let db = self.database.clone();
             let name = user.to_owned();
@@ -59,14 +60,16 @@ impl Authenticator for SshAccounts {
             })
             .await
             {
-                Ok(Ok(user)) => user.map(|user| user.id),
+                Ok(Ok(user)) => {
+                    user.map_or(AuthOutcome::Rejected, |user| AuthOutcome::Accepted(user.id))
+                }
                 Ok(Err(error)) => {
                     tracing::warn!(%peer, %error, "could not verify SSH password");
-                    None
+                    AuthOutcome::Unavailable
                 }
                 Err(error) => {
                     tracing::error!(%peer, %error, "SSH password verification task failed");
-                    None
+                    AuthOutcome::Unavailable
                 }
             }
         })
@@ -77,10 +80,10 @@ impl Authenticator for SshAccounts {
         peer: SocketAddr,
         user: &'a str,
         fingerprint: &'a str,
-    ) -> AuthFuture<'a, Option<i64>> {
+    ) -> AuthFuture<'a, AuthOutcome> {
         Box::pin(async move {
             if !valid_login_input(user) || self.is_guest(user) {
-                return None;
+                return AuthOutcome::Rejected;
             }
             let name = user.to_owned();
             let fingerprint = fingerprint.to_owned();
@@ -96,10 +99,10 @@ impl Authenticator for SshAccounts {
                 })
                 .await
             {
-                Ok(account) => account,
+                Ok(account) => account.map_or(AuthOutcome::Rejected, AuthOutcome::Accepted),
                 Err(error) => {
                     tracing::warn!(%peer, %error, "could not verify SSH public key");
-                    None
+                    AuthOutcome::Unavailable
                 }
             }
         })
@@ -107,5 +110,29 @@ impl Authenticator for SshAccounts {
 
     fn guest<'a>(&'a self, _peer: SocketAddr, user: &'a str) -> AuthFuture<'a, bool> {
         Box::pin(async move { self.is_guest(user) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn capacity_exhaustion_is_not_a_credential_rejection() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = Database::open(directory.path().join("max.db")).unwrap();
+        let accounts = SshAccounts::new(database, None);
+        let permits = accounts.checks.clone().acquire_many_owned(4).await.unwrap();
+        let peer = "127.0.0.1:1234".parse().unwrap();
+
+        assert_eq!(
+            accounts.password(peer, "unknown", "password").await,
+            AuthOutcome::Unavailable
+        );
+        drop(permits);
+        assert_eq!(
+            accounts.password(peer, "unknown", "password").await,
+            AuthOutcome::Rejected
+        );
     }
 }
