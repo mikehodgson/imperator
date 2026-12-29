@@ -281,14 +281,7 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
         assert!(!text.contains(secret));
     }
 
-    let max_ctl = system.join("max.ctl");
-    let contents = fs::read_to_string(&max_ctl).unwrap();
-    assert!(contents.contains("    Nodes 4\n"));
-    fs::write(
-        &max_ctl,
-        contents.replace("    Nodes 4\n", "    Nodes 4\n    Ban Attempts 10\n"),
-    )
-    .unwrap();
+    set_ban_attempts(&system, 10);
 
     let daemon = Daemon::start(&system).await.unwrap();
     assert_eq!(daemon.server().nodes().capacity(), 4);
@@ -326,6 +319,20 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     check_key_editor(&system);
     check_failed_password_display(&daemon).await;
     daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+fn set_ban_attempts(system: &Path, attempts: u32) {
+    let max_ctl = system.join("max.ctl");
+    let contents = fs::read_to_string(&max_ctl).unwrap();
+    assert!(contents.contains("    Nodes 4\n"));
+    fs::write(
+        &max_ctl,
+        contents.replace(
+            "    Nodes 4\n",
+            &format!("    Nodes 4\n    Ban Attempts {attempts}\n"),
+        ),
+    )
+    .unwrap();
 }
 
 fn check_stock_inventory(system: &Path) {
