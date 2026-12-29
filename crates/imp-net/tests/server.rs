@@ -135,6 +135,28 @@ async fn connection_rate_is_shared_across_listeners() {
 }
 
 #[tokio::test]
+async fn banning_an_address_disconnects_its_active_session() {
+    let (server, address) = start(ServerSettings::default()).await;
+    let mut client = TcpStream::connect(address).await.unwrap();
+    assert!(read_until(&mut client, "node 1").await.contains("node 1"));
+
+    server.gate().ban(
+        address.ip(),
+        Duration::from_secs(60),
+        tokio::time::Instant::now(),
+    );
+
+    let mut buf = [0; 1];
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), client.read(&mut buf))
+            .await
+            .unwrap()
+            .unwrap_or(0),
+        0
+    );
+}
+
+#[tokio::test]
 async fn proxy_address_drives_admission_and_reaches_the_session() {
     let settings = ServerSettings {
         proxy_allow: vec!["127.0.0.1".parse().unwrap()],

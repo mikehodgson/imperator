@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use imp_net::ssh::{self, AllowGuests, AuthFuture, Authenticator, SshServer};
-use imp_net::{Connection, RemoteUser, SshMethod, Transport};
+use imp_net::{Connection, RemoteUser, Server, ServerSettings, Session, SshMethod, Transport};
 use russh::keys::{Algorithm, HashAlg, PrivateKey, PrivateKeyWithHashAlg};
 use russh::{ChannelMsg, client};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -168,6 +168,36 @@ async fn guest_shell_with_pty() {
             Some(_) => {}
         }
     }
+}
+
+#[tokio::test]
+async fn address_banned_after_connect_cannot_authenticate_as_ssh_guest() {
+    let server = Server::new(
+        ServerSettings {
+            ssh: Some(SshServer::new(host_key(), Arc::new(AllowGuests))),
+            ..ServerSettings::default()
+        },
+        Arc::new(|_session: Session| async {}),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    server.serve(Transport::Ssh, listener).unwrap();
+
+    let mut client = client::connect(Arc::new(client::Config::default()), address, Client)
+        .await
+        .unwrap();
+    server.gate().ban(
+        address.ip(),
+        Duration::from_secs(60),
+        tokio::time::Instant::now(),
+    );
+    assert!(
+        !client
+            .authenticate_none("guest")
+            .await
+            .unwrap()
+            .success()
+    );
 }
 
 #[tokio::test]

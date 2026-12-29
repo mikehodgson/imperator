@@ -29,6 +29,7 @@ use tokio::time::Instant;
 use crate::connection::{
     Connection, ConnectionInfo, Link, RemoteUser, SshFileRequest, SshMethod, Transport, control,
 };
+use crate::gate::Gate;
 
 /// Longest terminal type kept.
 const MAX_TERM_TYPE: usize = 40;
@@ -59,6 +60,11 @@ pub trait Authenticator: Send + Sync + 'static {
     ) -> AuthFuture<'a, Option<i64>> {
         let _ = (peer, user, password);
         Box::pin(async { None })
+    }
+
+    pub(crate) fn with_gate(mut self, gate: Arc<Gate>) -> Self {
+        self.gate = Some(gate);
+        self
     }
 
     /// The account `user` proved with the key whose SHA-256 fingerprint is
@@ -95,6 +101,7 @@ impl Authenticator for AllowGuests {
 pub struct SshServer {
     config: Arc<russh::server::Config>,
     authenticator: Arc<dyn Authenticator>,
+    gate: Option<Arc<Gate>>,
     setup_timeout: Duration,
     file_transfers: bool,
 }
@@ -141,6 +148,7 @@ impl SshServer {
         Self {
             config: Arc::new(config),
             authenticator,
+            gate: None,
             setup_timeout: Duration::from_secs(60),
             file_transfers: false,
         }
@@ -173,6 +181,7 @@ impl SshServer {
         let handler = SshHandler {
             peer,
             authenticator: Arc::clone(&self.authenticator),
+            gate: self.gate.clone(),
             user: None,
             channel: None,
             term_type: None,
@@ -225,6 +234,7 @@ async fn disconnect(handle: &Handle) {
 struct SshHandler {
     peer: SocketAddr,
     authenticator: Arc<dyn Authenticator>,
+    gate: Option<Arc<Gate>>,
     user: Option<RemoteUser>,
     channel: Option<Channel<Msg>>,
     term_type: Option<String>,
@@ -238,6 +248,12 @@ struct SshHandler {
 }
 
 impl SshHandler {
+    fn peer_allowed(&self) -> bool {
+        self.gate.as_ref().is_none_or(|gate| {
+            !gate.is_blocked(self.peer.ip(), Instant::now())
+        })
+    }
+
     fn file_access(&self) -> bool {
         self.file_transfers
             && matches!(
@@ -333,13 +349,16 @@ impl russh::server::Handler for SshHandler {
     type Error = russh::Error;
 
     async fn auth_none(&mut self, user: &str) -> Result<Auth, Self::Error> {
-        if self.authenticator.guest(self.peer, user).await {
+        if self.peer_allowed() && self.authenticator.guest(self.peer, user).await {
             return Ok(self.accept(user, SshMethod::Guest));
         }
         Ok(Auth::reject())
     }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+        if !self.peer_allowed() {
+            return Ok(Auth::reject());
+        }
         if self.authenticator.guest(self.peer, user).await {
             return Ok(self.accept(user, SshMethod::Guest));
         }
@@ -355,6 +374,9 @@ impl russh::server::Handler for SshHandler {
         user: &str,
         key: VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
+        if !self.peer_allowed() {
+            return Ok(Auth::reject());
+        }
         let fingerprint = key.public_key.fingerprint(HashAlg::Sha256).to_string();
         if let Some(account) = self
             .authenticator

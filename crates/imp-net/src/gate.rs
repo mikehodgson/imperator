@@ -12,6 +12,7 @@ use std::str::FromStr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use tokio::sync::broadcast;
 use tokio::time::Instant;
 
 /// An address or network in CIDR form, such as `192.0.2.0/24`,
@@ -191,15 +192,18 @@ impl Peer {
 pub struct Gate {
     settings: GateSettings,
     peers: Mutex<HashMap<IpAddr, Peer>>,
+    bans: broadcast::Sender<IpAddr>,
 }
 
 impl Gate {
     /// A gate with `settings`.
     #[must_use]
     pub fn new(settings: GateSettings) -> Self {
+        let (bans, _) = broadcast::channel(128);
         Self {
             settings,
             peers: Mutex::new(HashMap::new()),
+            bans,
         }
     }
 
@@ -250,8 +254,43 @@ impl Gate {
         peer.failures.clear();
         let until = now + self.settings.ban_duration;
         peer.banned_until = Some(until);
+        let _ = self.bans.send(canonical(address));
         tracing::warn!(%address, "temporarily banned after failed logins");
         Some(until)
+    }
+
+    /// Whether an address is currently excluded by the deny/allow lists or
+    /// a temporary ban, without consuming a connection-rate slot.
+    #[must_use]
+    pub fn is_blocked(&self, address: IpAddr, now: Instant) -> bool {
+        let address = canonical(address);
+        if self.settings.deny.iter().any(|net| net.contains(address))
+            || (!self.settings.allow.is_empty()
+                && !self.settings.allow.iter().any(|net| net.contains(address)))
+        {
+            return true;
+        }
+        self.lock()
+            .get_mut(&address)
+            .is_some_and(|peer| {
+                peer.prune(now, &self.settings);
+                peer.banned_until.is_some()
+            })
+    }
+
+    pub(crate) async fn wait_until_blocked(&self, address: IpAddr) {
+        let address = canonical(address);
+        let mut bans = self.bans.subscribe();
+        loop {
+            if self.is_blocked(address, Instant::now()) {
+                return;
+            }
+            match bans.recv().await {
+                Ok(banned) if banned == address => return,
+                Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => return,
+            }
+        }
     }
 
     /// Records a successful login from `address`, which forgives its
@@ -264,10 +303,12 @@ impl Gate {
 
     /// Bans `address` for `duration`.
     pub fn ban(&self, address: IpAddr, duration: Duration, now: Instant) {
+        let address = canonical(address);
         self.lock()
-            .entry(canonical(address))
+            .entry(address)
             .or_default()
             .banned_until = Some(now + duration);
+        let _ = self.bans.send(address);
     }
 
     /// Lifts any ban on `address`.
