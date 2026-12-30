@@ -32,7 +32,10 @@ Keep Maximus and all other writers stopped until the cut-over or rollback is com
 
 DOS paths in the control files (`C:\Max\Msg\Muffin`) are resolved through `Path System`
 and `Path Remap`; see [configuration](configuration.md). Lookups are case-insensitive
-on Linux. Remaps do not by themselves authorize paths outside configured roots.
+on Linux. The importer can read existing paths outside the system tree, but the
+server's confined resolver may reject them: remaps do not by themselves authorize
+paths outside configured roots. Verify external paths in the running server as well
+as in the import report.
 
 ## 2. Choose an upgrade path
 
@@ -80,9 +83,10 @@ imp-import C:\Max --report import-report.json
 ```
 
 The check reads the control files without writing data. Fix errors and review warnings
-and ignored features. The dry run imports into a temporary database and discards it;
-review its report before the real import. The JSON report may contain sensitive
-information: keep it in a protected location outside any public file area.
+and ignored features. It parses area definitions but does not check every area's files
+on disk. The dry run imports into a temporary database and discards it; review its
+area counts, warnings and skips before the real import. The JSON report may contain
+sensitive information: keep it in a protected location outside any public file area.
 
 | Option | Meaning |
 |---|---|
@@ -236,9 +240,16 @@ data at once. Test with controlled mail before enabling schedules or external pe
 
 Stop Imperator and its mail jobs. Preserve the Imperator database and changed data
 before restoring the Maximus backup, including the original control files and external
-data; the guided upgrade also saved `max.ctl.v3.bak`. Maximus will not see users,
-messages, file catalogue changes or other work made only in Imperator. Reconcile or
-preserve that work separately before resuming Maximus.
+data. Imperator may also have changed shared control files, uploaded files, message
+text files or mail spools; restoring the backup can overwrite those changes. Reconcile
+or preserve them separately before restoring. For the guided path, restore the original
+`max.ctl` from `max.ctl.v3.bak` after saving any later edits you need.
+
+Maximus will not see users, messages, file catalogue changes or other work made only
+in Imperator. Reconcile or preserve that work separately before resuming Maximus. A
+new guided upgrade refuses existing `max.ctl.v3.bak`, `Imperator.db` or its SQLite
+sidecars; after stopping all database clients, preserve and move these aside before
+trying again.
 
 To re-import a refreshed Maximus copy, stop all writers and back up the existing
 Imperator database first. `imp-import <system> --force` **replaces** it; it does not
