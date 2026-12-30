@@ -185,7 +185,7 @@ Replace `/opt/max` with the actual board directory and add remaps for other move
 paths. An enabled SSH listener requires `SSH HostKey`; Imperator generates a missing
 key at that path. Protect existing keys and restrict listeners and firewall access
 before exposing the system. For listener defaults, guest login, remap confinement,
-and other options, see [configuration](configuration.md#v4-additions-to-maxctl)
+and other `max.ctl` options, see [configuration](configuration.md#v4-additions-to-maxctl)
 and [network security](network.md).
 
 ### Displays and menus
