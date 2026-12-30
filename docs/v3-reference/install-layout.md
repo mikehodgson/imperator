@@ -9,7 +9,8 @@ v3 pointers: `install/install.c` (directories the installer creates), `ctl/max.c
 The installer asks for one base directory, `C:\Max\` by default, and puts the subdirectories below inside it. The base directory holds:
 
 For moving an existing Maximus system and preserving these paths, see the
-[migration guide](../migration-guide.md).
+[migration guide](../migration-guide.md). For a new Imperator board, see the
+[fresh installation guide](../installation-guide.md).
 
 - The control files: `max.ctl` and the files it `Include`s (`access.ctl`, `colors.ctl`, `reader.ctl`, `language.ctl`, `msgarea.ctl`, `filearea.ctl`, `menus.ctl`, `protocol.ctl`), plus `compress.cfg`, `mexbank.ctl`, `events*.bbs`, `baduser.bbs`, `names.max`, and `tunes.bbs`.
 - The files SILT compiles from them: `max.prm` (named after the control file), `colours.dat`, `access.dat`, `marea.dat`/`.idx`, and `farea.dat`/`.idx`. The `MessageData` and `FileData` keywords name the area files, without an extension.

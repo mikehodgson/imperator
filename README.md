@@ -12,6 +12,8 @@ A **fresh installation** is the default. `impctl init` creates a runnable
 system with original menus, MECCA screens and help, RIP art, English language
 source, MEX source and compiled scripts, and starter areas in the familiar
 v3 layout. These defaults are bundled in `impctl` and require no v3 files.
+Follow the [fresh installation guide](docs/installation-guide.md) for a
+package or archive walkthrough.
 
 **Upgrading from Maximus v3** is an option. A sysop points Imperator at an existing Maximus v3 system
 directory, keeps their `.CTL` configuration, display files, menus, language
@@ -114,6 +116,7 @@ for service and migration details.
 | [docs/compatibility.md](docs/compatibility.md) | Every Maximus v3 artefact and how Imperator treats it |
 | [docs/terminal.md](docs/terminal.md) | The terminal layer: video modes, colour, paging, capabilities, RIP, and extensions |
 | [docs/network.md](docs/network.md) | Network transports: Telnet, RLogin, SSH, nodes, bans, and `impd` |
+| [docs/installation-guide.md](docs/installation-guide.md) | Fresh installation, first sign-in, and customization |
 | [docs/dosbox-doors.md](docs/dosbox-doors.md) | Install and troubleshoot DOSBox-X doors using virtual COM or FOSSIL |
 | [docs/admin-protocol.md](docs/admin-protocol.md) | Local admin endpoint, protocol framing, permissions, and `impctl` commands |
 | [docs/migration-guide.md](docs/migration-guide.md) | Optional: guided upgrade with `impctl init --upgrade` or manual import with `imp-import` |
