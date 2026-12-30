@@ -456,7 +456,7 @@ static SERVERS: Menu = Menu {
                 "RLogin AutoLogin",
                 Kind::Switch,
                 "off",
-                "Trusts the RLogin user field. Enable only behind a trusted gateway.",
+                "Deprecated and ignored; RLogin usernames are unauthenticated and always require a password.",
             ),
         ),
         (

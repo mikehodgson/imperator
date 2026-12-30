@@ -18,7 +18,6 @@ System Section
     % SSH HostKey Misc\ssh_host_ed25519_key
     % SSH Guest new
     % SSH AutoLogin on
-    % RLogin AutoLogin off
     % Proxy Allow 192.0.2.10
 
     % Optional binkp listener and peer (requires squish.cfg).

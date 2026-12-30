@@ -187,7 +187,7 @@ in effect.
 | `SSH ECDSAHostKey <path>` | unset | Additional ECDSA P-256 host key for clients such as SyncTERM 1.9. A missing file is generated with the same permissions as the primary host key. This does not replace `SSH HostKey`. |
 | `SSH Guest <name>` | unset | Reserves one SSH username, such as `new`, for guest access with no password or any password. It always opens the normal BBS sign-in; it never grants access to a BBS account with that name. `impctl init` sets `SSH Guest new` when SSH is enabled. |
 | `SSH AutoLogin [on\|off]` | on | Allows a successfully authenticated SSH account to bypass the BBS login prompt. A bare directive means on. |
-| `RLogin AutoLogin [on\|off]` | off | Trusts the unauthenticated RLogin server-user field to sign in as an existing account. Enable only on a listener reachable through a trusted gateway. Otherwise the field is editable at the name prompt. |
+| `RLogin AutoLogin [on\|off]` | off | Deprecated compatibility keyword; it never authenticates a caller. The unauthenticated server-user field only prefills the name prompt, and a password is always required. Setting this to `on` is ignored with a startup warning. |
 | `Path Database <path>` | `Imperator.db` | SQLite database path. |
 | `Path Remap <DOS-prefix> <native-prefix>` | none | Maps a v3 path prefix to a Windows or Linux path. Longest source prefixes take precedence. |
 | `Nodes <positive integer>` | `32` | Maximum simultaneous nodes. |

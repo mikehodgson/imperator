@@ -1264,7 +1264,7 @@ async fn ssh_account_logs_in_with_a_legacy_password_or_registered_key() {
 }
 
 #[tokio::test]
-async fn rlogin_prefills_an_editable_name_unless_auto_login_is_enabled() {
+async fn rlogin_name_never_bypasses_password_authentication() {
     for auto in [false, true] {
         let system = system();
         if auto {
@@ -1286,20 +1286,19 @@ async fn rlogin_prefills_an_editable_name_unless_auto_login_is_enabled() {
             .write_all(b"\0client\0Enigma\0ansi/38400\0")
             .await
             .unwrap();
+        read_until(&mut client, "Name: Enigma").await;
         if auto {
-            let output = read_until(&mut client, "Signed in.").await;
-            assert!(!output.contains("Name: ") && !output.contains("Password: "));
+            client.write_all(b"\r").await.unwrap();
         } else {
-            read_until(&mut client, "Name: Enigma").await;
             // Replace the supplied alias instead of treating it as proof of identity.
             client
                 .write_all(b"\x08\x08\x08\x08\x08\x08Ada Lovelace\r")
                 .await
                 .unwrap();
-            read_until(&mut client, "Password: ").await;
-            client.write_all(b"analytical-engine\r").await.unwrap();
-            read_until(&mut client, "Signed in.").await;
         }
+        read_until(&mut client, "Password: ").await;
+        client.write_all(b"analytical-engine\r").await.unwrap();
+        read_until(&mut client, "Signed in.").await;
         daemon.shutdown("Done", Duration::from_secs(2)).await;
     }
 }

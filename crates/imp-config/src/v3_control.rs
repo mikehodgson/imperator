@@ -226,7 +226,7 @@ pub struct V4Settings {
     pub ssh_guest: Option<SshGuest>,
     /// Whether authenticated SSH credentials may log in directly.
     pub ssh_auto_login: bool,
-    /// Whether the RLogin user field may log in directly.
+    /// Deprecated RLogin setting; retained for parsing but never authenticates a caller.
     pub rlogin_auto_login: bool,
     /// SQLite path, defaulting to `Imperator.db`.
     pub database_path: String,

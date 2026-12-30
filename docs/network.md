@@ -57,10 +57,10 @@ session normally starts with a known window size.
 
 - The terminal type is the part before `/`, for example `ansi` from
   `ansi/38400`.
-- The user names reach the session as `RemoteUser::RLogin`. They are only
-  used to log the caller in automatically when `RLogin AutoLogin Yes` is set
-  (default `No`). Otherwise the name only pre-fills the login prompt. RLogin
-  carries no password, so enable auto-login only behind a trusted gateway.
+- The user names reach the session as `RemoteUser::RLogin`; they are untrusted
+  client input and only prefill the login prompt. RLogin carries no password,
+  so the caller must always authenticate interactively. The deprecated
+  `RLogin AutoLogin` setting is ignored.
 - Window-size messages (`FF FF 's' 's'` followed by rows, columns, and
   pixel sizes as big-endian 16-bit numbers) are removed from the input and
   reported as window changes. In binary mode (file transfers) input passes
