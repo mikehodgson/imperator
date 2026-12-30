@@ -177,7 +177,8 @@ fn legacy_md5_login_upgrades_to_argon2id() -> TestResult {
     let stored = db.read(|c| users::get(c, id))?.ok_or("missing")?;
     assert_eq!(stored.password, user.password);
     assert_eq!(stored.password_changed_at, Some(now()));
-    assert!(users::authenticate(&db, "Hans", "grüße")?.is_some());
+    assert!(users::authenticate(&db, "Hans", "GRüße")?.is_some());
+    assert!(users::authenticate(&db, "Hans", "grüße")?.is_none());
     assert!(users::authenticate(&db, "Hans", "grusse")?.is_none());
     Ok(())
 }
@@ -186,7 +187,9 @@ fn legacy_md5_login_upgrades_to_argon2id() -> TestResult {
 fn password_hash_forms() -> TestResult {
     let hash = PasswordHash::hash("Secret")?;
     assert!(hash.to_stored().starts_with("$argon2id$"));
-    assert_eq!(hash.verify("SECRET")?, Verification::Match);
+    assert_eq!(hash.verify("Secret")?, Verification::Match);
+    assert_eq!(hash.verify("SECRET")?, Verification::Mismatch);
+    assert_eq!(hash.verify("secret")?, Verification::Mismatch);
     assert_eq!(hash.verify("other")?, Verification::Mismatch);
     assert_eq!(PasswordHash::from_stored(&hash.to_stored())?, hash);
 
@@ -194,15 +197,25 @@ fn password_hash_forms() -> TestResult {
     assert!(legacy.is_legacy());
     assert_eq!(legacy.to_stored(), "md5:5ebe2294ecd0e0f08eab7690d2a6ee69");
     assert_eq!(PasswordHash::from_stored(&legacy.to_stored())?, legacy);
-    assert!(matches!(
-        legacy.verify("Secret")?,
-        Verification::Upgraded(_)
-    ));
+    let Verification::Upgraded(upgraded) = legacy.verify("Secret")? else {
+        return Err("legacy password not upgraded".into());
+    };
+    assert_eq!(upgraded.verify("Secret")?, Verification::Match);
+    assert_eq!(upgraded.verify("secret")?, Verification::Mismatch);
     // A character with no CP437 form cannot match a v3 digest.
     assert_eq!(legacy.verify("secret\u{1F600}")?, Verification::Mismatch);
 
     assert!(PasswordHash::from_stored("plain").is_err());
     assert!(PasswordHash::from_stored("md5:zz").is_err());
     assert!(!format!("{legacy:?}").contains("5ebe"));
+    Ok(())
+}
+
+#[test]
+fn previously_lowercased_argon2id_requires_lowercase_password() -> TestResult {
+    // Older v4 releases hashed the ASCII-lowercased input, without a format marker.
+    let old = PasswordHash::from_stored(&PasswordHash::hash("secret")?.to_stored())?;
+    assert_eq!(old.verify("secret")?, Verification::Match);
+    assert_eq!(old.verify("Secret")?, Verification::Mismatch);
     Ok(())
 }

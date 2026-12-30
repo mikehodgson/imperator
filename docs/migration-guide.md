@@ -132,8 +132,14 @@ Things to look for:
 - **Users.** Deleted v3 users are imported as deleted, so their names stay reserved. Names
   and aliases must be unique in v4: a user whose name is already taken is imported as
   `Name (v3 #n)`, and an alias that clashes with another user's name or alias is dropped.
-  Both are reported, and you can rename them in v4. Passwords carry over. v3 MD5 and
-  plaintext passwords are upgraded to a modern hash at each user's next login.
+  Both are reported, and you can rename them in v4. Imported plaintext passwords are
+  hashed immediately and must be entered with the case stored in v3. Imported MD5
+  passwords accept ASCII case variations until the first successful login, after which
+  the password is case-sensitive and must match the case entered on that login.
+  Accounts created or upgraded by earlier v4 versions must enter their password with
+  ASCII letters lowercased and then change it. If that is not possible, stop the service
+  and reset the password with `impctl --system <board> set-password <user>`; the command
+  prompts without echoing. Earlier hashes have no marker that permits automatic migration.
 - **Message areas.** Each area shows `imported/source` messages. Messages keep their Squish
   UMSGIDs (or `*.MSG` numbers) as ids, so reply chains, last-read pointers, and the echomail
   high-water mark carry over. Out-of-order ids are renumbered and reported. An area

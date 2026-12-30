@@ -67,7 +67,7 @@ settings reference.
 | `*.mnu` (compiled menus) | | IGNORED; v4 reads `menus.ctl` directly. | M1-E04-S02 | IGNORED |
 | `marea.dat/idx`, `farea.dat/idx` | | IGNORED; v4 reads `msgarea.ctl` and `filearea.ctl` directly. | M1-E03-S01..S02 | IGNORED |
 | `ACCESS.DAT` | | IGNORED (rebuilt from `access.ctl`) | M1-E04-S01 | TODO |
-| `USER.BBS` + `USER.IDX` | `File Password` | Every named record becomes a `users` row (deleted users are kept soft-deleted; a duplicate name gets the v3 record number appended and a clashing alias is dropped, both reported). The index is only checked; legacy password hashes are upgraded at next login. See the [migration guide](migration-guide.md). | M2-E02-S01, M2-E03-S02 | IMPORTED |
+| `USER.BBS` + `USER.IDX` | `File Password` | Every named record becomes a `users` row (deleted users are kept soft-deleted; a duplicate name gets the v3 record number appended and a clashing alias is dropped, both reported). The index is only checked; legacy MD5 hashes are upgraded at next login, and imported plaintext passwords become case-sensitive immediately. See the [migration guide](migration-guide.md). | M2-E02-S01, M2-E03-S02 | IMPORTED |
 | `LASTREAD.BBS` / Squish `.SQL` / SDM lastread | | Mapped through each user's last-read slot into `last_read` (uids, so pointers survive renumbering). | M2-E03-S03 | IMPORTED |
 | Squish bases `.SQD/.SQI/.SQL` | area paths | Messages keep their UMSGIDs as uids, with reply links, the high-water mark, and kludges/SEEN-BY/PATH; out-of-order ids are renumbered and reported. | M2-E02-S02, M2-E03-S03 | IMPORTED |
 | `*.MSG` (SDM) areas | area paths | The file number becomes the uid; reply links, the `1.MSG` high-water marker, and INTL/FMPT/TOPT addressing are kept. | M2-E02-S03, M2-E03-S03 | IMPORTED |

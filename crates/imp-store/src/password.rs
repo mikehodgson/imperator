@@ -1,8 +1,7 @@
 //! Password hashes: argon2id for v4, plus the unsalted MD5 digests that v3 could store.
 //!
-//! v3 compares passwords case-insensitively and lower-cases them before MD5 hashing, so v4
-//! folds ASCII letters to lower case before hashing or verifying. Imported users therefore
-//! keep logging in with whatever case they typed under v3.
+//! Argon2id passwords are case-sensitive. For v3 MD5 verification only, ASCII letters are
+//! folded to lower case; a successful login upgrades the exact supplied password to Argon2id.
 //!
 //! Stored forms (the `users.password` column):
 //!
@@ -63,7 +62,7 @@ impl PasswordHash {
     /// Returns [`Error::Password`] if hashing fails (for example, no OS randomness).
     pub fn hash(password: &str) -> Result<Self> {
         let hash: phc::PasswordHash = Argon2::default()
-            .hash_password(normalize(password).as_bytes())
+            .hash_password(password.as_bytes())
             .map_err(|e| Error::Password(e.to_string()))?;
         Ok(Self::Argon2id(hash.to_string()))
     }
@@ -87,7 +86,6 @@ impl PasswordHash {
     /// Returns [`Error::Password`] if a stored argon2id string is malformed, or if producing
     /// the upgraded hash fails.
     pub fn verify(&self, password: &str) -> Result<Verification> {
-        let password = normalize(password);
         match self {
             Self::Argon2id(phc_string) => {
                 let parsed = phc::PasswordHash::new(phc_string)
@@ -105,12 +103,14 @@ impl PasswordHash {
             }
             Self::LegacyMd5(stored) => {
                 // v3 hashed the CP437 bytes the user typed.
-                let Ok(bytes) = Charset::Cp437.encode(&password, ControlMode::Text) else {
+                let Ok(bytes) =
+                    Charset::Cp437.encode(&password.to_ascii_lowercase(), ControlMode::Text)
+                else {
                     return Ok(Verification::Mismatch);
                 };
                 let digest: [u8; 16] = Md5::digest(&bytes).into();
                 if constant_time_eq(&digest, stored) {
-                    Ok(Verification::Upgraded(Self::hash(&password)?))
+                    Ok(Verification::Upgraded(Self::hash(password)?))
                 } else {
                     Ok(Verification::Mismatch)
                 }
@@ -161,11 +161,6 @@ impl fmt::Debug for PasswordHash {
             Self::LegacyMd5(_) => "PasswordHash::LegacyMd5(<redacted>)",
         })
     }
-}
-
-/// v3 passwords are case-insensitive: fold ASCII letters before hashing.
-fn normalize(password: &str) -> String {
-    password.to_ascii_lowercase()
 }
 
 fn constant_time_eq(a: &[u8; 16], b: &[u8; 16]) -> bool {

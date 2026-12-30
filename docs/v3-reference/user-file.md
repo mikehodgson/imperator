@@ -203,4 +203,7 @@ v4 stores users in the SQLite `users` table (`crates/imp-store/migrations/0002_u
 
 Timestamps are stored as ISO 8601 local date-times (`2024-06-19T15:22:45`), the same local-time meaning as v3 stamps.
 
-v4 keeps v3's case-insensitive passwords: ASCII letters are folded to lower case before hashing, both for argon2id and for checking legacy MD5 digests (which hash the CP437 bytes).
+v4 checks legacy MD5 digests using ASCII-lowercased CP437 bytes. On a
+successful login, it replaces the digest with a case-sensitive Argon2id hash
+of the password as entered. Imported plaintext passwords are hashed with
+their stored case during import.
