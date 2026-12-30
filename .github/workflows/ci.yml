@@ -134,7 +134,10 @@ jobs:
         with:
           command: check
       - name: Check fuzz dependency policy
-        run: cargo deny --manifest-path fuzz/Cargo.toml --config deny.toml --locked check
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: ./fuzz/Cargo.toml
+          arguments: --all-features --locked
 
   fuzz:
     name: fuzz ${{ matrix.target }} (10 minutes)
