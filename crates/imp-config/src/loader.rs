@@ -450,7 +450,7 @@ fn known_words(section: Option<SectionKind>) -> &'static str {
         Access, Colors, Equipment, Extension, FileArea, Language, Matrix, Menu, MsgArea, Protocol,
         Reader, Session, System,
     };
-    let words = match section {
+    match section {
         None => {
             "app application areafix door max20area messagedata filedata msgdivisionbegin msgdivisionend filedivisionbegin filedivisionend"
         }
@@ -496,8 +496,7 @@ fn known_words(section: Option<SectionKind>) -> &'static str {
             "app application controlfile descriptword downloadcmd downloadkeyword downloadstring filenameword logfile type uploadcmd uploadkeyword uploadstring"
         }
         Some(Extension) => "",
-    };
-    words
+    }
 }
 
 fn in_words(words: &str, keyword: &str) -> bool {
