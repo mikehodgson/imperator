@@ -1,105 +1,111 @@
 # Migrating from Maximus 3.02 to Imperator
 
-> **Status: draft.** The guided upgrade and importer are available. The full cut-over
-> checklist for the finished server is planned for M12-E03-S01.
-
 Upgrading is optional. A new BBS starts with a fresh Imperator installation (`impctl init`,
-or the installer). The product branding and v4 tool names have changed; the Maximus 3.02
-system directory, data, and compatibility filenames remain usable and are not renamed.
+or the installer). Imperator is a separate product, not a new version of Maximus. The
+Maximus 3.02 system directory, data, and compatibility filenames remain usable.
 
-Imperator runs from your existing v3 system directory. It reads your `.CTL` control files,
-menus, language files, and display files where they are, in their v3 formats. Your binary
-data (users, message bases, file listings, and caller statistics) is imported once into a
-single SQLite database. The importer only **reads** v3 files; it never changes them.
+Imperator runs from your existing Maximus system directory. It reads your `.CTL` control
+files, menus, language files, and display files where they are, in their Maximus formats.
+Your binary data (users, message bases, file listings, and caller statistics) is imported
+once into a single SQLite database. The importer only **reads** Maximus files; it never
+changes them.
 
 What is read live and what is imported is listed artifact by artifact in the
-[compatibility matrix](compatibility.md).
+[compatibility matrix](compatibility.md). Review its unsupported and not-yet-imported
+items before cut-over, particularly legacy local file attachments.
 
-## 1. Stop v3 and back up
+The examples use `C:\Max` as the system directory. Substitute the actual directory in
+every command; on Linux, use its native path (for example `/opt/max`). Run the tools on
+the machine hosting the copy, with permission to read the board and write its database.
+Keep Maximus and all other writers stopped until the cut-over or rollback is complete.
 
-1. Stop every v3 node, plus any tosser, scanner, or other utility that writes to the message
-   bases or file areas. Squish locks its bases while it writes, and a base being written
-   during the import may be read half-updated.
+## 1. Stop Maximus and back up
+
+1. Stop every Maximus node, plus any tosser, scanner, mailer, or other utility that
+   writes to the message bases or file areas. Squish locks its bases while it writes,
+   and a base being written during the import may be read half-updated.
 2. Back up the whole system directory, including message-base and file-area directories
-   that live outside it. The importer does not modify them, but a backup also lets you go
-   back to v3 later.
+   that live outside it, door data, mail configuration and spools. Secure the backup:
+   it can contain passwords and personal data. Verify that it can be restored.
+3. If moving machines, copy the complete system and external data to the new host.
+   Keep the original backup separate and work on the copy.
 
-If v4 runs on a different machine or on Linux, copy the system across first. DOS paths in
-the control files (`C:\Max\Msg\Muffin`) are resolved through `Path System` and `Path Remap`
-exactly as the server resolves them; see [configuration](configuration.md). File names are
-matched case-insensitively, so an upper-case DOS tree works on Linux unchanged.
+DOS paths in the control files (`C:\Max\Msg\Muffin`) are resolved through `Path System`
+and `Path Remap`; see [configuration](configuration.md). Lookups are case-insensitive
+on Linux. The importer can read existing paths outside the system tree, but the
+server's confined resolver may reject them: remaps do not by themselves authorize
+paths outside configured roots. Verify external paths in the running server as well
+as in the import report.
 
-## 2. Check the configuration
+## 2. Choose an upgrade path
 
-```text
-impctl config check C:\Max
-```
-
-This loads `max.ctl` and everything it includes without changing anything. Fix any errors
-before importing. The importer uses the same control files to find areas, so an area that
-`config check` cannot resolve cannot be imported either.
+Use the guided upgrade unless you need a custom database location or want to manage
+the configuration and import separately. Both paths need `max.ctl` and its included
+source files; `max.prm` alone is not enough. Restore the sources from backup if needed.
+Without explicit `--upgrade`, setup refuses to modify a directory containing `max.ctl`
+or `max.prm`.
 
 ## Guided upgrade with `impctl init`
 
 ```text
 impctl init --upgrade C:\Max --dry-run
 impctl init --upgrade C:\Max
-impd --system C:\Max
 ```
-
-Without explicit `--upgrade`, setup refuses to modify a directory containing `max.ctl`
-or `max.prm`. A compiled `max.prm` alone is not enough: restore the original `max.ctl`
-and its includes first. Keep v3 and other editors stopped throughout the upgrade.
 
 The preview validates the proposed control file and runs the import into a temporary
 database outside the system directory. It prints the proposed settings and the import
-report without modifying the v3 tree. A real upgrade saves a byte-for-byte
-`max.ctl.v3.bak`, adds the v4 settings at the end of `max.ctl`, and publishes the
-verified `Imperator.db`. All other v3 files remain unchanged. Setup refuses to overwrite
+report without modifying the Maximus tree. Resolve errors and review warnings and skipped
+items before proceeding. A real upgrade saves a byte-for-byte `max.ctl.v3.bak`, adds
+Imperator settings at the end of `max.ctl`, and publishes the verified `Imperator.db`.
+All other Maximus files remain unchanged. Setup refuses to overwrite
 an existing backup or database; use the manual workflow below if you already have
 a custom `Path Database`.
 
-The default listener addresses are loopback-only. Pass `--telnet`, `--rlogin`, and
-`--ssh` with an `IP:port` or `off` to change them; use the same flags in the preview
-and in the real upgrade. Setup maps an unmapped DOS `Path System` to the current
-system directory. Repeat `--path-remap <DOS-prefix> <native-path>` for other legacy
-directories. After upgrading, review the report below before starting `impd`.
-To return to v3, stop `impd` and restore the original control file from its backup.
+The guided defaults enable Telnet, RLogin, and SSH on loopback only; SSH also enables
+the `new` guest name. Pass `--telnet`, `--rlogin`, and `--ssh` with an `IP:port` or
+`off` to change them; use the same flags in the preview and in the real upgrade. At
+least one listener must remain enabled. Setup maps an unmapped DOS `Path System` to
+the current system directory. Repeat `--path-remap <DOS-prefix> <native-path>` for
+other legacy directories, quoting arguments in your shell as needed. Review the report
+again after the real upgrade, then continue with [configuration](#3-configure-imperator).
 
-The following steps describe the alternative manual import and the report shared
-by both workflows.
+## Manual upgrade with `imp-import`
 
-## 3. Dry run
+First add or adjust the Imperator settings and path remaps described in
+[step 3](#3-configure-imperator). Unlike the guided path, manual import does not add
+them for you. In particular, add remaps for moved message and file areas **before**
+checking or importing, and set `Path Database` to the intended destination. Then run:
 
 ```text
+impctl config check C:\Max
 imp-import C:\Max --dry-run
-```
-
-A dry run performs the whole import into a temporary database, prints the report, and then
-deletes the database. Nothing is written next to your system. Read the report (see below)
-and fix anything you do not expect. You can re-run the dry run as often as you like.
-
-## 4. Import
-
-```text
 imp-import C:\Max --report import-report.json
 ```
 
+The check reads the control files without writing data. Fix errors and review warnings
+and ignored features. It parses area definitions but does not check every area's files
+on disk. The dry run imports into a temporary database and discards it; review its
+area counts, warnings and skips before the real import. The JSON report may contain
+sensitive information: keep it in a protected location outside any public file area.
+
 | Option | Meaning |
 |---|---|
-| `<system>` | The v3 system directory, or its `max.ctl`. Defaults to `data` in the current directory. |
+| `<system>` | The Maximus system directory, or its `max.ctl`. Defaults to `data` in the current directory. |
 | `--db <file>` | Where to create the Imperator database. Default: `Path Database` from `max.ctl`, or `Imperator.db` in the system directory. |
 | `--dry-run` | Import into a temporary database and discard it. |
 | `--report <file>` | Also write the report as JSON. |
-| `--force` | Replace an existing v4 database. Without it, the importer refuses to overwrite one. |
+| `--force` | Replace an existing Imperator database. Without it, the importer refuses to overwrite one. |
 
-The importer builds the new database as `<db>.importing` and renames it into place only when
-every step has finished, so an interrupted import never leaves a half-written database. It
-refuses to write to a path that looks like a v3 data or control file.
+The importer builds the new database as `<db>.importing` and renames it into place only
+when every step has finished, so an interrupted import never leaves a half-written
+database. It refuses to write to a path that looks like a Maximus data or control file.
+If `--db` is used, set `Path Database` to the same location before starting the server:
+the CLI path is relative to the current directory, while the configured path is resolved
+through the system's path rules.
 
 The import runs these steps in order:
 
-1. **users**: `USER.BBS` (named by `File Password`). `USER.IDX` is only checked; v4 keeps
+1. **users**: `USER.BBS` (named by `File Password`). `USER.IDX` is only checked; Imperator keeps
    its own index.
 2. **messages**: every area in `msgarea.ctl`, Squish or `*.MSG`, with the users'
    last-read pointers.
@@ -108,7 +114,7 @@ The import runs these steps in order:
 4. **callers**: `CALLERS.BBS` (named by `File Callers`), and `BBSTATnn.BBS` per node.
 5. **verify**: the invariant check below.
 
-## 5. Read the report
+## Read the import report
 
 The report lists each step's counts, then every **warning** (imported, but something needed
 attention) and every **skipped** item (not imported). For example:
@@ -129,14 +135,14 @@ Warnings: 1
 
 Things to look for:
 
-- **Users.** Deleted v3 users are imported as deleted, so their names stay reserved. Names
-  and aliases must be unique in v4: a user whose name is already taken is imported as
+- **Users.** Deleted Maximus users are imported as deleted, so their names stay reserved. Names
+  and aliases must be unique in Imperator: a user whose name is already taken is imported as
   `Name (v3 #n)`, and an alias that clashes with another user's name or alias is dropped.
-  Both are reported, and you can rename them in v4. Imported plaintext passwords are
-  hashed immediately and must be entered with the case stored in v3. Imported MD5
+  Both are reported, and you can rename them in Imperator. Imported plaintext passwords are
+  hashed immediately and must be entered with the case stored in Maximus. Imported MD5
   passwords accept ASCII case variations until the first successful login, after which
   the password is case-sensitive and must match the case entered on that login.
-  Accounts created or upgraded by earlier v4 versions must enter their password with
+  Accounts created or upgraded by earlier Imperator versions must enter their password with
   ASCII letters lowercased and then change it. If that is not possible, stop the service
   and reset the password with `impctl --system <board> set-password <user>`; the command
   prompts without echoing. Earlier hashes have no marker that permits automatic migration.
@@ -156,16 +162,126 @@ Things to look for:
 - **Invariant check.** If the report ends with `Invariant check FAILED`, the database does
   not agree with the report: counts differ, a link points at a message the area never had,
   or SQLite's own integrity or foreign-key check failed. `imp-import` exits with a non-zero
-  status in this case. Keep the report and the v3 backup, and do not start v4 on that
+  status in this case. Keep the report and the Maximus backup, and do not start Imperator on that
   database. Please report it as a bug.
 
-## 6. Start v4
+## 3. Configure Imperator
 
-The v4 server opens the database named by `Path Database`, so importing to the default
-location needs no change. If you imported with `--db`, point `Path Database` at that file. Add the v4 settings you need to `max.ctl`
-(`Listen Telnet`, `Listen SSH`, and so on; see [configuration](configuration.md)), then
-start `impd --system <system>`.
+After a guided upgrade, review the appended settings; do not add duplicate listener
+lines. For a manual upgrade, add settings to `System Section` in `max.ctl`. This
+example confines connections to the local machine while testing and maps the old
+system root on Linux:
 
-After the switch, v4 no longer reads the imported v3 files. Keep them with your backup. To
-import again, for example after testing v4 while v3 kept running, stop v3, restore or
-refresh the copy, and run `imp-import <system> --force`.
+```text
+Listen Telnet 127.0.0.1:2323
+Listen RLogin off
+Listen SSH 127.0.0.1:2222
+SSH HostKey Keys\ssh_host_ed25519_key
+Path Remap C:\Max\ /opt/max
+Path Database Imperator.db
+```
+
+Replace `/opt/max` with the actual board directory and add remaps for other moved
+paths. An enabled SSH listener requires `SSH HostKey`; Imperator generates a missing
+key at that path. Protect existing keys and restrict listeners and firewall access
+before exposing the system. For listener defaults, guest login, remap confinement,
+and other `max.ctl` options, see [configuration](configuration.md#v4-additions-to-maxctl)
+and [network security](network.md).
+
+### Displays and menus
+
+Keep the Maximus directory layout or update `Path Misc`, `Uses` display references,
+area paths, and remaps to the new locations. Check that the selected compiled `.bbs`,
+`.gbs` or `.rbs` displays and MEX `.vm` files exist; source `.mec` and `.mex` files can
+be rebuilt with `imp-tools mecca` and `imp-tools mex`. Imperator reads `menus.ctl`
+and language sources directly, not SILT's compiled `.mnu` menus. Review menu entries
+and `MenuPath` references, especially external programs, against the
+[compatibility matrix](compatibility.md) and [display lookup](v3-reference/mecca.md#display-lookup).
+Test your own screens rather than assuming a fresh-install menu replaces them.
+
+### Doors and scheduled events
+
+Review each external menu command. Native programs can use a `Door Profile` and an
+`Xtern_Run @profile` menu entry; DOS doors need a configured DOSBox-X profile rather
+than a direct DOS executable. Choose the correct drop-file format, persistent game
+directory, and only the caller information the door needs. Follow the
+[native door configuration](configuration.md#native-doors) or
+[DOSBox door guide](dosbox-doors.md), then test entry, interaction, saving and return
+to the menu. There is no implicit shell or DOS batch restart for inline commands.
+Map legacy event exit levels to [scheduled actions](configuration.md#scheduled-events)
+and disable old schedulers to avoid duplicate jobs.
+
+### FidoNet
+
+If used, review `squish.cfg`, `Matrix` addresses, area tags, inbound and outbound
+paths, packet passwords, and link configuration. Configure `Path Remap` for moved
+paths and use [FidoNet mail jobs](configuration.md#fidonet-mail-jobs) to set up
+`imp-tools imptoss` and scheduled actions. Optionally configure the
+[binkp mailer](configuration.md#optional-binkp-mailer). Protect credentials and
+spools; avoid running the old and new tossers or mailers against the same live
+data at once. Test with controlled mail before enabling schedules or external peers.
+
+## 4. Verify and cut over
+
+1. Run `impctl config check C:\Max` again. Fix errors and investigate warnings and
+   ignored features. Compare imported counts, missing files, skips and invariant
+   results with the source and resolve discrepancies before accepting callers.
+2. Start `impd --system C:\Max` with test listeners. Connect as an imported user
+   and sysop; check login, access, menus, display variants, message history and
+   last-read pointers, file listings and downloads. Test configured doors and
+   FidoNet with safe test data, and inspect logs for errors.
+3. Once satisfied, configure the intended listener addresses and firewall, restart
+   the service, and enable the intended mail jobs. Keep Maximus writers stopped.
+   Back up the Imperator database, control files and external data regularly. For a
+   consistent SQLite backup, stop the daemon and other database clients first, or
+   use SQLite's online backup facilities; do not discard journal or WAL files.
+
+## Rollback and re-import
+
+Stop Imperator and its mail jobs. Preserve the Imperator database and changed data
+before restoring the Maximus backup, including the original control files and external
+data. Imperator may also have changed shared control files, uploaded files, message
+text files or mail spools; restoring the backup can overwrite those changes. Reconcile
+or preserve them separately before restoring. For the guided path, restore the original
+`max.ctl` from `max.ctl.v3.bak` after saving any later edits you need.
+
+Maximus will not see users, messages, file catalogue changes or other work made only
+in Imperator. Reconcile or preserve that work separately before resuming Maximus. A
+new guided upgrade refuses existing `max.ctl.v3.bak`, `Imperator.db` or its SQLite
+sidecars; after stopping all database clients, preserve and move these aside before
+trying again.
+
+To re-import a refreshed Maximus copy, stop all writers and back up the existing
+Imperator database first. `imp-import <system> --force` **replaces** it; it does not
+merge changes made in Imperator. Review the new report before restarting.
+
+## Fixture walkthrough
+
+For an independent review, use a disposable Linux copy of the repository fixture.
+The fixture sources are for compatibility testing, not redistribution as Imperator
+content. From the repository root, assemble the same lab data used by the upgrade test:
+
+```sh
+work="$(mktemp -d)"
+board="$work/max"
+cp -R tests/fixtures/v3/system "$board"
+lab=tests/fixtures/v3/data/dosbox-lab
+cp "$lab"/USER.BBS "$lab"/USER.IDX "$lab"/CALLERS.BBS \
+   "$lab"/BBSTAT01.BBS "$lab"/LASTUS01.BBS "$board/"
+cp "$lab"/MSG/*.* "$board/Msg/"
+cp -R "$lab/MSG/SDM" "$board/Msg/Sdm"
+cp -R "$lab/FILE/UTIL/." "$board/File/Util/"
+printf '\nMsgArea SDM\n  Desc *.MSG test area\n  Style *.MSG Local Pub\n  Path Msg\\Sdm\nEnd MsgArea\n' >> "$board/msgarea.ctl"
+```
+
+With the binaries installed or built, follow the guided preview and upgrade above
+using `"$board"` in place of `C:\Max`; use `--telnet 127.0.0.1:2323 --rlogin off
+--ssh off` for both runs. Check that the preview leaves the copy unchanged, the real
+run saves `max.ctl.v3.bak`, reports two imported users, four callers, and two SDM
+messages, and `impctl config check "$board"` succeeds. The fixture report also warns
+about empty file areas and a listed file missing on disk. Start `impd --system "$board"`
+and connect to the test Telnet port to reach the login prompt; stop it afterwards.
+The fixture does not contain all compiled Maximus displays or door and FidoNet setups,
+so those parts of the cut-over checklist require a separately provisioned test system.
+Record the reviewer, date, results and any deviations in the review, rather than
+assuming automated tests substitute for an independent walkthrough.

@@ -37,8 +37,8 @@ Setup creates the directory, original starter configuration, database, and
 sysop account in `data`, relative to the current directory. Use `--system` to
 select another system; existing files are not overwritten. For scripted setup see
 [configuration](docs/configuration.md#create-a-system).
-If you already run Maximus v3, see the [guided upgrade](docs/migration-guide.md#guided-upgrade-with-impctl-init)
-instead.
+If you already run Maximus 3.02, see the [migration guide](docs/migration-guide.md)
+for the guided upgrade, manual import, and cut-over checks.
 
 To try the offline configuration editor from source, run `cargo run -p impcfg
 -- --system data`. See [editing offline](docs/configuration.md#edit-configuration-offline)
