@@ -189,6 +189,11 @@ fn seed() -> (tempfile::TempDir, Database, User) {
     "net".clone_into(&mut user.msg_area);
     "files".clone_into(&mut user.file_area);
     user.id = db.write(|tx| users::insert(tx, &user)).unwrap();
+    user.password = db
+        .read(|conn| users::get(conn, user.id))
+        .unwrap()
+        .unwrap()
+        .password;
     (dir, db, user)
 }
 

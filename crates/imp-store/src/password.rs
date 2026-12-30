@@ -1,14 +1,16 @@
-//! Password hashes: argon2id for v4, plus the unsalted MD5 digests that v3 could store.
+//! Password hashes: argon2id for v4 and compatibility with v3's unsalted MD5 digests.
 //!
 //! Argon2id passwords are case-sensitive. For v3 MD5 verification only, ASCII letters are
-//! folded to lower case; a successful login upgrades the exact supplied password to Argon2id.
+//! folded to lower case; stored legacy digests are wrapped in salted Argon2id at import or
+//! database open, and a successful login upgrades the exact supplied password to Argon2id.
 //!
 //! Stored forms (the `users.password` column):
 //!
 //! - `$argon2id$...` is a PHC string. All v4-created and upgraded passwords use this form.
-//! - `md5:<32 hex digits>` is a v3 digest (`_usr.bits & 0x40`) of the lower-cased password's
-//!   CP437 bytes. It is kept until the user's next successful login, which upgrades it. See
-//!   [`Verification::Upgraded`].
+//! - `md5-argon2id:$argon2id$...` is Argon2id applied to a v3 digest, protecting legacy
+//!   credentials until a successful login upgrades them to a hash of the supplied password.
+//! - `md5:<32 hex digits>` is an unprotected v3 digest (`_usr.bits & 0x40`) of the
+//!   lower-cased password's CP437 bytes. It is accepted only as migration input.
 //!
 //! v3 plaintext passwords are never stored: the importer hashes them with
 //! [`PasswordHash::hash`].
@@ -24,6 +26,7 @@ use md5::{Digest, Md5};
 use crate::error::{Error, Result};
 
 const MD5_PREFIX: &str = "md5:";
+const PROTECTED_MD5_PREFIX: &str = "md5-argon2id:";
 
 /// A stored password hash.
 #[derive(Clone, PartialEq, Eq)]
@@ -32,6 +35,8 @@ pub enum PasswordHash {
     Argon2id(String),
     /// A v3 unsalted MD5 digest of the lower-cased password.
     LegacyMd5([u8; 16]),
+    /// An Argon2id hash of a v3 MD5 digest, used until the next successful login.
+    ProtectedLegacyMd5(String),
 }
 
 /// The result of checking a password.
@@ -76,7 +81,23 @@ impl PasswordHash {
     /// Whether this is a legacy hash that the next successful login will upgrade.
     #[must_use]
     pub fn is_legacy(&self) -> bool {
-        matches!(self, Self::LegacyMd5(_))
+        matches!(self, Self::LegacyMd5(_) | Self::ProtectedLegacyMd5(_))
+    }
+
+    /// Adds a unique Argon2id salt and work factor to a legacy digest without changing its
+    /// password semantics. Repeated calls leave already-protected hashes unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Password`] if hashing fails.
+    pub(crate) fn harden_legacy(&self) -> Result<Self> {
+        match self {
+            Self::LegacyMd5(digest) => {
+                let hash = hash_bytes(digest)?;
+                Ok(Self::ProtectedLegacyMd5(hash))
+            }
+            Self::Argon2id(_) | Self::ProtectedLegacyMd5(_) => Ok(self.clone()),
+        }
     }
 
     /// Checks `password` against this hash.
@@ -103,13 +124,22 @@ impl PasswordHash {
             }
             Self::LegacyMd5(stored) => {
                 // v3 hashed the CP437 bytes the user typed.
-                let Ok(bytes) =
-                    Charset::Cp437.encode(&password.to_ascii_lowercase(), ControlMode::Text)
-                else {
+                let Some(digest) = legacy_digest(password) else {
                     return Ok(Verification::Mismatch);
                 };
-                let digest: [u8; 16] = Md5::digest(&bytes).into();
                 if constant_time_eq(&digest, stored) {
+                    Ok(Verification::Upgraded(Self::hash(password)?))
+                } else {
+                    Ok(Verification::Mismatch)
+                }
+            }
+            Self::ProtectedLegacyMd5(phc_string) => {
+                let Some(digest) = legacy_digest(password) else {
+                    return Ok(Verification::Mismatch);
+                };
+                let parsed = phc::PasswordHash::new(phc_string)
+                    .map_err(|e| Error::Password(e.to_string()))?;
+                if Argon2::default().verify_password(&digest, &parsed).is_ok() {
                     Ok(Verification::Upgraded(Self::hash(password)?))
                 } else {
                     Ok(Verification::Mismatch)
@@ -123,6 +153,9 @@ impl PasswordHash {
     pub fn to_stored(&self) -> String {
         match self {
             Self::Argon2id(phc_string) => phc_string.clone(),
+            Self::ProtectedLegacyMd5(phc_string) => {
+                format!("{PROTECTED_MD5_PREFIX}{phc_string}")
+            }
             Self::LegacyMd5(digest) => {
                 const HEX: &[u8; 16] = b"0123456789abcdef";
                 let mut out = String::from(MD5_PREFIX);
@@ -141,6 +174,10 @@ impl PasswordHash {
     ///
     /// Returns [`Error::Password`] if `stored` is not a recognised form.
     pub fn from_stored(stored: &str) -> Result<Self> {
+        if let Some(phc_string) = stored.strip_prefix(PROTECTED_MD5_PREFIX) {
+            phc::PasswordHash::new(phc_string).map_err(|e| Error::Password(e.to_string()))?;
+            return Ok(Self::ProtectedLegacyMd5(phc_string.to_owned()));
+        }
         if let Some(hex) = stored.strip_prefix(MD5_PREFIX) {
             return parse_hex16(hex)
                 .map(Self::LegacyMd5)
@@ -159,8 +196,23 @@ impl fmt::Debug for PasswordHash {
         f.write_str(match self {
             Self::Argon2id(_) => "PasswordHash::Argon2id(<redacted>)",
             Self::LegacyMd5(_) => "PasswordHash::LegacyMd5(<redacted>)",
+            Self::ProtectedLegacyMd5(_) => "PasswordHash::ProtectedLegacyMd5(<redacted>)",
         })
     }
+}
+
+fn hash_bytes(bytes: &[u8]) -> Result<String> {
+    let hash: phc::PasswordHash = Argon2::default()
+        .hash_password(bytes)
+        .map_err(|e| Error::Password(e.to_string()))?;
+    Ok(hash.to_string())
+}
+
+fn legacy_digest(password: &str) -> Option<[u8; 16]> {
+    let bytes = Charset::Cp437
+        .encode(&password.to_ascii_lowercase(), ControlMode::Text)
+        .ok()?;
+    Some(Md5::digest(&bytes).into())
 }
 
 fn constant_time_eq(a: &[u8; 16], b: &[u8; 16]) -> bool {

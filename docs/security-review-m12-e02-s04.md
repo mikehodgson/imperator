@@ -30,8 +30,13 @@ successfully logs in. If the database is obtained, unsalted MD5 permits
 offline dictionary or brute-force recovery. The legacy verification path is
 in `crates/imp-store/src/password.rs` (before this fix, lines 106–113).
 
-**Follow-up:** [Issue #322](https://github.com/mikehodgson/imperator/issues/322)
-tracks a migration strategy for accounts that do not log in.
+**Status:** Addressed without requiring password resets. Imported MD5 digests
+and pre-existing `md5:<digest>` rows are wrapped in per-record salted Argon2id
+when imported or when the database opens. The next successful login upgrades
+the hash to one derived directly from the supplied password. Because the
+original password is unavailable during the wrapping step, this reduces
+offline guessing throughput but does not provide the same protection as a
+direct Argon2id hash of the original password.
 
 ### Medium (confidence 9/10): v4 password hashes are case-insensitive
 
@@ -49,7 +54,7 @@ legacy comparison behavior needed to upgrade imported accounts.
 - [Issue #321](https://github.com/mikehodgson/imperator/issues/321) tracks the
   RLogin authentication bypass fixed in this PR.
 - [Issue #322](https://github.com/mikehodgson/imperator/issues/322) tracks
-  migration of remaining legacy MD5 hashes.
+  migration of remaining legacy MD5 hashes (addressed by this change).
 - [Issue #323](https://github.com/mikehodgson/imperator/issues/323) tracks
   case-sensitive v4 password verification.
 

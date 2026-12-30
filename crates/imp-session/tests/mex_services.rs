@@ -251,6 +251,10 @@ fn update(
 fn profile_edits_are_allowlisted_and_user_administration_is_explicit() {
     let f = Fixture::new();
     let mut host = f.host(false);
+    let original_password =
+        f.db.read(|conn| users::get_active(conn, f.caller))
+            .unwrap()
+            .password;
     assert_eq!(
         update(&mut host, 0, b"Caller", |c, r| c
             .write_string(r, 6, b"New city")
@@ -279,7 +283,7 @@ fn profile_edits_are_allowlisted_and_user_administration_is_explicit() {
     }
     let before = f.db.read(|c| users::get_active(c, f.caller)).unwrap();
     assert_eq!(before.priv_level, 10);
-    assert_eq!(before.password, PasswordHash::legacy_md5([17; 16]));
+    assert_eq!(before.password, original_password);
     let mut admin = f.host(true);
     assert_eq!(
         update(&mut admin, 1, b"Other", |c, r| {

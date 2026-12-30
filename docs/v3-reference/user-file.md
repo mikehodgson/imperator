@@ -110,7 +110,7 @@ A deleted user keeps their slot. Bit 0x01 of `delflag` is set, and the record st
 
 When `bits & 0x40` is set, `pwd` holds the 16-byte MD5 digest of the password, with no salt. v3 lower-cases the password before hashing it.
 
-v4 verifies this hash on first login, then rehashes with argon2id.
+v4 wraps imported digests, and any remaining digests found when opening the database, in Argon2id with a random per-record salt. This adds a substantial per-guess cost and prevents reuse of precomputed unsalted-MD5 tables without requiring a password reset. Since the original password is unavailable, this wrapping cannot provide the same protection as hashing the original password directly. On successful login the exact supplied password is then hashed with Argon2id.
 
 ## USER.IDX
 
@@ -163,7 +163,7 @@ v4 stores users in the SQLite `users` table (`crates/imp-store/migrations/0002_u
 | phone | `voice_phone` | |
 | lastread_ptr | `lastread_slot` | Kept so the importer can map the last-read files. NULL for users created in v4 |
 | timeremaining | — | Dropped; only meaningful while handing off to an external program |
-| pwd + `bits` 0x40 | `password` | An MD5 digest becomes `md5:<hex>` and is upgraded to argon2id on the next successful login. Plaintext is hashed to argon2id at import and never stored |
+| pwd + `bits` 0x40 | `password` | An MD5 digest is wrapped as `md5-argon2id:$argon2id$...` with a random salt at import; existing `md5:<hex>` rows are wrapped when the database opens. The exact supplied password is hashed to argon2id on next successful login, with no reset. Plaintext is hashed to argon2id at import and never stored |
 | times | `times_called` | |
 | help | `help_level` | |
 | group | — | Dropped; unused by v3 |

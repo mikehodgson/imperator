@@ -9,7 +9,7 @@ CREATE TABLE users (
     city                    TEXT NOT NULL DEFAULT '',
     voice_phone             TEXT NOT NULL DEFAULT '',
     data_phone              TEXT NOT NULL DEFAULT '',
-    -- '$argon2id$...' PHC string, or 'md5:<hex>' for a v3 digest awaiting upgrade.
+    -- '$argon2id$...' PHC string, or 'md5-argon2id:$argon2id$...' for a protected v3 digest.
     password                TEXT NOT NULL,
     password_changed_at     TEXT,
     priv                    INTEGER NOT NULL DEFAULT 0 CHECK (priv BETWEEN 0 AND 65535),

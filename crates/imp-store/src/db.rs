@@ -64,6 +64,7 @@ impl Database {
             tracing::warn!(%mode, path = %path.display(), "SQLite refused WAL journal mode");
         }
         migrate::run(&mut writer)?;
+        Self::write_transaction(&mut writer, |tx| crate::users::harden_legacy_passwords(tx))?;
         Ok(Self {
             inner: Arc::new(Inner {
                 path,
