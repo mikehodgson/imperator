@@ -463,10 +463,29 @@ pub fn set_password(
 ) -> Result<()> {
     let changed = conn.execute(
         "UPDATE users SET password = ?2, password_changed_at = ?3 WHERE id = ?1",
-        params![id, hash.to_stored(), sql::dt(Some(at))],
+        params![id, hash.harden_legacy()?.to_stored(), sql::dt(Some(at))],
     )?;
     if changed == 0 {
         return Err(Error::NotFound("user"));
+    }
+    Ok(())
+}
+
+pub(crate) fn harden_legacy_passwords(conn: &Connection) -> Result<()> {
+    let credentials = {
+        let mut statement =
+            conn.prepare("SELECT id, password FROM users WHERE password LIKE 'md5:%'")?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, UserId>(0)?, row.get::<_, String>(1)?))
+        })?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    for (id, stored) in credentials {
+        let hash = PasswordHash::from_stored(&stored)?.harden_legacy()?;
+        conn.execute(
+            "UPDATE users SET password = ?2 WHERE id = ?1 AND password = ?3",
+            params![id, hash.to_stored(), stored],
+        )?;
     }
     Ok(())
 }
@@ -550,6 +569,7 @@ fn normalized(user: &User) -> Result<User> {
         .alias
         .map(|a| a.trim().to_owned())
         .filter(|a| !a.is_empty());
+    user.password = user.password.harden_legacy()?;
     Ok(user)
 }
 
@@ -765,7 +785,7 @@ mod tests {
         let db = Database::open(dir.path().join("max.db")).unwrap();
         let now = "2026-01-02T00:00:00".parse().unwrap();
         let old = PasswordHash::legacy_md5([1; 16]);
-        let new = PasswordHash::legacy_md5([2; 16]);
+        let new = PasswordHash::legacy_md5([2; 16]).harden_legacy().unwrap();
         let id = db
             .write(|tx| insert(tx, &User::new("Caller", old, now)))
             .unwrap();

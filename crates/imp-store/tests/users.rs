@@ -44,7 +44,10 @@ fn insert_get_update_round_trip() -> TestResult {
 
     let id = db.write(|tx| users::insert(tx, &user))?;
     user.id = id;
-    assert_eq!(db.read(|c| users::get(c, id))?, Some(user.clone()));
+    let inserted = db.read(|c| users::get(c, id))?.ok_or("missing user")?;
+    assert!(inserted.password.is_legacy());
+    user.password = inserted.password.clone();
+    assert_eq!(inserted, user);
 
     user.city = "Ottawa".into();
     user.flags.rip = true;
@@ -180,6 +183,54 @@ fn legacy_md5_login_upgrades_to_argon2id() -> TestResult {
     assert!(users::authenticate(&db, "Hans", "GRüße")?.is_some());
     assert!(users::authenticate(&db, "Hans", "grüße")?.is_none());
     assert!(users::authenticate(&db, "Hans", "grusse")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn opening_database_rewraps_persisted_md5_hashes() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("max.db");
+    let legacy = PasswordHash::legacy_md5(Md5::digest(b"secret").into());
+    let ids = {
+        let db = Database::open(&path)?;
+        let ids = db.write(|tx| {
+            let first = users::insert(tx, &md5_user("First", b"secret"))?;
+            let second = users::insert(tx, &md5_user("Second", b"secret"))?;
+            tx.execute("UPDATE users SET password = ?1", [legacy.to_stored()])?;
+            Ok([first, second])
+        })?;
+        drop(db);
+        ids
+    };
+
+    let db = Database::open(&path)?;
+    let first = db
+        .read(|conn| users::get(conn, ids[0]))?
+        .ok_or("missing first")?;
+    let second = db
+        .read(|conn| users::get(conn, ids[1]))?
+        .ok_or("missing second")?;
+    assert!(first.password.is_legacy());
+    assert!(second.password.is_legacy());
+    assert!(
+        first
+            .password
+            .to_stored()
+            .starts_with("md5-argon2id:$argon2id$")
+    );
+    assert_ne!(
+        first.password.to_stored(),
+        second.password.to_stored(),
+        "each account must get its own Argon2 salt"
+    );
+    assert_eq!(first.password.verify("wrong")?, Verification::Mismatch);
+    assert!(matches!(
+        first.password.verify("Secret")?,
+        Verification::Upgraded(PasswordHash::Argon2id(_))
+    ));
+
+    let authenticated = users::authenticate(&db, "First", "Secret")?.ok_or("login failed")?;
+    assert!(matches!(authenticated.password, PasswordHash::Argon2id(_)));
     Ok(())
 }
 
