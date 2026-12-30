@@ -10,8 +10,8 @@ when operating an existing system.
 
 The Imperator product name, `imp` Rust namespace, and `imp*` executables and
 release artifacts do not change any v3.02 data, configuration, path, or
-protocol contract. The migration guide explains that existing v3 system
-directories and data remain in place.
+protocol contract. The [migration guide](migration-guide.md) covers the optional
+upgrade, verification, and rollback of existing Maximus systems.
 
 ## Retained Maximus identifiers
 
