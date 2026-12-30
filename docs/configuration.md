@@ -52,12 +52,23 @@ is present. See [MECCA source compilation](v3-reference/mecca-source.md) and
 [v3 layout](v3-reference/install-layout.md#stock-menu-and-display-entry-points)
 for the legacy content roles and the assets that have no default counterpart.
 
-To keep an existing v3 system instead, follow the
+To keep an existing Maximus system instead, follow the
 [guided upgrade](migration-guide.md#guided-upgrade-with-impctl-init).
 
 Imperator reads `max.ctl` directly; SILT-generated `.prm` files are not
-required. See the [complete v3 keyword inventory](v3-reference/config-keywords.md)
-and [control-file syntax](v3-reference/config-syntax.md).
+required. The [Maximus keyword inventory](v3-reference/config-keywords.md)
+covers accepted, ignored, and Imperator-specific spellings. The syntax page
+explains sections, includes, quoting, and diagnostics.
+
+| Control file | Reference and example |
+|---|---|
+| `max.ctl` | [Keyword inventory](v3-reference/config-keywords.md), [syntax and include example](v3-reference/config-syntax.md), and Imperator settings below. |
+| `access.ctl` | [Access classes and fields](v3-reference/access.md); includes class, flag, and ACS examples. |
+| `msgarea.ctl`, `filearea.ctl` | [Areas and their keywords](v3-reference/areas.md); includes area, division, and style examples. |
+| `menus.ctl` | [Menu settings, modifiers, commands, and aliases](v3-reference/menu-commands.md); includes menu and option-line examples. |
+| `language.ctl` | [Language entries](v3-reference/language-files.md); includes source and include examples. |
+| `protocol.ctl`, `reader.ctl` | [Transfer configuration](v3-reference/transfer-config.md); includes protocol and reader examples. |
+| `colors.ctl` | [Status colours](v3-reference/events.md#colorsctl); lists the available slots. |
 
 ## Edit configuration offline
 
@@ -83,7 +94,7 @@ entries first; the command refuses to make a split-file removal.
 
 | Menu | Settings |
 |---|---|
-| System | BBS and sysop names, task number, logging, default charset, local snoop, plain password storage, admin socket and debug log. **Legacy v3 options** holds settings kept for v3 compatibility that Imperator does not act on. |
+| System | BBS and sysop names, task number, logging, default charset, local snoop, plain password storage, admin socket and debug log. **Maximus compatibility settings** holds settings Imperator retains but does not act on. |
 | Paths and Files | System, miscellaneous, language, temporary, inbound, outbound, IPC and database paths, path remaps, and the password, access and callers files. |
 | Nodes and Logon | Nodes, idle timeout, logon time limit, new-user class, preregistered-only logon, first menu, and the alias, real-name, phone and single-word-name questions. |
 | Servers and Security | Telnet, RLogin and SSH listeners, SSH host keys, guest and auto-login, failed-login bans, and denied and allowed addresses. |
@@ -172,10 +183,10 @@ and checkpoint the database. Like `impctl`, `impcfg` uses the existing database 
 Keep the database, its parent directory (including SQLite journal/WAL files),
 and any site-managed database backups restricted to trusted accounts.
 
-## v4 additions to `max.ctl`
+## Imperator additions to `max.ctl`
 
 Place these settings in `System Section`. Values may be quoted when they
-contain spaces. The existing v3 `Path System` and DOS path conventions remain
+contain spaces. The existing Maximus `Path System` and DOS path conventions remain
 in effect.
 
 | Setting | Default | Description |
@@ -189,7 +200,7 @@ in effect.
 | `SSH AutoLogin [on\|off]` | on | Allows a successfully authenticated SSH account to bypass the BBS login prompt. A bare directive means on. |
 | `RLogin AutoLogin [on\|off]` | off | Deprecated compatibility keyword; it never authenticates a caller. The unauthenticated server-user field only prefills the name prompt, and a password is always required. Setting this to `on` is ignored with a startup warning. |
 | `Path Database <path>` | `Imperator.db` | SQLite database path. |
-| `Path Remap <DOS-prefix> <native-prefix>` | none | Maps a v3 path prefix to a Windows or Linux path. Longest source prefixes take precedence. |
+| `Path Remap <DOS-prefix> <native-prefix>` | none | Maps a Maximus path prefix to a Windows or Linux path. Longest source prefixes take precedence. |
 | `Nodes <positive integer>` | `32` | Maximum simultaneous nodes. |
 | `Idle Timeout <duration>` | `15m` | Idle-session timeout. Durations accept seconds (`s`), minutes (`m`), hours (`h`), or bare seconds. |
 | `Ban Rate <positive integer>` | `10` | Connections admitted per IP address in the connection window. |
@@ -209,7 +220,7 @@ Listener addresses use standard socket syntax: IPv4 `127.0.0.1:2323` or IPv6
 address through one dual-stack socket; `[::]:port` does the same. On a host
 without IPv6, both fall back to IPv4 only (`0.0.0.0:port`). Callers using IPv4 are
 logged and checked against `Ban` lists by their IPv4 address. `off` disables an individual transport. SSH remains disabled
-when loading a v3 file with no v4 keywords, so migration does not unexpectedly
+when loading a Maximus file with no Imperator keywords, so migration does not unexpectedly
 expose a new network service.
 
 `Proxy Allow` applies to Telnet, RLogin, SSH and BinkP TCP listeners, not the
@@ -234,9 +245,9 @@ interpreted as authentication or transport security. PROXY v1 is not supported.
 resolver used for existing v3 paths. A remap does not itself authorize paths
 outside the configured system and data roots.
 
-The v3 System-section defaults are preserved where applicable: snoop is off,
+The Maximus System-section defaults are preserved where applicable: snoop is off,
 the log mode is `Terse`, the task number is `0`, password encryption is on,
-and no system log is written unless `Log File` is set. v3 defaults the
+and no system log is written unless `Log File` is set. Maximus defaults the
 nodelist format to version `6` and the login time limit to 10 minutes.
 
 ### Scheduled events

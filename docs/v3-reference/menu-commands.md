@@ -137,7 +137,7 @@ records (`MenuCommand::code`). Aliases map to the same command.
 | `Msg_Reply_Area` | 431 | yes: area or `.` | Reply in another area. `.` (stored as `None`) lets the user choose. |
 | `File_Locate` | 501 | no | Locate files. |
 | `File_Titles` | 502 | no | List files. |
-| `File_View` | 503 | no | View a text file. |
+| `File_View`, `File_Type` | 503 | no | View a text file. `File_Type` is a compatibility alias. |
 | `File_Upload` | 504 | no | Upload. |
 | `File_Download` | 505 | no | Download. |
 | `File_Raw` | 506 | no | Raw directory. |
@@ -169,6 +169,9 @@ records (`MenuCommand::code`). Aliases map to the same command.
 | `Chg_FSR` | 619 | no | Full-screen reader. |
 | `Chg_Archiver` | 620 | no | Default archiver. |
 | `Chg_RIP` | 621 | no | RIP graphics. |
+| `Chg_Charset` | 1001 | no | Choose the caller's output character set. |
+| `Chg_Colour` | 1002 | no | Choose the ANSI colour depth. |
+| `Chg_SSH_Keys` | 1003 | no | Manage registered SSH public keys. |
 | `Edit_Save` | 701 | no | Save message. |
 | `Edit_Abort` | 702 | no | Abort message. |
 | `Edit_List` | 703 | no | List message. |
