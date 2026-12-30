@@ -142,7 +142,8 @@ section-specific meaning and examples.
 | Section or file | Additional recognized spellings |
 |---|---|
 | Top level | `areafix`, `filedata`, `filedivisionbegin`, `filedivisionend`, `max20area`, `messagedata`, `msgdivisionbegin`, `msgdivisionend` |
-| System and Equipment | `admin`, `areafix`, `ban`, `binkp`, `debug`, `door`, `idle`, `name`, `nodes`, `rlogin`, `ssh`, `task`, `version14`, `version17` |
+| System | `admin`, `areafix`, `ban`, `binkp`, `debug`, `door`, `idle`, `name`, `nodes`, `rlogin`, `ssh`, `task` |
+| Ignored System or top-level spellings | `version14`, `version17` |
 | Matrix | `address`, `after`, `assume`, `fidouser`, `gate`, `log`, `netinfo`, `nodelist`, `seenby`, `show` |
 | Session | `calls`, `chg_charset`, `chg_colour`, `chg_ssh_keys`, `disable`, `filecountlimit`, `fileratio`, `logonbaud`, `mail`, `ratiofree`, `uploadreward`, `user`, `virus`, `xfer` |
 | Colors | `popup`, `status`, `wfc` |
