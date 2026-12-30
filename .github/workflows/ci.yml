@@ -133,3 +133,35 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
+      - name: Check fuzz dependency policy
+        run: cargo deny --manifest-path fuzz/Cargo.toml --config deny.toml --locked check
+
+  fuzz:
+    name: fuzz ${{ matrix.target }} (10 minutes)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - legacy_users
+          - legacy_squish
+          - legacy_sdm
+          - legacy_files
+          - legacy_callers
+          - legacy_mecca
+          - legacy_text
+          - ctl_parser
+          - telnet_parser
+          - packet_codec
+          - mecca_compiler
+          - mex_vm_loader
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: rustup toolchain install nightly
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Fuzz with committed corpus
+        run: cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=600

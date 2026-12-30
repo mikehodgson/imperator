@@ -15,7 +15,7 @@ use crate::migrate;
 pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The largest number of idle reader connections kept for reuse.
-const MAX_IDLE_READERS: usize = 4;
+const MAX_IDLE_READERS: usize = 64;
 
 /// A handle to one v4 SQLite database.
 ///
