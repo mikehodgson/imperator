@@ -1,0 +1,106 @@
+[package]
+name = "imperator-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+imp-config = { path = "../crates/imp-config" }
+imp-display = { path = "../crates/imp-display" }
+imp-ftn = { path = "../crates/imp-ftn" }
+imp-legacy = { path = "../crates/imp-legacy" }
+imp-mex = { path = "../crates/imp-mex" }
+imp-net = { path = "../crates/imp-net" }
+imp-paths = { path = "../crates/imp-paths" }
+tempfile = "3"
+
+[[bin]]
+name = "legacy_users"
+path = "fuzz_targets/legacy_users.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_squish"
+path = "fuzz_targets/legacy_squish.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_sdm"
+path = "fuzz_targets/legacy_sdm.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_files"
+path = "fuzz_targets/legacy_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_callers"
+path = "fuzz_targets/legacy_callers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_mecca"
+path = "fuzz_targets/legacy_mecca.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_text"
+path = "fuzz_targets/legacy_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ctl_parser"
+path = "fuzz_targets/ctl_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "telnet_parser"
+path = "fuzz_targets/telnet_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet_codec"
+path = "fuzz_targets/packet_codec.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mecca_compiler"
+path = "fuzz_targets/mecca_compiler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mex_vm_loader"
+path = "fuzz_targets/mex_vm_loader.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]
