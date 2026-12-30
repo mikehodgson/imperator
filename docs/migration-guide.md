@@ -267,7 +267,8 @@ With the binaries installed or built, follow the guided preview and upgrade abov
 using `"$board"` in place of `C:\Max`; use `--telnet 127.0.0.1:2323 --rlogin off
 --ssh off` for both runs. Check that the preview leaves the copy unchanged, the real
 run saves `max.ctl.v3.bak`, reports two imported users, four callers, and two SDM
-messages, and `impctl config check "$board"` succeeds. Start `impd --system "$board"`
+messages, and `impctl config check "$board"` succeeds. The fixture report also warns
+about empty file areas and a listed file missing on disk. Start `impd --system "$board"`
 and connect to the test Telnet port to reach the login prompt; stop it afterwards.
 The fixture does not contain all compiled Maximus displays or door and FidoNet setups,
 so those parts of the cut-over checklist require a separately provisioned test system.
