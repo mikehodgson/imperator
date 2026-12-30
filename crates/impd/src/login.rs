@@ -47,7 +47,6 @@ pub(crate) struct Login {
 
 struct AutoLogin {
     ssh: bool,
-    rlogin: bool,
 }
 
 impl Login {
@@ -61,6 +60,11 @@ impl Login {
         paths: SysPath,
         database: Database,
     ) -> Result<Self> {
+        if settings.v4.rlogin_auto_login {
+            tracing::warn!(
+                "RLogin AutoLogin is ignored because the RLogin server-user field is unauthenticated"
+            );
+        }
         let access =
             AccessDefinitions::parse(config).map_err(|error| crate::diagnostic_error(&error))?;
         let application = Application::new(settings, &access)?;
@@ -108,7 +112,6 @@ impl Login {
             aliases: has_setting(settings, &SessionKeyword::Alias, Some("system")),
             auto: AutoLogin {
                 ssh: settings.v4.ssh_auto_login,
-                rlogin: settings.v4.rlogin_auto_login,
             },
             application,
         })
@@ -126,9 +129,6 @@ impl Login {
         W: AsyncWrite + Unpin + Send,
     {
         if let Some(user) = self.transport_account(remote_user).await? {
-            if matches!(remote_user, Some(RemoteUser::RLogin { .. })) {
-                gate.record_success(peer);
-            }
             return Ok(Some(user));
         }
         let initial = match remote_user {
@@ -142,11 +142,6 @@ impl Login {
 
     async fn transport_account(&self, remote_user: Option<&RemoteUser>) -> Result<Option<User>> {
         match remote_user {
-            Some(RemoteUser::RLogin { server_user, .. })
-                if self.auto.rlogin && valid_login_input(server_user) =>
-            {
-                self.lookup(&normalize_name(server_user)).await
-            }
             Some(RemoteUser::Ssh {
                 user,
                 method: SshMethod::Password { account } | SshMethod::PublicKey { account, .. },
