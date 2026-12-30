@@ -423,20 +423,29 @@ fn is_menu_modifier(token: &Token) -> bool {
 }
 
 fn is_obsolete(section: Option<SectionKind>, keyword: &str) -> bool {
+    in_words(obsolete_words(section), keyword)
+}
+
+fn obsolete_words(section: Option<SectionKind>) -> &'static str {
     match section {
-        Some(SectionKind::Equipment) => in_words(
-            "answer baud busy connect fossil handshaking init local mask modem no output ring send",
-            keyword,
-        ),
-        Some(SectionKind::System) | None => in_words(
-            "answer baud busy dos fossil mcp modem multitasker reboot swap video version14 version17",
-            keyword,
-        ),
-        _ => false,
+        Some(SectionKind::Equipment) => {
+            "answer baud busy connect fossil handshaking init local mask modem no output ring send"
+        }
+        Some(SectionKind::System) | None => {
+            "answer baud busy dos fossil mcp modem multitasker reboot swap video version14 version17"
+        }
+        _ => "",
     }
 }
 
 fn is_known(section: Option<SectionKind>, keyword: &str) -> bool {
+    if section == Some(SectionKind::Extension) {
+        return true;
+    }
+    in_words(known_words(section), keyword)
+}
+
+fn known_words(section: Option<SectionKind>) -> &'static str {
     use SectionKind::{
         Access, Colors, Equipment, Extension, FileArea, Language, Matrix, Menu, MsgArea, Protocol,
         Reader, Session, System,
@@ -486,11 +495,81 @@ fn is_known(section: Option<SectionKind>, keyword: &str) -> bool {
         Some(Protocol) => {
             "app application controlfile descriptword downloadcmd downloadkeyword downloadstring filenameword logfile type uploadcmd uploadkeyword uploadstring"
         }
-        Some(Extension) => return true,
+        Some(Extension) => "",
     };
-    in_words(words, keyword)
+    words
 }
 
 fn in_words(words: &str, keyword: &str) -> bool {
     words.split_ascii_whitespace().any(|word| word == keyword)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SectionKind, known_words, obsolete_words};
+    use crate::MenuCommand;
+
+    const KEYWORD_REFERENCE: &str = concat!(
+        include_str!("../../../docs/v3-reference/config-keywords.md"),
+        include_str!("../../../docs/v3-reference/config-syntax.md"),
+        include_str!("../../../docs/v3-reference/areas.md"),
+        include_str!("../../../docs/v3-reference/access.md"),
+        include_str!("../../../docs/v3-reference/menu-commands.md"),
+        include_str!("../../../docs/v3-reference/transfer-config.md"),
+        include_str!("../../../docs/v3-reference/language-files.md"),
+        include_str!("../../../docs/v3-reference/events.md"),
+    );
+
+    fn missing_keywords<'a>(keywords: impl Iterator<Item = &'a str>) -> Vec<String> {
+        keywords
+            .filter(|keyword| {
+                !KEYWORD_REFERENCE
+                    .to_ascii_lowercase()
+                    .contains(&format!("`{keyword}`"))
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn every_structural_parser_keyword_is_documented() {
+        let mut missing = Vec::new();
+        for section in [
+            None,
+            Some(SectionKind::System),
+            Some(SectionKind::Equipment),
+            Some(SectionKind::Matrix),
+            Some(SectionKind::Session),
+            Some(SectionKind::Colors),
+            Some(SectionKind::Reader),
+            Some(SectionKind::Language),
+            Some(SectionKind::Access),
+            Some(SectionKind::MsgArea),
+            Some(SectionKind::FileArea),
+            Some(SectionKind::Menu),
+            Some(SectionKind::Protocol),
+        ] {
+            missing.extend(missing_keywords(
+                known_words(section).split_ascii_whitespace(),
+            ));
+            missing.extend(missing_keywords(
+                obsolete_words(section).split_ascii_whitespace(),
+            ));
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(
+            missing.is_empty(),
+            "parser keywords missing from the configuration reference: {missing:?}"
+        );
+    }
+
+    #[test]
+    fn every_menu_command_keyword_is_documented() {
+        let missing = missing_keywords(MenuCommand::keywords().iter().map(|(keyword, _)| *keyword));
+        assert!(
+            missing.is_empty(),
+            "menu command keywords missing from the configuration reference: {missing:?}"
+        );
+    }
 }
