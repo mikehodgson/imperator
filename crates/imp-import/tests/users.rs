@@ -59,11 +59,16 @@ fn synthetic_users_map_every_field_kind() {
     assert_eq!(report.users.imported, 5);
     assert_eq!(report.users.deleted, 1);
 
-    // Plaintext passwords are hashed at import; v3 passwords are case-insensitive.
+    // Plaintext passwords are hashed at import with their stored case.
+    assert!(
+        users::authenticate(&db, "Ally", "wonderland")
+            .unwrap()
+            .is_some()
+    );
     assert!(
         users::authenticate(&db, "Ally", "WONDERLAND")
             .unwrap()
-            .is_some()
+            .is_none()
     );
     assert!(
         users::authenticate(&db, "Sysop", "secret")

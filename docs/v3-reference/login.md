@@ -77,7 +77,14 @@ RLogin and SSH. Successful SSH credential authentication clears previous
 failures; a credential-free guest or authentication-method probe does not.
 Operational errors during credential verification do not count as failures.
 
-Imported v3 plaintext is converted to Argon2id during import; it is never
-stored as plaintext in v4. An imported v3 MD5 digest is upgraded to Argon2id
-after a successful password check in either the BBS or SSH login. This
-upgrade does not change the recorded password-change date.
+Imported v3 plaintext is converted to case-sensitive Argon2id during import,
+using the case stored in the v3 record; it is never stored as plaintext in
+v4. An imported v3 MD5 digest is checked with ASCII case-folding and upgraded
+to a case-sensitive Argon2id hash of the password as entered after a
+successful password check in either the BBS or SSH login. This upgrade does
+not change the recorded password-change date.
+
+Earlier v4 releases hashed ASCII-lowercased passwords without marking the
+hashes. These accounts must enter their password with ASCII letters in lower
+case, then change it, or have an administrator reset it. Old and new Argon2id
+hashes cannot be distinguished, so there is no case-insensitive fallback.
