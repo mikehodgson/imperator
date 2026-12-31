@@ -1,5 +1,7 @@
 # External program drop files
 
+**Status: VERIFIED.** Derived from the Maximus sources and shipped sample scripts, and checked by [`dropfiles.rs`](../../crates/imp-door/tests/dropfiles.rs). The output has not been compared with files written by a running Maximus.
+
 The v3 `Xtern_*` dispatcher starts external programs and can independently
 generate an Opus control file. The distributed sample scripts generate several
 other formats. References: `max/max_xtrn.c` (`Exec_Xtern`, `Write_External_Ctlfile`),

@@ -1,5 +1,7 @@
 # BinkleyTerm-style outbound
 
+**Status: VERIFIED.** The naming rules are checked by [`bso.rs`](../../crates/imp-ftn/tests/bso.rs) with synthetic data; not checked against a running BinkleyTerm.
+
 The configured base directory serves its primary zone. Another zone uses
 the same directory name plus a dot and a three-digit hexadecimal zone
 suffix (e.g. `outbound.00a` for zone 10). Zones above `fff` cannot use a

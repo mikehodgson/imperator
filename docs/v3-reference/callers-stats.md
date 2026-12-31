@@ -1,6 +1,6 @@
 # Callers, statistics, and the system log
 
-> **Status: VERIFIED** for CALLERS.BBS, BBSTATnn.BBS and LASTUSnn.BBS by `crates/imp-legacy/tests/callers.rs`. It reads the authentic files in `tests/fixtures/v3/data/dosbox-lab/`: three calls, with node statistics whose `msgs_written` and `lastuser` agree with the log, and a LASTUS01 that matches a USER.BBS record. It also reads the synthetic edge cases. The system log line format is still SURVEYED.
+> **Status: VERIFIED** for CALLERS.BBS, BBSTATnn.BBS and LASTUSnn.BBS by `crates/imp-legacy/tests/callers.rs`. It reads the authentic files in `tests/fixtures/v3/data/dosbox-lab/`: three calls, with node statistics whose `msgs_written` and `lastuser` agree with the log, and a LASTUS01 that matches a USER.BBS record. It also reads the synthetic edge cases. The [system log line format](logging.md) is checked against the Maximus sources only.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 

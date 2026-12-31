@@ -1,5 +1,7 @@
 # RIPscrip
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by the unit tests in [`rip.rs`](../../crates/imp-term/src/rip.rs); not checked with a RIP terminal program.
+
 This page describes how v3 handled RIPscrip 1.54 output, how v4 behaves,
 and where they differ. It is written from the v3 behaviour, not copied
 from its sources.

@@ -1,10 +1,11 @@
 # Menu commands (`menus.ctl`)
 
-**Status: PARSED.** `imp_config::MenuDefinitions` parses every `Menu` section
-into typed menus and options. Behaviour is derived from the v3 SILT menu
-parser (`util/s_menu.c`), the command table and enumeration in
-`max/option.h`, and the shipped `ctl/menus.ctl`. Executing commands is out of
-scope until the menu engine milestone.
+**Status: VERIFIED** by [`menus.rs`](../../crates/imp-config/tests/menus.rs).
+`imp_config::MenuDefinitions` parses every `Menu` section into typed menus and
+options. Behaviour is derived from the Maximus SILT menu parser
+(`util/s_menu.c`), the command table and enumeration in `max/option.h`, and the
+shipped `ctl/menus.ctl`. For execution, see the [menu runtime](menu-runtime.md)
+and the [compatibility matrix](../compatibility.md).
 
 ## Menu section
 

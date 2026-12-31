@@ -1,5 +1,7 @@
 # `maxtoss` verbs
 
+**Status: VERIFIED.** Derived from the Squish sources shipped with Maximus and checked by [`maxtoss.rs`](../../crates/imp-tools/tests/maxtoss.rs); not compared with a running Squish.
+
 The legacy Squish command can toss (`IN`), scan (`OUT`), pack netmail
 (`SQUASH`), and relink reply chains (`LINK`). `LINK` can use `MSGID`/`REPLY`
 or a legacy subject heuristic. References: v3 `squish/squish.c`,

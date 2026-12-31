@@ -1,5 +1,7 @@
 # Xmodem and Ymodem wire compatibility
 
+**Status: VERIFIED.** Derived from the Maximus sources and the public protocol reference, and checked by [`block_modems.rs`](../../crates/imp-xfer/tests/block_modems.rs). The interoperability tests against the independent lrzsz programs are opt-in.
+
 References: v3 `prot/xmodem.h`, `max/max_prot.c`, and the independent
 [XMODEM/YMODEM Protocol Reference](https://techheap.packetizer.com/communications/modems/xmodem-ymodem_reference.html).
 

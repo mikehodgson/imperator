@@ -1,5 +1,7 @@
 # MEX terminal intrinsics
 
+**Status: VERIFIED.** Derived from the shipped `max.mh` and Maximus sources, and checked by [`mex_terminal.rs`](../../crates/imp-session/tests/mex_terminal.rs).
+
 The ABI passes packed values in declaration order. `print` is compiled
 into type-specific imports: characters emit a byte, signed integers use
 16/32-bit decimal, unsigned integers use unsigned decimal, and strings

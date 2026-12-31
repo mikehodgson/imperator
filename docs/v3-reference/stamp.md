@@ -1,6 +1,6 @@
 # DOS date/time stamp (`stamp_combo`)
 
-> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures. It has not been checked against authentic v3 output.
+> **Status: VERIFIED.** Derived from the Maximus headers and exercised by [synthetic fixtures](../../crates/imp-legacy/tests/synthetic_fixtures.rs) and by the [*.MSG reader test](../../crates/imp-legacy/tests/sdm.rs), where stamps in authentic messages agree with their ASCII dates.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 

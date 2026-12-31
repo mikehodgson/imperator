@@ -1,5 +1,7 @@
 # Caller login
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
+
 The v3 login sequence in `max/max_log.c` accepts a complete name or an existing
 single-word handle at the first prompt. Otherwise it asks for the last name,
 unless `Single` is configured. The user file treats names and aliases as one

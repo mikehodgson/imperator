@@ -1,5 +1,7 @@
 # FTN Type-2 packets
 
+**Status: VERIFIED.** Derived from the published FTSC specifications and checked against independently built packets by [`packet.rs`](../../crates/imp-ftn/tests/packet.rs).
+
 The wire layout comes from FTS-0001, FSC-0039, FSC-0048 and FSC-0045;
 see the [consolidated wire tables](https://bbsdev.net/fsp/FSP-1040.txt)
 and [interoperability notes](https://wiki.synchro.net/ref:fidonet_packets).

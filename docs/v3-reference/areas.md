@@ -1,6 +1,6 @@
 # Message and file area control files
 
-**Status: SURVEYED.** The descriptions below are based on the shipped
+**Status: VERIFIED** by [`areas.rs`](../../crates/imp-config/tests/areas.rs). The descriptions below are based on the shipped
 `msgarea.ctl` and `filearea.ctl` samples, plus the v3 parsers
 `util/s_marea.c`, `util/s_farea.c`, and `util/s_parse.c`. They describe the
 input semantics, not the compiled `marea.dat` or `farea.dat` binary layouts.

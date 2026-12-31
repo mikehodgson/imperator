@@ -1,6 +1,6 @@
 # DOS stamps and FTS-0001 dates
 
-> **Status: SURVEYED.** The binary layout is described by the v3 stamp header and its conversion routines. The v4 codec is tested against the synthetic USER.BBS record in `tests/fixtures/v3/synthetic/users/USER.BBS`; no data file produced by a running v3 installation is available.
+> **Status: VERIFIED.** The binary layout is described by the Maximus stamp header and its conversion routines. The Imperator codec has [unit tests](../../crates/imp-core/src/timestamp.rs), including the synthetic USER.BBS record in `tests/fixtures/v3/synthetic/users/USER.BBS`; authentic stamps are exercised by the [*.MSG reader test](../../crates/imp-legacy/tests/sdm.rs).
 >
 > This page is a clean-room description of the format and behaviour. Do not paste v3 source here.
 

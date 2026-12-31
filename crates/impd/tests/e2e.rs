@@ -340,6 +340,7 @@ Menu MAIN
  File_Contents "" "C Contents"
  File_Locate "" "L Locate"
  File_Type "" "V View"
+ File_View "" "W Preview"
  File_Tag "" "G Download queue"
  File_Download "" "D Download"
  File_Upload "" "U Upload"
@@ -909,6 +910,8 @@ async fn file_desk_locate_and_view_respect_area_and_file_access() {
     .await;
     let text = menu_dialog(&mut client, "v", &[("Filename or mask", "notes.txt")]).await;
     assert!(text.contains("A file in the second area"));
+    let preview = menu_dialog(&mut client, "w", &[("Filename or mask", "notes.txt")]).await;
+    assert!(preview.contains("A file in the second area"));
     let binary = menu_dialog(&mut client, "v", &[("Filename or mask", "binary.dat")]).await;
     assert!(binary.contains("Binary files cannot be displayed as text."));
     let archive = menu_dialog(&mut client, "v", &[("Filename or mask", "legacy.mock")]).await;
@@ -3957,6 +3960,110 @@ End Menu
         echo.kludges[0].split_whitespace().last(),
         net.kludges[0].split_whitespace().last()
     );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn editor_menu_commands_change_the_draft_header_and_body() {
+    use imp_store::messages::{self, Attributes};
+
+    let system = system();
+    std::fs::create_dir(system.path().join("MsgText")).unwrap();
+    std::fs::write(system.path().join("MsgText").join("extra.txt"), "from disk").unwrap();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nAccess Sysop\n Level 100\nEnd Access\n\
+             MsgArea LOCAL\n Style Public Private Anonymous\nEnd MsgArea\n\
+             Menu MAIN\n Msg_Enter \"\" \"E Enter\"\nEnd Menu\n\
+             Menu EDIT\n Edit_Continue \"\" \"C Continue\"\n Edit_Insert \"\" \"I Insert\"\n\
+             Edit_To \"\" \"T To\"\n Edit_From \"\" \"F From\"\n Edit_Subj \"\" \"J Subject\"\n\
+             Edit_Handling \"\" \"H Handling\"\n Read_DiskFile \"\" \"R Read\"\n\
+             Edit_Save \"\" \"S Save\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    let id = add_account(&daemon).await;
+    daemon
+        .database()
+        .write_async(move |db| {
+            let mut user = users::get_active(db, id)?;
+            user.priv_level = 100;
+            user.msg_area = "LOCAL".into();
+            users::update(db, &user)
+        })
+        .await
+        .unwrap();
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    for (answer, prompt) in [
+        ("e", "Pseudonym"),
+        ("", "To (Enter cancels)"),
+        ("Old Recipient", "Subject (Enter cancels)"),
+        ("Old subject", "Private message"),
+        ("n", "Enter message text"),
+        ("first", "2: "),
+        (".", "Edit command: "),
+        ("c", "2: "),
+        ("third", "3: "),
+        (".", "Edit command: "),
+        ("i", "Line number"),
+        ("2", "Line text"),
+        ("second", "Edit command: "),
+        ("t", "To (Enter cancels)"),
+        ("New Recipient", "Edit command: "),
+        ("f", "From (Enter cancels)"),
+        ("A Stranger", "Edit command: "),
+        ("j", "Subject (Enter cancels)"),
+        ("New subject", "Edit command: "),
+        ("h", "Private message"),
+        ("y", "Edit command: "),
+        ("r", "Text filename in MsgText"),
+        ("extra.txt", "Edit command: "),
+    ] {
+        send_line(&mut client, answer).await;
+        read_until(&mut client, prompt).await;
+    }
+    assert!(menu_command(&mut client, "s").await.contains("Saved."));
+    let saved = daemon
+        .database()
+        .read_async(|db| {
+            let area = messages::area_by_tag(db, "LOCAL")?.unwrap().id;
+            Ok(messages::by_number(db, area, 1)?.unwrap().data)
+        })
+        .await
+        .unwrap();
+    assert_eq!(saved.to_name, "New Recipient");
+    assert_eq!(saved.from_name, "A Stranger");
+    assert_eq!(saved.subject, "New subject");
+    assert_eq!(saved.body, "first\rsecond\rthird\rfrom disk");
+    assert!(saved.attributes.contains(Attributes::PRIVATE));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn cls_and_press_enter_clear_the_screen_and_wait() {
+    let system = system();
+    std::fs::write(
+        system.path().join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nMenu MAIN\n Chg_Video \"\" \"V Video\"\n Cls \"\" \"C Clear\"\n \
+             Press_Enter \"\" \"P Pause\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    let daemon = Daemon::start(system.path()).await.unwrap();
+    add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    assert!(!menu_command(&mut client, "c").await.contains("\u{1b}[2J"));
+    menu_dialog(&mut client, "v", &[("Video [", "ANSI")]).await;
+    assert!(menu_command(&mut client, "c").await.contains("\u{1b}[2J"));
+    send_line(&mut client, "p").await;
+    read_until(&mut client, "Press Enter to continue.").await;
+    send_line(&mut client, "").await;
+    read_until(&mut client, "Select an option: ").await;
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 

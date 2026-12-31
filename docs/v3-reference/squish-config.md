@@ -1,5 +1,7 @@
 # Squish configuration
 
+**Status: VERIFIED.** Checked by [`squish.rs`](../../crates/imp-config/tests/squish.rs) with synthetic files and a published sample.
+
 `squish.cfg` is a line-oriented, case-insensitive control file. Semicolons
 introduce comments. Paths retain their case and DOS separators; file
 access goes through `SysPath` relative to the configured system root.

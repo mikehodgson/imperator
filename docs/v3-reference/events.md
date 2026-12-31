@@ -1,6 +1,6 @@
 # Scheduled events and status colours
 
-**Status:** SURVEYED. Both shipped event files and `colors.ctl` parse in [`schedule.rs`](../../crates/imp-config/tests/schedule.rs).
+**Status: VERIFIED.** Both shipped event files and `colors.ctl` parse in [`schedule.rs`](../../crates/imp-config/tests/schedule.rs).
 
 The parsers are [`events.rs`](../../crates/imp-config/src/events.rs) and [`colors.rs`](../../crates/imp-config/src/colors.rs).
 

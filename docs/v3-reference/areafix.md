@@ -1,5 +1,7 @@
 # AreaFix link management
 
+**Status: VERIFIED.** This is Imperator behaviour with no Maximus equivalent, checked by [`areafix.rs`](../../crates/impctl/tests/areafix.rs).
+
 Maximus v3 delegated echo management to external tools. The v4 manager uses
 the addresses and echo links from the [Squish configuration](squish-config.md),
 including merged `AREAS.BBS` entries. Squish `Password` entries are packet

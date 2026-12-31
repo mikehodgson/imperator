@@ -135,7 +135,7 @@ fn command_matrix_matches_the_runtime_for_every_keyword() -> Result<()> {
         let columns: Vec<_> = row.split('|').map(str::trim).collect();
         let status = columns[3];
         assert!(
-            matches!(status, "IMPLEMENTED" | "TODO" | "UNSUPPORTED"),
+            matches!(status, "IMPLEMENTED" | "UNSUPPORTED"),
             "unexpected status in {row}"
         );
         for keyword in columns[1].split('`').skip(1).step_by(2) {
@@ -160,6 +160,52 @@ fn command_matrix_matches_the_runtime_for_every_keyword() -> Result<()> {
         documented.is_empty(),
         "unrecognized matrix keywords: {documented:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn compatibility_matrix_has_no_open_rows_and_links_existing_tests() {
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
+    let document = include_str!("../../../../docs/compatibility.md");
+    let (_, body) = document.split_once("## 1. Files and artifacts").unwrap();
+    let (artifacts, commands) = body.split_once("## 2. Menu commands").unwrap();
+    for row in artifacts.lines().filter(|row| row.starts_with("| ")) {
+        let columns: Vec<_> = row.split('|').map(str::trim).collect();
+        let status = columns[columns.len() - 3];
+        match status {
+            "Status" | "IGNORED" | "UNSUPPORTED" => {}
+            "PARSED" | "IMPORTED" | "RENDERED" | "IMPLEMENTED" | "REPLACED" => assert!(
+                columns[columns.len() - 2].contains("](../crates/"),
+                "no test link: {row}"
+            ),
+            _ => panic!("unexpected status {status:?}: {row}"),
+        }
+    }
+    for block in commands.split("\n### ").skip(1) {
+        assert!(block.contains("\nTests: ["), "no test link for {block}");
+    }
+    for link in document.split("](../crates/").skip(1) {
+        let path = link.split([')', '#']).next().unwrap();
+        assert!(
+            docs.join("../crates").join(path).is_file(),
+            "missing {path}"
+        );
+    }
+}
+
+#[test]
+fn every_reference_page_is_verified() -> Result<()> {
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/v3-reference");
+    for entry in std::fs::read_dir(pages)? {
+        let path = entry?.path();
+        if path.file_name().is_some_and(|name| name != "README.md") {
+            assert!(
+                std::fs::read_to_string(&path)?.contains("Status: VERIFIED"),
+                "{} is not VERIFIED",
+                path.display()
+            );
+        }
+    }
     Ok(())
 }
 

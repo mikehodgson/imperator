@@ -1,5 +1,7 @@
 # Echomail scan and forwarding
 
+**Status: VERIFIED.** Derived from the Squish sources shipped with Maximus and checked by [`scan.rs`](../../crates/imp-ftn/tests/scan.rs); not compared with a running Squish.
+
 Squish scans local echo posts and forwards accepted uplink messages. Recipient
 selection precedes updating `SEEN-BY`: never return a message to the sending
 link or to a node already in the original list. The transmitted list contains

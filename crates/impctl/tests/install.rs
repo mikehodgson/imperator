@@ -1,6 +1,7 @@
 //! Fresh systems created by the CLI are runnable without any v3 files.
 #![allow(clippy::unwrap_used, clippy::unused_async_trait_impl)]
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::future::{Future, ready};
 use std::io;
@@ -260,6 +261,7 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     assert!(report.contains("OK: 0 error(s), 0 warning(s)"), "{report}");
     check_stock_inventory(&system);
     check_installed_menus(&system);
+    check_stock_menus(&system);
     check_installed_language(&system);
     check_installed_displays(&system);
     check_logo(&system).await;
@@ -437,6 +439,46 @@ fn check_installed_menus(system: &Path) {
         }
     }
     assert!(system.join("File").join("Uploads").is_dir());
+}
+
+fn check_stock_menus(system: &Path) {
+    let load = |root: &Path| {
+        let (config, _) = SystemConfig::load(root.join("max.ctl")).unwrap();
+        MenuDefinitions::parse(&config).unwrap()
+    };
+    let stock = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/v3/system"));
+    let installed = load(system);
+    let mut missing = BTreeSet::new();
+    for menu in &stock.menus {
+        let name = menu.names[0].to_ascii_uppercase();
+        let Some(counterpart) = installed.find(&name) else {
+            missing.insert(name);
+            continue;
+        };
+        for option in &menu.options {
+            let present = counterpart.options.iter().any(|other| {
+                other.command == option.command
+                    || option.command == MenuCommand::DisplayMenu
+                        && matches!(other.command, MenuCommand::LinkMenu | MenuCommand::Return)
+            });
+            if !present {
+                missing.insert(format!("{name} {}", option.keyword.to_ascii_lowercase()));
+            }
+        }
+    }
+    // Explained in docs/v3-reference/install-layout.md.
+    let exceptions = [
+        "CHANGE chg_alias",
+        "CHAT goodbye",
+        "EDIT",
+        "FILE goodbye",
+        "FILE press_enter",
+        "MAIN press_enter",
+        "MAIN who_is_on",
+        "MESSAGE goodbye",
+        "SYSOP xtern_run",
+    ];
+    assert_eq!(missing.into_iter().collect::<Vec<_>>(), exceptions);
 }
 
 fn check_installed_display(paths: &SysPath, path: &str, variant: Variant<'_>) {

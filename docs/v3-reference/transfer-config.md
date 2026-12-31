@@ -1,5 +1,7 @@
 # Protocols, archivers, and offline-reader settings
 
+**Status: VERIFIED.** Checked by [`transfer.rs`](../../crates/imp-config/tests/transfer.rs) against the shipped control files.
+
 This page covers three small v3 control files. The parsers live in [`imp-config`](../../crates/imp-config/src/).
 
 ## `protocol.ctl`

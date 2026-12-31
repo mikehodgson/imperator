@@ -1,5 +1,7 @@
 # MECCA source compilation
 
+**Status: VERIFIED.** Checked against byte output of the original Win32 MECCA 3.01 by [`compiler.rs`](../../crates/imp-display/tests/compiler.rs) and [`mecca.rs`](../../crates/imp-tools/tests/mecca.rs).
+
 The Win32 lab MECCA 3.01 tool provides byte vectors for original probes and
 the checked-in v3 sources. The v3.02 source reference is `util/mecca.c` and
 `util/mecca.h`. See [the token reference](mecca-tokens.md) for wire operands.

@@ -1,5 +1,7 @@
 # `echotoss.log`
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a log written by a running Maximus.
+
 In v3, `Matrix` / `Log EchoMail <path>` names an optional append-only
 list of area tags for external echo tools. The saved tag is uppercased,
 one per line, and is not appended again if already present (case-insensitive).

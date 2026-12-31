@@ -1,6 +1,6 @@
 # User file: USER.BBS, USER.IDX, last-read
 
-> **Status: VERIFIED** for USER.BBS, USER.IDX, the user hash and Squish `.SQL` last-read files, by `crates/imp-legacy/tests/users.rs` over the authentic `tests/fixtures/v3/data/dosbox-lab/` files. The *.MSG `LASTREAD`/`LASTREAD.BBS` files are SURVEYED: the only authentic one is an empty `LASTREAD.BBS`, so their contents are checked only against synthetic fixtures.
+> **Status: VERIFIED** for USER.BBS, USER.IDX, the user hash and Squish `.SQL` last-read files, by `crates/imp-legacy/tests/users.rs` over the authentic `tests/fixtures/v3/data/dosbox-lab/` files. For the *.MSG `LASTREAD`/`LASTREAD.BBS` files the only authentic one is an empty `LASTREAD.BBS`, so their contents are checked only against synthetic fixtures.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 

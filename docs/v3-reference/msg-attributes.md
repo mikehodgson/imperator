@@ -1,6 +1,6 @@
 # Message attribute bits
 
-> **Status: SURVEYED.** Derived from the v3 headers and exercised by synthetic fixtures. It has not been checked against authentic v3 output.
+> **Status: VERIFIED.** Derived from the Maximus headers and exercised by the [Squish](../../crates/imp-legacy/tests/squish.rs) and [*.MSG](../../crates/imp-legacy/tests/sdm.rs) reader tests, which include authentic message files. Not every bit occurs in those files.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 

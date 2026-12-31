@@ -1,5 +1,7 @@
 # Menu runtime
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared screen by screen with a running Maximus.
+
 Reference: `v3/max/max_menu.c`, `v3/max/max_runo.c`, and `v3/max/max_rmen.c`.
 
 - Custom header and menu files apply when either the caller's help level
