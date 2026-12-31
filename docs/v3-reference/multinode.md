@@ -1,5 +1,7 @@
 # Multinode chat and presence
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
+
 ## v3 behaviour
 
 `Who_Is_On` lists callers by node, with an activity label. Chat availability

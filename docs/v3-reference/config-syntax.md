@@ -1,6 +1,6 @@
 # SILT control-file syntax
 
-**Status: SURVEYED.** Tested against all shipped `.ctl` files in the
+**Status: VERIFIED.** Tested against all shipped `.ctl` files in the
 [fixture tree](../../tests/fixtures/v3/system), not against a running SILT.
 
 References: v3 `util/s_parse.c`, `util/s_misc.c`, `util/s_menu.c`, `util/silt.c`,

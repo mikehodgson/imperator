@@ -1,6 +1,6 @@
 # AVATAR/0 and AVATAR/0+ commands
 
-Status: SURVEYED
+**Status: VERIFIED.** Derived from the Maximus output code and checked by the unit tests in [`avatar.rs`](../../crates/imp-term/src/avatar.rs); not compared with a running Maximus.
 
 Maximus v3 stores colour and cursor control inside language strings, compiled
 display files (`*.bbs`), and `*.avt` files as AVATAR commands. The v3 output

@@ -125,7 +125,8 @@ async fn native_hooks_and_actions_preserve_arguments_and_chain_ends_only_the_cal
          Door Profile after stdio none {program} menu-line returning\n\
          Door Profile chain stdio none {program} menu-line chain\n\
          Session Section\nUses Leaving Door @before\nUses Returning Door @after\nEnd Session Section\n\
-         Menu Main\nXtern_Erlvl 19 \"\" \"A Action\"\nXtern_Chain @chain \"\" \"C Chain\"\nEnd Menu\n",
+         Menu Main\nXtern_Erlvl 19 \"\" \"A Action\"\nXtern_Chain @chain \"\" \"C Chain\"\n\
+         Xtern_Dos {program}_menu-line_direct \"\" \"D Direct\"\nEnd Menu\n",
     )).unwrap();
     let (_daemon, addresses) = spawn(root.path());
     let mut stream = telnet_data(TcpStream::connect(addresses["Telnet"]).await.unwrap());
@@ -139,6 +140,9 @@ async fn native_hooks_and_actions_preserve_arguments_and_chain_ends_only_the_cal
         .unwrap();
     let returning = output.find(r#"door argv: ["returning"]"#).unwrap();
     assert!(leaving < action && action < returning, "{output:?}");
+    stream.write_all(b"d\r").await.unwrap();
+    let output = read_until(&mut stream, "Select an option: ").await;
+    assert!(output.contains(r#"door argv: ["direct"]"#), "{output:?}");
     stream.write_all(b"c\r").await.unwrap();
     let output = read_until(&mut stream, "Goodbye!").await;
     assert!(output.contains(r#"door argv: ["chain"]"#), "{output:?}");

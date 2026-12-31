@@ -1,5 +1,7 @@
 # Message reading
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
+
 References: v3 `max/m_read.c`, `max/m_header.c`, `max/m_misc.c`,
 `max/m_browse.c`, `max/m_scan.c`, `max/m_inq.c`, `max/m_tag.c`,
 `max/m_lread.c`, and `max/m_restr.c`.

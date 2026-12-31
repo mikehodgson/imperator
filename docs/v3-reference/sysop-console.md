@@ -1,5 +1,7 @@
 # Sysop console
 
+**Status: VERIFIED.** The Maximus behaviour is taken from its sources; the Imperator behaviour is checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs) and [`admin.rs`](../../crates/impd/tests/admin.rs).
+
 ## v3 behaviour
 
 The waiting-for-call screen reports connection state and system activity

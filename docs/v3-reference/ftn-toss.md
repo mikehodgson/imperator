@@ -1,5 +1,7 @@
 # Inbound FTN mail
 
+**Status: VERIFIED.** Derived from the Squish sources shipped with Maximus and checked by [`toss.rs`](../../crates/imp-ftn/tests/toss.rs); not compared with a running Squish.
+
 The packet envelope identifies the two links; a packed message identifies
 its own sender and recipient. A forwarded echo need not have originated at
 the sending link. With `Secure`, the sending link must appear in that

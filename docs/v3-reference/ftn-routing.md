@@ -1,5 +1,7 @@
 # Netmail routing
 
+**Status: VERIFIED.** Derived from the Squish sources shipped with Maximus and checked by [`route.rs`](../../crates/imp-ftn/tests/route.rs); not compared with a running Squish.
+
 Squish selects BSO flavours separately from the end recipient. `Send` sends
 directly, `Route` queues through a hub, and `HostRoute` uses node zero of
 the recipient's network. Routing statements can exclude destinations with

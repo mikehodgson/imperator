@@ -1,5 +1,7 @@
 # Zmodem wire compatibility
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by [`zmodem.rs`](../../crates/imp-xfer/tests/zmodem.rs). The interoperability tests against the independent lrzsz programs are opt-in.
+
 References: v3 `prot/zmodem.h`, `prot/zm.c`, `prot/sz.c`, and `prot/rz.c`.
 
 A sender and receiver exchange capability headers before the sender offers

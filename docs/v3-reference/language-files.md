@@ -1,5 +1,7 @@
 # Language files (`language.ctl`, `.mad`, `.ltf`)
 
+**Status: VERIFIED.** Checked by [`language.rs`](../../crates/imp-config/tests/language.rs), including that the shipped source and the table compiled by the original MAID give the same strings.
+
 v3 keeps every user-visible prompt in a language file. Sysops edit a MAID source (`.mad`) and compile it with MAID into a binary language table (`.ltf`). MAID also generates C and MEX headers. v4 reads both forms. If both exist, they must produce the same string table.
 
 The implementation lives in [`imp-config`](../../crates/imp-config/src/language.rs).

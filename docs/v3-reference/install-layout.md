@@ -1,6 +1,6 @@
 # Installed v3 system layout
 
-**Status:** VERIFIED against the fixture tree in `tests/fixtures/v3/system/` (layout test in `crates/imp-config/tests/fixture_tree.rs`).
+**Status: VERIFIED** against the fixture tree in `tests/fixtures/v3/system/` (layout test in `crates/imp-config/tests/fixture_tree.rs`).
 
 v3 pointers: `install/install.c` (directories the installer creates), `ctl/max.ctl` (`Path`, `File`, `Uses`, `Menu Path`, `MessageData`/`FileData`), `ctl/msgarea.ctl`, `ctl/filearea.ctl`, `ctl/reader.ctl`, `util/silt.c` and `util/s_*.c` (files SILT writes).
 
@@ -63,6 +63,44 @@ on the starter menus.
 | `Misc\Mexbank.mec`, `Misc\Mexbank.mer`, `M\Mexbank.mex` | No default time bank. Scripts cannot extend v4's independent call limits. |
 | `M\ForcePwd.mex` | Change passwords via the native account menu; no stock script forces a password change. |
 | `M\Regress.mex` | Compiler regression program, not a caller feature. Imperator has its own compiler, VM, and corpus tests. |
+
+### Stock menu commands
+
+The installation test compares every stock menu with the installed one.
+A stock `Display_Menu` is met by `Link_Menu` or `Return`. Only these differ:
+
+| Stock menu and command | Fresh-install treatment |
+|---|---|
+| `EDIT` menu | The editor shows its built-in command list when there is no `Menu EDIT`. |
+| `MAIN` `Who_Is_On` | On the chat menu. |
+| `MAIN` and `FILE` `Press_Enter` | The starter menus redraw after statistics without pausing. |
+| `MESSAGE`, `FILE`, and `CHAT` `Goodbye` | Return to the lobby to sign off. |
+| `CHANGE` `Chg_Alias` | Hidden in the stock menu too; a sysop can add it. |
+| `SYSOP` `Xtern_Run` | No default OS shell for remote or local callers. |
+
+The stock DOS scan-code aliases, such as Alt and arrow keys, are not copied.
+
+### Other stock assets
+
+| Stock assets | Fresh-install treatment |
+|---|---|
+| `menus.ctl`, `language.ctl`, `max.ctl`, area, access, and protocol control files | Imperator originals. |
+| `english.mad` | Imperator original with the same symbols, numbers, and parameter formats. |
+| `english.ltf`, `.lth`, `.lh`, `.mh`, and compiled `.MNU` menus | Build products of MAID and SILT; Imperator reads the sources. |
+| MEX headers (`max.mh` and others) | Imperator originals `M\starter.mh` and `M\impv4.mh`. An existing system keeps its own headers. |
+| MECCA `.inc` fragments | Only used by stock MECCA sources, which have original replacements. |
+| RIP scene files (`Rip\*.rip`, `.j`, `.lst`) and `.icn` icon references | Not supplied; the starter `.mer` screens do not use them. |
+| `colors.ctl`, `reader.ctl`, `compress.cfg` | Not installed; built-in defaults apply, and existing files are read. |
+| `events00.bbs`, `events01.bbs` | No events are scheduled by default. |
+| `tunes.bbs`, `names.max`, `baduser.bbs` | No default tunes or name lists. |
+| `mexbank.ctl` | No default time bank. |
+
+The stock `max.ctl` also sets `Uses` screens that the starter file leaves out.
+Imperator shows its built-in message for `Filename_Format`. The others
+(`Quote`, `TooSlow`, `NoSpace`, `NoMail`, `LocateHelp`, `XferBaud`,
+`ReplaceHelp`, `HeaderHelp`, `EntryHelp`, `Shell_Leaving`, `Shell_Returning`,
+`Tunes`, and `Barricade`) are never displayed; see the
+[compatibility matrix](../compatibility.md).
 
 The supplied `MISC\BAD_PWD.MEC` is a retry-exhaustion screen, not the
 `Uses BadLogon` file v3 presents on a later successful call. The v3

@@ -1,5 +1,7 @@
 # Message entry and editing
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
+
 References: v3 `max/m_enter.c`, `max/m_header.c`, `max/mh_tty.c`,
 `max/me_misc.c`, `max/m_save.c`, `max/max_bor.c`, and `max/med_read.c`.
 

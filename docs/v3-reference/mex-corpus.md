@@ -1,5 +1,7 @@
 # Local legacy MEX compatibility corpus
 
+**Status: VERIFIED.** Describes the opt-in test [`mex_corpus.rs`](../../crates/imp-session/tests/mex_corpus.rs), which runs output from the original MEX compiler.
+
 The normal suite uses original independently encoded programs. Genuine legacy
 compiler outputs and language text are not redistributed.
 

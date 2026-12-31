@@ -67,6 +67,8 @@ OLD_EXECUTABLES = re.compile(
 )
 OLD_ENVIRONMENT_VARIABLES = re.compile(r"\bMAXIMUS_[A-Z0-9_]+\b")
 LEGACY_TOOL_NAMES = re.compile(r"\b(?:maxfb|maxtoss)\b", re.IGNORECASE)
+# The `max.ctl` parser tests are named after the file, not the old executable.
+CONFIG_TEST_LINK = re.compile(r"\]\(([^)]*crates/imp-config/tests/maxctl\.rs)\)")
 REFERENCE_ONLY_PREFIXES = ("docs/v3-reference/", "tests/fixtures/v3/")
 CHECKER_PATH = "scripts/check_product_identity.py"
 REQUIRED_COMPATIBILITY_ENTRIES = ("max.ctl", "MAXIMUS", "maxfb", "maxtoss")
@@ -92,6 +94,15 @@ def findings_for(path: str, text: str) -> list[str]:
                     and any(
                         link.start(1) <= match.start() and match.end() <= link.end(1)
                         for link in re.finditer(r"\]\([^)]*#([^)]+)\)", line)
+                    )
+                ):
+                    continue
+                if (
+                    pattern is OLD_EXECUTABLES
+                    and match[0].lower() == "maxctl"
+                    and any(
+                        link.start(1) <= match.start() and match.end() <= link.end(1)
+                        for link in CONFIG_TEST_LINK.finditer(line)
                     )
                 ):
                     continue

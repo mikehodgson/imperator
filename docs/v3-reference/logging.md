@@ -1,6 +1,6 @@
 # System log (MAX.LOG)
 
-**Status:** VERIFIED for the line layout and mode filtering (unit tests in `crates/imp-core/src/syslog.rs`). UNVERIFIED against a real v3 log fixture.
+**Status: VERIFIED** for the line layout and mode filtering (unit tests in `crates/imp-core/src/syslog.rs`). The layout comes from the Maximus sources; it has not been compared with a log written by a running Maximus.
 
 v3 pointers: `max/max_v.h` (line format and program tag), `max/log.c` (priority filtering), `util/s_system.c` (`Log Mode` keyword), `max/prm.h` (mode constants).
 

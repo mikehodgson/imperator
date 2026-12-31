@@ -1,6 +1,6 @@
 # `max.ctl` keyword reference
 
-**Status: SURVEYED.** The keyword inventory is based on the shipped sample and
+**Status: VERIFIED** by [`maxctl.rs`](../../crates/imp-config/tests/maxctl.rs). The keyword inventory is based on the shipped sample and
 Maximus control-file behavior. Imperator parses these sections into typed
 keyword families, preserves their source tokens, and validates System and
 Imperator-specific values.

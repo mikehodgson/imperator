@@ -3,7 +3,7 @@
 References: v3 `max/qwk.h`, `max/mb_qwk.c`, `max/mb_novl.c`,
 `max/mb_qwkup.c`, and `ctl/reader.ctl`.
 
-QWK output status: VERIFIED. The golden packet was opened in
+**Status: VERIFIED.** For QWK output, the golden packet was opened in
 MultiMail/Linux 0.52 (Ubuntu package 0.52-3), which displayed its BBS,
 conference, message subject, and both body lines from the ZIP packet.
 

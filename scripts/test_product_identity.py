@@ -27,6 +27,12 @@ class ProductIdentityTests(unittest.TestCase):
         self.assertEqual(findings_for("docs/network.md", line), [])
         self.assertTrue(findings_for("docs/network.md", f"Run {'max' + 'ctl'}; {line}"))
 
+    def test_link_to_the_config_parser_test_is_not_rejected(self):
+        name = "max" + "ctl"
+        link = f"[config](../crates/imp-config/tests/{name}.rs)"
+        self.assertEqual(findings_for("docs/compatibility.md", link), [])
+        self.assertTrue(findings_for("docs/compatibility.md", f"Run {name}; {link}"))
+
     def test_identity_requirement_may_name_the_old_product_it_replaces(self):
         phrase = "Replace Maximus/" + "Maximus" + "4 when they name this project"
         self.assertEqual(findings_for("docs/requirements.md", phrase), [])

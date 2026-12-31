@@ -1,5 +1,7 @@
 # ARCmail bundles
 
+**Status: VERIFIED.** Checked by [`bundle.rs`](../../crates/imp-ftn/tests/bundle.rs) with synthetic bundles; not exchanged with another mailer.
+
 ARCmail filenames end in a day and sequence extension (`.MO0` through
 `.SUZ`, case-insensitive, using MO/TU/WE/TH/FR/SA/SU). The suffix is not
 the compression format. ZIP is recognized by its signature and needs no

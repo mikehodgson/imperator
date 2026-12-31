@@ -1,6 +1,6 @@
 # Terminal output operations
 
-Status: SURVEYED
+**Status: VERIFIED.** Derived from the Maximus output layer and checked by the unit tests in [`encoder.rs`](../../crates/imp-term/src/encoder.rs) and [`avatar.rs`](../../crates/imp-term/src/avatar.rs); not compared with a running Maximus.
 
 The v3 output layer consumes text interleaved with display-control bytes. The
 user's video mode selects TTY, ANSI, or AVATAR output. Text is normally emitted

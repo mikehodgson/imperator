@@ -1,6 +1,6 @@
 # Privilege levels, classes, keys, and ACS
 
-> **Status: SURVEYED.** The rules below are derived from the v3 access evaluator and the shipped `access.ctl`, `menus.ctl`, and area files. v4's independent tests cover the described behavior; it has not been checked against a running v3 system.
+> **Status: VERIFIED.** The rules below are derived from the Maximus access evaluator and the shipped `access.ctl`, `menus.ctl`, and area files. Imperator's [tests](../../crates/imp-config/tests/access.rs) cover the described behavior; it has not been checked against a running Maximus system.
 >
 > This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
 

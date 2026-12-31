@@ -1,5 +1,7 @@
 # Caller and sysop commands
 
+**Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
+
 References: v3 `max/max_chng.c`, `max/max_main.c`, `max/uedit.c`, and
 `max/ued_cmds.c`, and `max/m_editu.c`.
 
