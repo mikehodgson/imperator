@@ -83,8 +83,8 @@ settings reference.
 | `ACCESS.DAT` | | IGNORED; Imperator reads `access.ctl`. | M1-E04-S01 | IGNORED | — |
 | `mexbank.ctl` | | IGNORED. It is data for the stock bank script; Imperator does not read it itself. | M9 | IGNORED | — |
 | `baduser.bbs`, `names.max` | System and `Path System` | Names listed there cannot be used for new accounts. | M3-E02 | PARSED | [e2e](../crates/impd/tests/e2e.rs) |
-| `Uses` display screens | `max.ctl` | `Logo`, `Application`, `NewUser1`/`2`, `Welcome`, `ByeBye`, `DayLimit`, `TimeWarn`, `NotFound`, `BadLogon`, `Leaving`, `Returning`, `MaxedHelp`, `BoredHelp`, `FilenameFormat` and `ContentsHelp` are displayed. | M4, M5 | RENDERED | [e2e](../crates/impd/tests/e2e.rs) |
-| Other `Uses` screens | `max.ctl` | `Rookie`, `Quote`, `TooSlow`, `LocateHelp`, `XferBaud`, `FileAreas`, `MsgAreas`, `OpedHelp`, `MagnetHelp`, `LoreHelp`, `ReplaceHelp`, `InquireHelp`, `BeginChat`, `EndChat`, `Shell_Leaving`, `Shell_Returning`, `NoSpace`, `NoMail`, `Cant_Enter_Area`, `Barricade`, `ScanHelp`, `ProtocolDump`, `Tunes`, `ListHelp`, `HeaderHelp`, `EntryHelp` and `Configure` are accepted but never displayed; MEX scripts can still read their names. | [#331](https://github.com/mikehodgson/imperator/issues/331) | UNSUPPORTED | — |
+| `Uses` display screens | `max.ctl` | `Logo`, `Application`, `NewUser1`/`2`, `Welcome`, `ByeBye`, `DayLimit`, `TimeWarn`, `NotFound`, `BadLogon`, `Leaving`, `Returning`, `MaxedHelp`, `BoredHelp`, `FilenameFormat`, `ContentsHelp` and `LocateHelp` are displayed. | M4, M5, [#331](https://github.com/mikehodgson/imperator/issues/331) | RENDERED | [e2e](../crates/impd/tests/e2e.rs) |
+| Other `Uses` screens | `max.ctl` | Accepted, but not displayed; MEX scripts can still read their names. See [individual limitations](#unsupported-uses-screens). | [#331](https://github.com/mikehodgson/imperator/issues/331) | UNSUPPORTED | — |
 | Compiled nodelist (`Path NetInfo`, `Nodelist Version`) | | Settings are accepted, but netmail addresses are not looked up in a nodelist. | M11 | UNSUPPORTED | — |
 | `Upload Log`, `Stage Path` | `max.ctl` | Accepted but unused; uploads are recorded in SQLite and staged under each file area. | M7-E03-S02 | UNSUPPORTED | — |
 | `USER.BBS` + `USER.IDX` | `File Password` | Every named record becomes a `users` row (deleted users are kept soft-deleted; a duplicate name gets the Maximus record number appended and a clashing alias is dropped, both reported). The index is only checked; MD5 digests are immediately wrapped in salted Argon2id (including existing rows at database open) and upgraded to a hash of the supplied password on next login, without requiring a reset. Imported plaintext passwords become case-sensitive immediately. See the [migration guide](migration-guide.md). | M2-E02-S01, M2-E03-S02 | IMPORTED | [users](../crates/imp-import/tests/users.rs), [reader](../crates/imp-legacy/tests/users.rs) |
@@ -148,6 +148,33 @@ settings reference.
 | `sqpack`, `sqfix`, `sqreidx`, `sqinfo`, `sstat`, `sqconv`, `sqset` | Not provided: message bases are imported into SQLite. | UNSUPPORTED | — |
 | `maxpipe`, `mxpipe32`, `piper` | Not provided (OS/2 only). | UNSUPPORTED | — |
 | `accem`, `ansi2bbs`, `copymsg`, `cvt`, `cvtusr`, `editcall`, `fixlr`, `mr`, `oracle`, `scanbld`, `setlr` | Not provided. | UNSUPPORTED | — |
+
+### Unsupported `Uses` screens
+
+These settings are parsed but have no daemon display integration:
+
+- `Rookie`: Returning callers always receive `Welcome`; call-count-based screen selection is not implemented.
+- `Quote`: The MECCA random-quote substitution does not read the configured quote file.
+- `TooSlow`: Network logins have no modem baud-rate admission check.
+- `XferBaud`: Network transfers have no modem baud-rate restriction.
+- `FileAreas`: File area selection generates its own list rather than displaying a configured list.
+- `MsgAreas`: Message area selection generates its own list rather than displaying a configured list.
+- `OpedHelp`, `MagnetHelp`, `LoreHelp`: Their legacy triggers are not established in the available sample, and the daemon has no display integration for them.
+- `ReplaceHelp`: The BORED replacement interaction does not invoke the configured help screen.
+- `InquireHelp`: Message inquiry does not invoke the configured help screen.
+- `BeginChat`, `EndChat`: Imperator's chat implementation does not invoke the legacy internal-chat displays.
+- `Shell_Leaving`, `Shell_Returning`: The local sysop DOS-shell transition is not implemented.
+- `NoSpace`: The Maximus upload free-space threshold check is not implemented.
+- `NoMail`: The mail check does not invoke the configured no-mail display.
+- `Cant_Enter_Area`: Message area rejection uses the built-in response, not the configured display.
+- `Barricade`: The area password prompt does not invoke the configured display.
+- `ScanHelp`: Message scanning does not invoke the configured help screen.
+- `ProtocolDump`: Protocol selection uses its generated prompt, not the configured display.
+- `Tunes`: Local PC-speaker tunes are not implemented.
+- `ListHelp`: Message listing does not invoke the configured help screen.
+- `HeaderHelp`: Message header entry does not invoke the configured display.
+- `EntryHelp`: Message editor entry does not invoke the configured display.
+- `Configure`: New-user configuration does not invoke the configured display or its script-controlled bypass.
 
 ## 2. Menu commands (`menus.ctl`)
 

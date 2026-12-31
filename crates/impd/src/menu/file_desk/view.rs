@@ -36,14 +36,21 @@ impl Session<'_> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        let query = prompt_line(
-            login,
-            io,
-            StringId::FileLocatePrompt,
-            &[],
-            b"\r\nSearch by filename mask or description (Enter exits): ",
-        )
-        .await?;
+        let query = loop {
+            let query = prompt_line(
+                login,
+                io,
+                StringId::FileLocatePrompt,
+                &[],
+                b"\r\nSearch by filename mask or description (Enter exits): ",
+            )
+            .await?;
+            if query != "?" {
+                break query;
+            }
+            io.show(login, DisplayFileKeyword::LocateHelp, Some(active))
+                .await;
+        };
         if query.is_empty() {
             return Ok(());
         }

@@ -56,6 +56,9 @@ References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
 - v3 locate checks the filename and description across accessible indexed
   areas. v4 accepts a case-insensitive substring or a DOS `*`/`?` mask
   and suppresses hidden, non-indexed, or ACS-restricted results.
+- The Maximus sample in `tests/fixtures/v3/system/max.ctl` specifies
+  `Uses LocateHelp` for help in the locate command. Imperator displays it
+  for a standalone `?` at the locate prompt, then returns to the prompt.
 - v3 type limits callers to the current area and refuses binary data.
   v4 requires an available catalogue entry the caller can access; files
   with a download password are not previewed. `File_Type` is accepted as

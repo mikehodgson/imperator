@@ -97,10 +97,11 @@ The stock DOS scan-code aliases, such as Alt and arrow keys, are not copied.
 
 The stock `max.ctl` also sets `Uses` screens that the starter file leaves out.
 Imperator shows its built-in message for `Filename_Format`. The others
-(`Quote`, `TooSlow`, `NoSpace`, `NoMail`, `LocateHelp`, `XferBaud`,
+(`Quote`, `TooSlow`, `NoSpace`, `NoMail`, `XferBaud`,
 `ReplaceHelp`, `HeaderHelp`, `EntryHelp`, `Shell_Leaving`, `Shell_Returning`,
 `Tunes`, and `Barricade`) are never displayed; see the
-[compatibility matrix](../compatibility.md).
+[compatibility matrix](../compatibility.md). `LocateHelp` is displayed when
+the caller requests help at the file locate prompt.
 
 The supplied `MISC\BAD_PWD.MEC` is a retry-exhaustion screen, not the
 `Uses BadLogon` file v3 presents on a later successful call. The v3
