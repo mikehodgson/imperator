@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
 
-References: v3 `max/m_enter.c`, `max/m_header.c`, `max/mh_tty.c`,
+References: Maximus `max/m_enter.c`, `max/m_header.c`, `max/mh_tty.c`,
 `max/me_misc.c`, `max/m_save.c`, `max/max_bor.c`, and `max/med_read.c`.
 
 - Entry announces the destination area, collects the recipient and subject,
@@ -13,15 +13,15 @@ References: v3 `max/m_enter.c`, `max/m_header.c`, `max/mh_tty.c`,
   edit the draft, not the stored message. Quoting copies text from an
   accessible original. Disk import inserts text, never display codes.
   Entry prompts are numbered and carry partial words to the next line.
-  Enter on an empty line returns to EDIT. v4 also accepts `.` as an exit
+  Enter on an empty line returns to EDIT. Imperator also accepts `.` as an exit
   shortcut and `. ` (dot followed by a space) for a blank line. List
   includes the draft header. Edit replaces the first case-insensitive match;
   leaving the search blank prepends the new text, as in `max/max_bor.c`.
   Insert adds a line before its target. Delete takes an inclusive range.
   The built-in menu's `?` shows `Uses BoredHelp` or built-in instructions.
-- MaxEd is selected for ANSI or AVATAR callers who have not requested
+- ImpEd (the Maximus MaxEd-compatible editor) is selected for ANSI or AVATAR callers who have not requested
   the line editor. `Chg_Editor` saves and confirms the preference; TTY
-  sessions still use BORED. MaxEd wraps display rows at words and scrolls to keep
+  sessions still use BORED. ImpEd wraps display rows at words and scrolls to keep
   the cursor visible; only explicit Enter inserts a stored line break.
   Arrow, Home, End, Page, Insert and Delete keys work alongside the
   WordStar-style commands in `max/maxed.c`. Ctrl-Q S/D moves to either
@@ -38,11 +38,11 @@ References: v3 `max/m_enter.c`, `max/m_header.c`, `max/mh_tty.c`,
 - The origin address comes from the area's `Origin` or the first concrete
   `Matrix Address`. A wildcard placeholder does not prevent startup, but
   network posting still requires a concrete origin. Echomail includes a
-  tearline and origin; v4 emits both for
+  tearline and origin; Imperator emits both for
   netmail too. `MSGID` has a local address and an eight-digit hexadecimal
   serial. Egress and nodelist lookup are separate from message entry.
 
-In v4, direct destinations not known to the local BBS follow
+In Imperator, direct destinations not known to the local BBS follow
 `Message Send Unlisted <class> <cents>` when configured. Without that rule,
 explicit destinations are accepted without a charge. `NetFree` waives the
 charge. The post stores the caller's ID separately from its display name,

@@ -29,6 +29,8 @@ fn fixture_system_passes() -> TestResult {
         "{stdout}"
     );
     assert!(stdout.contains("OK: 0 error(s), 0 warning(s)"), "{stdout}");
+    assert!(stdout.contains("ignored Maximus feature(s)"), "{stdout}");
+    assert!(!stdout.contains("ignored v3 feature(s)"), "{stdout}");
     Ok(())
 }
 

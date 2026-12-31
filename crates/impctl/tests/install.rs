@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use imp_config::{
-    MadFile, MenuCommand, MenuDefinitions, SystemConfig, Transport, V3Platform, expand_rle,
+    MadFile, MenuCommand, MenuDefinitions, ReaderSettings, SystemConfig, Transport, V3Platform,
+    expand_rle,
 };
 use imp_core::access::{AccessContext, AccessEvaluator};
 use imp_display::files::{self, ArtOptions, Document, Format, Source, Variant};
@@ -259,6 +260,7 @@ async fn fresh_install_creates_a_sysop_and_serves_all_transports() {
     assert!(check.status.success(), "{check:?}");
     let report = String::from_utf8(check.stdout).unwrap();
     assert!(report.contains("OK: 0 error(s), 0 warning(s)"), "{report}");
+    check_installed_branding(&system);
     check_stock_inventory(&system);
     check_installed_menus(&system);
     check_stock_menus(&system);
@@ -575,6 +577,44 @@ async fn check_stock_menu_commands(daemon: &Daemon, secret: &str) {
     caller.write_all(b"?\r").await.unwrap();
     let help = read_until(&mut caller, "Select an option: ").await;
     assert!(help.contains("Tag the message areas"), "{help}");
+    daemon
+        .database()
+        .write(|db| {
+            let area = messages::area_by_tag(db, "GENERAL")?.unwrap();
+            messages::append(
+                db,
+                area.id,
+                &messages::MessageData {
+                    from_name: "Test Operator".into(),
+                    to_name: "All".into(),
+                    subject: "Fresh packet".into(),
+                    body: "Imperator offline reader check.".into(),
+                    ..messages::MessageData::default()
+                },
+            )
+        })
+        .unwrap();
+    caller.write_all(b"d\r").await.unwrap();
+    for (prompt, answer) in [
+        ("Browse areas", "c"),
+        ("Messages [N]", "a"),
+        ("Output [L]", "q"),
+    ] {
+        read_until(&mut caller, prompt).await;
+        caller
+            .write_all(format!("{answer}\r").as_bytes())
+            .await
+            .unwrap();
+    }
+    read_until(
+        &mut caller,
+        "Start a Zmodem download for IMPERATR.QWK (1 message(s)) now.",
+    )
+    .await;
+    let mut cancel = vec![0x18; 10];
+    cancel.extend([0x08; 10]);
+    caller.write_all(&cancel).await.unwrap();
+    read_until(&mut caller, "Select an option: ").await;
     caller.write_all(b"m\r").await.unwrap();
     read_until(&mut caller, "Select an option: ").await;
 
@@ -621,9 +661,9 @@ async fn check_account_settings(caller: &mut TcpStream) {
     caller.write_all(b"ansi\r").await.unwrap();
     read_until(caller, select).await;
     for (preference, expected) in [
-        (None, "MaxEd INS"),
+        (None, "ImpEd INS"),
         (Some("Message editor: line editor."), "Enter message text"),
-        (Some("Message editor: full-screen editor."), "MaxEd INS"),
+        (Some("Message editor: full-screen editor."), "ImpEd INS"),
     ] {
         if let Some(preference) = preference {
             caller.write_all(b"e\r").await.unwrap();
@@ -640,7 +680,7 @@ async fn check_account_settings(caller: &mut TcpStream) {
         read_until(caller, "Subject (Enter cancels): ").await;
         caller.write_all(b"Editor check\r").await.unwrap();
         read_until(caller, expected).await;
-        if expected == "MaxEd INS" {
+        if expected == "ImpEd INS" {
             caller.write_all(b"\x0bq").await.unwrap();
         } else {
             caller.write_all(b".\r").await.unwrap();
@@ -754,6 +794,41 @@ fn check_installed_language(system: &Path) {
         if symbol.starts_with("v4_") {
             let symbol = installed.symbol(symbol).unwrap();
             assert!(installed.table.alternate(symbol.number).is_some());
+        }
+    }
+}
+
+fn check_product_text(text: &str) {
+    for word in text.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_') {
+        assert!(
+            !["maximus", "maxed", "v3", "v4"].contains(&word.to_ascii_lowercase().as_str()),
+            "old product branding in default content: {text}"
+        );
+    }
+}
+
+fn check_installed_branding(system: &Path) {
+    let paths = SysPath::new(system).unwrap();
+    let (config, _) = SystemConfig::load(system.join("max.ctl")).unwrap();
+    let reader = ReaderSettings::parse(&config).unwrap();
+    assert_eq!(reader.packet_name.as_deref(), Some("IMPERATR"));
+    assert_eq!(reader.diagnostics, []);
+    let installed = MadFile::load("Lang/english.mad", &paths, V3Platform::Nt).unwrap();
+    for heap in &installed.table.heaps {
+        for bytes in heap.strings.iter().chain(&heap.alternates) {
+            let text = expand_rle(bytes);
+            check_product_text(&String::from_utf8_lossy(&text));
+        }
+    }
+    for folder in ["Hlp", "Misc", "Rip"] {
+        for entry in fs::read_dir(system.join(folder)).unwrap() {
+            let path = entry.unwrap().path();
+            if matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("mec" | "mer")
+            ) {
+                check_product_text(&String::from_utf8_lossy(&fs::read(path).unwrap()));
+            }
         }
     }
 }

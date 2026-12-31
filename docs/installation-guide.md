@@ -75,6 +75,11 @@ For unattended setup use `--non-interactive` with `--name`, `--sysop`,
 the password from standard input. See `impctl init --help`. Avoid passing
 passwords as command-line arguments.
 
+The starter screens identify Imperator and call its full-screen editor **ImpEd**.
+The fresh `Reader` section sets `Packet Name IMPERATR`, so offline readers use
+`IMPERATR.QWK` and `IMPERATR.REP`. This does not change packet IDs on upgraded
+Maximus boards or rename compatibility keywords such as `Uses MaxedHelp`.
+
 ## 2. Choose listeners and host key
 
 The fresh defaults are Telnet `127.0.0.1:2323`, RLogin `127.0.0.1:5130`,

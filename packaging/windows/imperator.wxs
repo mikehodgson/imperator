@@ -20,7 +20,7 @@
       </DirectorySearch>
     </Property>
     <Launch Condition="Installed OR (NOT LEGACYPRM AND NOT EXISTINGCTL) OR (EXISTINGCTL AND EXISTINGDB)"
-            Message="An existing v3 board was found in the Imperator Board directory. No files were changed. Use the archive tools and impctl init --upgrade &lt;directory&gt; --dry-run to preview the upgrade." />
+            Message="An existing Maximus board was found in the Imperator Board directory. No files were changed. Use the archive tools and impctl init --upgrade &lt;directory&gt; --dry-run to preview the upgrade." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="InstallDir" Name="Imperator">

@@ -1,4 +1,4 @@
-MaxEd - full-screen message editor
+ImpEd - full-screen message editor
 
 Move with the arrow, Home, End and Page keys. Insert toggles overwrite;
 Delete removes the character under the cursor. Ctrl-Y deletes a line,

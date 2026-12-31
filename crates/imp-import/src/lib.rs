@@ -142,7 +142,10 @@ fn import(
         scratch_dir.path().join("dry-run.db")
     } else {
         if is_v3_file(&target) {
-            bail!("refusing to write over a v3 file: {}", target.display());
+            bail!(
+                "refusing to write over a Maximus file: {}",
+                target.display()
+            );
         }
         if target.exists() && !options.force {
             bail!(

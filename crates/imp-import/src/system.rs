@@ -55,7 +55,7 @@ impl V3System {
         }
         if !errors.is_empty() {
             bail!(
-                "the v3 configuration has errors; fix them (see `impctl config check`):\n  {}",
+                "the Maximus configuration has errors; fix them (see `impctl config check`):\n  {}",
                 errors.join("\n  ")
             );
         }

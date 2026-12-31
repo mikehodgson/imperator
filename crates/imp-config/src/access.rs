@@ -435,7 +435,7 @@ fn parse_baud(directive: &crate::Directive, name: &str) -> Result<u32, Diagnosti
     if hundreds > u32::from(u16::MAX) {
         return Err(invalid_value(
             token,
-            format!("{name} exceeds the v3 field range"),
+            format!("{name} exceeds the Maximus field range"),
         ));
     }
     Ok(hundreds * 100)
@@ -489,7 +489,7 @@ fn parse_unsigned(
     if value > maximum {
         return Err(invalid_value(
             token,
-            format!("{name} exceeds its v3 field range"),
+            format!("{name} exceeds its Maximus field range"),
         ));
     }
     Ok(value)
@@ -497,12 +497,14 @@ fn parse_unsigned(
 
 fn parse_u16(directive: &crate::Directive, name: &str) -> Result<u16, Diagnostic> {
     let value = parse_unsigned(directive, name, u64::from(u16::MAX))?;
-    u16::try_from(value).map_err(|_| error(directive, format!("{name} exceeds its v3 field range")))
+    u16::try_from(value)
+        .map_err(|_| error(directive, format!("{name} exceeds its Maximus field range")))
 }
 
 fn parse_u32(directive: &crate::Directive, name: &str) -> Result<u32, Diagnostic> {
     let value = parse_unsigned(directive, name, u64::from(u32::MAX))?;
-    u32::try_from(value).map_err(|_| error(directive, format!("{name} exceeds its v3 field range")))
+    u32::try_from(value)
+        .map_err(|_| error(directive, format!("{name} exceeds its Maximus field range")))
 }
 
 fn required_single<'a>(

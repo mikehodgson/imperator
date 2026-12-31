@@ -30,9 +30,11 @@ pub(super) fn run(
     let files = root_entries(directory)?;
     let Some(entry) = find(&files, "max.ctl")? else {
         if find(&files, "max.prm")?.is_some() {
-            bail!("found max.prm but no max.ctl; restore the v3 control sources before upgrading");
+            bail!(
+                "found max.prm but no max.ctl; restore the Maximus control sources before upgrading"
+            );
         }
-        bail!("{} has no v3 max.ctl to upgrade", directory.display());
+        bail!("{} has no Maximus max.ctl to upgrade", directory.display());
     };
     let metadata = fs::symlink_metadata(&entry)?;
     ensure!(

@@ -39,7 +39,7 @@ pub struct SysPath {
 #[derive(Debug, thiserror::Error)]
 pub enum PathError {
     /// The path contains a traversal component or invalid value.
-    #[error("invalid v3 path `{0}`")]
+    #[error("invalid Maximus path `{0}`")]
     Invalid(String),
     /// The resolved location is outside configured roots.
     #[error("path `{0}` is outside allowed roots")]

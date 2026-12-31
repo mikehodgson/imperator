@@ -128,7 +128,9 @@ fn compiled_only_or_invalid_configs_are_not_modified() {
     let before = common::tree_hashes(system.path());
     let missing = upgrade(system.path()).output().unwrap();
     assert!(!missing.status.success());
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("restore the v3 control sources"));
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("restore the Maximus control sources")
+    );
     assert_eq!(common::tree_hashes(system.path()), before);
 
     fs::write(

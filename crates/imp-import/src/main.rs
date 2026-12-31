@@ -8,11 +8,11 @@ use anyhow::{Context as _, Result};
 use clap::Parser;
 use imp_import::{Options, Progress};
 
-/// Imports a Maximus v3 system into a v4 database. The v3 files are only read.
+/// Imports a Maximus system into an Imperator database. The Maximus files are only read.
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
-    /// The v3 system directory, or its `max.ctl`.
+    /// The Maximus system directory, or its `max.ctl`.
     #[arg(default_value = imp_core::DEFAULT_SYSTEM_DIRECTORY)]
     system: PathBuf,
     /// The Imperator database to create [default: `Database` from max.ctl, else Imperator.db in the
