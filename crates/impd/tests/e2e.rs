@@ -304,6 +304,7 @@ async fn file_desk_fixture() -> (tempfile::TempDir, Daemon, i64) {
             r#"{MAX_CTL}
 Session Section
  Uses Filename_Format FileHelp
+ Uses LocateHelp LocateHelp
 End Session Section
 Access Caller
  Level 0
@@ -391,6 +392,7 @@ End Menu
 
 fn write_file_desk_fixtures(root: &Path) {
     std::fs::write(root.join("FileHelp.bbs"), b"Use a catalogue filename.").unwrap();
+    std::fs::write(root.join("LocateHelp.bbs"), b"Locate help screen.").unwrap();
     std::fs::create_dir(root.join("Public")).unwrap();
     std::fs::create_dir(root.join("Second")).unwrap();
     std::fs::write(root.join("Public").join("disk-only.txt"), b"Raw file").unwrap();
@@ -876,6 +878,29 @@ async fn file_upload_scan_failure_quarantines_the_staged_file() {
         })
         .await
         .unwrap();
+    daemon.shutdown("done", Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn file_desk_locate_help_returns_to_the_search_prompt() {
+    let (root, daemon, _) = file_desk_fixture().await;
+    let mut client = file_desk_login(&daemon).await;
+    send_line(&mut client, "l").await;
+    read_until(&mut client, "Search by filename mask").await;
+    send_line(&mut client, "?").await;
+    let help = read_until(&mut client, "Search by filename mask").await;
+    assert!(help.contains("Locate help screen."), "{help}");
+    send_line(&mut client, "N?TES.*").await;
+    let results = read_until(&mut client, "Select an option: ").await;
+    assert!(results.contains("notes.txt"), "{results}");
+    std::fs::remove_file(root.path().join("LocateHelp.bbs")).unwrap();
+    send_line(&mut client, "l").await;
+    read_until(&mut client, "Search by filename mask").await;
+    send_line(&mut client, "?").await;
+    read_until(&mut client, "Search by filename mask").await;
+    send_line(&mut client, "").await;
+    read_until(&mut client, "Select an option: ").await;
+    drop(client);
     daemon.shutdown("done", Duration::from_secs(1)).await;
 }
 
