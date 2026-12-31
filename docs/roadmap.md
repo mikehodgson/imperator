@@ -540,16 +540,16 @@ Sysop-facing docs.
 
 ### M12-E04 Imperator product identity [#276](https://github.com/mikehodgson/imperator/issues/276)
 
-Rename the project, implementation namespace, user-facing product, documentation, and release identity to Imperator. Use `imp` as the short form, while keeping every Maximus 3.02 interoperability contract unchanged.
+Rename the project, implementation namespace, user-facing product, documentation, and release identity to Imperator. Use `imp` as the short form, while keeping every Maximus 3.02 interoperability contract unchanged. Every story also replaces "v3" with "Maximus" and "v4" with "Imperator" in what it touches (REQ-PROD-02); literal paths such as `docs/v3-reference/` stay.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M12-E04-S01 | Rename user-facing product branding | [#275](https://github.com/mikehodgson/imperator/issues/275) | M12-E01-S03, M12-E01-S04 | REQ-PROD-01, REQ-INST-01 |
+| M12-E04-S01 | Rename user-facing product branding | [#275](https://github.com/mikehodgson/imperator/issues/275) | M12-E01-S03, M12-E01-S04 | REQ-PROD-01, REQ-PROD-02, REQ-INST-01 |
 | M12-E04-S02 | Rename Rust crate namespace | [#277](https://github.com/mikehodgson/imperator/issues/277) | M0-E01-S01 | REQ-PROD-01 |
 | M12-E04-S03 | Rename command-line tools | [#278](https://github.com/mikehodgson/imperator/issues/278) | M12-E04-S02 | REQ-PROD-01, REQ-SYSOP-05 |
-| M12-E04-S04 | Rebrand project documentation and metadata | [#279](https://github.com/mikehodgson/imperator/issues/279) | M12-E04-S01, M12-E04-S03 | REQ-PROD-01 |
+| M12-E04-S04 | Rebrand project documentation and metadata | [#279](https://github.com/mikehodgson/imperator/issues/279) | M12-E04-S01, M12-E04-S03 | REQ-PROD-01, REQ-PROD-02 |
 | M12-E04-S05 | Rebrand installers and release artifacts | [#280](https://github.com/mikehodgson/imperator/issues/280) | M12-E04-S02, M12-E04-S03, M12-E01-S03, M12-E01-S04 | REQ-PROD-01, REQ-INST-01, REQ-INST-06 |
-| M12-E04-S06 | Verify the Maximus 3.02 compatibility boundary | [#281](https://github.com/mikehodgson/imperator/issues/281) | M12-E04-S01, M12-E04-S02, M12-E04-S03, M12-E04-S04, M12-E04-S05 | REQ-PROD-01, REQ-COMPAT-01, REQ-COMPAT-03, REQ-COMPAT-05, REQ-COMPAT-10 |
+| M12-E04-S06 | Verify the Maximus 3.02 compatibility boundary | [#281](https://github.com/mikehodgson/imperator/issues/281) | M12-E04-S01, M12-E04-S02, M12-E04-S03, M12-E04-S04, M12-E04-S05 | REQ-PROD-01, REQ-PROD-02, REQ-COMPAT-01, REQ-COMPAT-03, REQ-COMPAT-05, REQ-COMPAT-10 |
 
 ## M13: Post-release: impcfg configuration TUI
 
