@@ -96,7 +96,7 @@ fn refuses_to_write_over_a_v3_file() {
         &mut |_| {},
     )
     .unwrap_err();
-    assert!(error.to_string().contains("v3 file"), "{error}");
+    assert!(error.to_string().contains("Maximus file"), "{error}");
 }
 
 #[test]

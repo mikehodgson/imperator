@@ -45,17 +45,17 @@ const V4: &[&str] = &[
 const EXEMPT: &[(&str, &str)] = &[
     (
         "No Share",
-        "accepted for v3 compatibility; v4 uses OS file locking",
+        "accepted for Maximus compatibility; Imperator uses OS file locking",
     ),
-    ("No FilesBBS Download", "not active in v3's parser"),
+    ("No FilesBBS Download", "not active in Maximus's parser"),
     (
         "MaxMsgSize Msg_Upload",
         "describes the value, not a subkeyword",
     ),
-    ("Define", "not active in v3's parser"),
-    ("Ratio", "not active in v3's parser"),
-    ("UserList", "not active in v3's parser"),
-    ("No Hogging", "v3 ignores it; always active"),
+    ("Define", "not active in Maximus's parser"),
+    ("Ratio", "not active in Maximus's parser"),
+    ("UserList", "not active in Maximus's parser"),
+    ("No Hogging", "Maximus ignores it; always active"),
 ];
 
 fn walk(menu: &'static Menu, out: &mut Vec<(Option<SectionKind>, &'static Setting)>) {

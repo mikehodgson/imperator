@@ -74,7 +74,9 @@ Posts with a parent UID require a visible original in the mapped area.
   posted, so check that count before retrying. This virtual directory
   does not expose general file areas or host files.
 
-The default ID is `MAXIMUS`. `Packet Name` changes it; use up to eight
+Existing Maximus boards without a `Packet Name` keep the `MAXIMUS` fallback.
+Fresh Imperator installations set `Packet Name IMPERATR`, giving callers
+`IMPERATR.QWK` / `IMPERATR.REP`. `Packet Name` changes it; use up to eight
 ASCII letters, digits, or underscores in a portable filename. ZIP is
 built in. If the selected entry from `compress.cfg` is available, its
 `Add` command runs from a private per-packet scratch directory under

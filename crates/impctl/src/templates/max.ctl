@@ -38,4 +38,8 @@ Session Section
     Uses MaxedHelp Hlp\FSED
 End Session Section
 
+Reader Section
+    Packet Name IMPERATR
+End Reader Section
+
 Include language.ctl

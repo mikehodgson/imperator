@@ -230,7 +230,7 @@ impl ConfigCheck {
                             location: option.location.clone(),
                             severity: Severity::Info,
                             message: format!(
-                                "unsupported in v4: `{}` options are not offered",
+                                "unsupported in Imperator: `{}` options are not offered",
                                 option.keyword
                             ),
                         });

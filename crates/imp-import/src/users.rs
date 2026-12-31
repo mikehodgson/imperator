@@ -67,7 +67,7 @@ fn load(imp: &mut Importer<'_>) -> Result<Option<v3::UserFile>> {
         Err(_) => imp.report.warn(
             Step::Users,
             index_path.display().to_string(),
-            "no user index; not needed by v4",
+            "no user index; not needed by Imperator",
         ),
     }
     Ok(Some(file))

@@ -6,7 +6,12 @@ The M12-E04 product rename changes Imperator-facing names only. The Maximus 3.02
 
 The original fresh-install screens identify the product as Imperator. Their
 branding does not change the Maximus 3.02 control-file names or formats used
-when operating an existing system.
+when operating an existing system. Caller-facing editor status and help use
+**ImpEd**. Fresh installations explicitly set `Reader` → `Packet Name IMPERATR`
+(eight characters), producing `IMPERATR.QWK` and `IMPERATR.REP`. Upgrades preserve
+configured packet names and the historical `MAXIMUS` fallback when none is set.
+Product references say **Maximus** and **Imperator**, not version shorthand
+(REQ-PROD-02); literal paths and existing compatibility identifiers stay intact.
 
 The Imperator product name, `imp` Rust namespace, and `imp*` executables and
 release artifacts do not change any Maximus 3.02 data, configuration, path, or
@@ -22,7 +27,9 @@ product branding.
 | Identifier | Compatibility reason |
 |---|---|
 | `max.ctl`, `max.prm`, `max.mh`, and other Maximus filenames and `.CTL` keywords | Existing Maximus system directories must be read in place with their original filenames and syntax. |
-| `MAXIMUS` in QWK packet IDs and `MAXIMUS.QWK` / `MAXIMUS.REP` | These are legacy packet identifiers and filenames consumed by QWK clients. |
+| `MAXIMUS` in QWK packet IDs and `MAXIMUS.QWK` / `MAXIMUS.REP` | Existing boards without `Packet Name` retain this fallback for their QWK clients. Fresh installs explicitly use `IMPERATR`. |
+| `MaxEd`, `MaxedHelp`, `v4_*` language symbols, `impv4.mh`, and stock `Max_*` help/display filenames | Existing control files and scripts use these keywords, symbol IDs, headers, and paths. The editor's displayed name is ImpEd; only the text changes. |
+| `Maximus v3` import provenance, ` (v3 #N)` imported-name collision suffix, and `max.ctl.v3.bak` | Persisted import metadata and collision handling, and upgrade rollback filenames, remain unchanged to preserve imported data and existing workflows. |
 | `Family::Maximus`, Maximus language IDs, and the Maximus MECCA/MEX family | These values select Maximus display, language, and script behavior when interpreting existing artifacts. |
 | `maxfb` and `maxtoss` utility subcommands | Legacy aliases remain available for sysop scripts and scheduled jobs; the preferred commands are `imp-tools impfb` and `imp-tools imptoss`. |
 | `Maximus 3.01` / `3.02` names and `MAXIMUS.*` fixture records | They accurately identify the historical release, provenance, or synthetic Maximus test data used to verify import and format compatibility. |
@@ -211,7 +218,7 @@ Tests: [e2e](../crates/impd/tests/e2e.rs).
 | `msg_track` | M6-E01-S05 | UNSUPPORTED | Recognized in menus; no tracker database or owner/status workflow |
 | `msg_enter` | M6-E02-S01 | IMPLEMENTED | Local, echomail, and netmail drafts |
 | BORED line editor | M6-E02-S02 | IMPLEMENTED | Numbered input, wrapping, `EDIT` commands, and `Uses BoredHelp` |
-| MaxEd full-screen editor | M6-E02-S03 | IMPLEMENTED | ANSI and AVATAR, quote pane, control keys, and `Uses MaxedHelp` |
+| ImpEd full-screen editor (Maximus MaxEd-compatible) | M6-E02-S03 | IMPLEMENTED | ANSI and AVATAR, quote pane, control keys, and unchanged `Uses MaxedHelp` |
 | `msg_reply`, `msg_kill`, `msg_hurl`, `msg_forward`, `msg_change`, `msg_unreceive`, `msg_reply_area` | M6-E02-S04 | IMPLEMENTED | Reply chains, authenticated ownership, and same-mail-type moves |
 | `msg_upload`, `msg_xport`, `msg_download_attach` | M6-E02-S05 | IMPLEMENTED | Native Zmodem message text and local attachments; sysop-only append export to `MsgText` |
 | `msg_edit_user` | M5-E02-S03 | IMPLEMENTED | Targets the selected message's author or asks for a number when no message is selected |

@@ -32,7 +32,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create a fresh Imperator system or explicitly upgrade from v3.
+    /// Create a fresh Imperator system or explicitly upgrade from Maximus.
     Init(Box<install::Init>),
     /// Configuration tools.
     #[command(subcommand)]
@@ -378,7 +378,7 @@ fn render(check: &ConfigCheck) -> String {
     let errors = check.count(Severity::Error);
     let _ = writeln!(
         out,
-        "\n{}: {errors} error(s), {} warning(s), {} ignored v3 feature(s)",
+        "\n{}: {errors} error(s), {} warning(s), {} ignored Maximus feature(s)",
         if errors > 0 { "FAILED" } else { "OK" },
         check.count(Severity::Warning),
         check.count(Severity::Info)

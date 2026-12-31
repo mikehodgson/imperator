@@ -1345,7 +1345,7 @@ fn parse_ban(v4: &mut V4Settings, directive: &crate::Directive) -> Result<(), Di
 fn unknown_v4_setting(directive: &crate::Directive) -> Diagnostic {
     Diagnostic::error(
         directive.keyword.location.clone(),
-        "unknown v4 max.ctl setting",
+        "unknown Imperator max.ctl setting",
     )
 }
 

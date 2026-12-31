@@ -71,7 +71,7 @@ impl LanguageDefinitions {
                         location: name.location.clone(),
                         severity: Severity::Warning,
                         message: format!(
-                            "more than {MAX_LANGUAGES} languages; v3 ignores `{}`",
+                            "more than {MAX_LANGUAGES} languages; Maximus ignores `{}`",
                             name.text
                         ),
                     });
@@ -407,7 +407,7 @@ impl<'a> Compiler<'a> {
         }
         let names: usize = self.heaps.iter().map(|heap| heap.heap.name.len() + 1).sum();
         if names + name.len() + 1 > MAX_HEAP_NAME_BYTES {
-            return Err(self.error("heap names exceed the v3 limit of 256 bytes"));
+            return Err(self.error("heap names exceed the Maximus limit of 256 bytes"));
         }
         self.next_number = index * MAX_HEAP_STRINGS;
         let first_number = u16::try_from(self.next_number)

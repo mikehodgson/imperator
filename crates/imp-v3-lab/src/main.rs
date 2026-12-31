@@ -252,7 +252,7 @@ fn flatten(entries: &[AreaEntry<MessageArea>]) -> Vec<&MessageArea> {
         .collect()
 }
 
-/// Decodes SILT's compiled `ACCESS.DAT` and compares it with v4's `access.ctl` parse.
+/// Decodes SILT's compiled `ACCESS.DAT` and compares it with Imperator's `access.ctl` parse.
 fn check_access_dat(data: &[u8], source: &AccessDefinitions) -> Result<()> {
     ensure!(u32_at(data, 0)? == 0x8f7c_9321, "ACCESS.DAT magic");
     let records = usize::from(u16_at(data, 4)?);
@@ -316,7 +316,9 @@ fn check_access_dat(data: &[u8], source: &AccessDefinitions) -> Result<()> {
             class.name
         );
     }
-    println!("SILT ACCESS.DAT: {count} classes, every decoded field agrees with the v4 parser");
+    println!(
+        "SILT ACCESS.DAT: {count} classes, every decoded field agrees with the Imperator parser"
+    );
     Ok(())
 }
 

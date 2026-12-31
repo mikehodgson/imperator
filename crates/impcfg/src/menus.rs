@@ -210,7 +210,7 @@ static SYSTEM: Menu = Menu {
                  directory. The filter uses MAX_LOG syntax and defaults to info,imp=debug.",
             ),
         ),
-        ("Legacy v3 options", Item::Menu(&LEGACY)),
+        ("Legacy Maximus options", Item::Menu(&LEGACY)),
     ],
 };
 
@@ -280,7 +280,7 @@ static PATHS: Menu = Menu {
                 "Path Remap",
                 Kind::Lines,
                 "",
-                "<DOS-prefix> <native-prefix>, for example C:\\Max\\ /opt/max. Maps v3 paths to \
+                "<DOS-prefix> <native-prefix>, for example C:\\Max\\ /opt/max. Maps Maximus paths to \
                  this host; the longest prefix wins.",
             ),
         ),
@@ -290,12 +290,17 @@ static PATHS: Menu = Menu {
                 "File|Uses Password",
                 TEXT,
                 "",
-                "v3 user file used for migration.",
+                "Maximus user file used for migration.",
             ),
         ),
         (
             "Access file",
-            system("File|Uses Access", TEXT, "", "v3 compiled access file."),
+            system(
+                "File|Uses Access",
+                TEXT,
+                "",
+                "Maximus compiled access file.",
+            ),
         ),
         (
             "Callers log",
@@ -573,7 +578,7 @@ static NETWORKS: Menu = Menu {
                 "After Edit Exit",
                 Kind::Number(0, 255),
                 "",
-                "The v3 exit level after a caller enters NetMail.",
+                "The Maximus exit level after a caller enters NetMail.",
             ),
         ),
         (
@@ -582,7 +587,7 @@ static NETWORKS: Menu = Menu {
                 "After EchoMail Exit",
                 Kind::Number(0, 255),
                 "",
-                "The v3 exit level after a caller enters EchoMail.",
+                "The Maximus exit level after a caller enters EchoMail.",
             ),
         ),
         (
@@ -591,7 +596,7 @@ static NETWORKS: Menu = Menu {
                 "After Local Exit",
                 Kind::Number(0, 255),
                 "",
-                "The v3 exit level after a caller enters local mail.",
+                "The Maximus exit level after a caller enters local mail.",
             ),
         ),
         ("FTN link passwords", Item::Links),
@@ -704,7 +709,7 @@ static DISPLAY_FILES: Menu = Menu {
     ),
 };
 
-const FORMAT_HELP: &str = "A v3 format string, kept for v3 compatibility. Runs of spaces \
+const FORMAT_HELP: &str = "A Maximus format string, kept for Maximus compatibility. Runs of spaces \
     between words are written as one.";
 
 static FORMATS: Menu = Menu {
@@ -739,10 +744,10 @@ static FORMATS: Menu = Menu {
     ],
 };
 
-const LEGACY_HELP: &str = "Kept for v3 compatibility; Imperator does not act on it.";
+const LEGACY_HELP: &str = "Kept for Maximus compatibility; Imperator does not act on it.";
 
 static LEGACY: Menu = Menu {
-    title: "Legacy v3 Options",
+    title: "Legacy Maximus Options",
     items: &[
         (
             "Minimum logon speed",
@@ -823,7 +828,7 @@ static LEGACY: Menu = Menu {
             session("Edit Disable UserList", TOGGLE, "No", LEGACY_HELP),
         ),
         (
-            "Disable MaxEd",
+            "Disable ImpEd",
             session("Edit Disable Magnet|MaxEd", TOGGLE, "No", LEGACY_HELP),
         ),
         (
@@ -1107,7 +1112,7 @@ static FILES: Menu = Menu {
                 "External Protocol|BatchProtocol|BatchExitProtocol|ExitProtocol Errorlevel",
                 Kind::Number(0, 255),
                 "",
-                "The exit level of a v3 external-protocol batch file.",
+                "The exit level of a Maximus external-protocol batch file.",
             ),
         ),
         (
@@ -1585,7 +1590,7 @@ static CLASS: &[Setting] = &[
         "Key",
         TEXT,
         "first letter",
-        "One letter used in v3-style access expressions.",
+        "One letter used in Maximus-style access expressions.",
     ),
     class(
         "Description",

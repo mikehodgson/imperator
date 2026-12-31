@@ -316,9 +316,9 @@ where
     loop {
         let rows = visual_rows(&editor.text, width);
         let (id, fallback) = if editor.insert {
-            (StringId::MaxedInsert, b"MaxEd INS ^K? Help".as_slice())
+            (StringId::MaxedInsert, b"ImpEd INS ^K? Help".as_slice())
         } else {
-            (StringId::MaxedOverwrite, b"MaxEd OVR ^K? Help".as_slice())
+            (StringId::MaxedOverwrite, b"ImpEd OVR ^K? Help".as_slice())
         };
         let mut status = displays.plain_text(id, &[], fallback, io.language)?;
         if let Some(prefix) = editor.prefix {
@@ -385,7 +385,7 @@ mod tests {
         let frame = editor.frame(
             &TerminalEncoder::new(VideoMode::Avatar, OutputCharset::Cp437),
             &rows,
-            "MaxEd",
+            "ImpEd",
         )?;
         let mut screen = VirtualScreen::new(9, 20, OutputCharset::Cp437);
         let ansi = TerminalEncoder::new(VideoMode::Ansi, OutputCharset::Cp437);
@@ -458,7 +458,7 @@ mod tests {
             anyhow::Ok((exit, draft.lines))
         };
         let input = async {
-            caller.expect("MaxEd INS").await?;
+            caller.expect("ImpEd INS").await?;
             caller.send("alpha beta gamma delta").await?;
             caller.expect("delta").await?;
             assert_eq!(caller.screen().row_text(0), "alpha beta gamma");
