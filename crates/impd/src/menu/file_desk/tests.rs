@@ -84,6 +84,48 @@ fn title_rows_keep_the_v3_columns_counter_and_offline_marker() {
 
 #[test]
 #[allow(clippy::unwrap_used)]
+fn date_list_rows_use_catalogue_size_and_date() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("max.ctl");
+    fs::write(&config, "FileArea TEST\n Type DateList\nEnd FileArea\n").unwrap();
+    let (config, _) = imp_config::SystemConfig::load(config).unwrap();
+    let definition = imp_config::AreaDefinitions::parse(&config).unwrap();
+    let row = title_row(
+        &FileDateStyle {
+            automatic: false,
+            format: "%m-%d-%y",
+        },
+        area(&definition.file[0]).unwrap(),
+        &FileData {
+            name: "DEMO.ZIP".into(),
+            size: Some(2031),
+            file_date: Some("2026-01-02T00:00:00".parse().unwrap()),
+            description: vec!["Description".into()],
+            ..FileData::default()
+        },
+        "offline",
+        80,
+        None,
+    );
+    assert!(row.contains("2031 01-02-26"));
+    assert!(row.contains("Description"));
+}
+
+#[test]
+#[allow(clippy::unwrap_used)]
+fn custom_area_rows_support_widths_and_two_columns() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("max.ctl");
+    fs::write(&config, "FileArea FIRST\n Desc First area\nEnd FileArea\nFileArea SECOND\n Desc Second area\nEnd FileArea\n").unwrap();
+    let (config, _) = imp_config::SystemConfig::load(config).unwrap();
+    let definition = imp_config::AreaDefinitions::parse(&config).unwrap();
+    let entries: Vec<_> = definition.file.iter().collect();
+    let rows = formatted_area_rows(&entries, "", "%-8.8# %-12.12n%2c%x0a");
+    assert_eq!(rows, ["FIRST    First area  ", "SECOND   Second area \n"]);
+}
+
+#[test]
+#[allow(clippy::unwrap_used)]
 fn download_limits_check_daily_kilobytes_and_ratio_allowance() {
     let class = caller_class(10, 2, 5, "");
     let mut user = caller();

@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use imp_config::{AreaDivision, AreaEntry, MenuHotkey, MessageArea, MessageStyleFlag};
+use imp_config::{
+    AreaBarricade, AreaDivision, AreaEntry, FileArea, MenuHotkey, MessageArea, MessageStyleFlag,
+};
 use imp_core::access::AccessContext;
 use imp_paths::SysPath;
 use imp_store::{
@@ -28,17 +30,29 @@ struct Rule {
     grant: String,
 }
 
-enum Admission<'a> {
+pub(super) enum Admission<'a> {
     Granted(&'a str),
     Password,
     Denied,
 }
 
 impl Barricades {
-    pub(super) fn load(paths: &SysPath, entries: &[AreaEntry<MessageArea>]) -> Self {
+    pub(super) fn load(
+        paths: &SysPath,
+        entries: &[AreaEntry<MessageArea>],
+        file_entries: &[AreaEntry<FileArea>],
+    ) -> Self {
+        fn visit_files(entries: &[AreaEntry<FileArea>], load: &mut impl FnMut(&[AreaBarricade])) {
+            for entry in entries {
+                match entry {
+                    AreaEntry::Area(area) => load(&area.barricades),
+                    AreaEntry::Division(group) => visit_files(&group.children, load),
+                }
+            }
+        }
         let mut files = HashMap::new();
-        visit(entries, &mut |area| {
-            for gate in &area.barricades {
+        let mut load = |gates: &[AreaBarricade]| {
+            for gate in gates {
                 if files.contains_key(&gate.file) {
                     continue;
                 }
@@ -71,11 +85,13 @@ impl Barricades {
                     }
                 }
             }
-        });
+        };
+        visit(entries, &mut |area| load(&area.barricades));
+        visit_files(file_entries, &mut load);
         Self(files)
     }
 
-    fn check(&self, file: &str, user: &User, password: Option<&str>) -> Admission<'_> {
+    pub(super) fn check(&self, file: &str, user: &User, password: Option<&str>) -> Admission<'_> {
         let Some(rules) = self.0.get(file) else {
             return Admission::Denied;
         };
@@ -155,7 +171,7 @@ impl Menus {
         entries
     }
 
-    fn grant(&self, context: &mut AccessContext, specification: &str) -> bool {
+    pub(super) fn grant(&self, context: &mut AccessContext, specification: &str) -> bool {
         if specification.is_empty() {
             return true;
         }
@@ -198,6 +214,31 @@ impl Session<'_> {
             })
         {
             self.system.grant(&mut context, grant);
+        }
+        if matches!(self.section, super::Section::File)
+            && let Some(area) = self.current_file_area(user)
+            && let Some(gate) = area.barricades.first()
+            && {
+                self.effective_menu(user)
+                    .names
+                    .iter()
+                    .any(|menu| menu.eq_ignore_ascii_case(&gate.menu))
+            }
+        {
+            let grant = self
+                .admitted_file_area
+                .as_ref()
+                .filter(|(name, _)| name.eq_ignore_ascii_case(&area.name))
+                .map(|(_, grant)| grant.as_str())
+                .or_else(
+                    || match self.system.barricades.check(&gate.file, user, None) {
+                        Admission::Granted(grant) => Some(grant),
+                        Admission::Password | Admission::Denied => None,
+                    },
+                );
+            if let Some(grant) = grant {
+                self.system.grant(&mut context, grant);
+            }
         }
         context
     }
@@ -331,16 +372,7 @@ impl Session<'_> {
         let grant = if let Some(gate) = area.barricades.first() {
             let mut admission = self.system.barricades.check(&gate.file, user, None);
             if prompt && matches!(admission, Admission::Password) {
-                io.prompt(
-                    &login.displays,
-                    imp_display::language::StringId::SettingPrompt,
-                    &[imp_display::language::Param::Text(
-                        "Area password (Enter cancels)",
-                    )],
-                    b"%s: ",
-                )
-                .await?;
-                let password = io.line(Echo::Mask('.')).await?;
+                let password = area_password(login, io).await?;
                 admission = self
                     .system
                     .barricades
@@ -388,6 +420,23 @@ impl Session<'_> {
             "message area changed (areachg)"
         );
     }
+}
+
+pub(super) async fn area_password<R, W>(login: &Login, io: &mut LoginIo<R, W>) -> Result<String>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    io.prompt(
+        &login.displays,
+        imp_display::language::StringId::SettingPrompt,
+        &[imp_display::language::Param::Text(
+            "Area password (Enter cancels)",
+        )],
+        b"%s: ",
+    )
+    .await?;
+    io.line(Echo::Mask('.')).await
 }
 
 fn as_area(entry: &AreaEntry<MessageArea>) -> Option<&MessageArea> {

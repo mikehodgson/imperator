@@ -254,6 +254,19 @@ where
         self.write_segments(segments).await
     }
 
+    /// Changes the output attribute without advancing the paging position.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if output fails.
+    pub async fn set_attribute(
+        &mut self,
+        attribute: crate::Attribute,
+    ) -> Result<(), TerminalError> {
+        let bytes = self.terminal.encoder_mut().set_attribute(attribute);
+        self.terminal.write_bytes(&bytes).await
+    }
+
     /// Sends anything held back by the RIP filter, such as a `!` at the end
     /// of the last write.
     ///

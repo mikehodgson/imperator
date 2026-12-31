@@ -59,6 +59,7 @@ impl OfflineFiles {
             .filter_map(|entry| match entry {
                 AreaEntry::Area(area)
                     if area.upload.is_some()
+                        && area.barricades.is_empty()
                         && zmodem::safe_name(&area.name)
                         && !area.kind.flags.contains(&FileAreaFlag::Hidden) =>
                 {

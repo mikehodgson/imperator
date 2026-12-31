@@ -22,16 +22,32 @@ FILES.BBS is a CP437 text file. FB reads it one line at a time, using these rule
 - **Switches.** A description starting with `/` may carry `t` (sets `FF_NOTIME`) and `b` (sets `FF_NOBYTES`), in either case and in any order. FB removes the switches and the blanks after them. The area-wide "free time" and "free size" settings set the same flags.
 - **Download counters.** After any switches, a counter is a `(`, `[` or `<`, then blanks and digits, then the matching `)`, `]` or `>`. FB reads the first run of digits as `times_dl` (0 if there are none) and removes the counter and the blanks after it. It sets `FF_DLCTR` so the counter can be written back. Anything else in the brackets means the text is not a counter and stays in the description.
 - **Fields FB does not take from FILES.BBS.** The uploader is never read from FILES.BBS; it comes from upload records. `FF_OFFLINE` is set when the file is missing from disk, and size and dates also come from the disk.
-- **Not supported by v4.** v4 does not support the "list date" area style, where FB strips a size and date column from the description.
+- **Import limitation.** Imperator does not strip list-date columns from
+  FILES.BBS descriptions during import. Its SQLite catalogue can hold size
+  and date separately, and the caller-facing `DateList` layout uses those
+  fields when available.
 
-In v3, FILES.BBS is the editable source of truth; the FB utility generates the
-binary files below from it. In v4, [SQLite is authoritative](../decisions/0013-file-catalog-authority.md).
+In Maximus, FILES.BBS is the editable source of truth; the FB utility generates the
+binary files below from it. In Imperator, [SQLite is authoritative](../decisions/0013-file-catalog-authority.md).
 See [catalogue maintenance](../configuration.md#maintain-file-catalogues) for explicit import and export.
 
 ## Caller file desk
 
-References: v3 `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
+References: Maximus `max/f_area.c`, `max/f_titles.c`, `max/f_raw.c`,
 `max/f_locate.c`, `max/f_misc.c`, `max/max_fbbs.c`, and `max/f_con.c`.
+
+The `Format FileFormat` setting describes an area-selector row, not a file
+title. In `max/max_cust.c`, `#` denotes the qualified area name, `a` the
+name within the current division, `d` its parent division, `n` its
+description, and `p` or `l` its download path. A decimal width pads a
+field, a leading minus aligns it left, and a precision limits its length.
+`%x` followed by two hexadecimal digits emits a byte. `%Nc` counts rows
+modulo N and suppresses the next substitution until the Nth row; the
+sample's `%2c%x0a` therefore places two entries on each line. These
+format strings are separate from `Uses Filename_Format` help.
+Imperator supports these row fields, widths, precisions, row counting, and
+AVATAR attribute changes. Other embedded display commands and `%f` display
+file inclusions are not interpreted in selector rows.
 
 - The area list follows the configured divisions and applies area access
   before presenting their entries. Hidden areas do not appear in ordinary

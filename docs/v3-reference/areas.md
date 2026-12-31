@@ -97,5 +97,19 @@ FILES.BBS catalog path when it is not beside the downloadable files.
 | `NoIndex` | Exclude the area from the global file index. |
 
 `MenuName`, `Override`, and `Barricade` use the same forms as in message
-areas. `Override` retains the menu, v3 command name, ACS string, and optional
+areas. `Override` retains the menu, Maximus command name, ACS string, and optional
 hotkey for the menu/configuration layer.
+
+The file-area selector checks the enclosing divisions and area ACS before
+admission. Named barricade entries can be checked without interaction;
+password entries require an explicit selection. Next/previous traversal
+does not prompt for passwords. A successful temporary grant belongs to the
+selected area and its designated menu, rather than the stored account.
+References: `max/f_area.c`, `max/m_isval.c`, and `max/max_bar.c`.
+
+For file-area menu overrides, the optional letter selects which existing
+option of the specified command is affected; it does not rename its key.
+The first matching override supplies the option's ACS in place of its
+normal ACS. `MenuName` replaces the named menu while that area is current,
+and returning to another area restores the original menu.
+Reference: `max/max_menu.c`.
