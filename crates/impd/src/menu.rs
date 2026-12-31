@@ -103,6 +103,7 @@ pub(crate) struct Menus {
     areas: Vec<AreaEntry<MessageArea>>,
     file_areas: Vec<AreaEntry<imp_config::FileArea>>,
     file_dates: file_desk::FileDateStyle,
+    file_area_format: Option<String>,
     barricades: message_areas::Barricades,
     preferences: change::Choices,
     main: main_commands::Settings,
@@ -189,7 +190,7 @@ impl Menus {
                     .join(" ")
             })
             .filter(|command| !command.trim().is_empty());
-        let barricades = message_areas::Barricades::load(&paths, &areas);
+        let barricades = message_areas::Barricades::load(&paths, &areas, &file_areas);
         let evaluator = access.evaluator();
         Ok(Self {
             preferences: if definitions.menus.is_empty() {
@@ -217,6 +218,7 @@ impl Menus {
             areas,
             file_areas,
             file_dates: file_desk::FileDateStyle::load(settings),
+            file_area_format: file_desk::area_format(settings),
             barricades,
         })
     }
@@ -248,6 +250,7 @@ impl Menus {
             node: 0,
             section: Section::Other,
             admitted_area: None,
+            admitted_file_area: None,
             reader: message_reader::Reader::default(),
             browse_since: None,
             downloads: Vec::new(),
@@ -316,6 +319,7 @@ pub(crate) struct Session<'a> {
     node: u16,
     section: Section,
     admitted_area: Option<(String, String)>,
+    admitted_file_area: Option<(String, String)>,
     reader: message_reader::Reader,
     browse_since: Option<jiff::civil::Date>,
     downloads: Vec<file_desk::DownloadTag>,
@@ -399,6 +403,42 @@ where
 }
 
 impl Session<'_> {
+    fn effective_menu(&self, user: &User) -> MenuDefinition {
+        let Some(area) = (matches!(self.section, Section::File))
+            .then(|| self.current_file_area(user))
+            .flatten()
+        else {
+            return self.current.clone();
+        };
+        let mut menu = area
+            .menu_names
+            .iter()
+            .find(|replacement| {
+                self.current
+                    .names
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(&replacement.original))
+            })
+            .and_then(|replacement| self.definitions.find(&replacement.replacement))
+            .unwrap_or(&self.current)
+            .clone();
+        for option in &mut menu.options {
+            if let Some(rule) = area.overrides.iter().find(|rule| {
+                menu.names.iter().any(|name| name.eq_ignore_ascii_case(&rule.menu))
+                    && (option.keyword.eq_ignore_ascii_case(&rule.command)
+                        || option.command.keyword().eq_ignore_ascii_case(&rule.command))
+                    && rule.hotkey.as_ref().is_none_or(|key| {
+                        key.chars().next().is_some_and(|key| {
+                            matches!(option.hotkey(), Some(MenuHotkey::Char(actual)) if actual.eq_ignore_ascii_case(&key))
+                        })
+                    })
+            }) {
+                option.access.clone_from(&rule.access);
+            }
+        }
+        menu
+    }
+
     pub(crate) const fn chat_activity(&self) -> crate::chat::Activity {
         match self.section {
             Section::Message => crate::chat::Activity::Messages,
@@ -452,7 +492,8 @@ impl Session<'_> {
         }
         self.redraw = false;
         let rip = io.caps.rip.is_some();
-        let menu = &self.current;
+        let effective = self.effective_menu(user);
+        let menu = &effective;
         if let Some(header) = &menu.header_file
             && applies(header.levels, self.help, rip)
         {
@@ -549,14 +590,14 @@ impl Session<'_> {
             local: io.local,
             rip: io.caps.rip.is_some(),
         };
-        let options: Vec<_> = self
-            .current
+        let effective = self.effective_menu(user);
+        let options: Vec<_> = effective
             .options
             .iter()
             .filter(|option| matches_key(option, key) && caller.allows(option))
             .cloned()
             .collect();
-        if !options.is_empty() && self.current.reset && io.caps.rip.is_some() {
+        if !options.is_empty() && effective.reset && io.caps.rip.is_some() {
             io.write(imp_term::rip::RIP_RESET.as_bytes()).await?;
         }
         if options.is_empty() {
@@ -623,7 +664,7 @@ impl Session<'_> {
                 };
                 if io.caps.rip.is_none()
                     || !self
-                        .current
+                        .effective_menu(user)
                         .menu_file
                         .as_ref()
                         .is_some_and(|file| applies(file.levels, self.help, true))

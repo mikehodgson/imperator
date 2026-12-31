@@ -36,6 +36,7 @@ use crate::login::{Login, LoginIo};
 use super::{
     Session, access_context,
     change::saved,
+    message_areas::{Admission, area_password},
     message_reader::{safe_line, screen_settings},
 };
 
@@ -136,6 +137,13 @@ impl<'a> Session<'a> {
     }
 
     pub(super) fn file_entries(&self, user: &User) -> Vec<AreaEntryRef<'a>> {
+        self.file_candidates(user)
+            .into_iter()
+            .filter(|entry| area(entry).is_none_or(|area| self.can_visit_file_area(area, user)))
+            .collect()
+    }
+
+    fn file_candidates(&self, user: &User) -> Vec<AreaEntryRef<'a>> {
         fn collect<'a>(
             entries: &'a [AreaEntry<FileArea>],
             access: &imp_core::access::AccessEvaluator,
@@ -143,7 +151,11 @@ impl<'a> Session<'a> {
             out: &mut Vec<AreaEntryRef<'a>>,
         ) {
             for entry in entries {
-                if entry_allowed(access, user, entry) {
+                let acs = match entry {
+                    AreaEntry::Area(area) => area.access.as_deref(),
+                    AreaEntry::Division(group) => Some(group.access.as_str()),
+                };
+                if allowed(access, user, acs) {
                     out.push(entry);
                     if let AreaEntry::Division(group) = entry {
                         collect(&group.children, access, user, out);
@@ -161,17 +173,27 @@ impl<'a> Session<'a> {
         entries
     }
 
+    fn can_visit_file_area(&self, area: &FileArea, user: &User) -> bool {
+        let Some(gate) = area.barricades.first() else {
+            return true;
+        };
+        self.admitted_file_area.as_ref().is_some_and(|(name, _)| {
+            name.eq_ignore_ascii_case(&area.name) && name.eq_ignore_ascii_case(&user.file_area)
+        }) || matches!(self.system.barricades.check(&gate.file, user, None), Admission::Granted(grant)
+            if self.system.grant(&mut access_context(user), grant))
+    }
+
     pub(super) fn current_file_area(&self, user: &User) -> Option<&FileArea> {
         let mut areas = self.file_entries(user).into_iter().filter_map(area);
         if user.file_area.is_empty() {
-            areas.find(|area| !has_flag(area, FileAreaFlag::Hidden))
+            areas.find(|area| !has_flag(area, FileAreaFlag::Hidden) && area.barricades.is_empty())
         } else {
             areas.find(|area| area.name.eq_ignore_ascii_case(&user.file_area))
         }
     }
 
     async fn select_file_area<R, W>(
-        &self,
+        &mut self,
         login: &Login,
         io: &mut LoginIo<R, W>,
         user: &mut User,
@@ -181,7 +203,7 @@ impl<'a> Session<'a> {
         R: AsyncRead + Unpin + Send,
         W: AsyncWrite + Unpin + Send,
     {
-        let available = self.file_entries(user);
+        let available = self.file_candidates(user);
         let mut division = "";
         let mut input = match hotkey {
             Some(MenuHotkey::Char(']')) => "+",
@@ -200,7 +222,12 @@ impl<'a> Session<'a> {
                 })
                 .collect();
             if input.is_empty() {
-                if page(io, user, area_rows(&rows)).await? == Flow::Stop {
+                let flow = if let Some(format) = &self.system.file_area_format {
+                    page_area_rows(io, user, formatted_area_rows(&rows, division, format)).await?
+                } else {
+                    page(io, user, area_rows(&rows)).await?
+                };
+                if flow == Flow::Stop {
                     return Ok(());
                 }
                 input = prompt_line(
@@ -216,7 +243,14 @@ impl<'a> Session<'a> {
                 "" => return Ok(()),
                 ".." => division = division.rsplit_once('.').map_or("", |(parent, _)| parent),
                 "+" | "]" | "-" | "[" => {
-                    break adjacent(&available, user, matches!(input.as_str(), "-" | "["));
+                    let permitted: Vec<_> = available
+                        .iter()
+                        .copied()
+                        .filter(|entry| {
+                            area(entry).is_none_or(|area| self.can_visit_file_area(area, user))
+                        })
+                        .collect();
+                    break adjacent(&permitted, user, matches!(input.as_str(), "-" | "["));
                 }
                 _ => {
                     let qualified = if division.is_empty() {
@@ -253,8 +287,41 @@ impl<'a> Session<'a> {
             }
             input.clear();
         };
+        self.enter_file_area(login, io, user, selected).await
+    }
+
+    async fn enter_file_area<R, W>(
+        &mut self,
+        login: &Login,
+        io: &mut LoginIo<R, W>,
+        user: &mut User,
+        selected: Option<&FileArea>,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin + Send,
+        W: AsyncWrite + Unpin + Send,
+    {
         let Some(selected) = selected else {
             return unavailable(login, io).await;
+        };
+        let grant = if let Some(gate) = selected.barricades.first() {
+            let mut admission = self.system.barricades.check(&gate.file, user, None);
+            if matches!(admission, Admission::Password) {
+                let password = area_password(login, io).await?;
+                admission = self
+                    .system
+                    .barricades
+                    .check(&gate.file, user, Some(password.trim()));
+            }
+            let Admission::Granted(grant) = admission else {
+                return unavailable(login, io).await;
+            };
+            if !self.system.grant(&mut access_context(user), grant) {
+                return unavailable(login, io).await;
+            }
+            Some((selected.name.clone(), grant.to_owned()))
+        } else {
+            None
         };
         let name = selected.name.clone();
         let id = user.id;
@@ -268,6 +335,7 @@ impl<'a> Session<'a> {
             })
             .await?;
         user.file_area = name;
+        self.admitted_file_area = grant;
         saved(&login.displays, io).await
     }
 
@@ -931,6 +999,123 @@ fn area_rows(entries: &[AreaEntryRef<'_>]) -> Vec<String> {
         .collect()
 }
 
+pub(super) fn area_format(settings: &MaxCtlSettings) -> Option<String> {
+    settings.session.iter().rev().find_map(|setting| {
+        if setting.keyword != SessionKeyword::Format
+            || !setting
+                .arguments
+                .first()
+                .is_some_and(|token| token.is_keyword("FileFormat"))
+        {
+            return None;
+        }
+        let tokens = &setting.arguments[1..];
+        let mut format = String::new();
+        for (index, token) in tokens.iter().enumerate() {
+            if let Some(previous) = index.checked_sub(1).map(|index| &tokens[index]) {
+                let end = previous.location.column
+                    + previous.text.chars().count()
+                    + usize::from(previous.quoted) * 2;
+                format.push_str(&" ".repeat(token.location.column.saturating_sub(end).min(256)));
+            }
+            format.push_str(&token.text);
+        }
+        Some(format)
+    })
+}
+
+fn formatted_area_rows(entries: &[AreaEntryRef<'_>], division: &str, format: &str) -> Vec<String> {
+    entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let name = tag(entry);
+            let description = match entry {
+                AreaEntry::Area(area) => area.description.as_deref().unwrap_or_default(),
+                AreaEntry::Division(group) => &group.description,
+            };
+            let path = area(entry)
+                .and_then(|area| area.download.as_deref())
+                .unwrap_or_default();
+            let mut output = String::new();
+            let mut chars = format.chars().peekable();
+            let mut suppress = 0usize;
+            while let Some(ch) = chars.next() {
+                if ch != '%' {
+                    output.push(ch);
+                    continue;
+                }
+                let left = chars.next_if_eq(&'-').is_some();
+                let mut width = String::new();
+                while chars.peek().is_some_and(char::is_ascii_digit) {
+                    width.push(chars.next().unwrap_or_default());
+                }
+                let width = width.parse::<usize>().unwrap_or(0).min(256);
+                let precision = if chars.next_if_eq(&'.').is_some() {
+                    let mut digits = String::new();
+                    while chars.peek().is_some_and(char::is_ascii_digit) {
+                        digits.push(chars.next().unwrap_or_default());
+                    }
+                    Some(digits.parse::<usize>().unwrap_or(0).min(256))
+                } else {
+                    None
+                };
+                let Some(code) = chars.next() else { break };
+                if code == 'c' {
+                    if width > 1 && (index + 1) % width != 0 {
+                        suppress = precision.unwrap_or(1);
+                    }
+                    continue;
+                }
+                let value = match code {
+                    '#' => safe_line(name),
+                    'a' => safe_line(if division.is_empty() {
+                        name
+                    } else {
+                        relative(entry).1
+                    }),
+                    'd' => safe_line(name.rsplit_once('.').map_or(name, |(parent, _)| parent)),
+                    'n' => safe_line(description),
+                    'l' | 'p' => safe_line(path),
+                    'x' => {
+                        let hex: String = chars.by_ref().take(2).collect();
+                        u8::from_str_radix(&hex, 16)
+                            .ok()
+                            .map_or_else(String::new, |byte| {
+                                if byte.is_ascii() {
+                                    char::from(byte).to_string()
+                                } else {
+                                    char::from_u32(0xe000 + u32::from(byte))
+                                        .unwrap_or_default()
+                                        .to_string()
+                                }
+                            })
+                    }
+                    '%' => "%".into(),
+                    _ => String::new(),
+                };
+                if suppress > 0 {
+                    suppress -= 1;
+                    continue;
+                }
+                let value: String = value
+                    .chars()
+                    .take(precision.unwrap_or(usize::MAX))
+                    .collect();
+                let padding = " ".repeat(width.saturating_sub(value.chars().count()));
+                if left {
+                    output.push_str(&value);
+                    output.push_str(&padding);
+                } else {
+                    output.push_str(&padding);
+                    output.push_str(&value);
+                }
+            }
+            output
+        })
+        .collect()
+}
+
 fn adjacent<'a>(
     entries: &[AreaEntryRef<'a>],
     user: &User,
@@ -1330,6 +1515,53 @@ where
         b"\r\n%s file(s) found.\r\n",
     )
     .await
+}
+
+async fn page_area_rows<R, W>(
+    io: &mut LoginIo<R, W>,
+    user: &User,
+    rows: Vec<String>,
+) -> Result<Flow>
+where
+    R: AsyncRead + Unpin + Send,
+    W: AsyncWrite + Unpin + Send,
+{
+    let settings = screen_settings(user, io.caps.screen_size);
+    let mut terminal = Terminal::new(&mut io.writer, io.caps.video_mode(), io.charset);
+    let mut pager = PagedOutput::new(&mut terminal, &mut io.keys, settings);
+    for row in rows {
+        let mut chars = row.chars();
+        let mut text = String::new();
+        while let Some(ch) = chars.next() {
+            if ch == '\x16' {
+                if pager.write(&text).await? == Flow::Stop {
+                    return Ok(Flow::Stop);
+                }
+                text.clear();
+                if chars.next() == Some('\x01')
+                    && let Some(attribute) = chars.next()
+                    && let Ok(attribute) = u8::try_from(
+                        u32::from(attribute)
+                            .checked_sub(0xe000)
+                            .unwrap_or(u32::from(attribute)),
+                    )
+                {
+                    pager
+                        .set_attribute(imp_term::Attribute::from_dos(attribute))
+                        .await?;
+                }
+            } else if (0xe080..=0xe0ff).contains(&u32::from(ch)) {
+                let byte = u8::try_from(u32::from(ch) - 0xe000).unwrap_or_default();
+                text.push_str(&imp_legacy::text::cp437(&[byte]));
+            } else if !ch.is_control() || matches!(ch, '\n' | '\r' | '\t') {
+                text.push(ch);
+            }
+        }
+        if pager.write(&text).await? == Flow::Stop {
+            return Ok(Flow::Stop);
+        }
+    }
+    Ok(Flow::Continue)
 }
 
 async fn page<R, W>(io: &mut LoginIo<R, W>, user: &User, rows: Vec<String>) -> Result<Flow>

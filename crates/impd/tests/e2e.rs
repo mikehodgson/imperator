@@ -5191,6 +5191,153 @@ async fn message_areas_filter_hidden_divisions_and_barricades() {
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
+#[tokio::test]
+async fn file_area_barricades_require_admission_and_do_not_persist_grants() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(
+        root.join("max.ctl"),
+        format!(
+            "{MAX_CTL}\nAccess Caller\n Level 0\nEnd Access\n\
+             FileArea OPEN\n Desc Open area\nEnd FileArea\n\
+             FileArea GATE\n Desc Protected area\n Barricade FILE gate.dat\nEnd FileArea\n\
+             FileArea OTHER\n Desc Other area\nEnd FileArea\n\
+             FileArea DENY\n Desc Denied area\n Barricade FILE deny.dat\nEnd FileArea\n\
+             FileArea NAMED\n Desc Named area\n Barricade FILE named.dat\nEnd FileArea\n\
+             Menu MAIN\n File \"\" \"F Files\"\nEnd Menu\n\
+             Menu FILE\n File_Area \"\" \"A Areas\"\n File_Area \"\" \"] Next\"\n\
+             File_Titles Caller/A \"T Granted titles\"\nEnd Menu\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(root.join("gate.dat"), "entrycode Caller/A\n").unwrap();
+    std::fs::write(root.join("deny.dat"), "!ALL NoAccess\n").unwrap();
+    std::fs::write(root.join("named.dat"), "!Ada_Lovelace Caller/A\n").unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    let account = add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    send_line(&mut client, "f").await;
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(!menu.contains("Granted titles"));
+    send_line(&mut client, "]").await;
+    read_until(&mut client, "Select an option: ").await;
+    send_line(&mut client, "]").await;
+    read_until(&mut client, "Select an option: ").await;
+    let current = daemon
+        .database()
+        .read_async(move |db| users::get(db, account))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(current.file_area, "OTHER");
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Enter to exit").await;
+    send_line(&mut client, "GATE").await;
+    read_until(&mut client, "Area password").await;
+    send_line(&mut client, "wrong").await;
+    assert!(
+        read_until(&mut client, "Select an option: ")
+            .await
+            .contains("not available")
+    );
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Enter to exit").await;
+    send_line(&mut client, "GATE").await;
+    read_until(&mut client, "Area password").await;
+    send_line(&mut client, "entrycode").await;
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(menu.contains("Saved.") && menu.contains("Granted titles"));
+    let stored = daemon
+        .database()
+        .read_async(move |db| users::get(db, account))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.file_area, "GATE");
+    assert_eq!(stored.keys, 0);
+    send_line(&mut client, "]").await;
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(menu.contains("Saved.") && !menu.contains("Granted titles"));
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Enter to exit").await;
+    send_line(&mut client, "DENY").await;
+    assert!(
+        read_until(&mut client, "Select an option: ")
+            .await
+            .contains("not available")
+    );
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Enter to exit").await;
+    send_line(&mut client, "NAMED").await;
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(menu.contains("Saved.") && menu.contains("Granted titles"));
+    drop(client);
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    send_line(&mut client, "f").await;
+    assert!(
+        read_until(&mut client, "Select an option: ")
+            .await
+            .contains("Granted titles")
+    );
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn file_area_menu_replacements_and_overrides_are_scoped() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(root.join("max.ctl"), format!(
+        "{MAX_CTL}\nAccess Caller\n Level 0\nEnd Access\nAccess Sysop\n Level 100\nEnd Access\n\
+         FileArea OPEN\n Desc Open\nEnd FileArea\n\
+         FileArea SPECIAL\n Desc Special\n MenuName FILE CUSTOM\n Override CUSTOM File_Titles Caller T\nEnd FileArea\n\
+         Menu MAIN\n File \"\" \"F Files\"\nEnd Menu\n\
+         Menu FILE\n Title Default files\n File_Area \"\" \"A Areas\"\n File_Titles Sysop \"T Titles\"\nEnd Menu\n\
+         Menu CUSTOM\n Title Special files\n File_Area \"\" \"A Areas\"\n File_Titles Sysop \"T Titles\"\n\
+         File_Titles Sysop \"U Other titles\"\nEnd Menu\n"
+    )).unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    send_line(&mut client, "f").await;
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(menu.contains("Default files") && !menu.contains("Titles"));
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Enter to exit").await;
+    send_line(&mut client, "SPECIAL").await;
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(menu.contains("Special files") && menu.contains("Titles"));
+    assert!(!menu.contains("Other titles"));
+    send_line(&mut client, "a").await;
+    read_until(&mut client, "Enter to exit").await;
+    send_line(&mut client, "OPEN").await;
+    let menu = read_until(&mut client, "Select an option: ").await;
+    assert!(menu.contains("Default files") && !menu.contains("Titles"));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn file_area_format_configures_selector_rows() {
+    let system = system();
+    let root = system.path();
+    std::fs::write(root.join("max.ctl"), format!(
+        "{MAX_CTL}\nSession Section\n Format FileFormat %x16%x01%x0e%-8.8#:%-12.12n%2c%x0a\nEnd Session Section\n\
+         FileArea FIRST\n Desc First area\nEnd FileArea\n\
+         FileArea SECOND\n Desc Second area\nEnd FileArea\n\
+         Menu MAIN\n File_Area \"\" \"A Areas\"\nEnd Menu\n"
+    )).unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    add_account(&daemon).await;
+    let (mut client, _) = telnet_logo(daemon.address(Transport::Telnet).unwrap()).await;
+    menu_login(&mut client, "Ada Lovelace", "analytical-engine").await;
+    send_line(&mut client, "a").await;
+    let listing = read_until(&mut client, "Enter to exit").await;
+    assert!(listing.contains("FIRST   :First area  SECOND  :Second area "));
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
 async fn menu_login(stream: &mut TcpStream, name: &str, password: &str) {
     send_line(stream, name).await;
     read_until(stream, "Password: ").await;

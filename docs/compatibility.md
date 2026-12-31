@@ -257,7 +257,7 @@ Tests: [e2e](../crates/impd/tests/e2e.rs), [file desk](../crates/impd/src/menu/f
 
 | Keyword | Story | Status |
 |---|---|---|
-| `file_area`, `file_titles`, `file_raw`, `file_newfiles`, `file_contents` | M7-E01-S01 | IMPLEMENTED | Division and ACS navigation, paged catalogue and directory listings, new-file scan, and ZIP contents |
+| `file_area`, `file_titles`, `file_raw`, `file_newfiles`, `file_contents` | M7-E01-S01 | IMPLEMENTED | Division and ACS navigation, scoped barricades and menu overrides, custom area rows, `DateList` catalogue columns, paged listings, new-file scan, and ZIP contents. SFTP excludes barricaded areas; FILES.BBS list-date columns are not extracted on import. |
 | `file_locate`, `file_view`, `file_type` | M7-E01-S02 | IMPLEMENTED | ACS-scoped search and paged text or archive inspection |
 | `file_tag` | M7-E01-S03 | IMPLEMENTED | Session queue across areas, with add, list, remove/clear, and size and time estimates |
 | `file_download` | M7-E03-S01 | IMPLEMENTED | Prompts for files or downloads the session queue; honours the caller's protocol, daily KB and optional file-count limits, ratios, and free-byte flags. Zmodem files skipped by the client are not charged. |
