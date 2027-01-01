@@ -208,7 +208,7 @@ fn binkp_preflight_blocks_all_saves_for_staged_squish_mismatch_and_bad_routes() 
     );
     assert_eq!(fs::read(&entry)?, source);
     assert_eq!(
-        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        Database::read_existing(&database_path, ftn_links::list)?[0].groups,
         ""
     );
     configure_text(&mut app, "Binkp Squish file", "squish.cfg");
@@ -216,7 +216,7 @@ fn binkp_preflight_blocks_all_saves_for_staged_squish_mismatch_and_bad_routes() 
     assert!(app.status.contains("outbound route"), "{}", app.status);
     assert_eq!(fs::read(&entry)?, source);
     assert_eq!(
-        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        Database::read_existing(&database_path, ftn_links::list)?[0].groups,
         ""
     );
     assert!(!screen(&app).contains("secret-test-value"));
@@ -280,7 +280,7 @@ fn squish_selection_and_staged_sidecars_are_checked_before_database_save() -> an
     assert!(!app.save());
     assert_eq!(fs::read(&entry)?, original);
     assert_eq!(
-        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        Database::read_existing(&database_path, ftn_links::list)?[0].groups,
         ""
     );
     assert!(!screen(&app).contains("packet-secret"));
@@ -290,7 +290,7 @@ fn squish_selection_and_staged_sidecars_are_checked_before_database_save() -> an
     assert!(!screen(&app).contains("parser-secret"));
     assert_eq!(fs::read(&entry)?, original);
     assert_eq!(
-        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        Database::read_existing(&database_path, ftn_links::list)?[0].groups,
         ""
     );
     fs::write(dir.path().join("bad-spool.cfg"), b"NetFile C:\\UNMAPPED\n")?;
@@ -299,7 +299,7 @@ fn squish_selection_and_staged_sidecars_are_checked_before_database_save() -> an
     assert!(app.status.contains("spool path"), "{}", app.status);
     assert_eq!(fs::read(&entry)?, original);
     assert_eq!(
-        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        Database::read_existing(&database_path, ftn_links::list)?[0].groups,
         ""
     );
     Ok(())
@@ -337,7 +337,7 @@ fn newly_selected_squish_uses_staged_bytes_before_any_publish() -> anyhow::Resul
     assert_eq!(fs::read(&entry)?, original);
     assert!(!dir.path().join("new.cfg").exists());
     assert_eq!(
-        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        Database::read_existing(&database_path, ftn_links::list)?[0].groups,
         ""
     );
     app.squish
@@ -347,7 +347,7 @@ fn newly_selected_squish_uses_staged_bytes_before_any_publish() -> anyhow::Resul
     assert!(app.save(), "{}", app.status);
     assert!(dir.path().join("new.cfg").exists());
     assert_eq!(
-        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        Database::read_existing(&database_path, ftn_links::list)?[0].groups,
         "STAGED"
     );
     Ok(())
@@ -600,12 +600,73 @@ fn passwords_remain_masked_and_conflicts_are_reported() -> anyhow::Result<()> {
     press(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
     hotkey(&mut app, 'y');
     assert!(app.status.contains("no restart needed"), "{}", app.status);
-    let stored = Database::inspect_existing(&dir.path().join("Imperator.db"), ftn_links::list)?;
+    let stored = Database::read_existing(&dir.path().join("Imperator.db"), ftn_links::list)?;
     assert_eq!(
         stored[0].credentials.robot.as_deref(),
         Some("new-test-password")
     );
     assert_eq!(stored[0].credentials.packet, link.credentials.packet);
+    Ok(())
+}
+
+#[test]
+fn live_database_links_and_subscriptions_can_be_edited() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    fs::write(&entry, b"System\nName Test\nEnd System\n")?;
+    let database = Database::open(dir.path().join("Imperator.db"))?;
+    let address: imp_core::ftn_address::FtnAddress = "1:2/3".parse()?;
+    database.write(|tx| {
+        ftn_links::put(tx, &ftn_links::Link::new(address.clone()))?;
+        ftn_links::subscribe(tx, "EXISTING", &address, true)
+    })?;
+
+    let mut app = App::open(&entry);
+    mail_menu(&mut app);
+    select_mail(&mut app, "FTN links");
+    assert!(screen(&app).contains("1:2/3"));
+    app.links.set_groups(0, "LIVE")?;
+    press(&mut app, &[KeyCode::Esc]);
+    select_mail(&mut app, "FTN echo subscriptions");
+    assert!(screen(&app).contains("EXISTING"));
+    app.links.add_subscription("NEW 1:2/3")?;
+    assert!(app.save(), "{}", app.status);
+    database.read(|conn| {
+        assert_eq!(ftn_links::list(conn)?[0].groups, "LIVE");
+        assert_eq!(
+            ftn_links::subscriptions(conn)?,
+            vec![
+                ("EXISTING".into(), "1:2/3".into()),
+                ("NEW".into(), "1:2/3".into())
+            ]
+        );
+        Ok(())
+    })?;
+    Ok(())
+}
+
+#[test]
+fn live_database_subscription_conflict_preserves_external_changes() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    fs::write(&entry, b"System\nName Test\nEnd System\n")?;
+    let database = Database::open(dir.path().join("Imperator.db"))?;
+    let address: imp_core::ftn_address::FtnAddress = "1:2/3".parse()?;
+    database.write(|tx| ftn_links::put(tx, &ftn_links::Link::new(address.clone())))?;
+    let mut app = App::open(&entry);
+    app.links.set_groups(0, "STAGED")?;
+    app.links.add_subscription("STAGED 1:2/3")?;
+    database.write(|tx| ftn_links::subscribe(tx, "EXTERNAL", &address, true))?;
+    assert!(!app.save());
+    assert!(app.status.contains("changed; reopen"), "{}", app.status);
+    database.read(|conn| {
+        assert_eq!(ftn_links::list(conn)?[0].groups, "");
+        assert_eq!(
+            ftn_links::subscriptions(conn)?,
+            vec![("EXTERNAL".into(), "1:2/3".into())]
+        );
+        Ok(())
+    })?;
     Ok(())
 }
 
@@ -730,7 +791,7 @@ fn mail_networks_edit_squish_area_fix_and_sqlite_subscriptions() -> anyhow::Resu
         Some(imp_core::ftn_address::FtnFlavour::Crash)
     );
 
-    let links = Database::inspect_existing(&database_path, ftn_links::list)?;
+    let links = Database::read_existing(&database_path, ftn_links::list)?;
     let configured_address: imp_core::ftn_address::FtnAddress = "1:2/9".parse()?;
     let configured = links
         .iter()
@@ -745,7 +806,7 @@ fn mail_networks_edit_squish_area_fix_and_sqlite_subscriptions() -> anyhow::Resu
     assert_eq!(configured.flavour, imp_core::ftn_address::FtnFlavour::Crash);
     assert!(configured.auto_create);
     assert_eq!(
-        Database::inspect_existing(&database_path, ftn_links::subscriptions)?,
+        Database::read_existing(&database_path, ftn_links::subscriptions)?,
         vec![("TEST".into(), "1:2/9".into())]
     );
     assert_eq!(fs::read(dir.path().join("area-generated.ctl"))?, generated);

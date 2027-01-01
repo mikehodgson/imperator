@@ -104,6 +104,26 @@ impl Database {
         Ok(result)
     }
 
+    /// Reads a consistent snapshot of an existing, current-schema database, including its WAL.
+    ///
+    /// SQLite may create or update journal sidecars while opening and closing the connection.
+    /// The database itself is never created or migrated by this method.
+    ///
+    /// # Errors
+    /// Returns a store error if the database cannot be read or is not at the current schema.
+    pub fn read_existing<T>(path: &Path, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let mut conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        Self::require_current_schema(&tx)?;
+        let result = f(&tx)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
     /// Edits an existing database under the SQLite writer lock without creating or migrating it.
     ///
     /// # Errors

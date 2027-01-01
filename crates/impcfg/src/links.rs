@@ -25,16 +25,22 @@ pub(crate) struct PasswordChange {
 impl Links {
     pub(crate) fn open(control: Option<&Control>) -> Self {
         let database = database_path(control);
-        let list = database
-            .as_ref()
-            .map_err(|error| anyhow::anyhow!("{error}"))
-            .and_then(|path| Database::inspect_existing(path, ftn_links::list).map_err(read_error));
-        let subscriptions = database
+        let snapshot = database
             .as_ref()
             .map_err(|error| anyhow::anyhow!("{error}"))
             .and_then(|path| {
-                Database::inspect_existing(path, ftn_links::subscriptions).map_err(read_error)
+                Database::read_existing(path, |conn| {
+                    Ok((ftn_links::list(conn)?, ftn_links::subscriptions(conn)?))
+                })
+                .map_err(read_error)
             });
+        let (list, subscriptions) = match snapshot {
+            Ok((list, subscriptions)) => (Ok(list), Ok(subscriptions)),
+            Err(error) => {
+                let message = error.to_string();
+                (Err(anyhow::anyhow!("{message}")), Err(error))
+            }
+        };
         Self {
             database: database.ok(),
             baseline: list.as_ref().ok().cloned(),
@@ -313,16 +319,10 @@ impl Links {
     }
 }
 
-fn read_error(error: imp_store::Error) -> anyhow::Error {
-    if let imp_store::Error::OfflineSnapshot(reason) = error {
-        anyhow::anyhow!(
-            "Cannot inspect FTN settings: {reason}. Close other database users and reopen impcfg."
-        )
-    } else {
-        anyhow::anyhow!(
-            "Cannot read FTN settings from the existing database; check permissions and schema"
-        )
-    }
+fn read_error(_error: imp_store::Error) -> anyhow::Error {
+    anyhow::anyhow!(
+        "Cannot read FTN settings from the existing database; check permissions, schema, and database locks"
+    )
 }
 
 fn valid_token(value: &str) -> bool {

@@ -17,7 +17,9 @@ Use `impcfg` > Mail Networks to edit the AreaFix policy, FTN link packet and
 robot passwords, access groups, delivery flavours, auto-create permission,
 and SQLite-backed echo subscriptions. Subscription edits never write the
 generated area include; that file is a materialized view maintained by the
-mail jobs.
+mail jobs. The editor can read and save these settings while the database is
+in use; it rejects a save if links or subscriptions have changed since the
+editor loaded them.
 
 AreaFix access groups are FTN link policy, independent of BBS user access.
 Ungrouped echo tags are visible to all authenticated links. A grouped tag
