@@ -201,6 +201,9 @@ impl App {
             }
             Action::DeleteLine(..)
             | Action::ClearPassword(_)
+            | Action::RemoveLink(_)
+            | Action::DeleteSquishLine(_)
+            | Action::DeleteSubscription(_)
             | Action::DeleteDoor(_)
             | Action::DeleteEvent(_) => {}
         }

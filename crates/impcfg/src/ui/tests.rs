@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use anyhow::Context as _;
 use imp_config::ConfigCheck;
 use imp_store::{Database, ftn_links};
 use ratatui::{Terminal, backend::TestBackend};
@@ -258,7 +259,7 @@ fn passwords_remain_masked_and_conflicts_are_reported() -> anyhow::Result<()> {
     assert!(!input.contains("new-test-password"));
     press(&mut app, &[KeyCode::Enter]);
     let rows = screen(&app);
-    assert!(rows.contains("AreaFix password: changed"));
+    assert!(rows.contains("AreaFix: changed"));
     assert!(!rows.contains("old-test-password"));
 
     let database = Database::open(dir.path().join("Imperator.db"))?;
@@ -288,6 +289,149 @@ fn passwords_remain_masked_and_conflicts_are_reported() -> anyhow::Result<()> {
         Some("new-test-password")
     );
     assert_eq!(stored[0].credentials.packet, link.credentials.packet);
+    Ok(())
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "covers the complete Mail Networks UI workflow"
+)]
+fn mail_networks_edit_squish_area_fix_and_sqlite_subscriptions() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    let database_path = dir.path().join("Imperator.db");
+    let generated = b"; Imperator AreaFix generated areas - do not edit\r\n";
+    fs::write(
+        &entry,
+        b"System\n    Name Test\n    Path Database Imperator.db\nEnd System\n\
+          Matrix and EchoMail Section\n    Address 1:2/3\nEnd Matrix and EchoMail Section\n",
+    )?;
+    fs::write(dir.path().join("area-generated.ctl"), generated)?;
+    let address: imp_core::ftn_address::FtnAddress = "1:2/4".parse()?;
+    let database = Database::open(&database_path)?;
+    database.write(|tx| {
+        let mut link = ftn_links::Link::new(address.clone());
+        link.groups = "DOWNLINKS".into();
+        ftn_links::put(tx, &link)?;
+        ftn_links::mark_initialized(tx)
+    })?;
+    drop(database);
+
+    let mut app = App::open(&entry);
+    for _ in 0..3 {
+        hotkey(&mut app, 'm');
+    }
+    press(&mut app, &[KeyCode::Enter]);
+    hotkey(&mut app, 's');
+    press(&mut app, &[KeyCode::Enter]);
+    for line in [
+        "Address 1:2/3 1:3/3",
+        "NetFile inbound",
+        "Outbound outbound 2",
+        "EchoArea TEST Echo\\Test -$ 1:2/9",
+        "Route Crash 1:2/4 1:2/9",
+    ] {
+        press(&mut app, &[KeyCode::Insert]);
+        typed(&mut app, line);
+        assert!(
+            app.dialog.is_none(),
+            "could not add {line:?}: {}",
+            app.status
+        );
+    }
+    let squish_before_invalid_route = app.squish.as_ref().map(Squish::list);
+    press(&mut app, &[KeyCode::Insert]);
+    typed(&mut app, "Route Crash");
+    assert!(
+        app.dialog.is_some(),
+        "malformed Squish routes must be rejected"
+    );
+    assert_eq!(
+        app.squish.as_ref().map(Squish::list),
+        squish_before_invalid_route
+    );
+    press(&mut app, &[KeyCode::Esc]);
+    press(&mut app, &[KeyCode::Esc, KeyCode::Down, KeyCode::Enter]);
+    for line in [
+        "Enable On",
+        "Uplink 1:2/4",
+        "Group TEST DOWNLINKS",
+        "Include area-generated.ctl",
+    ] {
+        press(&mut app, &[KeyCode::Insert]);
+        typed(&mut app, line);
+        assert!(
+            app.dialog.is_none(),
+            "could not add {line:?}: {}",
+            app.status
+        );
+    }
+    press(
+        &mut app,
+        &[KeyCode::Esc, KeyCode::Down, KeyCode::Down, KeyCode::Enter],
+    );
+    press(&mut app, &[KeyCode::Insert]);
+    typed(&mut app, "1:2/9");
+    press(&mut app, &[KeyCode::End, KeyCode::Char('p')]);
+    typed(&mut app, "pktpass");
+    press(&mut app, &[KeyCode::Char('g')]);
+    typed(&mut app, "DOWNLINKS");
+    press(&mut app, &[KeyCode::Char('f')]);
+    replace(&mut app, "crash");
+    press(&mut app, &[KeyCode::Char('a'), KeyCode::Enter]);
+    typed(&mut app, "robot-secret");
+    let link_screen = screen(&app);
+    assert!(!link_screen.contains("robot-secret"), "{link_screen}");
+    assert!(link_screen.contains("auto-create: yes"), "{link_screen}");
+
+    press(
+        &mut app,
+        &[KeyCode::Esc, KeyCode::Up, KeyCode::Enter, KeyCode::Insert],
+    );
+    typed(&mut app, "TEST 1:2/9");
+    press(&mut app, &[KeyCode::Esc, KeyCode::Esc, KeyCode::Char('y')]);
+    assert!(
+        app.status.contains("Saved"),
+        "unexpected save status: {}",
+        app.status
+    );
+
+    let (config, _) = imp_config::SystemConfig::load(&entry)?;
+    let settings = imp_config::MaxCtlSettings::parse(&config)?;
+    assert!(settings.v4.areafix.enabled);
+    assert_eq!(
+        settings.v4.areafix.groups.get("TEST").map(String::as_str),
+        Some("DOWNLINKS")
+    );
+    let paths = imp_paths::SysPath::new(dir.path())?;
+    let squish = imp_config::squish::SquishConfig::load(&paths, "squish.cfg")?;
+    assert_eq!(squish.addresses.len(), 2);
+    assert_eq!(squish.areas[0].tag, "TEST");
+    assert_eq!(
+        squish.routes[0].flavour,
+        Some(imp_core::ftn_address::FtnFlavour::Crash)
+    );
+
+    let links = Database::inspect_existing(&database_path, ftn_links::list)?;
+    let configured_address: imp_core::ftn_address::FtnAddress = "1:2/9".parse()?;
+    let configured = links
+        .iter()
+        .find(|link| link.address == configured_address)
+        .context("configured FTN link missing")?;
+    assert_eq!(
+        configured.credentials.robot.as_deref(),
+        Some("robot-secret")
+    );
+    assert_eq!(configured.credentials.packet.as_deref(), Some("pktpass"));
+    assert_eq!(configured.groups, "DOWNLINKS");
+    assert_eq!(configured.flavour, imp_core::ftn_address::FtnFlavour::Crash);
+    assert!(configured.auto_create);
+    assert_eq!(
+        Database::inspect_existing(&database_path, ftn_links::subscriptions)?,
+        vec![("TEST".into(), "1:2/9".into())]
+    );
+    assert_eq!(fs::read(dir.path().join("area-generated.ctl"))?, generated);
     Ok(())
 }
 

@@ -13,6 +13,12 @@ the legacy files does not put removed subscriptions back. The Squish files
 still define the local AKAs, static echo areas, spool paths and routing.
 Before initialization, unchanged sites continue to use their Squish links.
 
+Use `impcfg` > Mail Networks to edit the AreaFix policy, FTN link packet and
+robot passwords, access groups, delivery flavours, auto-create permission,
+and SQLite-backed echo subscriptions. Subscription edits never write the
+generated area include; that file is a materialized view maintained by the
+mail jobs.
+
 AreaFix access groups are FTN link policy, independent of BBS user access.
 Ungrouped echo tags are visible to all authenticated links. A grouped tag
 requires the matching group on the link. Robot handling is opt-in.

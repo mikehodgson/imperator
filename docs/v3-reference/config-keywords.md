@@ -31,6 +31,7 @@ SILT annotations and do not change runtime settings.
 | `Task <0..255>` | Legacy task number; defaults to `0`. |
 | `No Password Encryption` | Disables Maximus-compatible password encryption. |
 | `No Share[.Exe]` | Accepted legacy setting; Imperator relies on operating-system file locking. |
+| `AreaFix <policy>` | Imperator robot switches, names, help, uplinks, include path, and echo access groups; see [AreaFix](areafix.md). |
 
 These Maximus System settings are obsolete on 64-bit Windows/Linux and produce an
 informational diagnostic: `Video`, `MCP` (including `Pipe`/`Sessions`),

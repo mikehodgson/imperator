@@ -135,6 +135,16 @@ impl App {
                 .iter()
                 .map(|line| printable(line))
                 .collect(),
+            Window::Squish(_) => self.squish.as_ref().map_or_else(Vec::new, |squish| {
+                squish.list().iter().map(|line| printable(line)).collect()
+            }),
+            Window::Subscriptions(_) => match &self.links.subscriptions {
+                Ok(subscriptions) => subscriptions
+                    .iter()
+                    .map(|(tag, address)| format!("{tag:<24}  {}", printable(address)))
+                    .collect(),
+                Err(error) => vec![printable(&error.to_string())],
+            },
             window @ (Window::Doors(_) | Window::Door(..) | Window::Events(_)) => {
                 self.door_rows(window)
             }
@@ -243,9 +253,22 @@ impl App {
                         _ if link.credentials.robot.is_some() => "set",
                         _ => "not set",
                     };
+                    let groups = if link.groups.is_empty() {
+                        "no groups".to_owned()
+                    } else {
+                        printable(&link.groups)
+                    };
                     format!(
-                        "{:<20}  AreaFix password: {state}",
-                        printable(&link.address.to_string())
+                        "{:<20}  AreaFix: {state:<7} Packet: {:<7} {}  {}  auto-create: {}",
+                        printable(&link.address.to_string()),
+                        if link.credentials.packet.is_some() {
+                            "set"
+                        } else {
+                            "not set"
+                        },
+                        format!("{:?}", link.flavour).to_ascii_lowercase(),
+                        groups,
+                        if link.auto_create { "yes" } else { "no" },
                     )
                 })
                 .collect(),
@@ -293,7 +316,9 @@ impl App {
             window @ (Window::Doors(_) | Window::Door(..) | Window::Events(_)) => {
                 self.door_title(window)
             }
-            Window::Links(_) => "FTN Link Passwords".into(),
+            Window::Links(_) => "FTN Links".into(),
+            Window::Squish(_) => "Squish Configuration".into(),
+            Window::Subscriptions(_) => "FTN Echo Subscriptions".into(),
             Window::Check(_) => "Configuration Check".into(),
         }
     }
@@ -354,9 +379,15 @@ impl App {
                 _,
             ) => "Space: Select  Enter: Accept  Esc: Cancel",
             (Some(_), _) => "Enter: Select  Esc: Cancel",
-            (None, Some(Window::Doors(_) | Window::Events(_))) => {
-                "Enter: Edit  Ins: Add  Del: Remove  Esc: Back  F1: Help"
-            }
+            (
+                None,
+                Some(
+                    Window::Doors(_)
+                    | Window::Events(_)
+                    | Window::Squish(_)
+                    | Window::Subscriptions(_),
+                ),
+            ) => "Enter: Edit  Ins: Add  Del: Remove  Esc: Back  F1: Help",
             (None, Some(Window::Door(..))) => "Enter: Edit  Del: Clear  Esc: Back  F1: Help",
             (None, Some(Window::Records(..) | Window::Archivers(_))) => {
                 "Enter: Edit  Ins: Add  F5: Copy  Del: Remove  Esc: Back  F1: Help"
@@ -368,7 +399,7 @@ impl App {
                 "Enter: Edit  Ins: Add  Del: Remove  [ ]: Move  Esc: Back  F1: Help"
             }
             (None, Some(Window::Links(_))) => {
-                "Enter: Set password  Del: Clear  Esc: Back  F1: Help"
+                "Enter: AreaFix password  p: Packet  g: Groups  f: Flavour  a: Auto-create  Ins: Add  Del: Clear  x: Remove"
             }
             (None, Some(Window::Check(_))) => "Up/Down: Scroll  Esc: Back  F1: Help",
             (None, Some(Window::Division(..))) => "Enter: Edit  Esc: Back  F1: Help",
@@ -476,8 +507,18 @@ pub(super) fn help(window: Option<&Window>) -> &'static str {
         }
         Some(Window::Events(_)) => crate::events::HELP,
         Some(Window::Links(_)) => {
-            "Enter sets a link's AreaFix password; Del clears it. Passwords are never shown. \
-             They are saved to the SQLite database and need no restart."
+            "Enter sets the AreaFix password. p sets/clears the packet password, g edits access \
+             groups, f sets delivery flavour, and a toggles auto-create. Ins adds a link; x \
+             removes it with its subscriptions. Passwords are never shown; saved SQLite changes \
+             need no restart."
+        }
+        Some(Window::Squish(_)) => {
+            "Edit one `squish.cfg` statement per row. Existing comments and sidecar files are \
+             retained; every edit is checked by the Squish parser before it is staged."
+        }
+        Some(Window::Subscriptions(_)) => {
+            "Subscriptions are stored in SQLite. Add a tag and a configured FTN link address; \
+             removing one changes SQLite and never edits an AreaFix-generated include."
         }
         Some(Window::Check(_)) => {
             "Errors and warnings from the same checks as impctl config check. Parser text is \

@@ -16,7 +16,11 @@ pub(crate) enum Item {
     Doors,
     /// The scheduled-events file of this task.
     Events,
+    /// The FTN `squish.cfg` file and its main settings.
+    Squish,
     Links,
+    /// SQLite-backed FTN echo subscriptions.
+    Subscriptions,
     Check,
 }
 
@@ -599,7 +603,18 @@ static NETWORKS: Menu = Menu {
                 "The Maximus exit level after a caller enters local mail.",
             ),
         ),
-        ("FTN link passwords", Item::Links),
+        ("Squish configuration", Item::Squish),
+        (
+            "AreaFix policy",
+            system(
+                "AreaFix",
+                Kind::Lines,
+                "",
+                "AreaFix switches, robot names, help, uplinks, and per-echo access groups.",
+            ),
+        ),
+        ("FTN echo subscriptions", Item::Subscriptions),
+        ("FTN links", Item::Links),
     ],
 };
 
