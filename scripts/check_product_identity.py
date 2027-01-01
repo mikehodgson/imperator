@@ -9,40 +9,16 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 LEGACY_COMMANDS = {
-    "maxfb": {
-        "crates/imp-tools/Cargo.toml",
-        "crates/imp-tools/src/main.rs",
-        "crates/imp-tools/src/maxfb.rs",
-        "crates/imp-tools/tests/maxfb.rs",
-        "docs/architecture.md",
-        "docs/compatibility.md",
-        "docs/configuration.md",
-        "docs/decisions/0006-tools-binary.md",
-        "docs/decisions/0013-file-catalog-authority.md",
-        "docs/requirements.md",
-        "docs/roadmap.md",
-        "roadmap/M07-files-transfers.toml",
-        "scripts/test_native_package.py",
-    },
     "maxtoss": {
-        "crates/imp-config/src/maxctl.rs",
         "crates/imp-config/src/v3_control.rs",
         "crates/imp-config/tests/maxctl.rs",
         "crates/impcfg/src/menus.rs",
         "crates/impcfg/src/references.rs",
-        "crates/imp-tools/Cargo.toml",
-        "crates/imp-tools/src/main.rs",
-        "crates/imp-tools/src/maxtoss.rs",
-        "crates/imp-tools/tests/maxtoss.rs",
+        "crates/imp-tools/tests/imptoss.rs",
         "crates/impd/src/event_actions.rs",
         "crates/impd/tests/e2e.rs",
-        "docs/architecture.md",
         "docs/compatibility.md",
         "docs/configuration.md",
-        "docs/decisions/0006-tools-binary.md",
-        "docs/decisions/0016-binkp-bso-mailer.md",
-        "docs/requirements.md",
-        "docs/roadmap.md",
         "roadmap/M08-chat-console-events.toml",
         "roadmap/M11-fidonet.toml",
     },
@@ -66,12 +42,12 @@ OLD_EXECUTABLES = re.compile(
     r"\b(?:maxctl|maxd|maxcon|max-import|max-tools|max-v3-lab)\b", re.IGNORECASE
 )
 OLD_ENVIRONMENT_VARIABLES = re.compile(r"\bMAXIMUS_[A-Z0-9_]+\b")
-LEGACY_TOOL_NAMES = re.compile(r"\b(?:maxfb|maxtoss)\b", re.IGNORECASE)
+LEGACY_UTILITY_INVOCATIONS = re.compile(r"\bimp-tools\s+(?:maxfb|maxtoss)\b", re.IGNORECASE)
 # The `max.ctl` parser tests are named after the file, not the old executable.
 CONFIG_TEST_LINK = re.compile(r"\]\(([^)]*crates/imp-config/tests/maxctl\.rs)\)")
 REFERENCE_ONLY_PREFIXES = ("docs/v3-reference/", "tests/fixtures/v3/")
 CHECKER_PATH = "scripts/check_product_identity.py"
-REQUIRED_COMPATIBILITY_ENTRIES = ("max.ctl", "MAXIMUS", "maxfb", "maxtoss")
+REQUIRED_COMPATIBILITY_ENTRIES = ("max.ctl", "MAXIMUS", "maxtoss")
 
 
 def findings_for(path: str, text: str) -> list[str]:
@@ -112,12 +88,13 @@ def findings_for(path: str, text: str) -> list[str]:
                 ):
                     continue
                 findings.append(f"{path}:{line_number}: unapproved identifier {match[0]!r}")
-        if path not in LEGACY_COMMANDS["maxfb"]:
-            for match in re.finditer(r"\bmaxfb\b", line, re.IGNORECASE):
-                findings.append(f"{path}:{line_number}: undocumented legacy command {match[0]!r}")
+        for match in re.finditer(r"\bmaxfb\b", line, re.IGNORECASE):
+            findings.append(f"{path}:{line_number}: unapproved legacy utility name {match[0]!r}")
         if path not in LEGACY_COMMANDS["maxtoss"]:
             for match in re.finditer(r"\bmaxtoss\b", line, re.IGNORECASE):
-                findings.append(f"{path}:{line_number}: undocumented legacy command {match[0]!r}")
+                findings.append(f"{path}:{line_number}: undocumented Maximus keyword {match[0]!r}")
+        for match in LEGACY_UTILITY_INVOCATIONS.finditer(line):
+            findings.append(f"{path}:{line_number}: unapproved legacy utility invocation {match[0]!r}")
     return findings
 
 

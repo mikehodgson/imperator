@@ -34,7 +34,7 @@ End FileArea
 
 fn run(root: &Path, flags: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_imp-tools"))
-        .args(["maxfb", "--system"])
+        .args(["impfb", "--system"])
         .arg(root)
         .args(["--area", "main"])
         .args(flags)

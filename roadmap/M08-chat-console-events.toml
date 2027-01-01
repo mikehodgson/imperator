@@ -137,7 +137,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M8-E03-S02"
 title = "Event actions"
-summary = "Actions: run an external command, run maxtoss in/out, run maintenance (pack, renumber, purge per msgarea settings), and block new logins during exclusive events."
+summary = "Actions: run an external command, run the Maximus `maxtoss` action (dispatching to `imptoss`), run maintenance (pack, renumber, purge per msgarea settings), and block new logins during exclusive events."
 reqs = ["REQ-SYSOP-04", "REQ-DOOR-05"]
 v3 = ["max/events.c"]
 deps = ["M8-E03-S01"]

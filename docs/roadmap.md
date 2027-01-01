@@ -308,7 +308,7 @@ Listing, search, view, tagging, and index maintenance.
 | M7-E01-S01 | File area selection and listings | [#84](https://github.com/mikehodgson/imperator/issues/84) | M5-E01-S02, M1-E03-S02, M2-E01-S04 | REQ-FILE-01, REQ-FILE-02 |
 | M7-E01-S02 | Locate and view | [#85](https://github.com/mikehodgson/imperator/issues/85) | M7-E01-S01 | REQ-FILE-02, REQ-FILE-08 |
 | M7-E01-S03 | Tagging and download queue | [#86](https://github.com/mikehodgson/imperator/issues/86) | M7-E01-S01 | REQ-FILE-02 |
-| M7-E01-S04 | maxfb: index maintenance and FILES.BBS policy | [#87](https://github.com/mikehodgson/imperator/issues/87) | M7-E01-S01, M2-E02-S04 | REQ-FILE-07 |
+| M7-E01-S04 | impfb: index maintenance and FILES.BBS policy | [#87](https://github.com/mikehodgson/imperator/issues/87) | M7-E01-S01, M2-E02-S04 | REQ-FILE-07 |
 
 ### M7-E02 Transfer protocols [#174](https://github.com/mikehodgson/imperator/issues/174)
 
@@ -447,7 +447,7 @@ Launch unmodified DOS doors from the BBS. Bridge each caller to an emulated COM 
 | M10-E02-S03 | Bridge the caller to virtual COM and guest FOSSIL | [#256](https://github.com/mikehodgson/imperator/issues/256) | M10-E02-S01, M10-E02-S02 | REQ-DOOR-09, REQ-DOOR-02 |
 | M10-E02-S04 | Prove DOS door compatibility and document sysop setup | [#257](https://github.com/mikehodgson/imperator/issues/257) | M10-E02-S03 | REQ-DOOR-08, REQ-DOOR-09 |
 
-## M11: FidoNet tosser (maxtoss)
+## M11: FidoNet tosser (imptoss)
 
 Toss and scan FTN mail into and out of the SQLite message store, compatible with existing Squish setups.
 
@@ -480,7 +480,7 @@ Outbound processing and the CLI.
 |---|---|---|---|---|
 | M11-E03-S01 | Echomail scan | [#136](https://github.com/mikehodgson/imperator/issues/136) | M11-E02-S03, M11-E01-S03 | REQ-FTN-03 |
 | M11-E03-S02 | Netmail routing | [#137](https://github.com/mikehodgson/imperator/issues/137) | M11-E02-S02, M11-E01-S03 | REQ-FTN-04 |
-| M11-E03-S03 | maxtoss CLI and event integration | [#138](https://github.com/mikehodgson/imperator/issues/138) | M11-E03-S01, M11-E03-S02, M8-E03-S02 | REQ-SYSOP-05, REQ-FTN-02, REQ-FTN-03 |
+| M11-E03-S03 | imptoss CLI and event integration | [#138](https://github.com/mikehodgson/imperator/issues/138) | M11-E03-S01, M11-E03-S02, M8-E03-S02 | REQ-SYSOP-05, REQ-FTN-02, REQ-FTN-03 |
 | M11-E03-S04 | Two-node end-to-end | [#139](https://github.com/mikehodgson/imperator/issues/139) | M11-E03-S03 | REQ-FTN-02, REQ-FTN-03, REQ-FTN-04 |
 
 ### M11-E04 binkp mailer (stretch) [#187](https://github.com/mikehodgson/imperator/issues/187)

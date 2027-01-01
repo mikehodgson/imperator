@@ -282,9 +282,9 @@ longer. Keep the executable in the foreground until its work is done; the
 scheduler does not track detached processes. The local admin endpoint remains
 available.
 
-`maxtoss in` and `maxtoss out` invoke the `imp-tools` executable installed
+The Maximus `maxtoss` event action invokes the `imp-tools` executable installed
 beside `impd`, or the specified compatible replacement, with
-`maxtoss <in|out> --system <entry-control-file>`. The scheduler supports both
+`imptoss <in|out> --system <entry-control-file>`. The scheduler supports both
 directions now; the built-in FTN tosser is tracked in
 [M11-E03-S03](https://github.com/mikehodgson/imperator/issues/138).
 

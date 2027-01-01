@@ -197,14 +197,14 @@ pub enum EventActionKind {
     Maxtoss {
         /// Direction of the mail flow.
         direction: TossDirection,
-        /// Optional standalone executable; defaults to `imp-tools maxtoss`.
+        /// Optional standalone executable; defaults to `imp-tools imptoss`.
         program: Option<String>,
     },
     /// Apply message-area retention and renumber the remaining messages.
     Maintenance,
 }
 
-/// Scheduled maxtoss subcommand.
+/// Maximus `maxtoss` event action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TossDirection {
     /// Toss inbound mail.

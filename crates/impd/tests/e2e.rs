@@ -127,7 +127,7 @@ async fn scheduled_command_and_both_toss_directions_dispatch_once_across_restart
     read_until(&mut stream, "Imperator").await;
     drop(stream);
     let expected = format!(
-        "two words\t%u\nmaxtoss\tin\t--system\t{path}\nmaxtoss\tout\t--system\t{path}\n",
+        "two words\t%u\nimptoss\tin\t--system\t{path}\nimptoss\tout\t--system\t{path}\n",
         path = entry.canonicalize().unwrap().display(),
     );
     wait_for_actions(root.path(), &expected).await;

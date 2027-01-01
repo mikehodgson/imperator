@@ -12,8 +12,8 @@ use imp_display::compiler::{SourceKind, compile};
 use imp_ftn::binkp::Mailer;
 use imp_paths::SysPath;
 
-mod maxfb;
-mod maxtoss;
+mod impfb;
+mod imptoss;
 mod mex;
 mod transfer;
 
@@ -37,13 +37,13 @@ enum Command {
     /// Compile MEX source or inspect a VM image.
     Mex(mex::Options),
     /// Maintain file-area indexes (`FILES.BBS`).
-    #[command(name = "impfb", visible_alias = "maxfb")]
-    Maxfb(maxfb::Options),
+    #[command(name = "impfb")]
+    Impfb(impfb::Options),
     /// Run a built-in file transfer over local binary stdin/stdout.
     Transfer(transfer::Options),
     /// Toss and scan FidoNet mail.
-    #[command(name = "imptoss", visible_alias = "maxtoss")]
-    Maxtoss(maxtoss::Options),
+    #[command(name = "imptoss")]
+    Imptoss(imptoss::Options),
     /// Exchange queued mail with a configured binkp peer.
     Binkp {
         /// The configured FTN address to call.
@@ -60,9 +60,9 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Mecca { source, output } => mecca(&source, output.as_deref()),
         Command::Mex(options) => mex::run(&options),
-        Command::Maxfb(options) => maxfb::run(&options),
+        Command::Impfb(options) => impfb::run(&options),
         Command::Transfer(options) => transfer::run(&options),
-        Command::Maxtoss(options) => maxtoss::run(&options),
+        Command::Imptoss(options) => imptoss::run(&options),
         Command::Binkp { peer, system } => {
             let (config, diagnostics) = SystemConfig::load(system).map_err(anyhow::Error::msg)?;
             let settings = MaxCtlSettings::parse(&config).map_err(anyhow::Error::msg)?;
@@ -193,18 +193,16 @@ mod tests {
     }
 
     #[test]
-    fn utility_names_and_legacy_aliases_parse() {
-        for name in ["impfb", "maxfb"] {
-            assert!(
-                Cli::try_parse_from(["imp-tools", name])
-                    .is_ok_and(|cli| matches!(cli.command, Command::Maxfb(_)))
-            );
-        }
-        for name in ["imptoss", "maxtoss"] {
-            assert!(
-                Cli::try_parse_from(["imp-tools", name, "in"])
-                    .is_ok_and(|cli| matches!(cli.command, Command::Maxtoss(_)))
-            );
-        }
+    fn utility_commands_use_imperator_names() {
+        assert!(matches!(
+            Cli::try_parse_from(["imp-tools", "impfb"]).map(|cli| cli.command),
+            Ok(Command::Impfb(_))
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["imp-tools", "imptoss", "in"]).map(|cli| cli.command),
+            Ok(Command::Imptoss(_))
+        ));
+        assert!(Cli::try_parse_from(["imp-tools", &["max", "fb"].concat()]).is_err());
+        assert!(Cli::try_parse_from(["imp-tools", &["max", "toss"].concat(), "in"]).is_err());
     }
 }

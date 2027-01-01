@@ -45,8 +45,8 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M7-E01-S04"
-title = "maxfb: index maintenance and FILES.BBS policy"
-summary = "`imp-tools maxfb` rescans area directories, adds new files, flags missing ones, and optionally imports or exports FILES.BBS. Decide (ADR) whether the DB is authoritative with optional FILES.BBS export, or FILES.BBS remains editable and is synced."
+title = "impfb: index maintenance and FILES.BBS policy"
+summary = "`imp-tools impfb` rescans area directories, adds new files, flags missing ones, and optionally imports or exports FILES.BBS. Decide (ADR) whether the DB is authoritative with optional FILES.BBS export, or FILES.BBS remains editable and is synced."
 reqs = ["REQ-FILE-07"]
 v3 = ["util/fb.c", "max/max_fbbs.c"]
 deps = ["M7-E01-S01", "M2-E02-S04"]

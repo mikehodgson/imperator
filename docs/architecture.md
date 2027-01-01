@@ -14,7 +14,7 @@ This is the target architecture. Changes to it go through an ADR in
                     |   EventScheduler    ChatHub (broadcast/mpsc)   SnoopTap ---+  +--------> Storage  |
                     |   AdminServer (named pipe / unix socket) <---- impcon (TUI), impctl (CLI)       |
                     +---------------------------------------------------------------------------------+
-   maxtoss / imp-import / mecca / mex / maxfb: separate CLIs that share the library crates and the DB
+   imp-tools (mecca / mex / impfb / imptoss) / imp-import: separate CLIs that share the library crates and the DB
 ```
 
 - **impd** is the single long-running server. Each caller is a tokio task
@@ -55,7 +55,7 @@ This is the target architecture. Changes to it go through an ADR in
 | `impcon` | bin | The sysop TUI (`ratatui` + `crossterm`). |
 | `impcfg` | bin | Offline configuration TUI (`ratatui` + `crossterm`); stages and validates CTL, task events, archiver definitions, and AreaFix credential edits one source at a time (ADR-0018). |
 | `impctl` | bin | The admin CLI, including `impctl init` (a fresh installation by default, or the v3 upgrade path; ADR-0010). |
-| `mecca`, `mex`, `maxfb`, `maxtoss` | bin | v3-equivalent utilities. They may be subcommands of one `imp-tools` binary; see ADR-0006. |
+| `mecca`, `mex`, `impfb`, `imptoss` | bin | Maximus-format utilities exposed as subcommands of one `imp-tools` binary; see ADR-0006. |
 
 Dependency direction:
 `core ← paths ← config ← legacy ← store ← term ← display ← (net, xfer, mex, ftn) ← session ← impd`.
@@ -182,12 +182,12 @@ format and removes the file when the invocation ends.
 
 ## 9. FidoNet
 
-`maxtoss` mirrors Squish's verbs: `in` (toss), `out` (scan and route),
+`imptoss` mirrors Squish's verbs: `in` (toss), `out` (scan and route),
 `squash` (netmail only), and `link` (reply chains). It reads FTN links
 and routing from `squish.cfg` and its sidecars, and uses `max.ctl` to
 locate the same SQLite DB as `impd` and link areas. It uses `BEGIN IMMEDIATE`
 transactions so it can run while `impd` is online. The event runner launches
-`imp-tools maxtoss <in|out> --system <entry-control-file>` (or a compatible
+`imp-tools imptoss <in|out> --system <entry-control-file>` (or a compatible
 executable) under the daemon's account. This dispatch contract is implemented
 in M8-E03. The inbound library authenticates batches and commits one packet
 at a time with its replay receipt, echo history, and any transit queue
