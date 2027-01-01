@@ -82,10 +82,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0020_ftn_managed_echoes",
         include_str!("../migrations/0020_ftn_managed_echoes.sql"),
     ),
+    (
+        "0021_ftn_areafix_discovery",
+        include_str!("../migrations/0021_ftn_areafix_discovery.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 20;
+pub const SCHEMA_VERSION: u32 = 21;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 
