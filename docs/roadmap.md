@@ -19,15 +19,15 @@ Create the Cargo workspace, crate skeletons, CI, and shared conventions.
 | M0-E01-S03 | Error, logging, and tracing conventions | [#3](https://github.com/mikehodgson/imperator/issues/3) | M0-E01-S01 | REQ-NFR-05, REQ-USER-08 |
 | M0-E01-S04 | Dependency licence and audit policy (cargo-deny) | [#4](https://github.com/mikehodgson/imperator/issues/4) | M0-E01-S02 | REQ-NFR-08, REQ-NFR-04 |
 
-### M0-E02 v3 fixtures and reference data [#153](https://github.com/mikehodgson/imperator/issues/153)
+### M0-E02 Maximus fixtures and reference data [#153](https://github.com/mikehodgson/imperator/issues/153)
 
-Authentic v3 sample systems and binary data files that later codec and importer stories test against.
+Authentic Maximus sample systems and binary data files that later codec and importer stories test against.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M0-E02-S01 | Sample v3 system tree from shipped sources | [#5](https://github.com/mikehodgson/imperator/issues/5) | M0-E01-S01 | REQ-COMPAT-01, REQ-NFR-07 |
-| M0-E02-S02 | Spike: obtain authentic v3 tools to generate binary fixtures | [#6](https://github.com/mikehodgson/imperator/issues/6) | M0-E02-S01 | REQ-NFR-07, REQ-COMPAT-10 |
-| M0-E02-S03 | Fixture writer for synthetic v3 binary files | [#7](https://github.com/mikehodgson/imperator/issues/7) | M0-E02-S02 | REQ-NFR-07 |
+| M0-E02-S01 | Sample Maximus system tree from shipped sources | [#5](https://github.com/mikehodgson/imperator/issues/5) | M0-E01-S01 | REQ-COMPAT-01, REQ-NFR-07 |
+| M0-E02-S02 | Spike: obtain authentic Maximus tools to generate binary fixtures | [#6](https://github.com/mikehodgson/imperator/issues/6) | M0-E02-S01 | REQ-NFR-07, REQ-COMPAT-10 |
+| M0-E02-S03 | Fixture writer for synthetic Maximus binary files | [#7](https://github.com/mikehodgson/imperator/issues/7) | M0-E02-S02 | REQ-NFR-07 |
 | M0-E02-S04 | Authentic Maximus 3.01 lab under DOSBox | [#202](https://github.com/mikehodgson/imperator/issues/202) | M0-E02-S03 | REQ-NFR-07, REQ-COMPAT-10 |
 
 ### M0-E03 Core primitives [#154](https://github.com/mikehodgson/imperator/issues/154)
@@ -38,13 +38,13 @@ Shared domain primitives: timestamps, CP437, paths, access control, and FTN addr
 |---|---|---|---|---|
 | M0-E03-S01 | DOS stamp_combo and timestamp conversions | [#8](https://github.com/mikehodgson/imperator/issues/8) | M0-E01-S01 | REQ-COMPAT-10 |
 | M0-E03-S02 | CP437 and charset conversion | [#9](https://github.com/mikehodgson/imperator/issues/9) | M0-E01-S01 | REQ-COMPAT-14, REQ-TERM-02 |
-| M0-E03-S03 | SysPath: v3 path resolution and sandboxing | [#10](https://github.com/mikehodgson/imperator/issues/10) | M0-E01-S01 | REQ-COMPAT-01, REQ-COMPAT-02, REQ-NFR-04 |
+| M0-E03-S03 | SysPath: Maximus path resolution and sandboxing | [#10](https://github.com/mikehodgson/imperator/issues/10) | M0-E01-S01 | REQ-COMPAT-01, REQ-COMPAT-02, REQ-NFR-04 |
 | M0-E03-S04 | Privilege, class, keys, and ACS evaluator | [#11](https://github.com/mikehodgson/imperator/issues/11) | M0-E01-S01 | REQ-COMPAT-15 |
 | M0-E03-S05 | FTN address type | [#12](https://github.com/mikehodgson/imperator/issues/12) | M0-E01-S01 | REQ-FTN-01 |
 
 ## M1: Configuration
 
-Parse every v3 .CTL/.CFG file directly into a typed SystemConfig, plus the new v4 keywords.
+Parse every Maximus .CTL/.CFG file directly into a typed SystemConfig, plus the new Imperator keywords.
 
 ### M1-E01 Config lexer and framework [#155](https://github.com/mikehodgson/imperator/issues/155)
 
@@ -57,13 +57,13 @@ SILT-compatible tokenising, section handling, diagnostics, and the SystemConfig 
 
 ### M1-E02 max.ctl [#156](https://github.com/mikehodgson/imperator/issues/156)
 
-Every section and keyword of max.ctl, plus the v4 additions.
+Every section and keyword of max.ctl, plus the Imperator additions.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
 | M1-E02-S01 | max.ctl System section | [#15](https://github.com/mikehodgson/imperator/issues/15) | M1-E01-S02 | REQ-COMPAT-03, REQ-COMPAT-01 |
 | M1-E02-S02 | max.ctl Session, Uses, and remaining sections | [#16](https://github.com/mikehodgson/imperator/issues/16) | M1-E02-S01 | REQ-COMPAT-03 |
-| M1-E02-S03 | v4-only max.ctl keywords | [#17](https://github.com/mikehodgson/imperator/issues/17) | M1-E02-S01 | REQ-COMPAT-05, REQ-NET-05, REQ-NET-04 |
+| M1-E02-S03 | Imperator-only max.ctl keywords | [#17](https://github.com/mikehodgson/imperator/issues/17) | M1-E02-S01 | REQ-COMPAT-05, REQ-NET-05, REQ-NET-04 |
 
 ### M1-E03 Area definitions [#157](https://github.com/mikehodgson/imperator/issues/157)
 
@@ -89,15 +89,15 @@ access, menus, language, protocol, compress, reader, colors, and events.
 
 ### M1-E05 Config tooling [#159](https://github.com/mikehodgson/imperator/issues/159)
 
-Sysop-facing validation of a v3 configuration under v4.
+Sysop-facing validation of a Maximus configuration under Imperator.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
 | M1-E05-S01 | `impctl config check` command | [#26](https://github.com/mikehodgson/imperator/issues/26) | M1-E02-S02, M1-E03-S01, M1-E03-S02, M1-E04-S01, M1-E04-S02, M1-E04-S03, M1-E04-S05, M1-E04-S06 | REQ-COMPAT-03, REQ-COMPAT-04, REQ-SYSOP-05 |
 
-## M2: Storage and v3 import
+## M2: Storage and Maximus import
 
-The SQLite schema plus read-only v3 codecs and the one-time importer, so a v3 system's data lands in v4 intact.
+The SQLite schema plus read-only Maximus codecs and the one-time importer, so a Maximus system's data lands in Imperator intact.
 
 ### M2-E01 SQLite schema and repositories [#160](https://github.com/mikehodgson/imperator/issues/160)
 
@@ -111,9 +111,9 @@ imp-store: migrations, connection handling, and typed repositories.
 | M2-E01-S04 | File database schema and repository | [#30](https://github.com/mikehodgson/imperator/issues/30) | M2-E01-S01 | REQ-FILE-01, REQ-FILE-02, REQ-FILE-06 |
 | M2-E01-S05 | Callers, statistics, sessions, and bans schema | [#31](https://github.com/mikehodgson/imperator/issues/31) | M2-E01-S01 | REQ-USER-07, REQ-NET-07 |
 
-### M2-E02 Legacy v3 codecs (read-only) [#161](https://github.com/mikehodgson/imperator/issues/161)
+### M2-E02 Legacy Maximus codecs (read-only) [#161](https://github.com/mikehodgson/imperator/issues/161)
 
-imp-legacy readers for v3 binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page.
+imp-legacy readers for Maximus binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -123,7 +123,7 @@ imp-legacy readers for v3 binary data, verified against fixtures. Each story wri
 | M2-E02-S04 | FILES.BBS and FILES.DAT/IDX/DMP reader | [#35](https://github.com/mikehodgson/imperator/issues/35) | M0-E02-S02, M0-E03-S01 | REQ-COMPAT-10, REQ-FILE-07 |
 | M2-E02-S05 | CALLERS, BBSTAT, and LASTUSER reader | [#36](https://github.com/mikehodgson/imperator/issues/36) | M0-E02-S02, M2-E02-S01 | REQ-COMPAT-10, REQ-USER-07 |
 
-### M2-E03 v3 importer [#162](https://github.com/mikehodgson/imperator/issues/162)
+### M2-E03 Maximus importer [#162](https://github.com/mikehodgson/imperator/issues/162)
 
 imp-import: config-driven, read-only, re-runnable import with a report.
 
@@ -179,7 +179,7 @@ Local admin endpoint and impctl basics.
 
 ### M3-E04 Fresh installation [#224](https://github.com/mikehodgson/imperator/issues/224)
 
-`impctl init`: a fresh installation is the default, and upgrading a v3 system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive.
+`impctl init`: a fresh installation is the default, and upgrading a Maximus system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -188,7 +188,7 @@ Local admin endpoint and impctl basics.
 
 ## M4: Display, language, and login
 
-v3 display files and language strings render, and callers can log in, apply as new users, and log off with full accounting.
+Maximus display files and language strings render, and callers can log in, apply as new users, and log off with full accounting.
 
 ### M4-E01 Display engine [#166](https://github.com/mikehodgson/imperator/issues/166)
 
@@ -206,7 +206,7 @@ imp-display: compiled MECCA, ANSI/AVATAR/RIP files, extended colour, language st
 
 ### M4-E02 Login and logoff [#167](https://github.com/mikehodgson/imperator/issues/167)
 
-The complete v3 caller lifecycle.
+The complete Maximus caller lifecycle.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -218,7 +218,7 @@ The complete v3 caller lifecycle.
 
 ### M4-E03 Fresh-install content: language and screens [#225](https://github.com/mikehodgson/imperator/issues/225)
 
-Original default content that `impctl init` installs, so a fresh system needs no v3 files.
+Original default content that `impctl init` installs, so a fresh system needs no Maximus files.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -372,7 +372,7 @@ TUI over the admin channel.
 
 ### M8-E03 Event scheduler [#179](https://github.com/mikehodgson/imperator/issues/179)
 
-v3 events semantics without errorlevel exits.
+Maximus event semantics without errorlevel exits.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -381,11 +381,11 @@ v3 events semantics without errorlevel exits.
 
 ## M9: MEX
 
-Run v3 compiled .VM scripts unchanged, and compile .mex sources with a Rust compiler.
+Run Maximus-compiled .VM scripts unchanged, and compile .mex sources with a Rust compiler.
 
 ### M9-E01 MEX virtual machine [#180](https://github.com/mikehodgson/imperator/issues/180)
 
-Execute v3 .VM images.
+Execute Maximus .VM images.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -397,7 +397,7 @@ Execute v3 .VM images.
 
 ### M9-E02 MEX intrinsics [#181](https://github.com/mikehodgson/imperator/issues/181)
 
-The v3 intrinsic table, bound to v4 services.
+The Maximus intrinsic table, bound to Imperator services.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
@@ -407,18 +407,18 @@ The v3 intrinsic table, bound to v4 services.
 | M9-E02-S04 | User, area, message, and file intrinsics | [#118](https://github.com/mikehodgson/imperator/issues/118) | M9-E01-S05, M6-E01-S01, M7-E01-S01 | REQ-MEX-02 |
 | M9-E02-S05 | Miscellaneous intrinsics and documented stubs | [#119](https://github.com/mikehodgson/imperator/issues/119) | M9-E02-S01 | REQ-MEX-02 |
 | M9-E02-S06 | Run the shipped scripts | [#120](https://github.com/mikehodgson/imperator/issues/120) | M9-E02-S01, M9-E02-S02, M9-E02-S03, M9-E02-S04, M9-E02-S05 | REQ-MEX-01, REQ-MEX-02, REQ-MEX-03, REQ-COMPAT-09 |
-| M9-E02-S07 | Extended-colour and terminal-capability intrinsics (v4) | [#222](https://github.com/mikehodgson/imperator/issues/222) | M9-E02-S01, M4-E01-S06 | REQ-TERM-09, REQ-TERM-12 |
+| M9-E02-S07 | Extended-colour and terminal-capability intrinsics (Imperator) | [#222](https://github.com/mikehodgson/imperator/issues/222) | M9-E02-S01, M4-E01-S06 | REQ-TERM-09, REQ-TERM-12 |
 
 ### M9-E03 MEX compiler [#182](https://github.com/mikehodgson/imperator/issues/182)
 
-A Rust compiler that emits .VM files compatible with v3.
+A Rust compiler that emits .VM files compatible with Maximus.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
 | M9-E03-S01 | Lexer, preprocessor, and parser | [#121](https://github.com/mikehodgson/imperator/issues/121) | M0-E01-S01 | REQ-MEX-04 |
 | M9-E03-S02 | Semantic analysis | [#122](https://github.com/mikehodgson/imperator/issues/122) | M9-E03-S01 | REQ-MEX-04 |
 | M9-E03-S03 | Code generation | [#123](https://github.com/mikehodgson/imperator/issues/123) | M9-E03-S02, M9-E01-S04 | REQ-MEX-04 |
-| M9-E03-S04 | Golden comparisons against v3 output | [#124](https://github.com/mikehodgson/imperator/issues/124) | M9-E03-S03, M9-E02-S06 | REQ-MEX-04, REQ-COMPAT-09 |
+| M9-E03-S04 | Golden comparisons against Maximus output | [#124](https://github.com/mikehodgson/imperator/issues/124) | M9-E03-S03, M9-E02-S06 | REQ-MEX-04, REQ-COMPAT-09 |
 
 ## M10: Doors and external programs
 
@@ -533,7 +533,7 @@ Sysop-facing docs.
 
 | Story | Title | Issue | Depends on | Requirements |
 |---|---|---|---|---|
-| M12-E03-S01 | Migration guide (v3 to v4) | [#149](https://github.com/mikehodgson/imperator/issues/149) | M2-E03-S06 | REQ-COMPAT-01, REQ-INST-05 |
+| M12-E03-S01 | Migration guide (Maximus to Imperator) | [#149](https://github.com/mikehodgson/imperator/issues/149) | M2-E03-S06 | REQ-COMPAT-01, REQ-INST-05 |
 | M12-E03-S02 | Configuration reference | [#150](https://github.com/mikehodgson/imperator/issues/150) | M1-E05-S01 | REQ-COMPAT-02 |
 | M12-E03-S03 | Final compatibility audit | [#151](https://github.com/mikehodgson/imperator/issues/151) | M12-E03-S01, M12-E03-S04, M9-E03-S04, M11-E03-S04, M11-E05-S03, M10-E01-S04, M10-E02-S04 | REQ-COMPAT-01, REQ-INST-04 |
 | M12-E03-S04 | Installation guide (fresh install) | [#223](https://github.com/mikehodgson/imperator/issues/223) | M12-E01-S04 | REQ-INST-01, REQ-INST-03, REQ-INST-04, REQ-INST-06 |

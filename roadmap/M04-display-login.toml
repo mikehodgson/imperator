@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M4"
 title = "Display, language, and login"
-goal = "v3 display files and language strings render, and callers can log in, apply as new users, and log off with full accounting."
+goal = "Maximus display files and language strings render, and callers can log in, apply as new users, and log off with full accounting."
 
 [[milestone.epic]]
 id = "M4-E01"
@@ -36,7 +36,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M4-E01-S03"
 title = "Display file resolution and plain/ANSI/AVATAR/RIP files"
-summary = "Implement v3's file lookup order by video mode and extension (.rbs/.bbs/.ans/.avt/.rip and per-language variants), :mex prefix handling, plain text/ANSI/AVATAR display, and RIP pass-through when RIP is enabled."
+summary = "Implement Maximus file lookup order by video mode and extension (.rbs/.bbs/.ans/.avt/.rip and per-language variants), :mex prefix handling, plain text/ANSI/AVATAR display, and RIP pass-through when RIP is enabled."
 reqs = ["REQ-COMPAT-06", "REQ-TERM-06"]
 v3 = ["max/display.c", "ripmec/"]
 deps = ["M4-E01-S02", "M0-E03-S03"]
@@ -47,7 +47,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M4-E01-S04"
 title = "mecca compiler CLI"
-summary = "`imp-tools mecca <file.mec>` compiles MECCA source (.mec/.mer) to .bbs/.rbs, matching v3 output byte-for-byte for the shipped sources."
+summary = "`imp-tools mecca <file.mec>` compiles MECCA source (.mec/.mer) to .bbs/.rbs, matching Maximus output byte-for-byte for the shipped sources."
 reqs = ["REQ-COMPAT-07"]
 v3 = ["util/mecca.c", "util/mecca.h", "mec/"]
 deps = ["M4-E01-S01"]
@@ -63,20 +63,20 @@ reqs = ["REQ-COMPAT-08", "REQ-NFR-09"]
 v3 = ["max/language.c", "lang/english.mad"]
 deps = ["M1-E04-S03", "M3-E01-S01"]
 ac = [
-  "Parameter substitution matches v3 (tests against sample strings)",
+  "Parameter substitution matches Maximus (tests against sample strings)",
   "A missing string ID is a build-time or test-time error, not a runtime panic",
 ]
 
 [[milestone.epic.story]]
 id = "M4-E01-S06"
 title = "Extended colour in display files, language strings, and colors.ctl"
-summary = "ANSI display files with 256 and 24-bit SGR sequences are rendered through the colour model and so downsample for each session. SAUCE records are parsed and never displayed, and their iCE-colour, font, and width hints are applied. Design a v4 colour syntax for 256 and RGB colours in MECCA sources, language strings, and colors.ctl, which v3 content never contains. The interpreter, the language engine, and the mecca compiler support it, using a token v3 never emits."
+summary = "ANSI display files with 256 and 24-bit SGR sequences are rendered through the colour model and so downsample for each session. SAUCE records are parsed and never displayed, and their iCE-colour, font, and width hints are applied. Design an Imperator colour syntax for 256 and RGB colours in MECCA sources, language strings, and colors.ctl, which Maximus content never contains. The interpreter, the language engine, and the mecca compiler support it, using a token Maximus never emits."
 reqs = ["REQ-TERM-09", "REQ-TERM-10", "REQ-TERM-08"]
 v3 = ["util/mecca.c", "max/colour.h"]
 deps = ["M4-E01-S02", "M4-E01-S04", "M4-E01-S05", "M3-E01-S06"]
 ac = [
   "The syntax is documented in docs/terminal.md with examples",
-  "Every v3 compiled fixture decodes and renders unchanged",
+  "Every Maximus compiled fixture decodes and renders unchanged",
   "Golden snapshots of a 24-bit sample file at 16, 256, and 24-bit depth",
   "SAUCE tests cover a record with and without comments",
 ]
@@ -84,7 +84,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M4-E01-S07"
 title = "RIP detection and RIP display at login"
-summary = "Apply the v3 `Check RIP` behaviour: probe at login and offer RIP when the client answers. Select RIP variants (.rip, .rbs, RIP language alternates) for RIP sessions, reset RIP windows when the user leaves RIP or logs off, and pass mouse-field and button host commands to the input layer as ordinary keystrokes."
+summary = "Apply the Maximus `Check RIP` behaviour: probe at login and offer RIP when the client answers. Select RIP variants (.rip, .rbs, RIP language alternates) for RIP sessions, reset RIP windows when the user leaves RIP or logs off, and pass mouse-field and button host commands to the input layer as ordinary keystrokes."
 reqs = ["REQ-TERM-06", "REQ-TERM-12"]
 v3 = ["max/max_log.c", "max/max_rip.c", "max/rip.h", "util/s_sessio.c"]
 deps = ["M4-E01-S03", "M3-E01-S07", "M3-E01-S08"]
@@ -97,7 +97,7 @@ ac = [
 id = "M4-E02"
 title = "Login and logoff"
 labels = ["area:session"]
-summary = "The complete v3 caller lifecycle."
+summary = "The complete Maximus caller lifecycle."
 
 [[milestone.epic.story]]
 id = "M4-E02-S01"
@@ -108,7 +108,7 @@ v3 = ["max/max_log.c", "max/max_init.c", "ctl/baduser.bbs", "ctl/names.max"]
 deps = ["M4-E01-S03", "M4-E01-S05", "M2-E01-S02", "M3-E02-S05"]
 ac = [
   "E2E tests: good login, wrong password (retry limit), unknown user, bad user name",
-  "Log lines match v3 wording where language strings define it",
+  "Log lines match Maximus wording where language strings define it",
 ]
 
 [[milestone.epic.story]]
@@ -163,18 +163,18 @@ ac = [
 id = "M4-E03"
 title = "Fresh-install content: language and screens"
 labels = ["area:content"]
-summary = "Original default content that `impctl init` installs, so a fresh system needs no v3 files."
+summary = "Original default content that `impctl init` installs, so a fresh system needs no Maximus files."
 
 [[milestone.epic.story]]
 id = "M4-E03-S01"
 title = "Default English language file"
-summary = "Write an original english.mad that defines every string symbol v4 uses, with the same symbol names and parameters as v3, so v3 menus, display files, and MEX scripts work with it. It includes RIP alternates. `impctl init` installs it."
+summary = "Write an original english.mad that defines every string symbol Imperator uses, with the same symbol names and parameters as Maximus, so Maximus menus, display files, and MEX scripts work with it. It includes RIP alternates. `impctl init` installs it."
 reqs = ["REQ-INST-02", "REQ-COMPAT-08", "REQ-NFR-09"]
 v3 = ["lang/english.mad"]
 deps = ["M4-E01-S05", "M3-E04-S01"]
 ac = [
-  "A test checks that the symbol set and parameter counts match v3's (names only; no v3 text is copied)",
-  "The file compiles with the v4 language compiler, and every string v4 references resolves",
+  "A test checks that the symbol set and parameter counts match Maximus (names only; no Maximus text is copied)",
+  "The file compiles with the Imperator language compiler, and every string Imperator references resolves",
 ]
 
 [[milestone.epic.story]]

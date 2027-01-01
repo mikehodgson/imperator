@@ -44,13 +44,13 @@ ac = [
 [[milestone.epic.story]]
 id = "M0-E01-S03"
 title = "Error, logging, and tracing conventions"
-summary = "Establish thiserror in libraries and anyhow in binaries, set up a tracing subscriber in binaries, and write a v3-compatible system-log writer (line format from max_v.h) with Log Mode filtering."
+summary = "Establish thiserror in libraries and anyhow in binaries, set up a tracing subscriber in binaries, and write a Maximus-compatible system-log writer (line format from max_v.h) with Log Mode filtering."
 reqs = ["REQ-NFR-05", "REQ-USER-08"]
 v3 = ["max/max_v.h", "max/log.c"]
 deps = ["M0-E01-S01"]
 ac = [
-  "imp-core exposes a `SysLog` writer producing lines identical in format to v3 `%c %02d %s %02d:%02d:%02d %s %s`",
-  "Log levels map to v3 log-mode characters, documented in docs/v3-reference/logging.md",
+  "imp-core exposes a `SysLog` writer producing lines identical in format to Maximus `%c %02d %s %02d:%02d:%02d %s %s`",
+  "Log levels map to Maximus log-mode characters, documented in docs/v3-reference/logging.md",
   "Unit tests cover formatting and month names",
 ]
 
@@ -68,27 +68,27 @@ ac = [
 
 [[milestone.epic]]
 id = "M0-E02"
-title = "v3 fixtures and reference data"
+title = "Maximus fixtures and reference data"
 labels = ["area:fixtures"]
-summary = "Authentic v3 sample systems and binary data files that later codec and importer stories test against."
+summary = "Authentic Maximus sample systems and binary data files that later codec and importer stories test against."
 
 [[milestone.epic.story]]
 id = "M0-E02-S01"
-title = "Sample v3 system tree from shipped sources"
-summary = "Assemble tests/fixtures/v3/system/ from the shipped v3 sample config (ctl/, lang/, mec/, m/, ripmec/), laid out as an installed v3 system per max.ctl Path entries. The directory carries its own GPL-2.0 notice because it contains v3-distributed data files; no v3 code is linked into v4."
+title = "Sample Maximus system tree from shipped sources"
+summary = "Assemble tests/fixtures/v3/system/ from the shipped Maximus sample config (ctl/, lang/, mec/, m/, ripmec/), laid out as an installed Maximus system per max.ctl Path entries. The directory carries its own GPL-2.0 notice because it contains Maximus-distributed data files; no Maximus code is linked into Imperator."
 reqs = ["REQ-COMPAT-01", "REQ-NFR-07"]
 v3 = ["ctl/max.ctl", "ctl/msgarea.ctl", "ctl/filearea.ctl", "lang/", "mec/", "m/"]
 deps = ["M0-E01-S01"]
 ac = [
   "tests/fixtures/v3/system mirrors the default installed layout (Misc, Lang, Hlp, Menus, etc.) with Path System pointing at it via a test remap",
   "tests/fixtures/v3/README.md lists each file's origin and licence",
-  "docs/v3-reference/install-layout.md documents the default v3 directory layout",
+  "docs/v3-reference/install-layout.md documents the default Maximus directory layout",
 ]
 
 [[milestone.epic.story]]
 id = "M0-E02-S02"
-title = "Spike: obtain authentic v3 tools to generate binary fixtures"
-summary = "Find the most practical way to run genuine v3 tools: build v3 with OpenWatcom, use published 3.02/3.03 Win32 binaries, or run them under a VM or DOSBox. Then use SILT, MAID, MECCA, MEX, FB, and MAX itself to produce binary fixtures (USER.BBS with several users, Squish and *.MSG areas with threads and kludges, FILES.DAT/IDX/DMP, CALLERS, BBSTAT, LASTREAD, compiled .BBS/.LTF/.VM). Record the exact procedure."
+title = "Spike: obtain authentic Maximus tools to generate binary fixtures"
+summary = "Find the most practical way to run genuine Maximus tools: build Maximus with OpenWatcom, use published 3.02/3.03 Win32 binaries, or run them under a VM or DOSBox. Then use SILT, MAID, MECCA, MEX, FB, and MAX itself to produce binary fixtures (USER.BBS with several users, Squish and *.MSG areas with threads and kludges, FILES.DAT/IDX/DMP, CALLERS, BBSTAT, LASTREAD, compiled .BBS/.LTF/.VM). Record the exact procedure."
 reqs = ["REQ-NFR-07", "REQ-COMPAT-10"]
 v3 = ["makefile.mk", "util/", "max/"]
 deps = ["M0-E02-S01"]
@@ -101,8 +101,8 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M0-E02-S03"
-title = "Fixture writer for synthetic v3 binary files"
-summary = "A dev-only Python script (scripts/fixtures/) writes synthetic v3 binary files from documented layouts. It covers edge cases authentic tools rarely produce: deleted users, free Squish frames, unicode-hostile CP437 bytes, huge messages, and corrupt records."
+title = "Fixture writer for synthetic Maximus binary files"
+summary = "A dev-only Python script (scripts/fixtures/) writes synthetic Maximus binary files from documented layouts. It covers edge cases authentic tools rarely produce: deleted users, free Squish frames, unicode-hostile CP437 bytes, huge messages, and corrupt records."
 reqs = ["REQ-NFR-07"]
 v3 = ["max/max_u.h", "msgapi/api_sq.h", "msgapi/msgapi.h", "max/fb.h", "max/callinfo.h"]
 deps = ["M0-E02-S02"]
@@ -114,12 +114,12 @@ ac = [
 [[milestone.epic.story]]
 id = "M0-E02-S04"
 title = "Authentic Maximus 3.01 lab under DOSBox"
-summary = "Run the original Maximus 3.01 DOS release (from the owner's install archives, never committed) under DOSBox so SILT, MAID, FB and MAX write authentic data files. A dev-only verifier checks those files against v4's parsers and the docs/v3-reference layouts, so the layouts the synthetic fixtures assume are cross-checked before the M2 codecs exist."
+summary = "Run the original Maximus 3.01 DOS release (from the owner's install archives, never committed) under DOSBox so SILT, MAID, FB and MAX write authentic data files. A dev-only verifier checks those files against Imperator's parsers and the docs/v3-reference layouts, so the layouts the synthetic fixtures assume are cross-checked before the M2 codecs exist."
 reqs = ["REQ-NFR-07", "REQ-COMPAT-10"]
 v3 = ["max/max_log.c", "max/max_u.h", "max/callinfo.h", "msgapi/api_sq.h"]
 deps = ["M0-E02-S03"]
 ac = [
-  "scripts/v3-lab/ holds DOSBox configuration templates and batch files that reproduce the lab from the release archives, without vendoring any v3 binary",
+  "scripts/v3-lab/ holds DOSBox configuration templates and batch files that reproduce the lab from the release archives, without vendoring any Maximus binary",
   "crates/imp-v3-lab checks an installed lab's .CTL files, ACCESS.DAT, Squish bases (frames, index, reply links, .SQL last-read), FB file base, USER.BBS/IDX, CALLERS.BBS, BBSTAT and LASTUS",
   "docs/v3-reference/fixture-generation.md documents the procedure and records what the lab confirmed",
   "No generated data file containing personal details is committed",
@@ -159,7 +159,7 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M0-E03-S03"
-title = "SysPath: v3 path resolution and sandboxing"
+title = "SysPath: Maximus path resolution and sandboxing"
 summary = "Implement imp-paths per architecture section 5: DOS path parsing, Path System-relative resolution, Path Remap prefixes, case-insensitive component lookup on Linux, and allowed-root enforcement with no traversal."
 reqs = ["REQ-COMPAT-01", "REQ-COMPAT-02", "REQ-NFR-04"]
 v3 = ["ctl/max.ctl"]
@@ -174,7 +174,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M0-E03-S04"
 title = "Privilege, class, keys, and ACS evaluator"
-summary = "Model v3 privilege levels, classes (from access.ctl), the 32 user keys (xkeys), and the access-string (ACS) syntax used by areas and menus, and evaluate them against a user context."
+summary = "Model Maximus privilege levels, classes (from access.ctl), the 32 user keys (xkeys), and the access-string (ACS) syntax used by areas and menus, and evaluate them against a user context."
 reqs = ["REQ-COMPAT-15"]
 v3 = ["max/uclass.h", "max/max_accs.c", "max/max_clss.c", "max/max2priv.c", "ctl/access.ctl"]
 deps = ["M0-E01-S01"]
@@ -186,11 +186,11 @@ ac = [
 [[milestone.epic.story]]
 id = "M0-E03-S05"
 title = "FTN address type"
-summary = "Parse and format 2D, 3D, 4D, and 5D FidoNet addresses, including the v3 wildcard and partial forms used in max.ctl and squish.cfg."
+summary = "Parse and format 2D, 3D, 4D, and 5D FidoNet addresses, including the Maximus wildcard and partial forms used in max.ctl and squish.cfg."
 reqs = ["REQ-FTN-01"]
 v3 = ["msgapi/msgapi.h", "slib/address.c"]
 deps = ["M0-E01-S01"]
 ac = [
   "Parses `1:234/567.8@fidonet` and partials relative to a default address",
-  "Display formats match v3 output",
+  "Display formats match Maximus output",
 ]

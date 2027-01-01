@@ -50,7 +50,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M10-E01-S04"
 title = "Xtern_* semantics and substitutions"
-summary = "Map Xtern_Run, Xtern_Dos, Xtern_Erlvl, and Xtern_Chain to v4 behaviour (errorlevel exits become named actions). Support the v3 % substitutions in arguments, and Uses hooks (REQ-DOOR-05)."
+summary = "Map Xtern_Run, Xtern_Dos, Xtern_Erlvl, and Xtern_Chain to Imperator behaviour (errorlevel exits become named actions). Support the Maximus % substitutions in arguments, and Uses hooks (REQ-DOOR-05)."
 reqs = ["REQ-DOOR-04", "REQ-DOOR-05"]
 v3 = ["max/max_xtrn.c", "max/option.h"]
 deps = ["M10-E01-S02", "M5-E01-S02"]
@@ -81,7 +81,7 @@ summary = "Launch unmodified DOS doors from the BBS. Bridge each caller to an em
 [[milestone.epic.story]]
 id = "M10-E02-S01"
 title = "Verify the DOSBox serial and FOSSIL interfaces"
-summary = "Select a supported DOSBox build and a compatible guest FOSSIL strategy. Probe existing components before deciding which adapters v4 must supply."
+summary = "Select a supported DOSBox build and a compatible guest FOSSIL strategy. Probe existing components before deciding which adapters Imperator must supply."
 reqs = ["REQ-DOOR-08", "REQ-DOOR-09"]
 v3 = []
 deps = []

@@ -1,13 +1,13 @@
 [[milestone]]
 id = "M9"
 title = "MEX"
-goal = "Run v3 compiled .VM scripts unchanged, and compile .mex sources with a Rust compiler."
+goal = "Run Maximus-compiled .VM scripts unchanged, and compile .mex sources with a Rust compiler."
 
 [[milestone.epic]]
 id = "M9-E01"
 title = "MEX virtual machine"
 labels = ["area:mex"]
-summary = "Execute v3 .VM images."
+summary = "Execute Maximus .VM images."
 
 [[milestone.epic.story]]
 id = "M9-E01-S01"
@@ -24,7 +24,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M9-E01-S02"
 title = "Core interpreter: arithmetic, flow, and stack"
-summary = "Data/stack model, arithmetic and comparison quads (byte/word/dword/unsigned variants), jumps, and the conditional flow ops, with v3 integer width semantics (16-bit int, 32-bit long)."
+summary = "Data/stack model, arithmetic and comparison quads (byte/word/dword/unsigned variants), jumps, and the conditional flow ops, with Maximus integer width semantics (16-bit int, 32-bit long)."
 reqs = ["REQ-MEX-01"]
 v3 = ["mex/vm_run.c", "mex/vm_opmth.c", "mex/vm_opflo.c", "mex/vm_opstk.c", "mex/vm_op.h"]
 deps = ["M9-E01-S01"]
@@ -35,7 +35,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M9-E01-S03"
 title = "Strings and heap"
-summary = "Reference-counted strings and the v3 heap semantics (string concatenation, assignment, and descriptors), plus arrays."
+summary = "Reference-counted strings and the Maximus heap semantics (string concatenation, assignment, and descriptors), plus arrays."
 reqs = ["REQ-MEX-01"]
 v3 = ["mex/vm_opstr.c", "mex/vm_heap.c"]
 deps = ["M9-E01-S02"]
@@ -58,7 +58,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M9-E01-S05"
 title = "Global struct marshalling"
-summary = "Populate the usr, marea, farea, msg, id, sys, and input globals from v4 state before a run (using the layouts in max.mh) and write the permitted fields back afterwards."
+summary = "Populate the usr, marea, farea, msg, id, sys, and input globals from Imperator state before a run (using the layouts in max.mh) and write the permitted fields back afterwards."
 reqs = ["REQ-MEX-03"]
 v3 = ["m/max.mh", "max/mexstat.c", "max/mexuser.c"]
 deps = ["M9-E01-S04", "M2-E01-S02"]
@@ -70,7 +70,7 @@ ac = [
 id = "M9-E02"
 title = "MEX intrinsics"
 labels = ["area:mex"]
-summary = "The v3 intrinsic table, bound to v4 services."
+summary = "The Maximus intrinsic table, bound to Imperator services."
 
 [[milestone.epic.story]]
 id = "M9-E02-S01"
@@ -125,7 +125,7 @@ reqs = ["REQ-MEX-02"]
 v3 = ["max/mexint.c", "max/mexintu.c", "max/mexrip.c", "max/mexxtrn.c", "max/mexcall.c"]
 deps = ["M9-E02-S01"]
 ac = [
-  "Every name in the v3 intrinsic table is implemented or stubbed, enforced by a test",
+  "Every name in the Maximus intrinsic table is implemented or stubbed, enforced by a test",
 ]
 
 [[milestone.epic.story]]
@@ -141,8 +141,8 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M9-E02-S07"
-title = "Extended-colour and terminal-capability intrinsics (v4)"
-summary = "v4-only intrinsics for setting 256 and 24-bit colours and querying the session's capabilities (colour depth, RIP, extensions). They are declared in a v4 header that the compiler ships, so v3 scripts are unaffected."
+title = "Extended-colour and terminal-capability intrinsics (Imperator)"
+summary = "Imperator-only intrinsics for setting 256 and 24-bit colours and querying the session's capabilities (colour depth, RIP, extensions). They are declared in an Imperator header that the compiler ships, so Maximus scripts are unaffected."
 reqs = ["REQ-TERM-09", "REQ-TERM-12"]
 v3 = []
 deps = ["M9-E02-S01", "M4-E01-S06"]
@@ -155,7 +155,7 @@ ac = [
 id = "M9-E03"
 title = "MEX compiler"
 labels = ["area:mex"]
-summary = "A Rust compiler that emits .VM files compatible with v3."
+summary = "A Rust compiler that emits .VM files compatible with Maximus."
 
 [[milestone.epic.story]]
 id = "M9-E03-S01"
@@ -172,7 +172,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M9-E03-S02"
 title = "Semantic analysis"
-summary = "Scopes, types (char, int, long, unsigned, string, arrays, structs, refs), implicit conversions as in v3, function prototypes, and goto/labels."
+summary = "Scopes, types (char, int, long, unsigned, string, arrays, structs, refs), implicit conversions as in Maximus, function prototypes, and goto/labels."
 reqs = ["REQ-MEX-04"]
 v3 = ["mex/sem_decl.c", "mex/sem_expr.c", "mex/sem_scop.c", "mex/sem_func.c"]
 deps = ["M9-E03-S01"]
@@ -183,7 +183,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M9-E03-S03"
 title = "Code generation"
-summary = "Emit quads and write a .VM image the M9-E01 loader accepts. The `imp-tools mex` CLI matches v3 options where they make sense."
+summary = "Emit quads and write a .VM image the M9-E01 loader accepts. The `imp-tools mex` CLI matches Maximus options where they make sense."
 reqs = ["REQ-MEX-04"]
 v3 = ["mex/sem_gen.c", "mex/sem_vm.c", "mex/mex_main.c"]
 deps = ["M9-E03-S02", "M9-E01-S04"]
@@ -193,8 +193,8 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M9-E03-S04"
-title = "Golden comparisons against v3 output"
-summary = "For each shipped script, compare behaviour (and, where practical, bytes) between v3-compiled and v4-compiled .VM files in scripted sessions."
+title = "Golden comparisons against Maximus output"
+summary = "For each shipped script, compare behaviour (and, where practical, bytes) between Maximus-compiled and Imperator-compiled .VM files in scripted sessions."
 reqs = ["REQ-MEX-04", "REQ-COMPAT-09"]
 v3 = []
 deps = ["M9-E03-S03", "M9-E02-S06"]

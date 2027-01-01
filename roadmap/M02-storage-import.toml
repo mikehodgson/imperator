@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M2"
-title = "Storage and v3 import"
-goal = "The SQLite schema plus read-only v3 codecs and the one-time importer, so a v3 system's data lands in v4 intact."
+title = "Storage and Maximus import"
+goal = "The SQLite schema plus read-only Maximus codecs and the one-time importer, so a Maximus system's data lands in Imperator intact."
 
 [[milestone.epic]]
 id = "M2-E01"
@@ -25,7 +25,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M2-E01-S02"
 title = "Users schema and repository"
-summary = "User table with every v3 _usr field that has meaning in v4 (typed columns), aliases unique case-insensitively, a password column holding argon2id or a legacy (md5/plain) marker, plus indexes. CRUD, find-by-name/alias, list, and soft delete."
+summary = "User table with every Maximus _usr field that has meaning in Imperator (typed columns), aliases unique case-insensitively, a password column holding argon2id or a legacy (md5/plain) marker, plus indexes. CRUD, find-by-name/alias, list, and soft delete."
 reqs = ["REQ-USER-04", "REQ-USER-05", "REQ-COMPAT-12", "REQ-NFR-04"]
 v3 = ["max/max_u.h", "m/max.mh"]
 deps = ["M2-E01-S01", "M0-E03-S04"]
@@ -74,9 +74,9 @@ ac = [
 
 [[milestone.epic]]
 id = "M2-E02"
-title = "Legacy v3 codecs (read-only)"
+title = "Legacy Maximus codecs (read-only)"
 labels = ["area:legacy"]
-summary = "imp-legacy readers for v3 binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page."
+summary = "imp-legacy readers for Maximus binary data, verified against fixtures. Each story writes or updates its docs/v3-reference page."
 
 [[milestone.epic.story]]
 id = "M2-E02-S01"
@@ -142,20 +142,20 @@ ac = [
 
 [[milestone.epic]]
 id = "M2-E03"
-title = "v3 importer"
+title = "Maximus importer"
 labels = ["area:import"]
 summary = "imp-import: config-driven, read-only, re-runnable import with a report."
 
 [[milestone.epic.story]]
 id = "M2-E03-S01"
 title = "Importer framework and CLI"
-summary = "`imp-import <v3-system-dir> [--db path] [--dry-run] [--report file]`. It loads SystemConfig, plans steps, refuses a non-empty target DB unless --force (which re-creates it), never writes to the v3 tree, and emits a human and JSON report with counts, warnings, and skipped items."
+summary = "`imp-import <maximus-system-dir> [--db path] [--dry-run] [--report file]`. It loads SystemConfig, plans steps, refuses a non-empty target DB unless --force (which re-creates it), never writes to the Maximus tree, and emits a human and JSON report with counts, warnings, and skipped items."
 reqs = ["REQ-COMPAT-10", "REQ-COMPAT-11"]
 v3 = []
 deps = ["M1-E01-S02", "M2-E01-S01"]
 ac = [
   "A dry run touches nothing",
-  "A test asserts the v3 tree's file hashes are unchanged after import",
+  "A test asserts the Maximus tree's file hashes are unchanged after import",
   "A progress display for large bases",
 ]
 

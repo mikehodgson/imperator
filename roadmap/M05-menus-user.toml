@@ -12,7 +12,7 @@ summary = "Menu display, dispatch, and the misc command block."
 [[milestone.epic.story]]
 id = "M5-E01-S01"
 title = "Menu display and option filtering"
-summary = "Render menus as v3 does: HeaderFile/MenuFile, generated option lists (width, colours, MenuLength), novice/regular/expert help levels, ACS filtering, Local/UsrLocal/UsrRemote/NoDsp/RIP/NoRIP modifiers, and hotkey vs line input with stacked commands."
+summary = "Render menus as Maximus does: HeaderFile/MenuFile, generated option lists (width, colours, MenuLength), novice/regular/expert help levels, ACS filtering, Local/UsrLocal/UsrRemote/NoDsp/RIP/NoRIP modifiers, and hotkey vs line input with stacked commands."
 reqs = ["REQ-MENU-01"]
 v3 = ["max/max_menu.c", "max/max.h", "ctl/menus.ctl"]
 deps = ["M1-E04-S02", "M4-E01-S03", "M4-E02-S01"]
@@ -23,7 +23,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M5-E01-S02"
 title = "Dispatcher and misc command block"
-summary = "The command dispatcher and the MISC_BLOCK commands: display_menu, display_file, link_menu, return, clear_stacked, key_poke, press_enter, cls, if, menupath, and message/file/other area-type changes, with v3 menu-stack semantics."
+summary = "The command dispatcher and the MISC_BLOCK commands: display_menu, display_file, link_menu, return, clear_stacked, key_poke, press_enter, cls, if, menupath, and message/file/other area-type changes, with Maximus menu-stack semantics."
 reqs = ["REQ-MENU-02", "REQ-MENU-03"]
 v3 = ["max/max_main.c", "max/max_menu.c", "max/option.h"]
 deps = ["M5-E01-S01"]
@@ -52,7 +52,7 @@ summary = "User-facing settings and main-menu commands."
 [[milestone.epic.story]]
 id = "M5-E02-S01"
 title = "Change-setup commands (Chg_*)"
-summary = "Every CHANGE_BLOCK command: city, password, help, nulls, width, length, tabs, more, video, editor, clear, IBM chars, phone, real name/alias, hotkeys, language, userlist, protocol, FSR, archiver, and RIP. Adds v4 settings: charset (CP437/UTF-8), colour depth (16/256/24-bit), and SSH public keys."
+summary = "Every CHANGE_BLOCK command: city, password, help, nulls, width, length, tabs, more, video, editor, clear, IBM chars, phone, real name/alias, hotkeys, language, userlist, protocol, FSR, archiver, and RIP. Adds Imperator settings: charset (CP437/UTF-8), colour depth (16/256/24-bit), and SSH public keys."
 reqs = ["REQ-USER-04", "REQ-TERM-08"]
 v3 = ["max/max_chng.c"]
 deps = ["M5-E01-S02"]
@@ -69,7 +69,7 @@ v3 = ["max/max_main.c", "max/max_main.c"]
 deps = ["M5-E01-S02", "M4-E02-S04"]
 ac = [
   "Userlist honours the hide flag",
-  "Version shows v4 version info",
+  "Version shows Imperator version info",
 ]
 
 [[milestone.epic.story]]

@@ -35,7 +35,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M8-E01-S03"
 title = "Multinode chat rooms (Chat_CB)"
-summary = "CB-style group chat channels as in v3, with join, leave, and who-is-in."
+summary = "CB-style group chat channels as in Maximus, with join, leave, and who-is-in."
 reqs = ["REQ-CHAT-02"]
 v3 = ["max/max_cho.c"]
 deps = ["M8-E01-S01"]
@@ -75,7 +75,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M8-E02-S02"
 title = "Snoop"
-summary = "Stream a node's output (and the caller's keystrokes) to impcon, render it in a virtual terminal pane, and offer a v3-style status line."
+summary = "Stream a node's output (and the caller's keystrokes) to impcon, render it in a virtual terminal pane, and offer a Maximus-style status line."
 reqs = ["REQ-SYSOP-02"]
 v3 = ["max/max_locl.c"]
 deps = ["M8-E02-S01"]
@@ -86,7 +86,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M8-E02-S03"
 title = "Break-in chat, kick, time, and priv changes"
-summary = "From the snoop view: sysop chat break-in (v3 Alt-C), kick, add or subtract time, temporary priv change, and lock-out. Each action is audit-logged."
+summary = "From the snoop view: sysop chat break-in (Maximus Alt-C), kick, add or subtract time, temporary priv change, and lock-out. Each action is audit-logged."
 reqs = ["REQ-SYSOP-02", "REQ-CHAT-03"]
 v3 = ["max/max_locl.c", "max/max_chat.c"]
 deps = ["M8-E02-S02"]
@@ -97,7 +97,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M8-E02-S04"
 title = "Local login node"
-summary = "Run a local BBS session from impcon (or `impd --local`) as a node, with no network, equivalent to v3 -k."
+summary = "Run a local BBS session from impcon (or `impd --local`) as a node, with no network, equivalent to Maximus `-k`."
 reqs = ["REQ-SYSOP-03"]
 v3 = ["max/max_args.c"]
 deps = ["M8-E02-S01", "M4-E02-S01"]
@@ -120,12 +120,12 @@ ac = [
 id = "M8-E03"
 title = "Event scheduler"
 labels = ["area:events"]
-summary = "v3 events semantics without errorlevel exits."
+summary = "Maximus event semantics without errorlevel exits."
 
 [[milestone.epic.story]]
 id = "M8-E03-S01"
 title = "Event scheduler and time-until-event limits"
-summary = "Load the events files, compute the next event, cap caller time before exclusive events, and warn users as the event approaches. Map v3 errorlevel exits to named actions configured in max.ctl (ADR)."
+summary = "Load the events files, compute the next event, cap caller time before exclusive events, and warn users as the event approaches. Map Maximus errorlevel exits to named actions configured in max.ctl (ADR)."
 reqs = ["REQ-SYSOP-04"]
 v3 = ["max/events.c", "max/events.h", "max/max_wfc.c"]
 deps = ["M1-E04-S06", "M4-E02-S03"]
