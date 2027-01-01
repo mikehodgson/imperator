@@ -2,9 +2,9 @@
 
 > **Status: VERIFIED.** Derived from the Maximus headers and exercised by the [Squish](../../crates/imp-legacy/tests/squish.rs) and [*.MSG](../../crates/imp-legacy/tests/sdm.rs) reader tests, which include authentic message files. Not every bit occurs in those files.
 >
-> This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
+> This page is a clean-room description of the format, written in our own words. Do not paste Maximus source here.
 
-v3 pointer: `msgapi/msgapi.h`.
+Maximus pointer: `msgapi/msgapi.h`.
 
 XMSG (Squish) stores the attributes as a u32. *.MSG stores only the low 16 bits.
 

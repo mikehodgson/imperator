@@ -2,30 +2,30 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
 
-The v3 login sequence in `max/max_log.c` accepts a complete name or an existing
+The Maximus login sequence in `max/max_log.c` accepts a complete name or an existing
 single-word handle at the first prompt. Otherwise it asks for the last name,
 unless `Single` is configured. The user file treats names and aliases as one
 login namespace. The password prompt masks its input. After five failed checks,
-v3 marks the unsuccessful logon and disconnects. v4 never includes a password
+Maximus marks the unsuccessful logon and disconnects. Imperator never includes a password
 or a password hash in either log.
 
 In `baduser.bbs`, blank lines and lines beginning with `;` are ignored. A
 normal entry matches a whole name or a word in it; `~` introduces a
-case-insensitive substring. v3 checks this list when considering a new account.
+case-insensitive substring. Maximus checks this list when considering a new account.
 `names.max` is actually a message-address book (`max/m_header.c`), not a
 credential store: its comma-delimited first field is a shorthand, `*` marks a
 sysop-only entry, and `end` terminates the list. To avoid a collision with
-legacy shorthands, v4 checks that first field when accepting a new name or
+legacy shorthands, Imperator checks that first field when accepting a new name or
 alias. Neither file grants access to an existing account.
 
 Login prompts reuse the named MAID entries and corresponding legacy LTF slots
-when configured. v4 supplies original built-in wording for a missing prompt.
-The system log uses the existing v3 formatter and honours `Log Mode`; a
+when configured. Imperator supplies original built-in wording for a missing prompt.
+The system log uses the existing Maximus formatter and honours `Log Mode`; a
 configured language's calling and login failure messages are used when present.
 
 ## New accounts
 
-v3 takes a new user's privilege from `Logon Level`. `Logon Preregistered`
+Maximus takes a new user's privilege from `Logon Level`. `Logon Preregistered`
 instead shows the application information without creating an account.
 The application collects a location, optionally asks for an alias or real
 name and phone based on the `Ask` directives, then stores a confirmed password.
@@ -33,10 +33,10 @@ name and phone based on the `Ask` directives, then stores a confirmed password.
 at those stages. `:script` references use the display-engine MEX hook; the
 MEX runtime is a separate milestone.
 
-v4 accepts longer passwords, masks both entries, and stores Argon2id for
+Imperator accepts longer passwords, masks both entries, and stores Argon2id for
 new accounts. Video, charset, and colour choices offer the negotiated
 defaults; explicit charset and colour settings are persisted separately from
-v3 user flags. A saved RIP preference does not enable graphics unless the
+Maximus user flags. A saved RIP preference does not enable graphics unless the
 current terminal answers the RIP probe and accepts the offer.
 
 ## Call limits
@@ -44,7 +44,7 @@ current terminal answers the RIP probe and accepts the offer.
 The class at or immediately below the user's privilege sets `Time`, `Cume`,
 and `Calls`. With no classes configured, the defaults are 45 minutes per
 call, 60 minutes per day, and no daily call-count limit. Completed minutes
-and calls are charged to the local date the caller signed in, as in v3.
+and calls are charged to the local date the caller signed in, as in Maximus.
 One account may be online on only one node at a time.
 
 The next `exit=` event in the configured task's `events%02x.bbs` caps the call;
@@ -73,20 +73,20 @@ server-user field pre-fills the editable name; only an explicitly trusted
 RLogin listener auto-logs in that account. An SSH password or a registered
 key can authenticate a BBS account without prompting twice.
 
-In v4, rejected SSH passwords and verified public keys count toward the
+In Imperator, rejected SSH passwords and verified public keys count toward the
 same per-IP temporary-ban threshold as BBS password failures on Telnet,
 RLogin and SSH. Successful SSH credential authentication clears previous
 failures; a credential-free guest or authentication-method probe does not.
 Operational errors during credential verification do not count as failures.
 
-Imported v3 plaintext is converted to case-sensitive Argon2id during import,
-using the case stored in the v3 record; it is never stored as plaintext in
-v4. An imported v3 MD5 digest is checked with ASCII case-folding and upgraded
+Imported Maximus plaintext is converted to case-sensitive Argon2id during import,
+using the case stored in the Maximus record; it is never stored as plaintext in
+Imperator. An imported Maximus MD5 digest is checked with ASCII case-folding and upgraded
 to a case-sensitive Argon2id hash of the password as entered after a
 successful password check in either the BBS or SSH login. This upgrade does
 not change the recorded password-change date.
 
-Earlier v4 releases hashed ASCII-lowercased passwords without marking the
+Earlier Imperator releases hashed ASCII-lowercased passwords without marking the
 hashes. These accounts must enter their password with ASCII letters in lower
 case, then change it, or have an administrator reset it. Old and new Argon2id
 hashes cannot be distinguished, so there is no case-insensitive fallback.

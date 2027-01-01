@@ -1,11 +1,11 @@
 # Message and file area control files
 
 **Status: VERIFIED** by [`areas.rs`](../../crates/imp-config/tests/areas.rs). The descriptions below are based on the shipped
-`msgarea.ctl` and `filearea.ctl` samples, plus the v3 parsers
+`msgarea.ctl` and `filearea.ctl` samples, plus the Maximus parsers
 `util/s_marea.c`, `util/s_farea.c`, and `util/s_parse.c`. They describe the
 input semantics, not the compiled `marea.dat` or `farea.dat` binary layouts.
 
-v4 parses both files into ordered area/division trees. Area names inside
+Imperator parses both files into ordered area/division trees. Area names inside
 divisions are qualified with parent names separated by periods
 (`division.area`, or `parent.child.area` for nested divisions). A period is
 reserved for qualification and is not allowed inside an individual area or
@@ -18,7 +18,7 @@ The area parser does not resolve paths or evaluate ACS strings. Unknown area
 keywords and unrecognized style values are retained as source-located
 warnings.
 
-v3 pointers: `util/s_marea.c`, `util/s_farea.c`, `util/s_parse.c`,
+Maximus pointers: `util/s_marea.c`, `util/s_farea.c`, `util/s_parse.c`,
 `util/s_misc.c`.
 
 ## Message areas
@@ -28,14 +28,14 @@ Each `MsgArea <name>` block may contain `ACS`, `Desc`/`Description`, `Path`,
 `Barricade`, and SILT `App`/`Application` annotations.
 
 `Style` values can be combined. Aliases in one row normalize to the same
-setting. If no visibility option is present, the v3 default is `Pub`;
+setting. If no visibility option is present, the Maximus default is `Pub`;
 the message-base format defaults to Squish.
 
 | Style values | Meaning |
 |---|---|
 | `Squish` | Squish message base (default). |
 | `*.MSG`, `SDM` | FidoNet `.MSG` message base. |
-| `Local`, `Loc` | Local distribution; v3 assigns no additional flag. |
+| `Local`, `Loc` | Local distribution; Maximus assigns no additional flag. |
 | `Net`, `Matrix` | Netmail/Matrix distribution. |
 | `Echo`, `EchoMail` | Echomail distribution. |
 | `Conf`, `Conference` | Conference distribution. |
@@ -69,7 +69,7 @@ or a password in the first column. The optional second column specifies a
 temporary class and keys, or `NoAccess`. Spaces in real names are represented
 by underscores in named entries. Password entries must not be tried during
 an unattended traversal. Temporary grants are for the designated menu only;
-they never change the caller's stored account. References: v3
+they never change the caller's stored account. References: Maximus
 `max/m_area.c`, `max/m_isval.c`, `max/max_bar.c`, and `max/max_sq.c`.
 
 ## File areas

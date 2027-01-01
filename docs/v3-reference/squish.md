@@ -1,10 +1,10 @@
 # Squish message base
 
-> **Status: VERIFIED** by `crates/imp-legacy/tests/squish.rs`, which reads the authentic Squish areas in `tests/fixtures/v3/data/dosbox-lab/MSG/` (an echo area with a reply, a private message and two empty areas) as well as the synthetic edge cases. LZSS frames remain unverified: v3 never wrote them.
+> **Status: VERIFIED** by `crates/imp-legacy/tests/squish.rs`, which reads the authentic Squish areas in `tests/fixtures/v3/data/dosbox-lab/MSG/` (an echo area with a reply, a private message and two empty areas) as well as the synthetic edge cases. LZSS frames remain unverified: Maximus never wrote them.
 >
-> This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
+> This page is a clean-room description of the format, written in our own words. Do not paste Maximus source here.
 
-v3 pointers: `msgapi/api_sq.h`, `msgapi/sq_*.c`, `msgapi/msgapi.h` (XMSG).
+Maximus pointers: `msgapi/api_sq.h`, `msgapi/sq_*.c`, `msgapi/msgapi.h` (XMSG).
 
 A Squish area is three files sharing a base path:
 
@@ -57,7 +57,7 @@ Each message, live or free, occupies one frame. A frame is a frame header (SQHDR
 | 24 | 2 | u16 | frame_type | 0 normal, 1 free, 2 LZSS (never implemented), 3 being updated |
 | 26 | 2 | u16 | reserved | 0 |
 
-The earlier survey's "28 vs 32 bytes" question is settled: the header is 28 bytes, and v3 records that value in `sz_sqhdr`.
+The earlier survey's "28 vs 32 bytes" question is settled: the header is 28 bytes, and Maximus records that value in `sz_sqhdr`.
 
 ### Payload of a normal frame
 
@@ -68,7 +68,7 @@ The earlier survey's "28 vs 32 bytes" question is settled: the header is 28 byte
 | 238 + clen | `msg_length − 238 − clen` | message text. Lines end with CR; usually NUL-terminated. |
 | … | `frame_length − msg_length` | slack; contents undefined |
 
-v3 reuses a free frame when it is large enough, so `frame_length` may exceed `msg_length`.
+Maximus reuses a free frame when it is large enough, so `frame_length` may exceed `msg_length`.
 
 ### Chains
 
@@ -83,7 +83,7 @@ When a message is deleted:
 
 Free-frame payloads keep whatever bytes they held before.
 
-`end_frame` is the offset just past the last frame. v3 extends the file by writing one byte at `end_frame + 28 + length − 1`, so the physical file can never be shorter than `end_frame`. It can be longer after a crash.
+`end_frame` is the offset just past the last frame. Maximus extends the file by writing one byte at `end_frame + 28 + length − 1`, so the physical file can never be shorter than `end_frame`. It can be longer after a crash.
 
 ## .SQI index
 
@@ -97,7 +97,7 @@ The index has no file header. It is an array of 12-byte entries, one per live me
 
 - **Message numbers** are positions in this array, counting from 1. **UMSGIDs** are stable and strictly increasing through the file.
 - **To-hash.** The low 31 bits are the *Maximus hash* of the XMSG `to` field (algorithm in [user-file.md](user-file.md#hash-function)). Bit 31 (`0x80000000`) is set once the message has been received by its addressee.
-- **Size.** The entry count should equal `num_msg`. v3 can grow the file in blocks of 64 entries, so a file may end with unused space (the lab's 3.01 files were exactly `num_msg` entries long). Readers take `num_msg` entries and ignore anything beyond them. If the file holds fewer, v4 reports it and reads the message chain instead.
+- **Size.** The entry count should equal `num_msg`. Maximus can grow the file in blocks of 64 entries, so a file may end with unused space (the lab's 3.01 files were exactly `num_msg` entries long). Readers take `num_msg` entries and ignore anything beyond them. If the file holds fewer, Imperator reports it and reads the message chain instead.
 
 ## XMSG (message header), 238 bytes
 
@@ -121,9 +121,9 @@ This header is shared by Squish frames and the MsgAPI in-memory form.
 
 ## Locking
 
-v3 locks byte 0 of the `.SQD` while it updates the header.
+Maximus locks byte 0 of the `.SQD` while it updates the header.
 
-The importer only reads, and the [migration guide](../migration-guide.md) tells the sysop to stop v3 first, so it takes no locks. If v3 is still running and holds the lock, Windows refuses the read; the importer then skips that area and reports it.
+The importer only reads, and the [migration guide](../migration-guide.md) tells the sysop to stop Maximus first, so it takes no locks. If Maximus is still running and holds the lock, Windows refuses the read; the importer then skips that area and reports it.
 
 ## Corruption to tolerate
 
@@ -135,11 +135,11 @@ A reader should handle each of these with a diagnostic rather than a panic:
 - an `.SQI` entry pointing at a free frame;
 - `msg_length` greater than `frame_length`, or `clen` greater than `msg_length − 238`.
 
-## v4 storage mapping
+## Imperator storage mapping
 
-v4 keeps messages in SQLite (`crates/imp-store/migrations/0003_messages.sql`, repository `imp_store::messages`). Squish and *.MSG bases are imported (M2-E03); v4 does not write them.
+Imperator keeps messages in SQLite (`crates/imp-store/migrations/0003_messages.sql`, repository `imp_store::messages`). Squish and *.MSG bases are imported (M2-E03); Imperator does not write them.
 
-| Squish data | v4 column(s) | Notes |
+| Squish data | Imperator column(s) | Notes |
 |---|---|---|
 | Message number (position) | `messages.number` | Killing a message leaves a gap until the area is renumbered |
 | UMSGID | `messages.uid` | Never reused. `msg_areas.next_uid` holds the next one |
@@ -148,7 +148,7 @@ v4 keeps messages in SQLite (`crates/imp-store/migrations/0003_messages.sql`, re
 | from, to, subj, orig, dest | `from_name`, `to_name`, `subject`, `orig_addr`, `dest_addr` | Addresses are stored as text, e.g. `1:234/56.7` |
 | date_written, date_arrived | `written_at`, `arrived_at` | |
 | utc_ofs | `utc_offset` | Minutes |
-| replyto, replies[9] | `reply_to_uid`, `message_replies` | v4 allows any number of replies |
+| replyto, replies[9] | `reply_to_uid`, `message_replies` | Imperator allows any number of replies |
 | ftsc_date | `fts_date` | Kept for faithful re-export |
 | Control info | `kludges` | Newline-separated, without the leading `^A` |
 | SEEN-BY, PATH | `seen_by`, `path` | Taken from the text and control info |

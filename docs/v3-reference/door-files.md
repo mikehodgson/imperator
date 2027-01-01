@@ -2,10 +2,10 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and shipped sample scripts, and checked by [`dropfiles.rs`](../../crates/imp-door/tests/dropfiles.rs). The output has not been compared with files written by a running Maximus.
 
-The v3 `Xtern_*` dispatcher starts external programs and can independently
+The Maximus `Xtern_*` dispatcher starts external programs and can independently
 generate an Opus control file. The distributed sample scripts generate several
 other formats. References: `max/max_xtrn.c` (`Exec_Xtern`, `Write_External_Ctlfile`),
-`mec/misc/{doorsys,dorinfo,wwiv}.mec`, and `m/dorinfo.mex` in v3.
+`mec/misc/{doorsys,dorinfo,wwiv}.mec`, and `m/dorinfo.mex` in Maximus.
 
 The original positional formats contain one field per DOS text line:
 
@@ -26,15 +26,15 @@ The original positional formats contain one field per DOS text line:
   and DTE rate. A WWIV-style stdio chain may use standard streams instead of
   a COM port.
 
-v4 never exports a password, even into the historical password slot. Optional
+Imperator never exports a password, even into the historical password slot. Optional
 identifying fields are off by default; where a positional name is expected,
 the alias is used unless sharing the real name is enabled. Unknown legacy
 values use blank or neutral fields without shifting later lines. Legacy
 drop files use CP437 and CRLF. COM-based formats cannot describe a native
-remote stdio or socket session, so v4 rejects those combinations rather than
+remote stdio or socket session, so Imperator rejects those combinations rather than
 advertising fictitious serial hardware. CHAIN.TXT supports native stdio.
 
-## Modern formats (v4)
+## Modern formats (Imperator)
 
 - [DOOR32 Revision 1](https://raw.githubusercontent.com/NuSkooler/ansi-bbs/master/docs/dropfile_formats/door32_sys.txt):
   11 lines, in order: I/O type, inherited handle, baud, software, user record
@@ -66,7 +66,7 @@ enforces the actual call deadline separately, without granting rounded-up time.
 applies `Uses Leaving` before starting and `Uses Returning` after returning.
 `Xtern_Run` runs a program, `Xtern_Dos` delegates to the DOS command interpreter,
 `Xtern_Chain` replaces the BBS process, and the DOS `Xtern_Erlvl` exits with
-the number read by the supervising batch file. v4 never replaces or exits the
+the number read by the supervising batch file. Imperator never replaces or exits the
 multi-node daemon: it supervises a child, ends only the current call for a
 successful chain, and looks up a configured action for an errorlevel. There
 is no implicit command interpreter.
@@ -78,7 +78,7 @@ and `%s` supply board and sysop names; `%o` and `%u` give access and user
 number. `%F`/`%Q`, `%v`/`%V`, and `%M`/`%q` are download, upload and message
 paths with and without trailing separators. `%m` and `%z` are the first
 queued file, `%P`/`%p` the communication endpoint, and `%%` a literal percent.
-v4 expands values after separating arguments, so text such as a username
+Imperator expands values after separating arguments, so text such as a username
 cannot manufacture more arguments. There is deliberately no `%e` password
-substitution, and no fabricated drive or modem parameters. v4 adds
+substitution, and no fabricated drive or modem parameters. Imperator adds
 `%{dropfile}` (an absolute, native path in one argument).

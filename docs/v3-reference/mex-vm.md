@@ -1,10 +1,10 @@
 # MEX `.VM` images
 
-**Status: VERIFIED** for the packed file layout. The v4 CLI loaded and
+**Status: VERIFIED** for the packed file layout. The Imperator CLI loaded and
 disassembled all 25 shipped `.mex` programs compiled with Win32 MEX 3.01,
 and a matching DOS MEX 3.01 build of `chgdob.mex`.
 
-Sources for the wire layout: v3 `mex/vm.h`, `mex/mex.h`, `mex/sem_vm.c`,
+Sources for the wire layout: Maximus `mex/vm.h`, `mex/mex.h`, `mex/sem_vm.c`,
 `mex/vm_read.c`, and `binb/watcom.mk`. All integers are unsigned
 little-endian unless otherwise noted. The writer used packed records;
 the file has no host pointers, alignment gaps, or version number.
@@ -78,10 +78,10 @@ definition to a host intrinsic; retain external names in offline output.
 
 ## Verifying the layout
 
-Use the v3 MEX compiler in a local scratch copy of `v3/m` with `v3/lang`
+Use the Maximus MEX compiler in a local scratch copy of `v3/m` with `v3/lang`
 as its sibling (for include files). Compile all `*.mex` there. Invoke
 `imp-tools mex --disasm <image>` for each generated file. Do not check in
-the locally compiled copies of v3 programs.
+the locally compiled copies of Maximus programs.
 
 ## Scalar execution
 
@@ -103,14 +103,14 @@ addresses are signed displacements from the base pointer. There are
 program's integer result. `RANGE` and the unused start-call marker
 do not change runtime state; memory access is still checked.
 
-References: v3 `mex/vm_run.c`, `mex/vm_opmth.c`, `mex/vm_opcvt.c`,
+References: Maximus `mex/vm_run.c`, `mex/vm_opmth.c`, `mex/vm_opcvt.c`,
 `mex/vm_opflo.c`, and `mex/vm_opstk.c`.
 
 ## Strings and indexed addresses
 
 String variables are six-byte descriptors pointing to a length word
 and byte payload. A zero descriptor is the immutable empty string.
-Concatenation and copying produce independently writable values. v4
+Concatenation and copying produce independently writable values. Imperator
 shares immutable payloads with reference counts and detaches on character
 mutation. Dead payloads return their space to the bounded string heap.
 String comparisons use unsigned byte order, stopping at a shared NUL like
@@ -120,17 +120,17 @@ Character subscripts are one-based, with accepted indices 1–65000.
 Reads past the end return ASCII space; a write extends the string with
 spaces before placing the byte. Fixed arrays are inline storage. The
 compiler scales their indices and adds/subtracts the resulting offset to
-an address; even a dword displacement uses only its low word in v3.
-The image contains no runtime array-length table. v4 checks resolved
+an address; even a dword displacement uses only its low word in Maximus.
+The image contains no runtime array-length table. Imperator checks resolved
 addresses against allocated VM storage and rejects invalid indirection.
 
-References: v3 `mex/vm_opstr.c`, `mex/vm_heap.c`, `mex/vm_opmth.c`,
+References: Maximus `mex/vm_opstr.c`, `mex/vm_heap.c`, `mex/vm_opmth.c`,
 and `mex/sem_expr.c`.
 
 ## Function ABI
 
 Entry is the function named `main`. Its optional `string` argument is
-the entire invocation text, not a split argument list; v3 puts this
+the entire invocation text, not a split argument list; Maximus puts this
 descriptor on the stack even when `main` has no parameters. The exit status
 is the signed word in register 2000.
 
@@ -143,7 +143,7 @@ stack-relative references are resolved before changing the base pointer.
 Return values use register 0 of the width-specific bank. The compiler can
 save a string temporary using the address form of `PUSH` and `POP`.
 
-Call fixups identify a function by name. v4 prefers a script definition
+Call fixups identify a function by name. Imperator prefers a script definition
 and dispatches remaining names to an explicitly supplied host. It keeps
 return addresses and saved frame pointers outside script-writable memory.
 The run limits count dispatched instructions, bound nested script calls,
@@ -151,7 +151,7 @@ and check wall time between instructions and around host calls. Host
 callbacks are trusted code and must cooperate with the deadline; the VM
 cannot interrupt a synchronous callback.
 
-References: v3 `mex/vm_run.c`, `mex/vm_opfun.c`, `mex/vm_ifc.h`,
+References: Maximus `mex/vm_run.c`, `mex/vm_opfun.c`, `mex/vm_ifc.h`,
 and `mex/sem_func.c`.
 
 Verified with the shipped `regress.mex` compiled by Win32 MEX 3.01:
@@ -177,22 +177,22 @@ table lists field offsets in decimal; sizes match Win32 MEX images.
 
 Dates are day, month, year minus 1980, hour, minute, and a two-second
 tick. The DOB string is `YYYY.MM.DD`; access keys are printed in
-`1`–`8`, `A`–`X` order. v4 projects UTF-8 text to CP437, using `?` for
+`1`–`8`, `A`–`X` order. Imperator projects UTF-8 text to CP437, using `?` for
 unrepresentable characters; an unchanged projection is never saved back.
 Unknown dates use zeroes, wide counters saturate at the destination
 width, and the modem port and speed are zero for network sessions.
 
-On a successful run v4 accepts changed city, phone numbers, sex, date of
+On a successful run Imperator accepts changed city, phone numbers, sex, date of
 birth, and terminal preferences (help, video/RIP, null padding, screen
 dimensions, hotkeys, chat availability, full-screen reader, tabs, IBM
 characters, line editor, paging and clear screen). It also takes changes
 to the current message position and direction, and to stacked input.
 Profile fields are validated and merged onto the latest user row in one
 transaction. An invalid edit or VM error leaves the profile and session
-state unchanged. Unlike v3, v4 never exports a password or digest and
+state unchanged. Unlike Maximus, Imperator never exports a password or digest and
 does not write back identity, privilege, keys, accounting, area selections,
 runtime terminal counters, or descriptive area metadata. Area selection
 needs normal authorization and is not a raw global write. Standalone
 scripts can omit globals; a declared global with a wrong size fails.
 
-References: v3 `m/max.mh`, `max/mex.c`, `max/max_u.h`, and `max/newarea.h`.
+References: Maximus `m/max.mh`, `max/mex.c`, `max/max_u.h`, and `max/newarea.h`.

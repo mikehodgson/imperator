@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** The Maximus behaviour is taken from its sources; the Imperator behaviour is checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs) and [`admin.rs`](../../crates/impd/tests/admin.rs).
 
-## v3 behaviour
+## Maximus behaviour
 
 The waiting-for-call screen reports connection state and system activity
 (`v3/max/max_wfc.c`). The local operator can see the caller's session and a
@@ -24,7 +24,7 @@ operator chat resets the quota (`v3/max/max_cmod.c`). `YELL` is the
 miscellaneous display for unavailable hours or an exhausted quota;
 `NOTIN` is shown if nobody answers an allowed page.
 
-## v4 mapping
+## Imperator mapping
 
 `impcon --system <directory-or-max.ctl>` attaches to the same protected
 local endpoint as `impctl`. The overview shows transport and peer address
@@ -61,13 +61,13 @@ Use a remote connection for client-side binary file transfers.
 
 To enable `Yell`, add a window to the [task's event file](events.md),
 for example `Event All 13:00 23:00 bells=3 maxyell=3`. With no active
-window, paging is off. v4 records each attempt in the caller log and
+window, paging is off. Imperator records each attempt in the caller log and
 sets the after-hours flag when the window is closed or the quota is
-exhausted. With an active window, v4 shows the pending page in the
+exhausted. With an active window, Imperator shows the pending page in the
 `impcon` overview. Select its node and press `a` to answer with audited
 operator chat. The caller can cancel with Escape. `bells=` gives five
 seconds per ring for an answer (at least five, at most thirty seconds);
-v4 does not play the legacy tunes. An expired page is removed; it cannot
+Imperator does not play the legacy tunes. An expired page is removed; it cannot
 be accepted on a later call. Optional `YELL` and `NOTIN` displays are
 loaded from `Path Misc` (default `Misc`); otherwise localized prompts
 explain the outcome.

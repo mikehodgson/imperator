@@ -2,12 +2,12 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a log written by a running Maximus.
 
-In v3, `Matrix` / `Log EchoMail <path>` names an optional append-only
+In Maximus, `Matrix` / `Log EchoMail <path>` names an optional append-only
 list of area tags for external echo tools. The saved tag is uppercased,
 one per line, and is not appended again if already present (case-insensitive).
-The relevant v3 behavior is in `util/s_matrix.c` and `max/me_misc.c`.
+The relevant Maximus behavior is in `util/s_matrix.c` and `max/me_misc.c`.
 
-v4 records each new local echo post and nonlocal netmail post in SQLite
+Imperator records each new local echo post and nonlocal netmail post in SQLite
 in the same transaction as the message, including offline replies.
 Local-only areas, inbound mail and netmail addressed to a local AKA do
 not enter this export queue. The BBS area's FTN tag is used when present;

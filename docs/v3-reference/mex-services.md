@@ -3,7 +3,7 @@
 Status: VERIFIED by independently authored VM imports and seeded SQLite tests.
 Scope: M9-E02-S04, REQ-MEX-02. Packed records use [mex-vm.md](mex-vm.md).
 
-## Observable v3 contract
+## Observable Maximus contract
 
 References inspected: `m/max.mh`, `max/mexuser.c`, `max/mexmarea.c`,
 `max/mexfarea.c`, `max/mexclass.c`, `max/max_clss.c`, `max/uclass.h`,
@@ -46,19 +46,19 @@ not an implementation derived from the old routines.
   removes an entry. Queue indices are zero-based. `tag_get_name(index,
   ref flags, ref name)` returns one and fills both outputs, or zero with
   empty outputs. `tag_queue_size()` returns a word count. Queuing adds
-  the v3 tagged/verified bits, 0x0001 and 0x0040.
+  the Maximus tagged/verified bits, 0x0001 and 0x0040.
 * `language_num_to_name(byte)` returns a configured language filename,
   falling back to entry zero. The separate miscellaneous host implements
   `protocol_num_to_name(byte)` and `compressor_num_to_name(byte)`.
   `prm_string(word)` indexes configuration strings; `lstr(word)` indexes
   the active language, and `hstr(heap, word)` indexes a named language heap.
   Missing strings return empty.
-* There are **no dedicated message read/write imports** in the v3 table.
+* There are **no dedicated message read/write imports** in the Maximus table.
   Scripts invoke normal message commands through `menu_cmd`; that path
   retains message privacy, read tracking, editor and posting authorization.
   Generic `read`/`write` imports are file I/O, not message APIs.
 
-## v4 binding and authorization
+## Imperator binding and authorization
 
 `imp_session::mex::services::Services` runs on the synchronous VM worker.
 It calls `Database::read/write` directly; it never blocks an async runtime.
@@ -91,8 +91,8 @@ enrollment. The packed password must be empty.
 
 The DOB string has an asymmetric round trip: `max/mex.c` exports zero-padded
 `YYYY.MM.DD`, but the shipped `m/chgdob.mex` joins decimal components without
-padding. January 2, 1980 therefore returns as `1980.1.2`. The v3 host accepts
-numeric dot-separated fields on import. v4 keeps the padded export (scripts
+padding. January 2, 1980 therefore returns as `1980.1.2`. The Maximus host accepts
+numeric dot-separated fields on import. Imperator keeps the padded export (scripts
 also read fixed positions), while accepting one- or two-digit month/day
 components on write and still validating the complete calendar date.
 

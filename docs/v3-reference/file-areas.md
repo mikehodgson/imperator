@@ -2,9 +2,9 @@
 
 > **Status: VERIFIED** by `crates/imp-legacy/tests/files.rs`. It reads the authentic FB output in `tests/fixtures/v3/data/dosbox-lab/FILE/UTIL/` and `MAXFILES.IDX`, and the synthetic area (switches, counters, continuation lines, explicit paths, CP437). It checks that the FILES.BBS rules below reproduce what FB stored in FILES.DAT.
 >
-> This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
+> This page is a clean-room description of the format, written in our own words. Do not paste Maximus source here.
 
-v3 pointers: `max/fb.h`, `util/fb.c`, `max/max_fbbs.c`.
+Maximus pointers: `max/fb.h`, `util/fb.c`, `max/max_fbbs.c`.
 
 ## FILES.BBS
 
@@ -63,38 +63,38 @@ file inclusions are not interpreted in selector rows.
   modification dates separately from titles and retains the area boundary.
 - A new-file scan uses the upload date and skips areas marked `NoNew` or
   excluded from global indexing. The account remembers the last scan time.
-  v4 updates it after a completed scan so cancelling does not lose results,
+  Imperator updates it after a completed scan so cancelling does not lose results,
   and uses the file date if no upload date is known.
-- `File_Contents` lists members without extracting the archive. In v3
+- `File_Contents` lists members without extracting the archive. In Maximus
   `Uses Filename_Format` names the help display for the filename prompt
-  in the upload flow, not the format for catalogue rows. v4 also makes
+  in the upload flow, not the format for catalogue rows. Imperator also makes
   this display available with `?` at file-desk filename and mask prompts.
-- v3 locate checks the filename and description across accessible indexed
-  areas. v4 accepts a case-insensitive substring or a DOS `*`/`?` mask
+- Maximus locate checks the filename and description across accessible indexed
+  areas. Imperator accepts a case-insensitive substring or a DOS `*`/`?` mask
   and suppresses hidden, non-indexed, or ACS-restricted results.
 - The Maximus sample in `tests/fixtures/v3/system/max.ctl` specifies
   `Uses LocateHelp` for help in the locate command. Imperator displays it
   for a standalone `?` at the locate prompt, then returns to the prompt.
-- v3 type limits callers to the current area and refuses binary data.
-  v4 requires an available catalogue entry the caller can access; files
+- Maximus type limits callers to the current area and refuses binary data.
+  Imperator requires an available catalogue entry the caller can access; files
   with a download password are not previewed. `File_Type` is accepted as
   an alias for `File_View`. Text is paged as UTF-8 or CP437 with terminal
   commands disabled. Archive listings use built-in ZIP or a configured
   `View` command with a private staged copy and bounded output.
-- v3 `File_Tag` keeps a queue across area changes during the call. See
+- Maximus `File_Tag` keeps a queue across area changes during the call. See
   `max/f_tag.c`, `max/f_queue.c`, and `max/f_intrin.c`. Callers can add,
-  list, delete by number or range, and clear the queue. v3 estimates
+  list, delete by number or range, and clear the queue. Maximus estimates
   transfer time using the connection baud rate and selected protocol.
-  v4 keeps up to 100 entries per session, checks availability again when
-  listing, and estimates time at an illustrative 3,840 bytes/s (v3's
+  Imperator keeps up to 100 entries per session, checks availability again when
+  listing, and estimates time at an illustrative 3,840 bytes/s (Maximus's
   local-mode baseline), not the current network speed. Missing or newly
   restricted entries remain removable but do not contribute to the total.
   `File_Download` prompts for one or more names, accepts names in its menu
   argument, or accepts `queue` to send the available tagged files across
   accessible areas. The caller's selected Xmodem, Ymodem, or Zmodem protocol
   is used (when no preference is set, the caller is prompted). The daily
-  `FileLimit` (KB), optional v4 `FileCountLimit`, and download ratio are checked
-  before transfer. As in v3, `RatioFree` is a floor for the allowed lifetime
+  `FileLimit` (KB), optional Imperator `FileCountLimit`, and download ratio are checked
+  before transfer. As in Maximus, `RatioFree` is a floor for the allowed lifetime
   downloads, not an amount added on top of the uploaded KB times `FileRatio`.
   `FreeSize` areas and `FF_NOBYTES` files bypass the byte limits, but still
   count as files. Successful transfers update per-file download counts
@@ -169,16 +169,16 @@ FB sorts FILES.IDX by a byte-wise comparison of the 12-byte name. The system-wid
 | 0x01 | FF_FILE | entry is a file |
 | 0x02 | FF_OFFLINE | listed but not present on disk |
 | 0x04 | FF_DELETED | deleted |
-| 0x08 | FF_COMMENT | comment line (unused by v3) |
+| 0x08 | FF_COMMENT | comment line (unused by Maximus) |
 | 0x10 | FF_NOTIME | download does not count against time |
 | 0x20 | FF_NOBYTES | download does not count against the byte limit |
 | 0x40 | FF_DLCTR | the FILES.BBS line had a download counter |
 
-## v4 storage mapping
+## Imperator storage mapping
 
-v4 keeps file listings in SQLite (`crates/imp-store/migrations/0004_files.sql`, repository `imp_store::files`). FILES.DAT, FILES.IDX, FILES.DMP, and MAXFILES.IDX have no v4 equivalent; the `files_name` index replaces them.
+Imperator keeps file listings in SQLite (`crates/imp-store/migrations/0004_files.sql`, repository `imp_store::files`). FILES.DAT, FILES.IDX, FILES.DMP, and MAXFILES.IDX have no Imperator equivalent; the `files_name` index replaces them.
 
-| v3 data | v4 column(s) | Notes |
+| Maximus data | Imperator column(s) | Notes |
 |---|---|---|
 | FILES.BBS line order | `files.position` | Files and comment lines share one ordered sequence, so a listing can be written back as FILES.BBS |
 | Comment/header line | `files.name` NULL, text in `description` | |

@@ -4,7 +4,7 @@ Status: VERIFIED against binkd on Linux in both connection directions.
 
 Implemented independently from [FTS-1026](https://defsol.com/files/ftsc/fts-1026.001)
 and the [CRAM and multiple-batch extensions](https://www.ritlabs.com/binkp/).
-No Maximus v3 or binkd implementation code is used.
+No Maximus or binkd implementation code is used.
 
 - TCP frames start with a big-endian 16-bit word. The high bit marks a command
   and the low 15 bits count payload bytes. A command's first payload byte is its

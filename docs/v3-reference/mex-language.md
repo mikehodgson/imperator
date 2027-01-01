@@ -1,15 +1,15 @@
 # MEX source language
 
-Status: VERIFIED against the shipped v3 source corpus.
+Status: VERIFIED against the shipped Maximus source corpus.
 
-Scope: syntax accepted by the Maximus v3 MEX compiler. Sources consulted for
+Scope: syntax accepted by the Maximus MEX compiler. Sources consulted for
 language facts: `mex/mex_tab.y` (grammar), `mex/mex_lex.c` and `mex/mex_lex.h`
 (token spelling and directives), and the shipped `m/*.mex`, `m/*.mh`, and
 `lang/english.mh` (usage). This page does not specify type checking or VM
 emission; see [the VM reference](mex-vm.md) for the binary format.
 
 To check the original source corpus locally, set `IMP_V3_MEX_SOURCE` to
-the v3 root containing `m` and `lang`, then run:
+the Maximus root containing `m` and `lang`, then run:
 
 ```text
 cargo test -p imp-mex --test compiler_parser_corpus -- --ignored
@@ -27,18 +27,18 @@ or rewriting them.
   Unicode code points; the input can contain legacy single-byte text.
 - Decimal and `0x` hexadecimal literals produce a 16-bit value unless the
   magnitude needs 32 bits or the suffix includes `L`. `U` is accepted but does
-  not change the v3 literal type. A character literal is one byte. Adjacent
+  not change the Maximus literal type. A character literal is one byte. Adjacent
   string literals concatenate. Both quoting styles accept `\n`, `\r`, `\t`,
   `\a`, `\b`, `\f`, and `\v`; other escaped characters generally mean the
   character itself. String literals additionally accept `\xHH` byte escapes.
 - `#include` accepts `"path"` or `<path>`. Corpus includes are relative to the
-  script/header directory, including a sibling `../lang` language tree. The v3
-  compiler also consults its current directory and `MEX_INCLUDE`. v4 instead
+  script/header directory, including a sibling `../lang` language tree. The Maximus
+  compiler also consults its current directory and `MEX_INCLUDE`. Imperator instead
   tries the including file's directory and then the explicit system root,
   resolving both slash styles and ASCII case but never opening files outside
   that root. It does not consult the environment for include search paths.
 - `#define NAME replacement` introduces an object macro. The replacement can
-  be empty, a literal/name, or several tokens such as a function call. v3 does
+  be empty, a literal/name, or several tokens such as a function call. Maximus does
   not expand macros encountered inside a replacement. `#undef NAME` removes
   the definition. Identical repeated definitions are accepted.
 - `#ifdef` and `#ifndef` select by existence of a macro, with optional
@@ -47,21 +47,21 @@ or rewriting them.
   branch does not expand macros, load includes, or report its `#error`. An
   active `#error` reports the text following the directive. There are no
   parameterized macros or general `#if` expressions in this dialect.
-- v4 retains each token's originating file, one-based line, and byte column.
+- Imperator retains each token's originating file, one-based line, and byte column.
   Tokens expanded from macros are attributed to the use site. Inputs,
   preprocessing, and parsing are bounded. Conditional groups are local to
   their file, but macros are shared throughout the include tree.
 
 ## Declarations and statements
 
-- A variable group is written `type: first, second;`. The v3 grammar has no
-  initializer in a declaration. The v4 AST represents optional initializers
+- A variable group is written `type: first, second;`. The Maximus grammar has no
+  initializer in a declaration. The Imperator AST represents optional initializers
   for the `type: name := expression;` extension.
 - Types are `char` (unsigned byte by default), `int` (16 bits), `long` (32
   bits), `string`, `void`, `struct Name`, or `array[lower..upper] of type`.
   `signed` and `unsigned` qualify the three integer types. Array bounds are
   word literals; omitting the upper bound denotes an open range. Types nest
-  for multidimensional arrays. v3 rejects descending or greater-than-32767
+  for multidimensional arrays. Maximus rejects descending or greater-than-32767
   bounds during compilation.
 - `struct Name { declarations };` defines a named record. Functions use
   `type name(parameters)` (no colon after the return type) followed by a
@@ -82,7 +82,7 @@ more `.field` and `[index]` selections. Parentheses group expressions. A cast
 is `(type) primary`, `sizeof(type)` takes a type, and unary `-` takes a primary.
 Assignment requires variable access on the left.
 
-Distinctive v3 binary operator precedence, lowest first:
+Distinctive Maximus binary operator precedence, lowest first:
 
 | Group | Operators | Associativity |
 |---|---|---|

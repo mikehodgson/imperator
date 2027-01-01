@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** Derived from the Maximus output layer and checked by the unit tests in [`encoder.rs`](../../crates/imp-term/src/encoder.rs) and [`avatar.rs`](../../crates/imp-term/src/avatar.rs); not compared with a running Maximus.
 
-The v3 output layer consumes text interleaved with display-control bytes. The
+The Maximus output layer consumes text interleaved with display-control bytes. The
 user's video mode selects TTY, ANSI, or AVATAR output. Text is normally emitted
 as CP437 bytes; the output path preserves the original byte values.
 
@@ -26,6 +26,6 @@ sequences. TTY output suppresses video controls and retains printable text.
 AVATAR commands in stored display content are interpreted rather than sent as
 literal text.
 
-Pointers to the v3 implementation: `max/max_out.c`, `max/max_outl.c`, and
+Pointers to the Maximus implementation: `max/max_out.c`, `max/max_outl.c`, and
 `max/max_outr.c`. This page describes observable operations; it does not
-reproduce the v3 implementation.
+reproduce the Maximus implementation.

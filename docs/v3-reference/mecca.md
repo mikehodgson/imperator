@@ -8,8 +8,8 @@ See [MECCA sources](mecca-source.md) for compiler usage and parity.
 
 ## Display lookup
 
-v3 looks for `.rbs` in RIP mode, `.gbs` in ANSI mode, then `.bbs` and
-the literal filename. v4 keeps that relative order and checks `.rip`
+Maximus looks for `.rbs` in RIP mode, `.gbs` in ANSI mode, then `.bbs` and
+the literal filename. Imperator keeps that relative order and checks `.rip`
 after `.rbs` for RIP callers, and `.ans` (ANSI) or `.avt` (AVATAR)
 after `.bbs`, followed by `.txt` and an extensionless file. For each
 candidate it tries `base.<language>.<ext>` before `base.<ext>`. An
@@ -22,7 +22,7 @@ and root checks. Loaded displays are limited to 2 MiB.
 
 The fixture suite checks compiler output against the original MECCA tool,
 then renders the compiled corpus with scripted input under TTY and ANSI
-profiles at different access levels. Screen fingerprints track the v4
+profiles at different access levels. Screen fingerprints track the Imperator
 terminal harness output, including colour attributes, without redistributing
 the compiled artwork. They do not model RIP drawing or replace an end-to-end
-comparison of v3 application hooks.
+comparison of Maximus application hooks.

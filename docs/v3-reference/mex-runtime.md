@@ -26,12 +26,12 @@ and menu commands fail closed, even when a failed-login display has a candidate
 user record.
 
 Read-only configuration/language queries are also available before authentication.
-The `prm_string` ABI numbers come from v3 `m/prm.mh`: indices 0/1 name
+The `prm_string` ABI numbers come from Maximus `m/prm.mh`: indices 0/1 name
 the sysop/system; 3/4/6/7 are system/misc/temp/IPC directories; 8/9
 are the legacy user-file and log names. Display references retain their
 individual legacy indices (for example 11/12 chat, 16 logo, 18 welcome,
 24 goodbye). Directory strings include a separator for script concatenation.
-Unset legacy configuration strings remain empty. Transfer estimates use v3's
+Unset legacy configuration strings remain empty. Transfer estimates use Maximus's
 deterministic 38,400-baud no-modem fallback and protocol overhead factors.
 Authenticated time adjustments share the live call's seconds-based deadline:
 hard adjustment returns its absolute Unix value, soft adjustment returns the
@@ -53,5 +53,5 @@ The VM's writable `msg.high` field is never an authority for accepting a
 new message position.
 
 Tests create original VM images directly from the documented packed format.
-Genuine images compiled from shipped v3 scripts belong in a local compatibility
+Genuine images compiled from shipped Maximus scripts belong in a local compatibility
 lab only: neither those GPL images nor derived source is distributed here.

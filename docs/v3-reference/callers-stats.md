@@ -2,9 +2,9 @@
 
 > **Status: VERIFIED** for CALLERS.BBS, BBSTATnn.BBS and LASTUSnn.BBS by `crates/imp-legacy/tests/callers.rs`. It reads the authentic files in `tests/fixtures/v3/data/dosbox-lab/`: three calls, with node statistics whose `msgs_written` and `lastuser` agree with the log, and a LASTUS01 that matches a USER.BBS record. It also reads the synthetic edge cases. The [system log line format](logging.md) is checked against the Maximus sources only.
 >
-> This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
+> This page is a clean-room description of the format, written in our own words. Do not paste Maximus source here.
 
-v3 pointers: `max/callinfo.h`, `max/max.h` (bbstat), `max/max_v.h` (file names and log format).
+Maximus pointers: `max/callinfo.h`, `max/max.h` (bbstat), `max/max_v.h` (file names and log format).
 
 ## CALLERS.BBS (caller log)
 
@@ -64,7 +64,7 @@ The file is `bbstat<nn>.bbs` in the system directory. `<nn>` is the node number 
 | 27 | 4 | stamp | date | date that `today_callers` applies to |
 | 31 | 36 | str | lastuser | name of the last caller |
 
-The `time_t` width question is settled. Every v3 compiler (Watcom 16- and 32-bit, IBM C Set/2) uses a 32-bit `time_t`, so `online_date` is 4 bytes.
+The `time_t` width question is settled. Every Maximus compiler (Watcom 16- and 32-bit, IBM C Set/2) uses a 32-bit `time_t`, so `online_date` is 4 bytes.
 
 ## LASTUSnn.BBS / LASTUSER.BBS
 
@@ -84,16 +84,16 @@ Each line is:
 
 Example (illustrative): `+ 05 Jan 14:03:22 MAX  Mike Hodgson calling (1st call today)`. The two spaces come from the tag `MAX ` and its trailing space. Full details are in [logging.md](logging.md).
 
-## v4 storage mapping
+## Imperator storage mapping
 
-v4 keeps this data in SQLite (`crates/imp-store/migrations/0005_callers.sql`, repositories `imp_store::callers` and `imp_store::security`). The importer (M2-E03) maps it as follows.
+Imperator keeps this data in SQLite (`crates/imp-store/migrations/0005_callers.sql`, repositories `imp_store::callers` and `imp_store::security`). The importer (M2-E03) maps it as follows.
 
-| v3 data | v4 table | Notes |
+| Maximus data | Imperator table | Notes |
 |---|---|---|
-| CALLERS.BBS record | `callers` | One row per call. The 16-bit counters are widened to 32 bits, and `added` to a signed 32-bit `minutes_added`. `task` becomes `node`. v4 adds `user_id` (set to NULL if the user is deleted), `remote_addr`, and `transport` |
+| CALLERS.BBS record | `callers` | One row per call. The 16-bit counters are widened to 32 bits, and `added` to a signed 32-bit `minutes_added`. `task` becomes `node`. Imperator adds `user_id` (set to NULL if the user is deleted), `remote_addr`, and `transport` |
 | callinfo flags | `callers.flags` | Every `CALL_*` bit is a `CallerFlags` constant; unknown bits are preserved |
 | BBSTATnn.BBS | `node_stats` | One row per node. `online_date` (Unix seconds) becomes the `online_since` timestamp, and `date` becomes the `today` date |
-| LASTUSnn.BBS / LASTUSER.BBS | `callers` | The last caller on a node, or on any node, is the newest `callers` row. v4 does not keep a copy of the user record |
-| (none) | `sessions` | v4 only: who is online on each node |
-| (none) | `bans`, `login_failures` | v4 only: IP/CIDR deny list with optional expiry, and failed logins for rate limiting (REQ-NET-07) |
-| (none) | `audit_log` | v4 only: sysop actions |
+| LASTUSnn.BBS / LASTUSER.BBS | `callers` | The last caller on a node, or on any node, is the newest `callers` row. Imperator does not keep a copy of the user record |
+| (none) | `sessions` | Imperator only: who is online on each node |
+| (none) | `bans`, `login_failures` | Imperator only: IP/CIDR deny list with optional expiry, and failed logins for rate limiting (REQ-NET-07) |
+| (none) | `audit_log` | Imperator only: sysop actions |

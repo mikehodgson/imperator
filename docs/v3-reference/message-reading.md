@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
 
-References: v3 `max/m_read.c`, `max/m_header.c`, `max/m_misc.c`,
+References: Maximus `max/m_read.c`, `max/m_header.c`, `max/m_misc.c`,
 `max/m_browse.c`, `max/m_scan.c`, `max/m_inq.c`, `max/m_tag.c`,
 `max/m_lread.c`, and `max/m_restr.c`.
 
@@ -18,7 +18,7 @@ References: v3 `max/m_read.c`, `max/m_header.c`, `max/m_misc.c`,
 
 ## Browsing and tags
 
-The v3 browse dialog chooses the area scope, the matching rule, and the
+The Maximus browse dialog chooses the area scope, the matching rule, and the
 output independently. **From** is a starting message **number**, not a
 sender search. **New** starts after the area's last-read pointer; **Your**
 also requires an unreceived message addressed to the caller. `Msg_List`
@@ -27,13 +27,13 @@ the current area; `Msg_Scan` lists new personal mail and `Msg_Checkmail`
 reads it. Areas with `Style NoMailCheck` are excluded from cross-area
 personal-mail checks. Browse does not permanently change the caller's area.
 
-v4 supports current, tagged, and all accessible listed areas and the
+Imperator supports current, tagged, and all accessible listed areas and the
 all/new/your/from/search criteria. Search matches a case-insensitive
 substring in the selected fields (from, to, subject, body, or all four),
 excluding control lines. All outputs use the same area access and private
 message rules. A password-barricaded area must already have been admitted
-in this session to be included. v3's wildcard/group/local-net scopes and
-compound search expressions are not part of the v4 browse dialog.
+in this session to be included. Maximus's wildcard/group/local-net scopes and
+compound search expressions are not part of the Imperator browse dialog.
 
 `Msg_Tag` toggles the named area, `?` (or `/`) lists available areas and
 their tag status, and `-` clears the caller's tags. The QWK selection
@@ -43,9 +43,9 @@ does not mark messages received or advance pointers.
 
 ## Last-read and export pointers
 
-v3 saves the position when leaving an area and resolves a missing UID
+Maximus saves the position when leaving an area and resolves a missing UID
 to the closest surviving message at or before that UID on re-entry.
-v4 saves on each direct read, so the same position survives both an area
+Imperator saves on each direct read, so the same position survives both an area
 change and a dropped connection. A next/previous/jump that cannot display
 a message does not move the saved position. Moving backward changes the
 last-read UID, but never lowers the separate high-read UID.
@@ -58,14 +58,14 @@ sequential position alone, though reading personal mail still sets its
 received bit.
 
 The area export high-water UID is separate from both caller pointers.
-It is imported from v3 where available and maintained through the
+It is imported from Maximus where available and maintained through the
 message store's export API; caller reads never change it.
 
 ## Date restriction and tracking
 
-v3 `Msg_Restrict` keeps a session date, defaulting to the previous call
+Maximus `Msg_Restrict` keeps a session date, defaulting to the previous call
 when entered without another date. The legacy QWK exporter uses it as
-an inclusive lower bound on the arrival timestamp. In v4 the date
+an inclusive lower bound on the arrival timestamp. In Imperator the date
 applies to every browse output, including list, search, and personal-mail
 checks, but not direct reader commands. Use a `YYYY-MM-DD` date or `L`
 for the last call; `-` clears the filter and Enter cancels the edit.
@@ -73,8 +73,8 @@ Arrival date takes precedence over the written date. Messages without
 either timestamp are omitted while the filter is on. A date-filtered
 browse does not advance sequential pointers past skipped messages.
 
-v3's optional tracker (`max/t_menu.c`, `max/t_misc.c`) attaches ownership,
+Maximus's optional tracker (`max/t_menu.c`, `max/t_misc.c`) attaches ownership,
 status and tracking history to messages and uses a separate database.
-v4 recognizes `Msg_Track` in existing menus but reports it as unsupported.
+Imperator recognizes `Msg_Track` in existing menus but reports it as unsupported.
 It does not create or import the tracker database or alter stored message
 control lines.

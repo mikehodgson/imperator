@@ -2,15 +2,15 @@
 
 > **Status: VERIFIED** for USER.BBS, USER.IDX, the user hash and Squish `.SQL` last-read files, by `crates/imp-legacy/tests/users.rs` over the authentic `tests/fixtures/v3/data/dosbox-lab/` files. For the *.MSG `LASTREAD`/`LASTREAD.BBS` files the only authentic one is an empty `LASTREAD.BBS`, so their contents are checked only against synthetic fixtures.
 >
-> This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
+> This page is a clean-room description of the format, written in our own words. Do not paste Maximus source here.
 
-v3 pointers: `max/max_u.h` (the record), `slib/userapi.c` (the index and its hash), `max/m_lread.c` (last-read files).
+Maximus pointers: `max/max_u.h` (the record), `slib/userapi.c` (the index and its hash), `max/m_lread.c` (last-read files).
 
 ## USER.BBS
 
 USER.BBS is an array of fixed-size records with no file header. A record is **460 bytes**.
 
-`struct_len` holds the record length divided by 20, so 23 for a 460-byte record. v3 itself always steps through the file at a fixed 460-byte stride and does not consult `struct_len` when reading. v4 does the same: it uses a 460-byte stride, warns about records whose `struct_len` is not 23, and treats a file whose length is not a multiple of 460 as having a truncated final record. Strings are NUL-padded CP437.
+`struct_len` holds the record length divided by 20, so 23 for a 460-byte record. Maximus itself always steps through the file at a fixed 460-byte stride and does not consult `struct_len` when reading. Imperator does the same: it uses a 460-byte stride, warns about records whose `struct_len` is not 23, and treats a file whose length is not a multiple of 460 as having a truncated final record. Strings are NUL-padded CP437.
 
 | Offset | Size | Type | Field | Notes |
 |---|---|---|---|---|
@@ -23,7 +23,7 @@ USER.BBS is an array of fixed-size records with no file header. A record is **46
 | 112 | 16 | bytes | pwd | plaintext, NUL-padded; or a raw 16-byte MD5 digest when `bits` has 0x40 |
 | 128 | 2 | u16 | times | total previous calls |
 | 130 | 1 | u8 | help | help level |
-| 131 | 2 | u16 | group | unused by v3 |
+| 131 | 2 | u16 | group | unused by Maximus |
 | 133 | 1 | u8 | video | 0 TTY, 1 ANSI, 2 AVATAR, 3 RIP |
 | 134 | 1 | u8 | nulls | NULs sent after CR |
 | 135 | 1 | u8 | bits | flag set 1 (below) |
@@ -108,9 +108,9 @@ A deleted user keeps their slot. Bit 0x01 of `delflag` is set, and the record st
 
 ### Passwords
 
-When `bits & 0x40` is set, `pwd` holds the 16-byte MD5 digest of the password, with no salt. v3 lower-cases the password before hashing it.
+When `bits & 0x40` is set, `pwd` holds the 16-byte MD5 digest of the password, with no salt. Maximus lower-cases the password before hashing it.
 
-v4 wraps imported digests, and any remaining digests found when opening the database, in Argon2id with a random per-record salt. This adds a substantial per-guess cost and prevents reuse of precomputed unsalted-MD5 tables without requiring a password reset. Since the original password is unavailable, this wrapping cannot provide the same protection as hashing the original password directly. On successful login the exact supplied password is then hashed with Argon2id.
+Imperator wraps imported digests, and any remaining digests found when opening the database, in Argon2id with a random per-record salt. This adds a substantial per-guess cost and prevents reuse of precomputed unsalted-MD5 tables without requiring a password reset. Since the original password is unavailable, this wrapping cannot provide the same protection as hashing the original password directly. On successful login the exact supplied password is then hashed with Argon2id.
 
 ## USER.IDX
 
@@ -121,7 +121,7 @@ USER.IDX holds one 8-byte entry per USER.BBS record, in the same order:
 | 0 | 4 | hash of `name` |
 | 4 | 4 | hash of `alias` |
 
-USER.IDX is only an accelerator. v3 always reads the USER.BBS record to confirm a match, and rebuilds the index from USER.BBS when the two files' record counts disagree. v4 may do the same. If an index entry and its record disagree, v4 should trust USER.BBS.
+USER.IDX is only an accelerator. Maximus always reads the USER.BBS record to confirm a match, and rebuilds the index from USER.BBS when the two files' record counts disagree. Imperator may do the same. If an index entry and its record disagree, Imperator should trust USER.BBS.
 
 ### Hash function
 
@@ -138,35 +138,35 @@ An empty string hashes to 0.
 
 **High-bit bytes.** The user-index variant processes the string through a *signed* character pointer, while the Squish variant uses the compiler's default `char`. For bytes ≥ 0x80 the two may disagree, and the user-index variant depends on undefined `tolower` behaviour for negative values.
 
-v4 uses the unsigned interpretation: add the byte value 0x80–0xFF. When the index lookup misses, v4 falls back to a linear scan of USER.BBS, so a mismatch can never hide a user.
+Imperator uses the unsigned interpretation: add the byte value 0x80–0xFF. When the index lookup misses, Imperator falls back to a linear scan of USER.BBS, so a mismatch can never hide a user.
 
 ## Last-read pointers
 
-Each user owns a slot number, `lastread_ptr`. v3 allocates a new user the next unused slot number. Slots are per user, not per area: every message area has its own last-read file, and the user's value sits at `lastread_ptr × entry size`.
+Each user owns a slot number, `lastread_ptr`. Maximus allocates a new user the next unused slot number. Slots are per user, not per area: every message area has its own last-read file, and the user's value sits at `lastread_ptr × entry size`.
 
 | Area type | File | Entry |
 |---|---|---|
 | Squish | `<base>.SQL` beside the `.SQD` | u32 UMSGID |
 | *.MSG | `LASTREAD.BBS` in the area directory; the legacy single-user file `LASTREAD` (no extension) is used when `lastread_ptr` is 0 | u16 message number |
 
-v3 extends the files with zero entries as needed. A missing file, or an offset past the end, means "nothing read" (0).
+Maximus extends the files with zero entries as needed. A missing file, or an offset past the end, means "nothing read" (0).
 
-## v4 storage mapping
+## Imperator storage mapping
 
-v4 stores users in the SQLite `users` table (`crates/imp-store/migrations/0002_users.sql`, repository `imp_store::users`). The importer (M2-E03) maps each `_usr` field as follows.
+Imperator stores users in the SQLite `users` table (`crates/imp-store/migrations/0002_users.sql`, repository `imp_store::users`). The importer (M2-E03) maps each `_usr` field as follows.
 
-| `_usr` field | v4 column(s) | Notes |
+| `_usr` field | Imperator column(s) | Notes |
 |---|---|---|
 | name | `name` | Unique, case-insensitive (ASCII), and shares one namespace with `alias` |
 | city | `city` | |
 | alias | `alias` | An empty string becomes NULL |
 | phone | `voice_phone` | |
-| lastread_ptr | `lastread_slot` | Kept so the importer can map the last-read files. NULL for users created in v4 |
+| lastread_ptr | `lastread_slot` | Kept so the importer can map the last-read files. NULL for users created in Imperator |
 | timeremaining | — | Dropped; only meaningful while handing off to an external program |
 | pwd + `bits` 0x40 | `password` | An MD5 digest is wrapped as `md5-argon2id:$argon2id$...` with a random salt at import; existing `md5:<hex>` rows are wrapped when the database opens. The exact supplied password is hashed to argon2id on next successful login, with no reset. Plaintext is hashed to argon2id at import and never stored |
 | times | `times_called` | |
 | help | `help_level` | |
-| group | — | Dropped; unused by v3 |
+| group | — | Dropped; unused by Maximus |
 | video | `video` | |
 | nulls | `nulls` | |
 | bits 0x01/0x02/0x04/0x08/0x10/0x20/0x80 | `hotkeys`, `chat_unavailable`, `fs_reader`, `nerd`, `hidden`, `raw_tabs`, `rip` | One boolean column per bit |
@@ -190,7 +190,7 @@ v4 stores users in the SQLite `users` table (`crates/imp-store/migrations/0002_u
 | up, down, downtoday | `kb_uploaded`, `kb_downloaded`, `kb_downloaded_today` | A negative `downtoday` becomes 0 |
 | call | `calls_today` | |
 | compress | `archiver` | |
-| df_save, extra, reserved bytes | — | Dropped; door hand-off scratch, unused, and padding. v4 has no v3 exporter (ADR-0003) |
+| df_save, extra, reserved bytes | — | Dropped; door hand-off scratch, unused, and padding. Imperator has no Maximus exporter (ADR-0003) |
 | date_1stcall | `first_call_at` | |
 | date_pwd_chg | `password_changed_at` | |
 | nup, ndown, ndowntoday | `files_uploaded`, `files_downloaded`, `files_downloaded_today` | A negative `ndowntoday` becomes 0 |
@@ -199,11 +199,11 @@ v4 stores users in the SQLite `users` table (`crates/imp-store/migrations/0002_u
 | point_credit, point_debit | `point_credit`, `point_debit` | |
 | date_newfile | `new_files_since` | |
 | priv | `priv` | |
-| — | `id`, `created_at` | v4 row id and creation (import) time |
+| — | `id`, `created_at` | Imperator row id and creation (import) time |
 
-Timestamps are stored as ISO 8601 local date-times (`2024-06-19T15:22:45`), the same local-time meaning as v3 stamps.
+Timestamps are stored as ISO 8601 local date-times (`2024-06-19T15:22:45`), the same local-time meaning as Maximus stamps.
 
-v4 checks legacy MD5 digests using ASCII-lowercased CP437 bytes. On a
+Imperator checks legacy MD5 digests using ASCII-lowercased CP437 bytes. On a
 successful login, it replaces the digest with a case-sensitive Argon2id hash
 of the password as entered. Imported plaintext passwords are hashed with
 their stored case during import.

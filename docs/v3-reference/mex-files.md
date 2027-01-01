@@ -34,7 +34,7 @@ Open mode bits: create/truncate `0x01`, read `0x02`, write `0x04`, append
 `0x08`, binary `0x80`. Read plus write enables both; absent access bits means
 read. Append does not implicitly create a missing file. Seek origins are
 start/current/end (`0/1/2`); negative offsets are signed dword values.
-There are at most 16 live file handles (the v3 limit), with a separate
+There are at most 16 live file handles (the Maximus limit), with a separate
 16-entry search limit. Resources belong to the host instance and close on drop.
 Create/truncate requires write access; read-only create returns failure.
 
@@ -42,7 +42,7 @@ Create/truncate requires write access; read-only create returns failure.
 the cursor at the next unread byte. Empty lines succeed with zero; a final
 unterminated line succeeds before the next call reports EOF. Legacy C-string
 handling of embedded zeroes and uninitialized EOF buffers is not reproduced.
-All v4 files are byte streams on both operating systems; binary mode is
+All Imperator files are byte streams on both operating systems; binary mode is
 accepted, but the platform-dependent CRT text-mode translation is not.
 `writeln` always emits exactly one explicit CRLF.
 
@@ -72,7 +72,7 @@ bit, and permission metadata supplies read-only. Volume labels are not files.
 Escaping symlink/reparse entries are rejected. No-match is normal, not
 an error. A search remains closeable after exhaustion; close is idempotent.
 
-## v4 confinement and error policy
+## Imperator confinement and error policy
 
 Every path uses `SysPath` for separator conversion, drive/path remaps, and
 case-insensitive lookup. The **actual system root**, not a remappable spelling

@@ -16,11 +16,11 @@ Menu <name> [<copy-name> ...]
 End Menu
 ```
 
-Extra names after the first make copies of the same compiled menu, as v3
+Extra names after the first make copies of the same compiled menu, as Maximus
 did with additional `.mnu` files. All names are kept in
 `MenuDefinition::names`.
 
-| Setting | v3 meaning | v4 field |
+| Setting | Maximus meaning | Imperator field |
 |---|---|---|
 | `Title <text>` | Prompt title. `%` tokens are expanded at display time. | `title` (tokens joined by single spaces) |
 | `MenuHeader <type>` | Automatic heading: `None`, `Message`, `File`, `Change`, `Chat`. | `header` |
@@ -34,7 +34,7 @@ did with additional `.mnu` files. All names are kept in
 | `App` / `Application` | SILT annotation; ignored. | — |
 
 `HeaderFile` and `MenuFile` accept the levels `Novice`, `Regular`, `Expert`
-and `RIP`. With no levels, v3 applies the file to novice, regular and expert
+and `RIP`. With no levels, Maximus applies the file to novice, regular and expert
 users but not RIP callers. Unknown levels produce a warning.
 
 ## Option lines
@@ -42,7 +42,7 @@ users but not RIP callers. Unknown levels produce a warning.
 An option line has, in order:
 
 1. **Modifiers** (optional, any order). Unknown words before a recognised
-   command make v3 reject the line; v4 warns `unknown menu command` and skips
+   command make Maximus reject the line; Imperator warns `unknown menu command` and skips
    the line.
 2. **Command**: one of the keywords below, case-insensitive.
 3. **Argument**: only for commands marked "yes" in the table.
@@ -50,7 +50,7 @@ An option line has, in order:
    unevaluated and checked by the ACS evaluator.
 5. **Description**: the first quoted string. Its first character is the
    hotkey. A description starting with a backquote and a decimal number
-   (`` `75 ``) is an extended scan-code key. If the text is unquoted, v4
+   (`` `75 ``) is an extended scan-code key. If the text is unquoted, Imperator
    joins the remaining tokens.
 6. **Key poke** (optional): a second quoted string, stuffed into the
    keyboard buffer after selection.
@@ -74,7 +74,7 @@ An option line has, in order:
 
 ## Commands
 
-The code is the v3 `option` enumeration value stored in compiled `.mnu`
+The code is the Maximus `option` enumeration value stored in compiled `.mnu`
 records (`MenuCommand::code`). Aliases map to the same command.
 
 | Keyword | Code | Argument | Semantics |
@@ -93,11 +93,11 @@ records (`MenuCommand::code`). Aliases map to the same command.
 | `MEX` | 112 | yes: program [args] | Run a MEX program. |
 | `Link_Menu` | 113 | yes: menu name | Enter a menu, remembering the return point. |
 | `Return` | 114 | no | Return from `Link_Menu`. |
-| `Xtern_Erlvl` | 201 | yes: errorlevel | Exit with an errorlevel in v3. In v4, a configured shared command action runs without stopping the daemon. |
+| `Xtern_Erlvl` | 201 | yes: errorlevel | Exit with an errorlevel in Maximus. In Imperator, a configured shared command action runs without stopping the daemon. |
 | `Xtern_Dos`, `Xtern_OS2`, `Xtern_Shell` | 202 | yes: command | Run a command through the shell. Underscores in the argument stand for spaces. |
 | `Xtern_Run` | 203 | yes: command | Run an external program. |
-| `Xtern_Chain` | 204 | yes: command | Chain to a program. Not supported in v4. |
-| `Xtern_Concur` | 205 | yes: command | Concurrent program. Not supported in v4. |
+| `Xtern_Chain` | 204 | yes: command | Chain to a program. Not supported in Imperator. |
+| `Xtern_Concur` | 205 | yes: command | Concurrent program. Not supported in Imperator. |
 | `Goodbye` | 301 | no | Log off. |
 | `Yell` | 303 | no | Page the sysop. |
 | `Userlist` | 304 | no | List users. |
@@ -192,13 +192,13 @@ records (`MenuCommand::code`). Aliases map to the same command.
 | `Chat_Toggle` | 804 | no | Toggle chat availability. |
 | `Chat_Pvt` | 805 | no | Answer a page. |
 
-The v3 enumeration also defines `statistics` (302), but SILT has no keyword
+The Maximus enumeration also defines `statistics` (302), but SILT has no keyword
 for it, so it cannot be used in `menus.ctl`.
 
-## Differences from v3
+## Differences from Maximus
 
-- v3 SILT aborts on unknown option words. v4 warns and skips the line, so the
+- Maximus SILT aborts on unknown option words. Imperator warns and skips the line, so the
   rest of the file still loads.
 - `Title` and unquoted descriptions are rebuilt from tokens, so runs of spaces
   collapse to one space.
-- v4 does not limit the menu string heap to 4096 bytes.
+- Imperator does not limit the menu string heap to 4096 bytes.

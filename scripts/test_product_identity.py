@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import subprocess
 import unittest
 
@@ -139,6 +140,31 @@ class ProductIdentityTests(unittest.TestCase):
             ),
             [],
         )
+
+    def test_reference_prose_uses_product_names(self):
+        root = Path(__file__).resolve().parent.parent
+        shorthand = re.compile(r"\bv[34]\b", re.IGNORECASE)
+        findings = []
+        for path in sorted((root / "docs/v3-reference").glob("*.md")):
+            for line_number, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), start=1
+            ):
+                for match in shorthand.finditer(line):
+                    before = line[: match.start()]
+                    after = line[match.end() :]
+                    if match[0].lower() == "v3" and (
+                        before.endswith("/")
+                        or after.startswith("/")
+                        or (before.endswith("docs/") and after.startswith("-reference"))
+                        or (
+                            after.startswith("-lab")
+                            and (before.endswith("imp-") or before.endswith("scripts/"))
+                        )
+                    ):
+                        continue
+                    findings.append(f"{path.relative_to(root)}:{line_number}: {line}")
+
+        self.assertEqual(findings, [])
 
 
 if __name__ == "__main__":
