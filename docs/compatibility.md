@@ -34,9 +34,20 @@ product branding.
 | `MaxEd`, `MaxedHelp`, `v4_*` language symbols, `impv4.mh`, and stock `Max_*` help/display filenames | Existing control files and scripts use these keywords, symbol IDs, headers, and paths. The editor's displayed name is ImpEd; only the text changes. |
 | `Maximus v3` import provenance, ` (v3 #N)` imported-name collision suffix, and `max.ctl.v3.bak` | Persisted import metadata and collision handling, and upgrade rollback filenames, remain unchanged to preserve imported data and existing workflows. |
 | `Family::Maximus`, Maximus language IDs, and the Maximus MECCA/MEX family | These values select Maximus display, language, and script behavior when interpreting existing artifacts. |
+| `max_hash` and `max_hash_str` | Maximus-compatible user and recipient hashes must continue to match the hashes stored in `USER.IDX` and Squish message data. |
+| `imp-v3-lab` | The development-only tool reads Maximus compatibility fixtures; it is not an Imperator product version or a shipped executable. |
 | `maxtoss` event action in `max.ctl` | The Maximus keyword and its arguments remain unchanged; the scheduler runs `imp-tools imptoss`. |
 | `Maximus 3.01` / `3.02` names and `MAXIMUS.*` fixture records | They accurately identify the historical release, provenance, or synthetic Maximus test data used to verify import and format compatibility. |
 | `MAXIMUS` in the DOSBox Maximus lab | The authentic Maximus executable reads this environment variable to locate its compiled configuration; it is confined to the compatibility lab. |
+
+The rename regression set pins the compatibility boundary directly:
+
+| Contract | Regression checks |
+|---|---|
+| The original `.CTL` filenames and their keyword meanings | [`fixture_tree.rs`](../crates/imp-config/tests/fixture_tree.rs) locks the shipped control-file names; [parser tests](../crates/imp-config/tests/maxctl.rs) check Maximus settings; [`transfer.rs`](../crates/imp-config/tests/transfer.rs) checks `protocol.ctl` and related configuration values. |
+| Representative legacy data and import behavior | [`users.rs`](../crates/imp-legacy/tests/users.rs) decodes authentic and synthetic Maximus user records; [`e2e.rs`](../crates/imp-import/tests/e2e.rs) imports fixture data and verifies that source files remain unchanged. |
+| DOS path remapping, case-insensitive lookup, and confinement | [`imp-paths`](../crates/imp-paths/src/lib.rs) tests `SysPath` resolution and rejects traversal or escapes. |
+| Retained identifiers and obsolete product branding | [`test_product_identity.py`](../scripts/test_product_identity.py) exercises allowed compatibility references and rejected product names; [`check_product_identity.py`](../scripts/check_product_identity.py) enforces the documented inventory and regression links across tracked files. |
 
 The status column uses these values:
 

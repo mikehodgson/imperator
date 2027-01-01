@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import unittest
 
-from check_product_identity import findings_for
+from check_product_identity import REQUIRED_COMPATIBILITY_TESTS, findings_for
 
 
 class ProductIdentityTests(unittest.TestCase):
@@ -59,14 +59,36 @@ class ProductIdentityTests(unittest.TestCase):
             "max" + "-core",
             "max" + "_store",
             "max" + "ctl",
+            "max" + "d",
+            "max" + "con",
+            "max" + "-tools",
             "Maximus" + " v4",
+            "Maximus" + "4",
+            "Welcome to " + "Maximus",
+            "product " + "Maximus",
+            "Imperator " + "v4",
+            "the " + "v3" + " product",
+            "v4 " + "application",
+            "Welcome to " + "v3",
         )
         for name in names:
             with self.subTest(name=name):
                 self.assertTrue(findings_for("README.md", name))
 
+    def test_compatibility_inventory_links_contract_regression_tests(self):
+        root = Path(__file__).resolve().parent.parent
+        compatibility = (root / "docs/compatibility.md").read_text(encoding="utf-8")
+
+        for test in REQUIRED_COMPATIBILITY_TESTS:
+            with self.subTest(test=test):
+                self.assertIn(test, compatibility)
+
     def test_legacy_config_filenames_and_historical_references_are_not_rejected(self):
         self.assertEqual(findings_for("docs/configuration.md", "max.ctl Maximus 3.02"), [])
+        self.assertEqual(
+            findings_for("docs/compatibility.md", "Maximus v3 import provenance"),
+            [],
+        )
 
     def test_legacy_executable_in_valid_config_link_fragment_is_not_rejected(self):
         line = (
@@ -107,6 +129,13 @@ class ProductIdentityTests(unittest.TestCase):
             findings_for(
                 "docs/v3-reference/config-syntax.md",
                 "max" + "ctl Maximus" + " v4",
+            ),
+            [],
+        )
+        self.assertEqual(
+            findings_for(
+                "tests/fixtures/v3/system/max.ctl",
+                "Welcome to " + "Maximus",
             ),
             [],
         )

@@ -26,6 +26,15 @@ LEGACY_COMMANDS = {
 OLD_PRODUCT_IDENTIFIERS = re.compile(
     r"\bMaximus\s*(?:v?4|IV)\b|\bMaximus4\b", re.IGNORECASE
 )
+OLD_PRODUCT_BRANDING = re.compile(
+    r"\b(?:product|project|welcome to|powered by)\s+Maximus\b", re.IGNORECASE
+)
+OLD_PRODUCT_VERSION = re.compile(
+    r"\b(?:Imperator|product|project)\s+v[34]\b|"
+    r"\b(?:welcome to|powered by)\s+v[34]\b|"
+    r"\bv[34]\s+(?:product|project|BBS|application)\b",
+    re.IGNORECASE,
+)
 HISTORICAL_PRODUCT_MENTIONS = {
     ("docs/requirements.md", "Replace Maximus/Maximus4 when they name this project"),
     ("roadmap/M12-release.toml", "Replace Maximus/Maximus4 with Imperator"),
@@ -47,7 +56,37 @@ LEGACY_UTILITY_INVOCATIONS = re.compile(r"\bimp-tools\s+(?:maxfb|maxtoss)\b", re
 CONFIG_TEST_LINK = re.compile(r"\]\(([^)]*crates/imp-config/tests/maxctl\.rs)\)")
 REFERENCE_ONLY_PREFIXES = ("docs/v3-reference/", "tests/fixtures/v3/")
 CHECKER_PATH = "scripts/check_product_identity.py"
-REQUIRED_COMPATIBILITY_ENTRIES = ("max.ctl", "MAXIMUS", "maxtoss")
+REQUIRED_COMPATIBILITY_ENTRIES = (
+    "max.ctl",
+    "max.prm",
+    "max.mh",
+    "MAXIMUS.QWK",
+    "MAXIMUS.REP",
+    "MaxEd",
+    "MaxedHelp",
+    "v4_*",
+    "impv4.mh",
+    "Max_*",
+    "Maximus v3",
+    " (v3 #N)",
+    "max.ctl.v3.bak",
+    "Family::Maximus",
+    "maxtoss",
+    "max_hash",
+    "max_hash_str",
+    "imp-v3-lab",
+    "Maximus 3.01",
+    "MAXIMUS.*",
+    "MAXIMUS",
+)
+REQUIRED_COMPATIBILITY_TESTS = (
+    "crates/imp-config/tests/fixture_tree.rs",
+    "crates/imp-config/tests/maxctl.rs",
+    "crates/imp-config/tests/transfer.rs",
+    "crates/imp-legacy/tests/users.rs",
+    "crates/imp-import/tests/e2e.rs",
+    "crates/imp-paths/src/lib.rs",
+)
 
 
 def findings_for(path: str, text: str) -> list[str]:
@@ -58,6 +97,8 @@ def findings_for(path: str, text: str) -> list[str]:
     for line_number, line in enumerate(text.splitlines(), start=1):
         for pattern in (
             OLD_PRODUCT_IDENTIFIERS,
+            OLD_PRODUCT_BRANDING,
+            OLD_PRODUCT_VERSION,
             OLD_CRATE_NAMES,
             OLD_EXECUTABLES,
             OLD_ENVIRONMENT_VARIABLES,
@@ -116,6 +157,13 @@ def main() -> int:
     compatibility = (ROOT / "docs/compatibility.md").read_text(encoding="utf-8")
     missing = [entry for entry in REQUIRED_COMPATIBILITY_ENTRIES if entry not in compatibility]
     findings = [f"docs/compatibility.md: missing retained-identifier entry {entry!r}" for entry in missing]
+    missing_tests = [
+        test for test in REQUIRED_COMPATIBILITY_TESTS if test not in compatibility
+    ]
+    findings.extend(
+        f"docs/compatibility.md: missing compatibility regression test {test!r}"
+        for test in missing_tests
+    )
 
     for relative_path in tracked_files():
         try:
