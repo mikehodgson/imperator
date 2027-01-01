@@ -10,6 +10,7 @@ mod menus;
 mod model;
 mod references;
 mod source;
+mod squish;
 mod ui;
 
 use std::io::{self, IsTerminal};

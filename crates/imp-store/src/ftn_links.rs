@@ -8,7 +8,7 @@ use crate::{Error, Result, meta};
 const SEED: &str = "ftn_links_seeded";
 
 /// Session and packet passwords, never rendered by debug output.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Credentials {
     /// AreaFix password. An absent value disables remote administration.
     pub robot: Option<String>,
@@ -23,7 +23,7 @@ impl std::fmt::Debug for Credentials {
 }
 
 /// A configured FTN link.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
     /// Full link address.
     pub address: FtnAddress,

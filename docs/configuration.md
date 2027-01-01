@@ -409,6 +409,15 @@ links using packet authentication. The CLI matches echomail areas to
 the BBS by tag and opens its `Path Database`. Paths in `squish.cfg`
 and its sidecars resolve from the system root via `Path Remap`.
 
+Configure these settings offline with `impcfg --system max.ctl` under
+**Mail Networks**. The Squish configuration list edits complete `squish.cfg`
+statements, including AKAs, echo/netmail areas, inbound and BSO paths, and
+routing rules. **AreaFix policy** edits the `AreaFix` directives in
+`max.ctl`. **FTN Links** manages link credentials, access groups, delivery
+flavours, and auto-create permission; **FTN Echo Subscriptions** edits
+initialized subscriptions directly in SQLite. Passwords are masked, and
+subscription changes never edit an AreaFix-generated include.
+
 ```text
 imp-tools imptoss in --system max.ctl
 imp-tools imptoss out --system max.ctl

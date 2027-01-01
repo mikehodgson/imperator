@@ -15,6 +15,7 @@ use crate::events::Events;
 use crate::links::Links;
 use crate::menus::{self, Item, Menu, Records};
 use crate::model::{Draft, Kind, Scope, Setting, option_label, option_matches};
+use crate::squish::Squish;
 
 mod doors;
 mod draw;
@@ -28,6 +29,7 @@ pub(crate) struct App {
     draft: Option<Draft>,
     archivers: Option<Archivers>,
     events: Option<Events>,
+    squish: Option<Squish>,
     links: Links,
     stack: Vec<Window>,
     dialog: Option<Dialog>,
@@ -53,7 +55,9 @@ enum Window {
     /// One door: its fields depend on the door's mode.
     Door(usize, usize),
     Events(usize),
+    Squish(usize),
     Links(usize),
+    Subscriptions(usize),
     Check(usize),
 }
 
@@ -93,11 +97,17 @@ enum Target {
     RenameArchiver(usize),
     ArchiverField(usize, &'static str),
     Password(usize),
+    PacketPassword(usize),
+    LinkGroups(usize),
+    LinkFlavour(usize),
+    NewLink,
     NewDoor,
     NewDoorProgram(String),
     DoorField(usize, Field),
     /// Edits an event, or adds one with `None`.
     Event(Option<usize>),
+    SquishLine(Option<usize>),
+    NewSubscription,
 }
 
 #[derive(Clone, Copy)]
@@ -107,8 +117,18 @@ enum Action {
     DeleteArchiver(usize),
     DeleteLine(&'static Setting, Scope, usize),
     ClearPassword(usize),
+    RemoveLink(usize),
     DeleteDoor(usize),
     DeleteEvent(usize),
+    DeleteSquishLine(usize),
+    DeleteSubscription(usize),
+}
+
+#[derive(Clone, Copy)]
+enum LinkInput {
+    PacketPassword,
+    Groups,
+    Flavour,
 }
 
 const SAVE: [&str; 3] = ["Yes", "No", "Cancel"];
@@ -121,6 +141,7 @@ impl App {
             draft: None,
             archivers: None,
             events: None,
+            squish: None,
             links: Links::open(None),
             stack: vec![Window::Menu(&menus::MAIN, 0)],
             dialog: None,
@@ -135,7 +156,7 @@ impl App {
         self.draft = control
             .as_ref()
             .and_then(|control| Draft::open(control).ok());
-        if self.links.pending.is_none() {
+        if !self.links.dirty() {
             self.links = Links::open(control.as_ref());
         }
         if !self.archivers.as_ref().is_some_and(Archivers::dirty) {
@@ -146,6 +167,12 @@ impl App {
                 .draft
                 .as_ref()
                 .and_then(|draft| Events::open(&draft.config).ok());
+        }
+        if !self.squish.as_ref().is_some_and(Squish::dirty) {
+            self.squish = self
+                .draft
+                .as_ref()
+                .and_then(|draft| Squish::open(&draft.config).ok());
         }
         self.control = control;
         self.opened = opened;
@@ -184,7 +211,8 @@ impl App {
         self.draft.as_ref().is_some_and(Draft::dirty)
             || self.archivers.as_ref().is_some_and(Archivers::dirty)
             || self.events.as_ref().is_some_and(Events::dirty)
-            || self.links.pending.is_some()
+            || self.squish.as_ref().is_some_and(Squish::dirty)
+            || self.links.dirty()
     }
 
     /// Handles one key; returns true when the editor should exit.
@@ -200,6 +228,42 @@ impl App {
     }
 
     fn window_key(&mut self, key: KeyEvent) -> bool {
+        if matches!(self.stack.last(), Some(Window::Links(_))) {
+            match key.code {
+                KeyCode::Char('p') => {
+                    self.link_input(LinkInput::PacketPassword);
+                    return false;
+                }
+                KeyCode::Char('g') => {
+                    self.link_input(LinkInput::Groups);
+                    return false;
+                }
+                KeyCode::Char('f') => {
+                    self.link_input(LinkInput::Flavour);
+                    return false;
+                }
+                KeyCode::Char('a') => {
+                    let row = cursor_of(self.stack.last());
+                    if row < self.link_count()
+                        && let Err(error) = self.links.toggle_auto_create(row)
+                    {
+                        self.status = printable(&error.to_string());
+                    }
+                    return false;
+                }
+                KeyCode::Char('x') => {
+                    let row = cursor_of(self.stack.last());
+                    if row < self.link_count() {
+                        self.dialog = Some(Dialog::Confirm(
+                            "Remove this FTN link and its subscriptions?".into(),
+                            Action::RemoveLink(row),
+                        ));
+                    }
+                    return false;
+                }
+                _ => {}
+            }
+        }
         let len = self.rows(self.stack.len() - 1).len();
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let Some(window) = self.stack.last_mut() else {
@@ -285,7 +349,9 @@ impl App {
                 Some(Item::Archivers) => self.open_archivers().then_some(Window::Archivers(0)),
                 Some(Item::Doors) => Some(Window::Doors(0)),
                 Some(Item::Events) => self.open_events().then_some(Window::Events(0)),
+                Some(Item::Squish) => self.open_squish().then_some(Window::Squish(0)),
                 Some(Item::Links) => Some(Window::Links(0)),
+                Some(Item::Subscriptions) => Some(Window::Subscriptions(0)),
                 Some(Item::Check) => Some(Window::Check(0)),
                 Some(Item::Setting(..)) | None => None,
             },
@@ -324,6 +390,13 @@ impl App {
                         secret: true,
                         target: Target::Password(*row),
                     });
+                }
+                Some(Window::Squish(row)) if self.squish_count() > *row => {
+                    self.dialog = Some(input(
+                        "Squish setting",
+                        self.squish_line(*row).unwrap_or_default(),
+                        Target::SquishLine(Some(*row)),
+                    ));
                 }
                 _ => {}
             }
@@ -399,6 +472,24 @@ impl App {
                 String::new(),
                 Target::Line(setting, *scope, None),
             ));
+        } else if matches!(self.stack.last(), Some(Window::Squish(_))) {
+            self.dialog = Some(input(
+                "New Squish setting",
+                String::new(),
+                Target::SquishLine(None),
+            ));
+        } else if matches!(self.stack.last(), Some(Window::Subscriptions(_))) {
+            self.dialog = Some(input(
+                "Echo tag and FTN address",
+                String::new(),
+                Target::NewSubscription,
+            ));
+        } else if matches!(self.stack.last(), Some(Window::Links(_))) {
+            self.dialog = Some(input(
+                "New FTN link address",
+                String::new(),
+                Target::NewLink,
+            ));
         } else {
             self.add_record();
         }
@@ -417,6 +508,14 @@ impl App {
             Some(Window::Links(row)) if self.link_count() > *row => Some((
                 "Clear this link's AreaFix password?".into(),
                 Action::ClearPassword(*row),
+            )),
+            Some(Window::Squish(row)) if self.squish_count() > *row => Some((
+                "Delete this Squish setting?".into(),
+                Action::DeleteSquishLine(*row),
+            )),
+            Some(Window::Subscriptions(row)) if self.subscription_count() > *row => Some((
+                "Remove this FTN echo subscription?".into(),
+                Action::DeleteSubscription(*row),
             )),
             _ => {
                 if let Some((setting, scope)) = self.setting() {
@@ -513,9 +612,10 @@ impl App {
         match choice {
             0 if !self.save() => return false,
             1 => {
-                self.links.pending = None;
+                self.links = Links::open(self.control.as_ref());
                 self.archivers = None;
                 self.events = None;
+                self.squish = None;
                 if let Some(control) = &self.control {
                     let entry = control.entry().to_owned();
                     self.reload(&entry);
@@ -536,13 +636,23 @@ impl App {
         let Some(control) = &self.control else {
             return false;
         };
+        if self
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.check.has_errors())
+        {
+            self.status =
+                "Configuration errors must be fixed before saving; see the configuration check."
+                    .into();
+            return false;
+        }
         let mut messages = Vec::new();
-        if self.links.pending.is_some() {
+        if self.links.dirty() {
             if let Err(error) = self.links.save(control) {
                 self.status = printable(&format!("{error:#}"));
                 return false;
             }
-            messages.push("Saved the AreaFix password; no restart needed.".to_owned());
+            messages.push("Saved FTN links and subscriptions; no restart needed.".to_owned());
         }
         if let Some(archivers) = self
             .archivers
@@ -563,6 +673,14 @@ impl App {
                 return false;
             }
             messages.push(format!("Saved {}.", display_name(&events.file)));
+        }
+        if let Some(squish) = self.squish.as_mut().filter(|squish| squish.dirty()) {
+            let saved = control.lock().and_then(|_lock| squish.save(|| Ok(())));
+            if let Err(error) = saved {
+                self.status = printable(&format!("{error:#}"));
+                return false;
+            }
+            messages.push(format!("Saved {}.", display_name(&squish.file)));
         }
         if let Some(draft) = self.draft.as_ref().filter(|draft| draft.dirty()) {
             match control.save_files(draft.staged()) {
@@ -605,6 +723,23 @@ impl App {
             }
             Action::ClearPassword(link) => {
                 if let Err(error) = self.links.stage(link, None) {
+                    self.status = printable(&error.to_string());
+                }
+            }
+            Action::RemoveLink(link) => {
+                if let Err(error) = self.links.remove_link(link) {
+                    self.status = printable(&error.to_string());
+                }
+            }
+            Action::DeleteSquishLine(index) => {
+                if let Some(squish) = &mut self.squish
+                    && let Err(error) = squish.set(Some(index), None)
+                {
+                    self.status = printable(&error.to_string());
+                }
+            }
+            Action::DeleteSubscription(index) => {
+                if let Err(error) = self.links.remove_subscription(index) {
                     self.status = printable(&error.to_string());
                 }
             }
@@ -689,11 +824,82 @@ impl App {
                     false
                 }
             },
+            Target::PacketPassword(link) => {
+                let replacement = (!text.trim().is_empty()).then_some(text.trim());
+                match self.links.set_packet_password(*link, replacement) {
+                    Ok(()) => true,
+                    Err(error) => {
+                        self.status = printable(&error.to_string());
+                        false
+                    }
+                }
+            }
+            Target::LinkGroups(link) => match self.links.set_groups(*link, text.trim()) {
+                Ok(()) => true,
+                Err(error) => {
+                    self.status = printable(&error.to_string());
+                    false
+                }
+            },
+            Target::LinkFlavour(link) => match self.links.set_flavour(*link, text.trim()) {
+                Ok(()) => true,
+                Err(error) => {
+                    self.status = printable(&error.to_string());
+                    false
+                }
+            },
+            Target::NewLink => match self.links.add_link(text.trim()) {
+                Ok(()) => true,
+                Err(error) => {
+                    self.status = printable(&error.to_string());
+                    false
+                }
+            },
+            Target::SquishLine(index) => self.commit_squish_input(*index, value),
+            Target::NewSubscription => match self.links.add_subscription(text.trim()) {
+                Ok(()) => {
+                    let last = self.subscription_count().saturating_sub(1);
+                    if let Some(window) = self.stack.last_mut() {
+                        *cursor(window) = last;
+                    }
+                    true
+                }
+                Err(error) => {
+                    self.status = printable(&error.to_string());
+                    false
+                }
+            },
             Target::NewDoor
             | Target::NewDoorProgram(_)
             | Target::DoorField(..)
             | Target::Event(_) => self.commit_door(text.trim(), target),
             target => self.commit_record(text.trim(), target),
+        }
+    }
+
+    fn commit_squish_input(&mut self, index: Option<usize>, value: Option<&str>) -> bool {
+        let Some(value) = value else {
+            self.status = "A value is required.".into();
+            return false;
+        };
+        let result = self.squish.as_mut().map_or_else(
+            || Err(anyhow::anyhow!("Squish configuration unavailable")),
+            |squish| squish.set(index, Some(value)),
+        );
+        match result {
+            Ok(()) => {
+                if index.is_none() {
+                    let last = self.squish_count().saturating_sub(1);
+                    if let Some(window) = self.stack.last_mut() {
+                        *cursor(window) = last;
+                    }
+                }
+                true
+            }
+            Err(error) => {
+                self.status = printable(&error.to_string());
+                false
+            }
         }
     }
 
@@ -790,6 +996,79 @@ impl App {
     fn link_count(&self) -> usize {
         self.links.list.as_ref().map_or(0, Vec::len)
     }
+
+    fn squish_count(&self) -> usize {
+        self.squish.as_ref().map_or(0, |squish| squish.list().len())
+    }
+
+    fn squish_line(&self, index: usize) -> Option<String> {
+        self.squish.as_ref()?.list().get(index).cloned()
+    }
+
+    fn subscription_count(&self) -> usize {
+        self.links.subscriptions.as_ref().map_or(0, Vec::len)
+    }
+
+    fn open_squish(&mut self) -> bool {
+        let Some(config) = self.draft.as_ref().map(|draft| &draft.config) else {
+            return false;
+        };
+        match Squish::open(config) {
+            Ok(squish) => {
+                self.squish = Some(squish);
+                true
+            }
+            Err(error) => {
+                self.status = printable(&format!("{error:#}"));
+                false
+            }
+        }
+    }
+
+    fn link_input(&mut self, field: LinkInput) {
+        let row = cursor_of(self.stack.last());
+        if row >= self.link_count() {
+            return;
+        }
+        let (title, text, secret, target) = match field {
+            LinkInput::PacketPassword => (
+                "Packet password",
+                String::new(),
+                true,
+                Target::PacketPassword(row),
+            ),
+            LinkInput::Groups => (
+                "FTN access groups",
+                self.links
+                    .list
+                    .as_ref()
+                    .ok()
+                    .and_then(|links| links.get(row))
+                    .map_or_else(String::new, |link| link.groups.clone()),
+                false,
+                Target::LinkGroups(row),
+            ),
+            LinkInput::Flavour => (
+                "Delivery flavour (normal/crash/hold/direct/immediate)",
+                self.links
+                    .list
+                    .as_ref()
+                    .ok()
+                    .and_then(|links| links.get(row))
+                    .map_or_else(String::new, |link| {
+                        format!("{:?}", link.flavour).to_ascii_lowercase()
+                    }),
+                false,
+                Target::LinkFlavour(row),
+            ),
+        };
+        self.dialog = Some(Dialog::Input {
+            title: title.into(),
+            text,
+            secret,
+            target,
+        });
+    }
 }
 
 fn input(title: impl Into<String>, text: String, target: Target) -> Dialog {
@@ -835,7 +1114,9 @@ fn cursor(window: &mut Window) -> &mut usize {
         | Window::Doors(row)
         | Window::Door(_, row)
         | Window::Events(row)
+        | Window::Squish(row)
         | Window::Links(row)
+        | Window::Subscriptions(row)
         | Window::Check(row) => row,
     }
 }
@@ -854,7 +1135,9 @@ fn cursor_of(window: Option<&Window>) -> usize {
             | Window::Doors(row)
             | Window::Door(_, row)
             | Window::Events(row)
+            | Window::Squish(row)
             | Window::Links(row)
+            | Window::Subscriptions(row)
             | Window::Check(row),
         ) => *row,
         None => 0,

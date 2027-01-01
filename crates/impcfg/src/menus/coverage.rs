@@ -34,6 +34,7 @@ const V4: &[&str] = &[
     "Ban Allow",
     "Proxy Allow",
     "Charset Default",
+    "AreaFix",
     "Event Action",
     "Debug Log",
     "Path Database",
