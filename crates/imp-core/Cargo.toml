@@ -1,6 +1,6 @@
 [package]
 name = "imp-core"
-description = "Core domain types shared by every Imperator crate, including the v3-compatible system log."
+description = "Core domain types shared by every Imperator crate, including the Maximus-compatible system log."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

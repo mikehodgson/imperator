@@ -1,6 +1,6 @@
 [package]
 name = "imp-config"
-description = "Lexer and parsers for the v3 .CTL/.CFG control files, .MAD language sources, and squish.cfg/AREAS.BBS, producing a validated SystemConfig."
+description = "Lexer and parsers for Maximus .CTL/.CFG control files, .MAD language sources, and squish.cfg/AREAS.BBS, producing a validated SystemConfig."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

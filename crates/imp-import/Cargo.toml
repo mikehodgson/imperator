@@ -1,6 +1,6 @@
 [package]
 name = "imp-import"
-description = "The Maximus 3.02 to Imperator importer: reads a v3 system read-only and converts users, message areas, file areas, and statistics into the SQLite database."
+description = "The Maximus 3.02 to Imperator importer: reads a Maximus system read-only and converts users, message areas, file areas, and statistics into the SQLite database."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

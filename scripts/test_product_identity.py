@@ -26,6 +26,8 @@ class ProductIdentityTests(unittest.TestCase):
             for package in metadata["packages"]:
                 with self.subTest(manifest=manifest, package=package["name"]):
                     self.assertTrue(package["name"].startswith("imp"))
+                    if package["description"]:
+                        self.assertNotRegex(package["description"], r"\bv[34]\b")
                     for target in package["targets"]:
                         if "lib" in target["kind"]:
                             self.assertEqual(
@@ -36,6 +38,21 @@ class ProductIdentityTests(unittest.TestCase):
                             self.assertTrue(dependency["name"].startswith("imp"))
                             if dependency["rename"]:
                                 self.assertTrue(dependency["rename"].startswith("imp"))
+
+    def test_project_overview_uses_product_names(self):
+        root = Path(__file__).resolve().parent.parent
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        self.assertNotRegex(readme, r"\bv[34]\b(?![-/])")
+
+    def test_migration_guide_describes_rebranding_and_existing_data(self):
+        root = Path(__file__).resolve().parent.parent
+        guide = (root / "docs/migration-guide.md").read_text(encoding="utf-8")
+        self.assertIn("product and its tools use the Imperator name", guide)
+        self.assertIn("Maximus files or directories", guide)
+        self.assertIn("importer only **reads** Maximus files", guide)
+        configuration = (root / "docs/configuration.md").read_text(encoding="utf-8")
+        self.assertIn("## Imperator additions to `max.ctl`", configuration)
+        self.assertIn("configuration.md#imperator-additions-to-" + "max" + "ctl", guide)
 
     def test_old_v4_namespaces_and_product_names_are_rejected(self):
         names = (

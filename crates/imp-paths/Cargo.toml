@@ -1,6 +1,6 @@
 [package]
 name = "imp-paths"
-description = "v3 path semantics: DOS path parsing, case-insensitive resolution, Path Remap prefixes, and safe joins confined to the system tree (SysPath)."
+description = "Maximus path semantics: DOS path parsing, case-insensitive resolution, Path Remap prefixes, and safe joins confined to the system tree (SysPath)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

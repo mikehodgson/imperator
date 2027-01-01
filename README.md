@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/mikehodgson/imperator/actions/workflows/ci.yml/badge.svg)](https://github.com/mikehodgson/imperator/actions/workflows/ci.yml)
 
-A from-scratch Rust re-implementation of Maximus BBS v3.02, targeting 64-bit
+A from-scratch Rust re-implementation of Maximus BBS 3.02, targeting 64-bit
 Windows and Linux under the new product name Imperator. Callers connect over
 **Telnet, RLogin, and SSH**, not physical modems or host FOSSIL drivers.
 [16-bit DOS doors](docs/dosbox-doors.md) can use a virtual COM port or a guest
@@ -11,11 +11,11 @@ FOSSIL driver under DOSBox-X.
 A **fresh installation** is the default. `impctl init` creates a runnable
 system with original menus, MECCA screens and help, RIP art, English language
 source, MEX source and compiled scripts, and starter areas in the familiar
-v3 layout. These defaults are bundled in `impctl` and require no v3 files.
+Maximus layout. These defaults are bundled in `impctl` and require no Maximus files.
 Follow the [fresh installation guide](docs/installation-guide.md) for a
 package or archive walkthrough.
 
-**Upgrading from Maximus v3** is an option. A sysop points Imperator at an existing Maximus v3 system
+**Upgrading from Maximus 3.02** is an option. A sysop points Imperator at an existing Maximus system
 directory, keeps their `.CTL` configuration, display files, menus, language
 files, and MEX scripts, and runs a one-time importer. The importer moves users,
 message areas, file areas, and statistics into Imperator's SQLite database.
@@ -26,7 +26,7 @@ them.
 
 > Status: the starter system supports registration, sign-in, local messages,
 > file transfers, and chat. See the [roadmap](docs/roadmap.md) for the remaining
-> Maximus v3 compatibility and platform installer work.
+> Maximus compatibility and platform installer work.
 
 ## Try the current server
 
@@ -71,7 +71,7 @@ packaged `impctl init` and checks the result, rebuilds an installed MECCA
 screen and MEX script with `imp-tools`, and starts and stops the packaged
 server. It writes the named archive only after those checks pass. To use it,
 extract the archive and run `impctl init` with a separate system directory.
-The archives do not include test fixtures, v3 files, or a pre-created board.
+The archives do not include test fixtures, Maximus files, or a pre-created board.
 The first Imperator release will use the `v1.0.0` tag. Release tags run the
 test suite and archive smoke test on Windows x64 (MSVC) and Linux x86-64 (GNU
 and musl). Once all builds pass, the release workflow publishes the archives
@@ -102,7 +102,7 @@ sudo systemctl enable --now imperator.service
 
 Connect locally over Telnet on port 2323 or SSH on port 2222. The installers
 preserve the board and its database on removal. If the destination contains a
-v3 board, the installer stops without changing it and directs you to the archive
+Maximus board, the installer stops without changing it and directs you to the archive
 tools for an explicit upgrade preview. See [configuration](docs/configuration.md)
 for service and migration details.
 
@@ -113,7 +113,7 @@ for service and migration details.
 | [AGENTS.md](AGENTS.md) | Rules and workflow for AI agents and contributors |
 | [docs/requirements.md](docs/requirements.md) | Functional and non-functional requirements (`REQ-*` IDs) |
 | [docs/architecture.md](docs/architecture.md) | Crate layout, runtime model, storage, and key flows |
-| [docs/compatibility.md](docs/compatibility.md) | Every Maximus v3 artefact and how Imperator treats it |
+| [docs/compatibility.md](docs/compatibility.md) | Every Maximus artefact and how Imperator treats it |
 | [docs/terminal.md](docs/terminal.md) | The terminal layer: video modes, colour, paging, capabilities, RIP, and extensions |
 | [docs/network.md](docs/network.md) | Network transports: Telnet, RLogin, SSH, nodes, bans, and `impd` |
 | [docs/installation-guide.md](docs/installation-guide.md) | Fresh installation, first sign-in, and customization |
@@ -121,18 +121,18 @@ for service and migration details.
 | [docs/admin-protocol.md](docs/admin-protocol.md) | Local admin endpoint, protocol framing, permissions, and `impctl` commands |
 | [docs/migration-guide.md](docs/migration-guide.md) | Optional: guided upgrade with `impctl init --upgrade` or manual import with `imp-import` |
 | [docs/decisions/](docs/decisions/) | Architecture decision records (ADRs) |
-| [docs/v3-reference/](docs/v3-reference/) | Notes on Maximus v3 formats and behaviour, verified against fixtures |
+| [docs/v3-reference/](docs/v3-reference/) | Notes on Maximus formats and behaviour, verified against fixtures |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones, epics, and stories (generated from `roadmap/*.toml` by `scripts/sync_issues.py`) |
 
 ## Layout
 
 ```text
-v4/
+imperator/
   crates/          Rust workspace members (see docs/architecture.md)
-  docs/            Requirements, architecture, ADRs, v3 reference notes
+  docs/            Requirements, architecture, ADRs, Maximus reference notes
   roadmap/         Milestones/epics/stories (source of the GitHub issues)
   scripts/         Tooling (roadmap -> GitHub issues sync)
-  tests/fixtures/  v3 sample systems and golden files
+  tests/fixtures/  Maximus sample systems and golden files
 ```
 
 ## License

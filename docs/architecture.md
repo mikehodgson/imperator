@@ -21,7 +21,7 @@ This is the target architecture. Changes to it go through an ADR in
   that owns a `Session`, with a `Terminal` wrapping a transport-agnostic duplex
   byte stream (`AsyncRead + AsyncWrite`). Telnet, RLogin, SSH channels, the
   local console, and test harnesses all supply that stream.
-- **Node numbers** keep v3 semantics (task number 1..N). They appear in
+- **Node numbers** keep Maximus semantics (task number 1..N). They appear in
   logs, drop files, MECCA tokens, and MEX `id.task`.
 - **Inter-node communication** (who's on, paging, chat, snoop, "user X
   logged in") uses in-process channels on a `ChatHub`. No IPC files.
@@ -37,9 +37,9 @@ This is the target architecture. Changes to it go through an ADR in
 | Crate | Kind | Responsibility |
 |---|---|---|
 | `imp-core` | lib | Domain types: user, class/priv/keys, ACS evaluation, FTN address, timestamps (DOS `stamp_combo` ↔ jiff), CP437 tables, error types. |
-| `imp-paths` | lib | v3 path semantics: DOS path parsing, case-insensitive resolution, drive remap, safe joins (no traversal). |
+| `imp-paths` | lib | Maximus path semantics: DOS path parsing, case-insensitive resolution, drive remap, safe joins (no traversal). |
 | `imp-config` | lib | Lexer and parsers for every `.CTL`/`.CFG` file, the `.MAD` language source, and `squish.cfg`/`AREAS.BBS`. Produces a typed, validated `SystemConfig`, and reports diagnostics with file and line. |
-| `imp-legacy` | lib | **Read-only** codecs for v3 binary formats: `USER.BBS`/`.IDX`, `LASTREAD`, Squish `.SQD/.SQI/.SQL`, `*.MSG`, `FILES.DAT/.IDX/.DMP`, `CALLERS`, `BBSTAT`, `.LTF`, compiled `.BBS` tokens, `.VM`. Explicit little-endian parsing; no `transmute`/`repr(C)` casting. |
+| `imp-legacy` | lib | **Read-only** codecs for Maximus binary formats: `USER.BBS`/`.IDX`, `LASTREAD`, Squish `.SQD/.SQI/.SQL`, `*.MSG`, `FILES.DAT/.IDX/.DMP`, `CALLERS`, `BBSTAT`, `.LTF`, compiled `.BBS` tokens, `.VM`. Explicit little-endian parsing; no `transmute`/`repr(C)` casting. |
 | `imp-store` | lib | SQLite schema, migrations, and repositories (users, areas, messages, last-read, files, callers, stats, sessions, bans). Built on `rusqlite` (bundled). |
 | `imp-term` | lib | Terminal layer: output encoder (TTY/ANSI/AVATAR/RIP × CP437/UTF-8 × 16/256/24-bit colour), AVATAR→ANSI translator, colour model with nearest-colour downsampling, RIP-safe output, capability detection, input key decoder, line input with limits, the More pager, and hotkey handling. |
 | `imp-display` | lib | Display-file engine: the compiled MECCA token interpreter, plain/ANSI/AVATAR/RIP files (with SAUCE and extended colour), language-string formatting, and the MECCA compiler library. |
@@ -50,11 +50,11 @@ This is the target architecture. Changes to it go through an ADR in
 | `imp-mex` | lib | MEX compiler (lexer, parser, code generation to `.VM`) and the VM (loader, interpreter, intrinsic trait). |
 | `imp-ftn` | lib | FTN packets, bundles, BSO outbound, tosser, scanner, router, and dupe database. |
 | `imp-session` | lib | The BBS itself: login, menu engine, command implementations (messages, files, users, chat), editors, QWK, doors, and MEX intrinsic bindings. |
-| `imp-import` | lib+bin | The v3 → v4 importer (uses `imp-config` + `imp-legacy` → `imp-store`). |
+| `imp-import` | lib+bin | The Maximus → Imperator importer (uses `imp-config` + `imp-legacy` → `imp-store`). |
 | `impd` | bin | The server: config load, listeners, scheduler, admin server, Windows Service and systemd integration. |
 | `impcon` | bin | The sysop TUI (`ratatui` + `crossterm`). |
 | `impcfg` | bin | Offline configuration TUI (`ratatui` + `crossterm`); stages and validates CTL, task events, archiver definitions, and AreaFix credential edits one source at a time (ADR-0018). |
-| `impctl` | bin | The admin CLI, including `impctl init` (a fresh installation by default, or the v3 upgrade path; ADR-0010). |
+| `impctl` | bin | The admin CLI, including `impctl init` (a fresh installation by default, or the Maximus upgrade path; ADR-0010). |
 | `mecca`, `mex`, `impfb`, `imptoss` | bin | Maximus-format utilities exposed as subcommands of one `imp-tools` binary; see ADR-0006. |
 
 Dependency direction:
@@ -77,9 +77,9 @@ legacy, and store only. Lower crates never depend on higher ones.
   state (high-water mark, last message number) keyed by tag, so editing
   `msgarea.ctl` stays the source of truth for area definitions.
 - Message numbers within an area are stable 1..N ordinals, renumbered only by
-  an explicit pack/renumber maintenance task (v3 semantics). A separate
+  an explicit pack/renumber maintenance task (Maximus semantics). A separate
   immutable `uid` corresponds to UMSGID for reply links and MSGID mapping.
-- Users keep v3 field semantics (priv, xkeys, class, limits, flags) in typed
+- Users keep Maximus field semantics (priv, xkeys, class, limits, flags) in typed
   columns; nothing is stored as a raw `_usr` blob.
 
 ## 4. Configuration
@@ -89,7 +89,7 @@ legacy, and store only. Lower crates never depend on higher ones.
 - Parsing has two passes: a **lexer** that reproduces SILT's tokenising
   (comments `%` and `;`, section blocks such as `MsgArea ... End MsgArea`,
   `Include`, case-insensitive keywords), then **semantic** builders per file.
-- v4-only keywords are added to `max.ctl` (ADR-0004), for example:
+- Imperator-only keywords are added to `max.ctl` (ADR-0004), for example:
 
   ```text
   Listen Telnet 0.0.0.0:23
@@ -107,10 +107,10 @@ legacy, and store only. Lower crates never depend on higher ones.
 
 ## 5. Paths
 
-`imp-paths::SysPath` resolves a v3 path string. The steps:
+`imp-paths::SysPath` resolves a Maximus path string. The steps:
 
 1. Apply the `Path Remap` prefixes (longest first).
-2. Make the path absolute relative to `Path System` (v3 semantics).
+2. Make the path absolute relative to `Path System` (Maximus semantics).
 3. Split on `\` and `/`.
 4. Resolve each component case-insensitively on case-sensitive filesystems.
 5. Reject any result outside the allowed roots (the system tree plus
@@ -130,21 +130,21 @@ Session writes: Display ops (text, colour, cls, goto, AVATAR codes, RIP commands
 Input: transport bytes -> Telnet/SSH deframer -> KeyDecoder (ANSI/VT sequences) -> Key events
 ```
 
-The internal display model is the v3 one (attribute bytes with DOS colours,
+The internal display model is the Maximus one (attribute bytes with DOS colours,
 AVATAR semantics, and CP437 glyphs), extended so a colour may also be a
 256-palette index or 24-bit RGB (ADR-0011). Encoding happens only at the edge,
 where colours a session cannot show are mapped to the nearest one it can.
 
 ## 7. MEX
 
-- `imp-mex` loads `.VM` (v3 layout) into a `Program`. The interpreter
+- `imp-mex` loads `.VM` (Maximus layout) into a `Program`. The interpreter
   executes quads, and intrinsics are resolved **by name** through an
   `Intrinsics` trait implemented in `imp-session`.
 - Global struct instances (`usr`, `marea`, `farea`, `msg`, `id`, `sys`,
   `input`) are marshalled to and from the VM data segment using layout
   descriptors taken from the `max.mh` struct definitions (the MEX compiler's
   layout rules, not C's).
-- The compiler emits the same `.VM` format, so v3 and v4 compiled scripts are
+- The compiler emits the same `.VM` format, so Maximus and Imperator compiled scripts are
   interchangeable.
 
 ## 8. Doors
@@ -168,7 +168,7 @@ format and removes the file when the invocation ends.
   Windows limits inheritance to the selected handle; Linux changes its
   close-on-exec flag only in the child. Process launches in the daemon share
   a lock while an external program's socket is temporarily inheritable.
-  DOOR32 type `2` expects a Telnet stream even if v4 bridges a non-Telnet
+  DOOR32 type `2` expects a Telnet stream even if Imperator bridges a non-Telnet
   caller. BBSDEV and DOORDROP `socket` mode use decoded terminal bytes.
   DOORDROP `telnet` is distinct and is only for an actual Telnet caller.
 - **DOSBox** launches a configured external DOSBox-X process per invocation.
@@ -215,7 +215,7 @@ See [ADR-0017](decisions/0017-areafix-area-authority.md).
 
 ## 10. Testing
 
-- **Golden fixtures** in `tests/fixtures/v3/`. Authentic v3 tools cannot be
+- **Golden fixtures** in `tests/fixtures/v3/`. Authentic Maximus tools cannot be
   run, so binary data files are generated deterministically by
   `scripts/fixtures/gen_synthetic.py` from the surveyed layouts (see
   `docs/v3-reference/fixture-generation.md`). Codecs and parsers are tested
@@ -224,6 +224,6 @@ See [ADR-0017](decisions/0017-areafix-area-authority.md).
   drives login, menus, and commands, then asserts on the screen output
   (rendered through a small VT emulator such as `vt100` or `avt100`).
 - **Protocol tests**: Zmodem and the others against `lrzsz` in CI (Linux) and
-  against loopback v4 sender/receiver pairs.
+  against loopback Imperator sender/receiver pairs.
 - **Network tests**: real Telnet/SSH listeners on ephemeral ports using
   `russh` client and raw TCP.

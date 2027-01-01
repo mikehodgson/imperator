@@ -17,6 +17,8 @@ The Imperator product name, `imp` Rust namespace, and `imp*` executables and
 release artifacts do not change any Maximus 3.02 data, configuration, path, or
 protocol contract. The [migration guide](migration-guide.md) covers the optional
 upgrade, verification, and rollback of existing Maximus systems.
+The branding and tool names change, not the existing Maximus system's filenames
+or data formats; the guide explains which data is imported and how to roll back.
 
 ## Retained Maximus identifiers
 

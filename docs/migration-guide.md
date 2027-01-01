@@ -3,6 +3,10 @@
 Upgrading is optional. A new BBS starts with a fresh Imperator installation (`impctl init`,
 or the installer). Imperator is a separate product, not a new version of Maximus. The
 Maximus 3.02 system directory, data, and compatibility filenames remain usable.
+The product and its tools use the Imperator name and `imp` short form: for
+example, `impd` runs the server, `impctl` administers it, and `imp-import`
+imports Maximus data. These new tool names do not require renaming the existing
+Maximus files or directories.
 
 Imperator runs from your existing Maximus system directory. It reads your `.CTL` control
 files, menus, language files, and display files where they are, in their Maximus formats.
@@ -185,7 +189,7 @@ Replace `/opt/max` with the actual board directory and add remaps for other move
 paths. An enabled SSH listener requires `SSH HostKey`; Imperator generates a missing
 key at that path. Protect existing keys and restrict listeners and firewall access
 before exposing the system. For listener defaults, guest login, remap confinement,
-and other `max.ctl` options, see [configuration](configuration.md#v4-additions-to-maxctl)
+and other `max.ctl` options, see [configuration](configuration.md#imperator-additions-to-maxctl)
 and [network security](network.md).
 
 ### Displays and menus

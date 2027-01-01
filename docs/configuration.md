@@ -49,7 +49,7 @@ from the installed `M\Class.mex`. To rebuild an edited script, use
 `imp-tools mecca data\Misc\Logo.mec` from the installation directory.
 It updates `.bbs` and `.gbs` from `.mec`, and `.rbs` if the matching `.mer`
 is present. See [MECCA source compilation](v3-reference/mecca-source.md) and
-[v3 layout](v3-reference/install-layout.md#stock-menu-and-display-entry-points)
+[Maximus layout](v3-reference/install-layout.md#stock-menu-and-display-entry-points)
 for the legacy content roles and the assets that have no default counterpart.
 
 To keep an existing Maximus system instead, follow the
@@ -242,7 +242,7 @@ interpreted as authentication or transport security. PROXY v1 is not supported.
 
 `Path Remap` accepts a DOS-style source and native target, for example
 `Path Remap C:\Max\ /opt/max`. It is applied by the same confined path
-resolver used for existing v3 paths. A remap does not itself authorize paths
+resolver used for existing Maximus paths. A remap does not itself authorize paths
 outside the configured system and data roots.
 
 The Maximus System-section defaults are preserved where applicable: snoop is off,
@@ -486,7 +486,7 @@ tosser and scanner can use the generated areas before the daemon restarts.
 
 ### Optional binkp mailer
 
-Add these v4 directives to `System Section` to exchange BSO mail without an
+Add these Imperator directives to `System Section` to exchange BSO mail without an
 external mailer:
 
 ```text
@@ -578,12 +578,12 @@ arguments. Stop the service before changing a password this way.
 The starter listeners bind only to loopback. Edit the board's `max.ctl` to
 choose different addresses, then start with `Start-Service Imperator` or
 `sudo systemctl enable --now imperator.service`. A native install over a board
-containing v3 `max.ctl` or `max.prm` refuses to overwrite it. Use the archive
+containing Maximus `max.ctl` or `max.prm` refuses to overwrite it. Use the archive
 tools to run `impctl init --upgrade <board> --dry-run` first. The packages
 only inspect the destination; boards in other directories are untouched.
 Uninstall removes the binaries and service registration, not the board,
 SQLite database, or Linux service account. Reinstalling keeps the existing
-v4 board, including its credentials.
+Imperator board, including its credentials.
 
 ## Windows Service
 
@@ -654,7 +654,7 @@ not supported: `impd` binds the addresses in `max.ctl` itself.
 
 ## Example
 
-The [sample v4 `max.ctl`](../examples/max.ctl) keeps the v4 settings
+The [sample Imperator `max.ctl`](../examples/max.ctl) keeps the Imperator settings
 commented so it remains safe to enable them deliberately.
 
 ## Checking a configuration
@@ -679,12 +679,12 @@ and events. Each diagnostic has one of three levels:
 |---|---|
 | `error` | The file cannot be used, for example a syntax error, a missing include, or a missing language file. |
 | `warning` | Accepted but probably not what was intended, for example an unknown keyword or a `Display_Menu` pointing at an undefined menu. |
-| `ignored` | A v3 feature v4 does not use, for example modem settings or `Xtern_Concur` menu options. |
+| `ignored` | A Maximus feature Imperator does not use, for example modem settings or `Xtern_Concur` menu options. |
 
 The command exits with status `1` when any error is reported and `0` when
 there are only warnings or ignored features. Paths are resolved with the same
 confined resolver as the server, including `Path Remap`. When `Path System` is
-a DOS path that no remap covers (such as `C:\Max\` in an unmodified v3
+a DOS path that no remap covers (such as `C:\Max\` in an unmodified Maximus
 `max.ctl`), it is treated as the directory that contains `max.ctl`.
 
 ## Maintain file catalogues
@@ -702,7 +702,7 @@ new files, refreshes file sizes and dates, and marks missing files offline
 without deleting their entries. When a missing file returns, a rescan marks
 it available again. Rescanning does not read or write a legacy listing.
 
-To merge a v3 text listing or write a legacy copy:
+To merge a Maximus text listing or write a legacy copy:
 
 ```text
 imp-tools impfb --system my-bbs --area GENERAL --import-files-bbs
