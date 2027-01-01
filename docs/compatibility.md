@@ -69,9 +69,11 @@ links to the tests that exercise it. A test checks this and rejects `TODO`.
 ## 1. Files and artifacts
 
 The [offline configuration editor](configuration.md#edit-configuration-offline)
-edits system, path, logon, server and access-class settings in their
-original CTL sources, including included files. It does not convert or modify the compiled artifacts or content those
-settings reference.
+edits system, server, access, message and file area, transfer, door, event,
+display, menu and mail-network settings in their original sources, including
+included CTL files. It does not convert or modify the compiled artifacts or
+content those settings reference. Full FTN and binkp forms are planned
+separately.
 
 | Maximus artifact | Typical path | Imperator treatment | Story | Status | Tests |
 |---|---|---|---|---|---|
