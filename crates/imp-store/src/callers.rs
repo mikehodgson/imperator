@@ -1,7 +1,7 @@
 //! The caller log, per-node statistics, and online sessions.
 //!
-//! [`CallerData`] carries every field of a v3 `callinfo` record (CALLERS.BBS), widened where
-//! v3 used 16 bits, plus the remote address and transport. [`NodeStats`] is the v4 form of
+//! [`CallerData`] carries every field of a Maximus `callinfo` record (CALLERS.BBS), widened where
+//! Maximus used 16 bits, plus the remote address and transport. [`NodeStats`] is the Imperator form of
 //! BBSTATnn.BBS. [`Session`] rows record who is online on each node.
 
 use std::ops::{BitOr, BitOrAssign};
@@ -17,7 +17,7 @@ use crate::users::UserId;
 /// A node (task) number.
 pub type Node = u16;
 
-/// Caller-log flags (v3 `CALL_*`). Bits without a constant are preserved as-is.
+/// Caller-log flags (Maximus `CALL_*`). Bits without a constant are preserved as-is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct CallerFlags(pub u16);
 

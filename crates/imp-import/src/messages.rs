@@ -27,7 +27,7 @@ enum Base {
     Missing,
 }
 
-/// A message converted for the store, with its v3 uid.
+/// A message converted for the store, with its Maximus uid.
 struct Converted {
     uid: u32,
     data: MessageData,
@@ -503,7 +503,7 @@ fn store(
     Ok(total)
 }
 
-/// Writes last-read pointers for every imported user with a v3 slot; `pointer` returns the
+/// Writes last-read pointers for every imported user with a Maximus slot; `pointer` returns the
 /// uid for a slot (0 for none). Returns how many were written.
 fn write_last_read(
     imp: &mut Importer<'_>,

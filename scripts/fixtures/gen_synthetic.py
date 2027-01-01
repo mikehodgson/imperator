@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate synthetic Maximus v3 data-file fixtures.
+"""Generate synthetic Maximus data-file fixtures.
 
 Writes tests/fixtures/v3/synthetic/ from the layouts documented in
 docs/v3-reference/*.md. The output is deterministic: fixed timestamps,
@@ -11,7 +11,7 @@ Usage:
     python scripts/fixtures/gen_synthetic.py --check   # exit 1 if stale
 
 Dev-only tooling; standard library only (Python 3.11+). The output is
-MIT licensed and contains no v3 material.
+MIT licensed and contains no Maximus material.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ OUT = REPO / "tests" / "fixtures" / "v3" / "synthetic"
 
 
 def stamp(year: int, month: int, day: int, hh: int = 0, mm: int = 0, ss: int = 0) -> bytes:
-    """Encode a v3 date/time stamp: date word first, then time word."""
+    """Encode a Maximus date/time stamp: date word first, then time word."""
     date = ((year - 1980) << 9) | (month << 5) | day
     time = (hh << 11) | (mm << 5) | (ss // 2)
     return struct.pack("<HH", date, time)
@@ -45,7 +45,7 @@ ZERO_STAMP = b"\0\0\0\0"
 
 
 def ascii_lower(data: bytes) -> bytes:
-    """Lower-case ASCII A-Z only, as v3 does in the C locale."""
+    """Lower-case ASCII A-Z only, as Maximus does in the C locale."""
     return bytes(b + 0x20 if 0x41 <= b <= 0x5A else b for b in data)
 
 

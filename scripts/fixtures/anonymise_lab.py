@@ -39,7 +39,7 @@ END = "<!-- dosbox-lab:end -->"
 MAX_301 = "Maximus 3.01 DOS (`MAX.EXE`)"
 FB_301 = "Maximus 3.01 DOS `FB.EXE`"
 
-# Relative path (v3 case) -> (tool that wrote it, what it holds).
+# Relative path (Maximus case) -> (tool that wrote it, what it holds).
 FILES: dict[str, tuple[str, str]] = {
     "USER.BBS": (MAX_301, "2 users: the install's sysop record and a local caller"),
     "USER.IDX": (MAX_301, "name and alias hashes (recomputed after anonymisation)"),

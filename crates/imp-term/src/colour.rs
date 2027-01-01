@@ -115,7 +115,7 @@ pub struct Style {
     pub blink: bool,
 }
 
-/// AVATAR selector reserved for a v4 style.
+/// AVATAR selector reserved for an Imperator style.
 pub const STYLE_SELECTOR: u8 = 0x7e;
 /// Size of the two printable colour operands following the style selector.
 pub const STYLE_OPERANDS: usize = 14;
@@ -139,7 +139,7 @@ impl Style {
         ))
     }
 
-    /// Encode this style using the v4 display and language token.
+    /// Encode this style using the Imperator display and language token.
     pub fn extension_bytes(self) -> Vec<u8> {
         let part = |colour| match colour {
             Colour::Classic(index) => format!("c{:06x}", index & 15),
@@ -152,7 +152,7 @@ impl Style {
         bytes
     }
 
-    /// Decode the fixed-width colour operands of a v4 style token.
+    /// Decode the fixed-width colour operands of an Imperator style token.
     pub fn from_extension(bytes: &[u8; STYLE_OPERANDS]) -> Option<Self> {
         let parse = |bytes: &[u8]| {
             let (&kind, digits) = bytes.split_first()?;

@@ -1,6 +1,6 @@
 //! `events*.bbs` scheduled-event files.
 //!
-//! See `docs/v3-reference/events.md` for the format and v3 semantics.
+//! See `docs/v3-reference/events.md` for the format and Maximus semantics.
 
 use std::path::Path;
 
@@ -14,7 +14,7 @@ pub const DAY_ALL: u8 = 0x7f;
 pub const DAY_WEEKDAYS: u8 = 0x3e;
 /// Saturday and Sunday.
 pub const DAY_WEEKEND: u8 = 0x41;
-/// Maximum tune name length kept by v3.
+/// Maximum tune name length kept by Maximus.
 pub const MAX_TUNE_NAME: usize = 31;
 
 const DAY_NAMES: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -41,7 +41,7 @@ impl EventTime {
 /// One `Event` line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
-    /// Zero-based position in the file; v3's event number.
+    /// Zero-based position in the file; Maximus's event number.
     pub number: usize,
     /// Day bitmask, Sunday in bit 0.
     pub days: u8,
@@ -49,7 +49,7 @@ pub struct Event {
     pub start: EventTime,
     /// End time; 00:00 when omitted.
     pub end: EventTime,
-    /// `exit=N`: errorlevel to exit with when the event starts (v4 runs an action instead).
+    /// `exit=N`: errorlevel to exit with when the event starts (Imperator runs an action instead).
     pub exit_errorlevel: Option<u16>,
     /// `bells=N`: the event is a yell event, ringing this many times.
     pub bells: Option<u16>,
@@ -69,7 +69,7 @@ impl Event {
 
     /// Whether the event is running at `minutes` past midnight on `weekday` (0 = Sunday).
     ///
-    /// Like v3, the window is `start <= now < end` within a single day, so an event whose end
+    /// Like Maximus, the window is `start <= now < end` within a single day, so an event whose end
     /// is not after its start is never active.
     pub fn is_active(&self, weekday: u8, minutes: u32) -> bool {
         self.on_day(weekday) && minutes >= self.start.minutes() && minutes < self.end.minutes()
@@ -86,12 +86,12 @@ impl Event {
 pub struct EventFile {
     /// Events in file order.
     pub events: Vec<Event>,
-    /// Warnings for lines or words v3 would reject.
+    /// Warnings for lines or words Maximus would reject.
     pub diagnostics: Vec<Diagnostic>,
 }
 
 impl EventFile {
-    /// Returns the v3 file name for a task number: `events%02x.bbs`.
+    /// Returns the Maximus file name for a task number: `events%02x.bbs`.
     pub fn file_name(task: u8) -> String {
         format!("events{task:02x}.bbs")
     }
@@ -106,7 +106,7 @@ impl EventFile {
         Ok(Self::parse(&bytes, path))
     }
 
-    /// Parses events file contents. Problems are reported as warnings, as v3 does.
+    /// Parses events file contents. Problems are reported as warnings, as Maximus does.
     pub fn parse(bytes: &[u8], file: &Path) -> Self {
         let mut parsed = Self::default();
         let text = String::from_utf8_lossy(bytes);
@@ -130,7 +130,7 @@ impl EventFile {
     /// Returns the first event, in file order, whose flags match and that is active.
     ///
     /// With `at_time` set, the event must be running at that time; otherwise only the day
-    /// must match. This mirrors v3's event lookup.
+    /// must match. This mirrors Maximus's event lookup.
     pub fn find(
         &self,
         weekday: u8,
@@ -244,7 +244,7 @@ impl LineParser<'_> {
                 "Yell".clone_into(&mut event.tune);
             }
         } else if flag == "maxyell" {
-            // v3 matches `maxyell` and `tune` case-sensitively.
+            // Maximus matches `maxyell` and `tune` case-sensitively.
             event.max_yells = leading_number(value);
         } else if flag == "tune" {
             let end = value

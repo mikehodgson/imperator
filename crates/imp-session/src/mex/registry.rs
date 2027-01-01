@@ -44,7 +44,7 @@ const GROUPS: &[(Binding, &str)] = &[
     ),
 ];
 
-/// Every v3 import spelling and its explicit implementation category.
+/// Every Maximus import spelling and its explicit implementation category.
 pub fn legacy() -> impl Iterator<Item = (&'static str, Binding)> {
     GROUPS.iter().flat_map(|(binding, names)| {
         names
@@ -53,7 +53,7 @@ pub fn legacy() -> impl Iterator<Item = (&'static str, Binding)> {
     })
 }
 
-/// Looks up a v3 import without case folding.
+/// Looks up a Maximus import without case folding.
 #[must_use]
 pub fn binding(name: &str) -> Option<Binding> {
     legacy().find_map(|(candidate, binding)| (candidate == name).then_some(binding))

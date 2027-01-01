@@ -22,7 +22,7 @@ use crate::users::UserId;
 /// A message area's row id.
 pub type AreaId = i64;
 
-/// `MsgAPI` message attribute bits. Values match v3 `MSG*` constants. Bits without a constant
+/// `MsgAPI` message attribute bits. Values match Maximus `MSG*` constants. Bits without a constant
 /// are preserved as-is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Attributes(pub u32);
@@ -418,7 +418,7 @@ pub fn append(conn: &Connection, area_id: AreaId, data: &MessageData) -> Result<
 }
 
 /// Appends a message with a specific uid, as when importing Squish messages whose UMSGIDs
-/// v3 last-read files refer to. Later appends continue above `uid`.
+/// Maximus last-read files refer to. Later appends continue above `uid`.
 ///
 /// # Errors
 ///
@@ -924,7 +924,7 @@ pub fn mark_read(conn: &Connection, user_id: UserId, area_id: AreaId, uid: u32) 
     Ok(())
 }
 
-/// Sets both pointers exactly, as when importing v3 last-read files.
+/// Sets both pointers exactly, as when importing Maximus last-read files.
 ///
 /// # Errors
 ///

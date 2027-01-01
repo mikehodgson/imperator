@@ -114,7 +114,7 @@ impl Default for GateSettings {
 }
 
 impl GateSettings {
-    /// Settings from the v4 `Ban` keywords.
+    /// Settings from the Imperator `Ban` keywords.
     ///
     /// # Errors
     ///

@@ -1,4 +1,4 @@
-//! v3 path semantics: DOS path parsing, case-insensitive resolution, `Path Remap` prefixes, and
+//! Maximus path semantics: DOS path parsing, case-insensitive resolution, `Path Remap` prefixes, and
 //! safe joins confined to configured roots (`SysPath`).
 
 pub mod private;
@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-/// A v3 `Path Remap` prefix and its native filesystem target.
+/// A Maximus `Path Remap` prefix and its native filesystem target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathRemap {
     source: String,
@@ -27,7 +27,7 @@ impl PathRemap {
     }
 }
 
-/// Resolves v3 paths within a system tree and explicitly allowed area roots.
+/// Resolves Maximus paths within a system tree and explicitly allowed area roots.
 #[derive(Debug, Clone)]
 pub struct SysPath {
     system_root: PathBuf,
@@ -110,7 +110,7 @@ impl SysPath {
             .sort_by_key(|item| std::cmp::Reverse(item.source.len()));
     }
 
-    /// Resolves a v3 path lexically and case-insensitively without requiring the final path to
+    /// Resolves a Maximus path lexically and case-insensitively without requiring the final path to
     /// exist. Existing symlinks are canonicalized and checked against allowed roots.
     ///
     /// # Errors

@@ -1,12 +1,12 @@
-//! v3 `%` codes in protocol command lines, log and control file names.
+//! Maximus `%` codes in protocol command lines, log and control file names.
 
 use std::collections::BTreeMap;
 
-/// Values for the v3 `%` codes a protocol command line may use.
+/// Values for the Maximus `%` codes a protocol command line may use.
 ///
 /// The transfer-related codes have named fields. Session codes such as `%n` (user name)
 /// can be supplied through [`other`](Self::other); any code without a value expands to
-/// nothing, as in v3.
+/// nothing, as in Maximus.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandValues {
     /// Task (node) number: `%K` in two hex digits, `%k` in decimal.
@@ -46,7 +46,7 @@ impl CommandValues {
     }
 }
 
-/// v3 drops the last character of these paths when they are longer than three characters.
+/// Maximus drops the last character of these paths when they are longer than three characters.
 fn without_trailing_separator(path: &str) -> String {
     if path.chars().count() > 3 && path.ends_with(['/', '\\']) {
         path[..path.len() - 1].to_owned()
@@ -60,7 +60,7 @@ pub fn expand(template: &str, values: &CommandValues) -> String {
     expand_door(template, values, None)
 }
 
-/// Expands legacy codes and the optional v4 `%{dropfile}` argument.
+/// Expands legacy codes and the optional Imperator `%{dropfile}` argument.
 pub fn expand_door(template: &str, values: &CommandValues, dropfile: Option<&str>) -> String {
     let mut out = String::with_capacity(template.len());
     let mut chars = template.chars();
@@ -81,7 +81,7 @@ pub fn expand_door(template: &str, values: &CommandValues, dropfile: Option<&str
 
 /// Formats one `DownloadString`/`UploadString` control line.
 ///
-/// v3 uses these as C `printf` formats with the file name as the only argument: `%s` is the
+/// Maximus uses these as C `printf` formats with the file name as the only argument: `%s` is the
 /// name and `%%` is a percent sign. Anything else is copied as written.
 pub fn control_line(template: &str, file: &str) -> String {
     let mut out = String::with_capacity(template.len() + file.len());

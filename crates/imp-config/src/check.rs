@@ -1,4 +1,4 @@
-//! Offline validation of a complete v3 system directory (`impctl config check`).
+//! Offline validation of a complete Maximus system directory (`impctl config check`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -50,7 +50,7 @@ pub struct ConfigCheck {
     pub entry: PathBuf,
     /// Control and data files read, in first-visit order without repeats.
     pub files: Vec<PathBuf>,
-    /// Every diagnostic in discovery order. `Info` entries mark v3 features v4 ignores.
+    /// Every diagnostic in discovery order. `Info` entries mark Maximus features Imperator ignores.
     pub diagnostics: Vec<Diagnostic>,
     /// Definition counts.
     pub summary: CheckSummary,
@@ -61,7 +61,7 @@ impl ConfigCheck {
     ///
     /// Each parser runs independently, so one malformed file does not hide problems in others.
     /// `Path Remap` entries are honoured. When `Path System` is a DOS path that no remap covers,
-    /// it is mapped to the directory containing `entry`, as a migrated v3 tree expects.
+    /// it is mapped to the directory containing `entry`, as a migrated Maximus tree expects.
     pub fn run(entry: impl AsRef<Path>) -> Self {
         let entry = entry.as_ref();
         match SystemConfig::load(entry) {

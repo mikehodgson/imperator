@@ -124,7 +124,7 @@ fn io_error(context: impl Into<String>) -> impl FnOnce(std::io::Error) -> Transf
 impl ExternalTransfer<'_> {
     /// Runs the protocol against the caller and reads its log.
     ///
-    /// Steps, following v3: expand the `%` codes, delete any old log, write the control file,
+    /// Steps, following Maximus: expand the `%` codes, delete any old log, write the control file,
     /// run the command with `DSZLOG` set to the log, then credit exactly the files the log
     /// lists. Both files are deleted when the log reports at least one file.
     ///
@@ -287,7 +287,7 @@ impl ExternalTransfer<'_> {
     fn write_control_file(&self, path: &Path, values: &CommandValues) -> Result<(), TransferError> {
         let mut text = String::new();
         if self.protocol.has_type(ProtocolType::Opus) {
-            // v3's Opus-style header, minus the modem settings a network connection lacks.
+            // Maximus's Opus-style header, minus the modem settings a network connection lacks.
             let _ = write!(
                 text,
                 "Port 1\nBaud {}\nTime {}\n",
@@ -346,7 +346,7 @@ pub fn command_line(line: &str, work_dir: &Path) -> Option<Command> {
     Some(command)
 }
 
-/// A bare program name found in the working directory wins over `PATH`, as it did for v3,
+/// A bare program name found in the working directory wins over `PATH`, as it did for Maximus,
 /// which ran commands from the system directory.
 fn locate_program(program: &str, work_dir: &Path) -> PathBuf {
     if base_name(program) == program {

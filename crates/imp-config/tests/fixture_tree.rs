@@ -1,4 +1,4 @@
-//! Checks that `tests/fixtures/v3/system` is a complete v3 install: every path the shipped
+//! Checks that `tests/fixtures/v3/system` is a complete Maximus install: every path the shipped
 //! control files name exists once `Path System` (`C:\Max\`) is remapped onto the fixture
 //! directory.
 //!
@@ -64,7 +64,7 @@ fn resolve(v3_path: &str) -> Option<PathBuf> {
     Some(current)
 }
 
-/// Resolves a display-file reference, which has no extension in v3.
+/// Resolves a display-file reference, which has no extension in Maximus.
 fn resolve_display(v3_path: &str) -> Option<PathBuf> {
     let (dir, stem) = v3_path.rsplit_once('\\').unwrap_or(("", v3_path));
     let dir = resolve(dir)?;

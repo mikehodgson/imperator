@@ -72,7 +72,7 @@ fn synthetic_users_decode_every_field() {
     assert_eq!(cp437.name, "J\u{fc}rgen M\u{fc}ller");
     assert_eq!(cp437.alias, "\u{c7}a\u{e7}a");
     assert_eq!(cp437.city, "K\u{f6}ln");
-    // v3 lower-cases ASCII only before hashing, so the umlauts stay as CP437 bytes.
+    // Maximus lower-cases ASCII only before hashing, so the umlauts stay as CP437 bytes.
     assert_eq!(cp437.password, Password::Md5(md5(b"gr\x81\xe1e")));
     assert_eq!(cp437.video, 2);
 

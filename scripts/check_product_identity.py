@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject old v4 branding and namespaces outside documented v3 compatibility."""
+"""Reject old branding and namespaces outside documented Maximus compatibility."""
 
 from pathlib import Path
 import re

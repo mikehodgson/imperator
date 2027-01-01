@@ -1,9 +1,9 @@
-//! The Maximus v3 to Imperator importer: reads a v3 system read-only and converts users, message areas,
-//! file areas, and statistics into the v4 SQLite database.
+//! The Maximus to Imperator importer: reads a Maximus system read-only and converts users, message areas,
+//! file areas, and statistics into the Imperator SQLite database.
 //!
-//! [`run`] loads the v3 control files, imports into a scratch database next to the target, and
+//! [`run`] loads the Maximus control files, imports into a scratch database next to the target, and
 //! renames it into place only when every step has finished, so a failed import never leaves a
-//! half-written database behind. The v3 tree is only ever read. A dry run imports into a
+//! half-written database behind. The Maximus tree is only ever read. A dry run imports into a
 //! temporary database that is deleted afterwards, so it reports exactly what a real run would.
 
 mod callers;
@@ -30,7 +30,7 @@ use system::V3System;
 /// What to import and where.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
-    /// The v3 system directory, or its `max.ctl`.
+    /// The Maximus system directory, or its `max.ctl`.
     pub system: PathBuf,
     /// The Imperator database to create. `None` uses `Database` from `max.ctl` (default `Imperator.db`
     /// in the system directory).
@@ -70,9 +70,9 @@ pub(crate) struct Importer<'a> {
     pub db: &'a Database,
     pub report: &'a mut Report,
     pub progress: &'a mut dyn FnMut(Progress<'_>),
-    /// The import time, used for `created_at` and v3 deletions.
+    /// The import time, used for `created_at` and Maximus deletions.
     pub now: DateTime,
-    /// Imported users by v3 last-read slot.
+    /// Imported users by Maximus last-read slot.
     pub users_by_slot: HashMap<u16, UserId>,
 }
 
@@ -91,7 +91,7 @@ const STEPS: &[(&str, StepFn)] = &[
 ///
 /// # Errors
 ///
-/// Returns an error when the v3 configuration cannot be loaded, the target exists without
+/// Returns an error when the Maximus configuration cannot be loaded, the target exists without
 /// [`Options::force`], or the database cannot be written. Problems with individual records are
 /// reported, not returned.
 pub fn run(options: &Options, progress: &mut dyn FnMut(Progress<'_>)) -> Result<Report> {
@@ -251,7 +251,7 @@ fn remove_database(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Whether `path` has an extension that v3 uses for its own data or control files.
+/// Whether `path` has an extension that Maximus uses for its own data or control files.
 fn is_v3_file(path: &Path) -> bool {
     const V3: &[&str] = &[
         "bbs", "ctl", "idx", "sqd", "sqi", "sql", "msg", "dat", "dmp", "prm", "mnu", "ltf",

@@ -1,14 +1,14 @@
 //! `protocol.ctl` external protocol definitions.
 //!
-//! v4 offers each external protocol alongside its built-in ones, running the program with the
+//! Imperator offers each external protocol alongside its built-in ones, running the program with the
 //! caller's connection handed over as a socket handle or bridged to stdin/stdout (see
-//! [`ProtocolIo`]). Definitions that v4 could never run successfully produce warnings.
+//! [`ProtocolIo`]). Definitions that Imperator could never run successfully produce warnings.
 
 use crate::{
     ConfigItem, Diagnostic, Directive, SectionKind, Severity, SourceLocation, SystemConfig, Token,
 };
 
-/// Maximum number of external protocols v3 accepts.
+/// Maximum number of external protocols Maximus accepts.
 pub const MAX_EXTERNAL_PROTOCOLS: usize = 16;
 
 /// A `Type` flag of an external protocol.
@@ -27,8 +27,8 @@ pub enum ProtocolType {
 /// How an external protocol program reaches the caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProtocolIo {
-    /// The command line uses `%P` or `%p`, which v4 expands to an inheritable socket handle
-    /// (as v3 did on Windows NT). Socket-mode drivers such as SEXYZ use this.
+    /// The command line uses `%P` or `%p`, which Imperator expands to an inheritable socket handle
+    /// (as Maximus did on Windows NT). Socket-mode drivers such as SEXYZ use this.
     Socket,
     /// The program talks to the caller through its standard input and output.
     Stdio,
@@ -89,7 +89,7 @@ impl ExternalProtocol {
     }
 }
 
-/// Whether a v3 `%` template contains a `%p` or `%P` token (not `%%P`).
+/// Whether a Maximus `%` template contains a `%p` or `%P` token (not `%%P`).
 fn uses_port_token(template: &str) -> bool {
     let mut chars = template.chars();
     while let Some(c) = chars.next() {
@@ -105,7 +105,7 @@ fn uses_port_token(template: &str) -> bool {
 pub struct ProtocolDefinitions {
     /// Protocols in file order.
     pub protocols: Vec<ExternalProtocol>,
-    /// Warnings for definitions v4 cannot run, plus any limit warnings.
+    /// Warnings for definitions Imperator cannot run, plus any limit warnings.
     pub diagnostics: Vec<Diagnostic>,
 }
 

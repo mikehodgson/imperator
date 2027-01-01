@@ -1,4 +1,4 @@
-//! Bounds-checked readers and layout checks for the v3 binary files described in
+//! Bounds-checked readers and layout checks for the Maximus binary files described in
 //! `docs/v3-reference/`. Every check returns an error instead of panicking on bad data.
 
 use anyhow::{Result, anyhow, ensure};
@@ -74,7 +74,7 @@ pub fn decode(raw: &[u8]) -> Result<String> {
     Ok(Charset::Cp437.decode(raw, ControlMode::Text)?)
 }
 
-/// Decodes a DOS stamp and checks that v4's `DosStamp` re-encodes the same bytes.
+/// Decodes a DOS stamp and checks that Imperator's `DosStamp` re-encodes the same bytes.
 pub fn stamp_at(data: &[u8], offset: usize) -> Result<DateTime> {
     let bytes = array(data, offset)?;
     let datetime = DosStamp::from_bytes(bytes)

@@ -1,4 +1,4 @@
-//! Synchronous, authorized database services for the v3 MEX ABI.
+//! Synchronous, authorized database services for the Maximus MEX ABI.
 
 use std::collections::BTreeMap;
 
@@ -40,7 +40,7 @@ pub struct Settings {
     pub stable_message_ids: bool,
     /// Indexed language filenames.
     pub languages: BTreeMap<u8, String>,
-    /// v3 PRM string numbers mapped to configuration text.
+    /// Maximus PRM string numbers mapped to configuration text.
     pub config_strings: BTreeMap<u16, String>,
     /// String numbers from the active language.
     pub language_strings: BTreeMap<u16, String>,

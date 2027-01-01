@@ -1,4 +1,4 @@
-//! Guided upgrades preserve the v3 lab files and start a runnable v4 system.
+//! Guided upgrades preserve the Maximus lab files and start a runnable Imperator system.
 #![allow(clippy::unwrap_used)]
 
 #[path = "../../imp-import/tests/common/mod.rs"]

@@ -6,7 +6,7 @@ use std::str::FromStr;
 use jiff::ZonedDateTime;
 use jiff::civil::DateTime;
 
-/// A v3 DOS stamp: little-endian date word followed by little-endian time word.
+/// A Maximus DOS stamp: little-endian date word followed by little-endian time word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DosStamp(u32);
 
@@ -48,7 +48,7 @@ impl DosStamp {
     }
 
     /// Encodes a civil date-time. Usable DOS stamps have a year range of 1981–2107
-    /// because v3 treats a zero year field as unset. Odd seconds are rounded down.
+    /// because Maximus treats a zero year field as unset. Odd seconds are rounded down.
     #[must_use]
     pub fn from_datetime(datetime: &DateTime) -> Option<Self> {
         let year = datetime.year();

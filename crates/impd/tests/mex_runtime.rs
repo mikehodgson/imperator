@@ -1,4 +1,4 @@
-//! Original packed VM programs; no compiled v3 fixtures.
+//! Original packed VM programs; no compiled Maximus fixtures.
 #![allow(clippy::unwrap_used)]
 
 use imp_config::Transport;

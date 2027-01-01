@@ -1,4 +1,4 @@
-//! Typed settings and v4 extensions for `max.ctl`.
+//! Typed settings and Imperator extensions for `max.ctl`.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::PathBuf;
@@ -12,7 +12,7 @@ use crate::{
     ConfigItem, Diagnostic, Section, SectionKind, Severity, SourceLocation, SystemConfig, Token,
 };
 
-/// A v3 path category configured by `Path`.
+/// A Maximus path category configured by `Path`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SystemPath {
     /// Root of the BBS installation.
@@ -31,7 +31,7 @@ pub enum SystemPath {
     Ipc,
 }
 
-/// A v3 filename configured by `File` or `Uses`.
+/// A Maximus filename configured by `File` or `Uses`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SystemFile {
     /// User/password database.
@@ -42,7 +42,7 @@ pub enum SystemFile {
     Callers,
 }
 
-/// The legacy log verbosity. The v3 default is terse.
+/// The legacy log verbosity. The Maximus default is terse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogMode {
     /// Essential events only.
@@ -77,7 +77,7 @@ pub struct ParsedSetting<K> {
     pub location: SourceLocation,
 }
 
-/// The typed settings supported by the v3 System section.
+/// The typed settings supported by the Maximus System section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SystemKeyword {
     /// `Name`.
@@ -102,11 +102,11 @@ pub enum SystemKeyword {
     NoShare,
     /// `Application`/`App`, a SILT annotation.
     Application,
-    /// An extension keyword not interpreted by v4.
+    /// An extension keyword not interpreted by Imperator.
     Unknown(String),
 }
 
-/// Typed values from the v3 System section.
+/// Typed values from the Maximus System section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SystemSettings {
     /// BBS display name, if specified.
@@ -119,13 +119,13 @@ pub struct SystemSettings {
     pub paths: Vec<(SystemPath, String)>,
     /// Filenames explicitly set in `max.ctl`.
     pub files: Vec<(SystemFile, String)>,
-    /// Optional v3-format system log path.
+    /// Optional Maximus-format system log path.
     pub log_file: Option<String>,
-    /// v3 log mode, defaulting to terse.
+    /// Maximus log mode, defaulting to terse.
     pub log_mode: LogMode,
-    /// Task number; the v3 zero-initialized default is `0`.
+    /// Task number; the Maximus zero-initialized default is `0`.
     pub task: u8,
-    /// Whether v3-compatible password encryption remains enabled.
+    /// Whether Maximus-compatible password encryption remains enabled.
     pub password_encryption: bool,
     /// Other recognized System directives in source order.
     pub other: Vec<ParsedSetting<SystemKeyword>>,
@@ -170,7 +170,7 @@ pub enum SshGuest {
     Account(String),
 }
 
-/// A v4 action mapped to a legacy nonzero event errorlevel.
+/// An Imperator action mapped to a legacy nonzero event errorlevel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EventAction {
     /// Value of `exit=` in the task's event file.
@@ -213,7 +213,7 @@ pub enum TossDirection {
     Out,
 }
 
-/// Validated settings introduced by v4.
+/// Validated settings introduced by Imperator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct V4Settings {
     /// Listener addresses. `None` means disabled.
@@ -324,17 +324,17 @@ impl Default for V4Settings {
 /// The semantic view of `max.ctl`; included files remain available on [`SystemConfig`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaxCtlSettings {
-    /// Parsed v3 System section.
+    /// Parsed Maximus System section.
     pub system: SystemSettings,
     /// Typed Matrix directives. Their remaining values retain source tokens.
     pub matrix: Vec<ParsedSetting<MatrixKeyword>>,
-    /// Nodelist format; v3 defaults to version 6.
+    /// Nodelist format; Maximus defaults to version 6.
     pub nodelist_version: NodelistVersion,
     /// Typed Session directives. Their remaining values retain source tokens.
     pub session: Vec<ParsedSetting<SessionKeyword>>,
-    /// Login-time limit in minutes; v3 defaults to 10.
+    /// Login-time limit in minutes; Maximus defaults to 10.
     pub logon_time_limit_minutes: u16,
-    /// v4-only settings and defaults.
+    /// Imperator-only settings and defaults.
     pub v4: V4Settings,
     /// Semantic warnings for unknown subkeywords within known System settings.
     pub diagnostics: Vec<Diagnostic>,
@@ -361,16 +361,16 @@ pub enum MatrixKeyword {
     Message,
     /// `Application`/`App`, a SILT annotation.
     Application,
-    /// An extension keyword not interpreted by v4.
+    /// An extension keyword not interpreted by Imperator.
     Unknown(String),
 }
 
-/// Nodelist format selector with the v3 default applied.
+/// Nodelist format selector with the Maximus default applied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodelistVersion {
     /// Version 5 format.
     V5,
-    /// Version 6 format (v3 default).
+    /// Version 6 format (Maximus default).
     V6,
     /// Version 7 format.
     V7,
@@ -380,7 +380,7 @@ pub enum NodelistVersion {
 
 macro_rules! display_file_keywords {
     ($($variant:ident => [$($name:literal),+]),+ $(,)?) => {
-        /// A named display file accepted by a v3 Session `Uses` or `File` setting.
+        /// A named display file accepted by a Maximus Session `Uses` or `File` setting.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum DisplayFileKeyword {
             $(
@@ -459,7 +459,7 @@ macro_rules! session_keywords {
             DisplayFile(DisplayFileKeyword),
             /// `File Date`.
             FileDate,
-            /// An extension keyword not interpreted by v4.
+            /// An extension keyword not interpreted by Imperator.
             Unknown(String),
         }
 

@@ -393,7 +393,7 @@ fn time_limit_and_hang_up_stop_the_program() -> TestResult {
         })?;
     assert!(report.timed_out && report.files.is_empty(), "{report:?}");
     assert!(started.elapsed() < Duration::from_secs(20));
-    // Nothing was confirmed, so the control file is kept for inspection, as in v3.
+    // Nothing was confirmed, so the control file is kept for inspection, as in Maximus.
     assert!(system.root.join("00drv.lst").exists());
 
     protocol.download_command = Some(format!("\"{DRIVER}\" - hang"));

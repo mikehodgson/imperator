@@ -49,7 +49,7 @@ CREATE TABLE messages (
 
 CREATE INDEX messages_to_name ON messages (to_name, area_id);
 
--- Squish allows nine replies per message; v4 allows any number, kept in order.
+-- Squish allows nine replies per message; Imperator allows any number, kept in order.
 CREATE TABLE message_replies (
     message_id      INTEGER NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
     position        INTEGER NOT NULL,

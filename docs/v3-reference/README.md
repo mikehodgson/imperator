@@ -3,6 +3,7 @@
 These pages are clean-room descriptions of Maximus 3.02 file formats and behaviour, written in our own words. Imperator code is implemented from them (see the clean-room rule in [AGENTS.md](../../AGENTS.md)). Each page has a **Status** line:
 
 The project is named Imperator. Maximus names and spellings on these pages are retained when they identify Maximus 3.02 artifacts, behavior, or compatibility interfaces; the product rename does not change those formats or contracts.
+The [compatibility inventory](../compatibility.md#retained-maximus-identifiers) records retained names and their reasons. Source comments use product names while literal paths and established identifiers remain unchanged.
 
 **VERIFIED** means the page is checked by tests, or a recorded check, against evidence independent of Imperator: output of a real Maximus, files shipped with Maximus, the Maximus sources, or independent tools and published specifications. Behaviour that only Imperator has is checked by Imperator tests. The status line says which evidence applies and what has not been compared with a running Maximus (see [fixture-generation.md](fixture-generation.md)). A test requires the status on every page.
 

@@ -72,7 +72,7 @@ pub enum Password {
     Plain(String),
 }
 
-/// One `USER.BBS` record. Field names follow the v3 `_usr` structure.
+/// One `USER.BBS` record. Field names follow the Maximus `_usr` structure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct User {
     /// Real name.
@@ -93,7 +93,7 @@ pub struct User {
     pub times: u16,
     /// Help level.
     pub help: u8,
-    /// Group; unused by v3.
+    /// Group; unused by Maximus.
     pub group: u16,
     /// Video mode: 0 TTY, 1 ANSI, 2 AVATAR, 3 RIP.
     pub video: u8,
@@ -185,7 +185,7 @@ pub struct User {
     pub point_debit: u32,
     /// Last new-files scan.
     pub date_newfile: DosStamp,
-    /// Privilege level (`priv` in v3).
+    /// Privilege level (`priv` in Maximus).
     pub privilege: u16,
 }
 
@@ -293,7 +293,7 @@ pub struct UserFile {
 
 /// Decodes `USER.BBS`.
 ///
-/// Like v3, the reader steps through the file at a fixed 460-byte stride and does not trust
+/// Like Maximus, the reader steps through the file at a fixed 460-byte stride and does not trust
 /// `struct_len`. A trailing partial record is reported and skipped.
 pub fn read_user_file(data: &[u8]) -> UserFile {
     let mut file = UserFile::default();
@@ -350,7 +350,7 @@ pub fn read_user_index(data: &[u8]) -> Vec<UserIndexEntry> {
 
 /// Compares `USER.IDX` with the raw `USER.BBS` bytes and reports every disagreement.
 ///
-/// v3 rebuilds the index when the record counts differ, and always confirms a match against
+/// Maximus rebuilds the index when the record counts differ, and always confirms a match against
 /// `USER.BBS`; an importer can therefore ignore these diagnostics, but they are worth showing.
 pub fn check_user_index(users: &[u8], index: &[UserIndexEntry]) -> Vec<Diagnostic> {
     let records = users.as_chunks::<USER_RECORD_LEN>().0;

@@ -53,7 +53,7 @@ pub struct UserCounts {
     pub read: usize,
     /// Users written to the database.
     pub imported: usize,
-    /// Imported users that v3 had marked deleted.
+    /// Imported users that Maximus had marked deleted.
     pub deleted: usize,
     /// Users imported under a changed name or without their alias because of a clash.
     pub renamed: usize,
@@ -64,17 +64,17 @@ pub struct UserCounts {
 /// One message area.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct MessageAreaReport {
-    /// The area name (the v4 tag).
+    /// The area name (the Imperator tag).
     pub tag: String,
     /// `squish` or `sdm`.
     pub format: String,
     /// The resolved base path.
     pub path: String,
-    /// Messages found in the v3 base.
+    /// Messages found in the Maximus base.
     pub source_messages: usize,
     /// Messages written to the database.
     pub imported_messages: usize,
-    /// The v3 high-water mark.
+    /// The Maximus high-water mark.
     pub high_water: u32,
     /// Last-read pointers written.
     pub last_read_pointers: usize,
@@ -83,14 +83,14 @@ pub struct MessageAreaReport {
 /// One file area.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct FileAreaReport {
-    /// The area name (the v4 tag).
+    /// The area name (the Imperator tag).
     pub tag: String,
     /// Where the listing came from: `files.bbs`, `files.bbs+files.dat`, `files.dat` (no
     /// FILES.BBS), or `none`.
     pub source: String,
     /// The listing path.
     pub listing: String,
-    /// File entries in the v3 listing.
+    /// File entries in the Maximus listing.
     pub source_files: usize,
     /// File entries written.
     pub imported_files: usize,
@@ -131,7 +131,7 @@ pub struct NodeReport {
 /// Everything the importer did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Report {
-    /// The v3 entry control file.
+    /// The Maximus entry control file.
     pub source: String,
     /// The database written, or `None` for a dry run.
     pub database: Option<String>,

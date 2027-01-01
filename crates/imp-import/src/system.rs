@@ -1,4 +1,4 @@
-//! The v3 system being imported: its control files, resolved paths, and area definitions.
+//! The Maximus system being imported: its control files, resolved paths, and area definitions.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +11,7 @@ use imp_paths::{PathError, PathRemap, SysPath};
 
 use crate::report::{Report, Step};
 
-/// A loaded v3 system. Nothing here writes to the v3 tree.
+/// A loaded Maximus system. Nothing here writes to the Maximus tree.
 pub struct V3System {
     /// The canonical entry control file.
     pub entry: PathBuf,
@@ -73,9 +73,9 @@ impl V3System {
         })
     }
 
-    /// Resolves a v3 path (relative to the system directory, or a remapped DOS path)
+    /// Resolves a Maximus path (relative to the system directory, or a remapped DOS path)
     /// case-insensitively. Existing absolute paths outside the system tree are allowed, since
-    /// v3 areas often live on other drives.
+    /// Maximus areas often live on other drives.
     ///
     /// # Errors
     ///
@@ -110,7 +110,7 @@ impl V3System {
             .map(|(_, name)| format!("{name}{extension}"))
     }
 
-    /// The default v4 database path from `max.ctl`, resolved within the system directory.
+    /// The default Imperator database path from `max.ctl`, resolved within the system directory.
     ///
     /// # Errors
     ///

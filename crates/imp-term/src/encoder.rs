@@ -36,7 +36,7 @@ impl OutputCharset {
     }
 }
 
-/// The DOS video attribute byte used by v3.
+/// The DOS video attribute byte used by Maximus.
 ///
 /// The low nibble selects one of 16 foreground colours, bits 4–6 select one of
 /// eight background colours, and bit 7 enables blink.
@@ -44,7 +44,7 @@ impl OutputCharset {
 pub struct Attribute(u8);
 
 impl Attribute {
-    /// Creates an attribute from its v3-compatible DOS byte.
+    /// Creates an attribute from its Maximus-compatible DOS byte.
     #[must_use]
     pub const fn from_dos(value: u8) -> Self {
         Self(value)

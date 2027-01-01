@@ -1,4 +1,4 @@
-//! The v3 MEX ABI for a logged-in caller's session globals.
+//! The Maximus MEX ABI for a logged-in caller's session globals.
 
 use std::sync::Arc;
 
@@ -54,7 +54,7 @@ pub struct MessageState {
 #[derive(Clone, Copy, Debug, Default)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "the v3 ABI supplies independent flags"
+    reason = "the Maximus ABI supplies independent flags"
 )]
 pub struct Instance {
     /// The BBS node number.
@@ -92,7 +92,7 @@ pub enum Error {
     /// The script worker failed.
     #[error("MEX worker failed: {0}")]
     Worker(#[from] tokio::task::JoinError),
-    /// A script wrote a field that could not be represented in v4.
+    /// A script wrote a field that could not be represented in Imperator.
     #[error("invalid value for MEX global field {0}")]
     InvalidField(&'static str),
     /// VM text could not be decoded.

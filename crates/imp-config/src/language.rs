@@ -1,6 +1,6 @@
 //! `language.ctl` and MAID language-source (`.mad`) support.
 //!
-//! The MAD compiler reproduces the string numbering and heap bytes that v3 MAID writes, so a
+//! The MAD compiler reproduces the string numbering and heap bytes that Maximus MAID writes, so a
 //! table built from source can be compared directly with a compiled `.ltf` file.
 
 use std::path::PathBuf;
@@ -10,7 +10,7 @@ use imp_paths::SysPath;
 
 use crate::{ConfigItem, Diagnostic, SectionKind, Severity, SourceLocation, SystemConfig};
 
-/// Maximum number of languages v3 offers on the language menu.
+/// Maximum number of languages Maximus offers on the language menu.
 pub const MAX_LANGUAGES: usize = 8;
 /// Maximum number of heaps in one language file.
 pub const MAX_HEAPS: usize = 32;
@@ -101,7 +101,7 @@ pub struct StringHeap {
     /// Primary strings as stored in the heap: CP437 bytes with MAID run-length encoding.
     pub strings: Vec<Vec<u8>>,
     /// Alternate (RIP) strings. Index `i` is the alternate for primary `i`; slots without a
-    /// RIP form repeat the primary string, as v3 MAID backfills them.
+    /// RIP form repeat the primary string, as Maximus MAID backfills them.
     pub alternates: Vec<Vec<u8>>,
 }
 
@@ -186,7 +186,7 @@ pub struct LanguageSymbol {
     pub location: SourceLocation,
 }
 
-/// The v3 build whose platform-specific lines apply: `@DOS`/`@OS2`/`@NT` in MAID sources and
+/// The Maximus build whose platform-specific lines apply: `@DOS`/`@OS2`/`@NT` in MAID sources and
 /// `DOS`/`OS2`/`NT` prefixes in `compress.cfg`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum V3Platform {
@@ -194,7 +194,7 @@ pub enum V3Platform {
     Dos,
     /// Keep `@OS2` lines.
     Os2,
-    /// Keep `@NT` lines (the Win32 build; the default for v4).
+    /// Keep `@NT` lines (the Win32 build; the default for Imperator).
     #[default]
     Nt,
 }
@@ -217,14 +217,14 @@ pub struct MadFile {
 }
 
 impl MadFile {
-    /// Compiles a `.mad` file named by a v3 path through `resolver`.
+    /// Compiles a `.mad` file named by a Maximus path through `resolver`.
     ///
     /// The language name is the file name before its first `.`, as MAID records it.
     ///
     /// # Errors
     ///
     /// Returns a located error for unreadable files, syntax errors, undefined `#define` names,
-    /// or v3 MAID limits (heaps, strings per heap, total heap bytes).
+    /// or Maximus MAID limits (heaps, strings per heap, total heap bytes).
     pub fn load(path: &str, resolver: &SysPath, platform: V3Platform) -> Result<Self, Diagnostic> {
         let normalized = path.replace('\\', "/");
         let file_name = normalized.rsplit(['/', ':']).next().unwrap_or(&normalized);
@@ -674,7 +674,7 @@ impl<'a> Compiler<'a> {
     }
 }
 
-/// Joins an include name to the directory of the including v3 path, folding `.` and `..`.
+/// Joins an include name to the directory of the including Maximus path, folding `.` and `..`.
 fn include_path(parent: &str, include: &str) -> Option<String> {
     let include = include.replace('\\', "/");
     if include.starts_with('/') || include.as_bytes().get(1) == Some(&b':') {

@@ -1,6 +1,6 @@
 //! Dev-only verifier for an authentic Maximus 3.01 install running under `DOSBox`.
 //!
-//! It reads the files the original SILT, FB and MAX wrote and checks them against v4's
+//! It reads the files the original SILT, FB and MAX wrote and checks them against Imperator's
 //! configuration parsers and the layouts in `docs/v3-reference/`. The lab procedure is in
 //! `scripts/v3-lab/README.md`. Nothing here is used at runtime.
 

@@ -1,4 +1,4 @@
-//! Reader for compiled v3 language tables (`.ltf`).
+//! Reader for compiled Maximus language tables (`.ltf`).
 
 use std::path::Path;
 

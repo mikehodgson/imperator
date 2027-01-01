@@ -13,9 +13,9 @@ yanked = "deny"
 
 [licenses]
 version = 2
-# v4 is MIT-licensed and clean-room (see AGENTS.md). Only permissive licences
+# Imperator is MIT-licensed and clean-room (see AGENTS.md). Only permissive licences
 # are allowed. GPL, LGPL, and AGPL are not listed, so they are rejected; the
-# v3 GPL code must never enter the dependency graph.
+# Maximus GPL code must never enter the dependency graph.
 allow = [
     "0BSD",
     "Apache-2.0",

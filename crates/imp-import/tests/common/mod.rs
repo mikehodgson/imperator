@@ -1,4 +1,4 @@
-//! Builds v3 systems for the importer tests from `tests/fixtures/v3`.
+//! Builds Maximus systems for the importer tests from `tests/fixtures/v3`.
 
 #![allow(dead_code, clippy::unwrap_used)]
 

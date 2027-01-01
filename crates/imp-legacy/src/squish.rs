@@ -114,9 +114,9 @@ pub mod frame_type {
     pub const NORMAL: u16 = 0;
     /// On the free chain.
     pub const FREE: u16 = 1;
-    /// LZSS-compressed; never implemented by v3.
+    /// LZSS-compressed; never implemented by Maximus.
     pub const LZSS: u16 = 2;
-    /// Being rewritten when v3 stopped.
+    /// Being rewritten when Maximus stopped.
     pub const UPDATE: u16 = 3;
 }
 

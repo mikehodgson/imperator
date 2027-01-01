@@ -1,4 +1,4 @@
-//! Fresh systems created by the CLI are runnable without any v3 files.
+//! Fresh systems created by the CLI are runnable without any Maximus files.
 #![allow(clippy::unwrap_used, clippy::unused_async_trait_impl)]
 
 use std::collections::BTreeSet;

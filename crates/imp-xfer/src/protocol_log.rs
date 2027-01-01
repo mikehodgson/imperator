@@ -22,7 +22,7 @@ pub struct LoggedFile {
     pub description: Option<String>,
 }
 
-/// Lists the files a protocol log reports, following v3's rules.
+/// Lists the files a protocol log reports, following Maximus's rules.
 ///
 /// A line counts when it contains the direction's keyword anywhere (a missing keyword
 /// matches every line). For `Type Bi` protocols, whichever keyword appears first decides the

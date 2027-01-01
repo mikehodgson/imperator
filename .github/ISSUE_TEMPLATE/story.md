@@ -12,7 +12,7 @@ labels: ["type:story"]
 ## Requirements
 - REQ-
 
-## v3 references (read-only; clean-room)
+## Maximus references (read-only; clean-room)
 -
 
 ## Depends on

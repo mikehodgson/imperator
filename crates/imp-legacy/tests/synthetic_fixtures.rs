@@ -1,4 +1,4 @@
-//! Cross-checks the synthetic v3 fixtures against the layouts in `docs/v3-reference/`.
+//! Cross-checks the synthetic Maximus fixtures against the layouts in `docs/v3-reference/`.
 //!
 //! The fixtures are written by `scripts/fixtures/gen_synthetic.py`. These tests decode them
 //! independently, from the reference pages, so that the Python generator and the docs are

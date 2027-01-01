@@ -13,7 +13,7 @@ const CTRL_V: u8 = 0x16;
 const CTRL_Y: u8 = 0x19;
 const DLE: u8 = 0x10;
 
-/// Longest pattern accepted by the `^V^Y` repeat-pattern command (v3 limit).
+/// Longest pattern accepted by the `^V^Y` repeat-pattern command (Maximus limit).
 pub const MAX_PATTERN_LEN: usize = 24;
 
 /// One decoded AVATAR operation.
@@ -25,7 +25,7 @@ pub enum AvatarOp {
     ClearScreen,
     /// `^V^A attr`: set the video attribute.
     SetAttribute(Attribute),
-    /// `^V~`: a v4 extended style.
+    /// `^V~`: an Imperator extended style.
     SetStyle(Style),
     /// `^V^B`: turn on blink for the current attribute.
     Blink,

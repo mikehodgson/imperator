@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Imperator optional terminal extensions.
-// Include after max.mh. These names do not change the v3 ABI.
+// Include after max.mh. These names do not change the Maximus ABI.
 #ifndef IMPERATOR_V4_MH
 #define IMPERATOR_V4_MH
 

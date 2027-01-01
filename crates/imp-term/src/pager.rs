@@ -1,6 +1,6 @@
 //! The More pager and per-user screen settings.
 //!
-//! [`Pager`] counts output lines the way v3 does: the count starts at 1 and
+//! [`Pager`] counts output lines the way Maximus does: the count starts at 1 and
 //! the caller is asked "More [Y,n,=]?" once it reaches the screen length.
 //! [`PagedOutput`] applies the pager, tab expansion, and the clear-screen
 //! setting to text written to a [`Terminal`]. For RIP callers it also keeps
@@ -17,7 +17,7 @@ use crate::rip::{RIP_RESET, RipEvent, RipFilter, RipSegment};
 pub const DEFAULT_MORE_PROMPT: &str = "More [Y,n,=]? ";
 
 /// Per-user screen settings.
-// These mirror independent v3 user flags, so separate bools are clearer than
+// These mirror independent Maximus user flags, so separate bools are clearer than
 // a bit set or state enum.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq)]

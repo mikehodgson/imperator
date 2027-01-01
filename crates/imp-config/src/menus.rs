@@ -1,13 +1,13 @@
-//! Semantic parser for v3 `menus.ctl` menu definitions.
+//! Semantic parser for Maximus `menus.ctl` menu definitions.
 
 use crate::SystemConfig;
 use crate::{
     ConfigItem, Diagnostic, Directive, Section, SectionKind, Severity, SourceLocation, Token,
 };
 
-/// A v3 menu command, carrying the legacy `option` enumeration value as its discriminant.
+/// A Maximus menu command, carrying the legacy `option` enumeration value as its discriminant.
 ///
-/// Each value is the number stored in a compiled v3 `.mnu` option record, so it must not change.
+/// Each value is the number stored in a compiled Maximus `.mnu` option record, so it must not change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum MenuCommand {
@@ -47,11 +47,11 @@ pub enum MenuCommand {
     XternRun = 203,
     /// `Xtern_Chain`: run an external program and end the call on success.
     XternChain = 204,
-    /// `Xtern_Concur`: run a concurrent program (unsupported in v4).
+    /// `Xtern_Concur`: run a concurrent program (unsupported in Imperator).
     XternConcur = 205,
     /// `Goodbye`: log off.
     Goodbye = 301,
-    /// `Statistics`: show system statistics (named in v4; v3 reserves this code).
+    /// `Statistics`: show system statistics (named in Imperator; Maximus reserves this code).
     Statistics = 302,
     /// `Yell`: page the sysop.
     Yell = 303,
@@ -63,7 +63,7 @@ pub enum MenuCommand {
     UserEditor = 306,
     /// `Leave_Comment`: write a message to the sysop.
     LeaveComment = 307,
-    /// `Climax`: legacy command with no v3 behaviour.
+    /// `Climax`: legacy command with no Maximus behaviour.
     Climax = 308,
     /// `Same_Direction`: read the next message in the current direction.
     SameDirection = 401,
@@ -231,15 +231,15 @@ pub enum MenuCommand {
     ChatToggle = 804,
     /// `Chat_Pvt`: answer a page.
     ChatPvt = 805,
-    /// `Chg_Charset`: choose the v4 output character set.
+    /// `Chg_Charset`: choose the Imperator output character set.
     ChgCharset = 1001,
-    /// `Chg_Colour`: choose the v4 ANSI colour depth.
+    /// `Chg_Colour`: choose the Imperator ANSI colour depth.
     ChgColour = 1002,
     /// `Chg_Ssh_Keys`: manage registered SSH public keys.
     ChgSshKeys = 1003,
 }
 
-/// Every v3 menu keyword, including aliases, mapped to its command.
+/// Every Maximus menu keyword, including aliases, mapped to its command.
 const COMMANDS: &[(&str, MenuCommand)] = &[
     ("display_menu", MenuCommand::DisplayMenu),
     ("display_file", MenuCommand::DisplayFile),
@@ -369,7 +369,7 @@ impl MenuCommand {
             .map(|&(_, command)| command)
     }
 
-    /// Returns the canonical lowercase v3 keyword for this command.
+    /// Returns the canonical lowercase Maximus keyword for this command.
     pub fn keyword(self) -> &'static str {
         COMMANDS
             .iter()
@@ -382,7 +382,7 @@ impl MenuCommand {
         COMMANDS
     }
 
-    /// Returns the v3 `option` enumeration value stored in compiled `.mnu` files.
+    /// Returns the Maximus `option` enumeration value stored in compiled `.mnu` files.
     pub const fn code(self) -> u16 {
         self as u16
     }
@@ -408,7 +408,7 @@ impl MenuCommand {
     }
 }
 
-/// A per-option modifier with its v3 `OFLAG_*` bit value.
+/// A per-option modifier with its Maximus `OFLAG_*` bit value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptionModifier {
     /// `NoDsp`: do not show the option in generated menus.
@@ -436,7 +436,7 @@ pub enum OptionModifier {
 }
 
 impl OptionModifier {
-    /// Returns the v3 `OFLAG_*` mask this modifier sets.
+    /// Returns the Maximus `OFLAG_*` mask this modifier sets.
     pub const fn bits(self) -> u16 {
         match self {
             Self::NoDisplay => 0x0001,
@@ -471,7 +471,7 @@ impl OptionModifier {
     }
 }
 
-/// A set of option modifiers with v3-compatible bits.
+/// A set of option modifiers with Maximus-compatible bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct OptionModifiers(u16);
 
@@ -481,13 +481,13 @@ impl OptionModifiers {
         self.0 & modifier.bits() == modifier.bits()
     }
 
-    /// Returns the v3 `OFLAG_*` bit mask.
+    /// Returns the Maximus `OFLAG_*` bit mask.
     pub const fn bits(self) -> u16 {
         self.0
     }
 }
 
-/// Message-area types an option is restricted to, with v3 `AREATYPE_*` bits.
+/// Message-area types an option is restricted to, with Maximus `AREATYPE_*` bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AreaTypes(u8);
 
@@ -508,7 +508,7 @@ impl AreaTypes {
         self.0 & other.0 == other.0
     }
 
-    /// Returns the v3 bit mask.
+    /// Returns the Maximus bit mask.
     pub const fn bits(self) -> u8 {
         self.0
     }
@@ -527,7 +527,7 @@ impl AreaTypes {
 /// The automatic heading shown when entering a menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MenuHeader {
-    /// No heading (v3 `HEADER_NONE`).
+    /// No heading (Maximus `HEADER_NONE`).
     #[default]
     None,
     /// Message-area heading.
@@ -541,7 +541,7 @@ pub enum MenuHeader {
 }
 
 impl MenuHeader {
-    /// Returns the v3 `HEADER_*` value.
+    /// Returns the Maximus `HEADER_*` value.
     pub const fn code(self) -> u16 {
         match self {
             Self::None => 0,
@@ -557,7 +557,7 @@ impl MenuHeader {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "independent v3 MFLAG bits, not states"
+    reason = "independent Maximus MFLAG bits, not states"
 )]
 pub struct DisplayLevels {
     /// Shown to novice users.
@@ -575,7 +575,7 @@ pub struct DisplayLevels {
 pub struct MenuDisplayFile {
     /// Display-file path as written, without extension.
     pub path: String,
-    /// Help levels the file applies to; with no qualifiers v3 uses novice, regular, and expert.
+    /// Help levels the file applies to; with no qualifiers Maximus uses novice, regular, and expert.
     pub levels: DisplayLevels,
     /// Source location of the directive.
     pub location: SourceLocation,
@@ -643,9 +643,9 @@ pub struct MenuDefinition {
     pub menu_file: Option<MenuDisplayFile>,
     /// Number of lines in the custom menu file (`MenuLength`).
     pub menu_length: u16,
-    /// Hotkey echo colour (`MenuColour`); `None` is the v3 `-1` sentinel.
+    /// Hotkey echo colour (`MenuColour`); `None` is the Maximus `-1` sentinel.
     pub menu_colour: Option<u8>,
-    /// Column width of generated options, clamped to 6..=80 as in v3.
+    /// Column width of generated options, clamped to 6..=80 as in Maximus.
     pub option_width: u16,
     /// Whether `Reset` was specified.
     pub reset: bool,

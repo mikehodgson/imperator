@@ -1,4 +1,4 @@
-//! Semantic tests for v3 access-class configuration.
+//! Semantic tests for Maximus access-class configuration.
 #![allow(clippy::unwrap_used)]
 
 use std::path::{Path, PathBuf};

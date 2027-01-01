@@ -1,4 +1,4 @@
-//! Compile Maximus MEX source to the packed v3 VM format.
+//! Compile Maximus MEX source to the packed Maximus VM format.
 
 use std::{path::Path, sync::Arc};
 

@@ -1217,7 +1217,7 @@ async fn ssh_account_logs_in_with_a_legacy_password_or_registered_key() {
     daemon
         .database()
         .write(|tx| {
-            // The v3 MD5 digest of "secret".
+            // The Maximus MD5 digest of "secret".
             let legacy = PasswordHash::from_stored("md5:5ebe2294ecd0e0f08eab7690d2a6ee69")?;
             users::set_password(tx, id, &legacy, "2026-01-02T00:00:00".parse().unwrap())
         })
