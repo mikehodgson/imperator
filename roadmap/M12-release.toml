@@ -273,7 +273,7 @@ reqs = ["REQ-PROD-01", "REQ-PROD-02"]
 v3 = []
 deps = ["M12-E04-S07"]
 ac = [
-  "Reference prose names the historical product Maximus and the current product Imperator rather than using v3 or v4 as product names",
+  "Reference prose names Maximus as the historical product and Imperator as the current product rather than using v3 or v4 as product names",
   "Literal reference paths and established compatibility identifiers are retained and their historical or interoperability purpose remains clear",
   "Reference descriptions continue to agree with docs/compatibility.md and preserve their documented technical facts",
 ]
