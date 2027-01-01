@@ -224,7 +224,12 @@ async fn run_admin(system: &Path, command: Command) -> Result<()> {
                     }
                 }
                 Ok(Reply::Accepted { message }) => println!("{message}"),
-                Ok(Reply::Subscribed | Reply::LogTail(_) | Reply::Snooping { .. }) => {
+                Ok(
+                    Reply::Subscribed
+                    | Reply::LogTail(_)
+                    | Reply::LogPage(_)
+                    | Reply::Snooping { .. },
+                ) => {
                     bail!("unexpected admin response")
                 }
                 Err(message) => bail!("admin command failed: {message}"),
