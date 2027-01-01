@@ -1,4 +1,4 @@
-//! v4 calls travel through the same terminal downsampling and output mask.
+//! Imperator calls travel through the same terminal downsampling and output mask.
 #![allow(clippy::unwrap_used)]
 
 #[path = "support/mex_image.rs"]

@@ -4,7 +4,7 @@ use imp_config::{MadFile, StringTable};
 use imp_core::charset::{Charset, CharsetError, ControlMode};
 use imp_term::avatar::{AvatarOp, AvatarParser, AvatarTranslator};
 
-/// Named entries used by Rust callers. Numbers are the v3 LTF ABI.
+/// Named entries used by Rust callers. Numbers are the Maximus LTF ABI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u16)]
 pub enum StringId {
@@ -52,29 +52,29 @@ pub enum StringId {
     CreatePassword = 0x21b,
     /// Password confirmation question.
     RepeatPassword = 0x21e,
-    /// v4 account creation confirmation.
+    /// Imperator account creation confirmation.
     ConfirmApplication = 0xf000,
-    /// v4 real-name question for an alias-first system.
+    /// Imperator real-name question for an alias-first system.
     RealName = 0xf001,
-    /// v4 optional data telephone question.
+    /// Imperator optional data telephone question.
     DataPhone = 0xf002,
-    /// v4 display preference question.
+    /// Imperator display preference question.
     ChooseVideo = 0xf003,
-    /// v4 charset preference question.
+    /// Imperator charset preference question.
     ChooseCharset = 0xf004,
-    /// v4 colour-depth preference question.
+    /// Imperator colour-depth preference question.
     ChooseColour = 0xf005,
-    /// v4 invalid menu choice message.
+    /// Imperator invalid menu choice message.
     InvalidChoice = 0xf006,
-    /// v4 password length message.
+    /// Imperator password length message.
     WeakPassword = 0xf007,
-    /// v4 password mismatch message (does not echo either secret).
+    /// Imperator password mismatch message (does not echo either secret).
     PasswordMismatch = 0xf008,
-    /// v4 account insertion conflict.
+    /// Imperator account insertion conflict.
     NameTaken = 0xf009,
-    /// v4 account lookup miss.
+    /// Imperator account lookup miss.
     NoAccount = 0xf00a,
-    /// v4 authenticated placeholder prompt.
+    /// Imperator authenticated placeholder prompt.
     SignedIn = 0xf00b,
     /// Ask an authenticated caller to confirm logoff.
     ConfirmLogoff = 0xf00c,
@@ -599,7 +599,7 @@ impl StringId {
 pub enum Language<'a> {
     /// Source language: resolve symbols even if entries are reordered.
     Source(&'a MadFile),
-    /// Compiled language: slots must match the v3 numbering.
+    /// Compiled language: slots must match the Maximus numbering.
     Compiled(&'a StringTable),
 }
 

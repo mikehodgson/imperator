@@ -1,4 +1,4 @@
-//! Validate and import a v3 system before publishing its new configuration.
+//! Validate and import a Maximus system before publishing its new configuration.
 
 use std::fmt::Write as _;
 use std::fs;

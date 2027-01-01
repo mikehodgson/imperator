@@ -3,5 +3,5 @@
 *.toml text eol=lf
 *.md text eol=lf
 
-# v3 fixtures are byte-exact; never convert line endings.
+# Maximus fixtures are byte-exact; never convert line endings.
 tests/fixtures/** -text

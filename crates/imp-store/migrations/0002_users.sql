@@ -1,7 +1,7 @@
 -- 0002: users.
 --
--- One row per user, with a typed column for every v3 _usr field that still means something
--- in v4. The _usr -> column mapping is in docs/v3-reference/user-file.md.
+-- One row per user, with a typed column for every Maximus _usr field that still means something
+-- in Imperator. The _usr -> column mapping is in docs/v3-reference/user-file.md.
 CREATE TABLE users (
     id                      INTEGER PRIMARY KEY,
     name                    TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (name <> ''),
@@ -9,12 +9,12 @@ CREATE TABLE users (
     city                    TEXT NOT NULL DEFAULT '',
     voice_phone             TEXT NOT NULL DEFAULT '',
     data_phone              TEXT NOT NULL DEFAULT '',
-    -- '$argon2id$...' PHC string, or 'md5-argon2id:$argon2id$...' for a protected v3 digest.
+    -- '$argon2id$...' PHC string, or 'md5-argon2id:$argon2id$...' for a protected Maximus digest.
     password                TEXT NOT NULL,
     password_changed_at     TEXT,
     priv                    INTEGER NOT NULL DEFAULT 0 CHECK (priv BETWEEN 0 AND 65535),
     keys                    INTEGER NOT NULL DEFAULT 0 CHECK (keys BETWEEN 0 AND 4294967295),
-    -- v3 lastread_ptr; NULL for users created by v4.
+    -- Maximus lastread_ptr; NULL for users created by Imperator.
     lastread_slot           INTEGER UNIQUE,
 
     help_level              INTEGER NOT NULL DEFAULT 0,

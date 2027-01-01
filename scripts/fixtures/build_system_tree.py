@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build tests/fixtures/v3/system/ from the shipped v3 sample configuration.
+"""Build tests/fixtures/v3/system/ from the shipped Maximus sample configuration.
 
-The result is laid out the way the v3 installer leaves a fresh system
+The result is laid out the way the Maximus installer leaves a fresh system
 (see docs/v3-reference/install-layout.md): control files in the base
 directory, MECCA sources in Misc\\ and Hlp\\, language files in Lang\\,
 MEX sources in M\\, RIP sources in Rip\\, plus the empty working
@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / "tests" / "fixtures" / "v3" / "system"
 
-# (source dir relative to v3, target dir relative to the system root)
+# (source dir relative to Maximus, target dir relative to the system root)
 COPIES = [
     ("ctl", "."),
     ("mec/misc", "Misc"),
@@ -34,7 +34,7 @@ COPIES = [
     ("ripmec", "Rip"),
 ]
 
-# Never copy v3 program code or build scripts into the fixture tree.
+# Never copy Maximus program code or build scripts into the fixture tree.
 EXCLUDE_SUFFIXES = {".c", ".h", ".bat", ".cmd", ".der"}
 
 # Directories the shipped max.ctl, msgarea.ctl, filearea.ctl, and reader.ctl

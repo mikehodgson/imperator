@@ -1,18 +1,18 @@
-//! Password hashes: argon2id for v4 and compatibility with v3's unsalted MD5 digests.
+//! Password hashes: argon2id for Imperator and compatibility with Maximus's unsalted MD5 digests.
 //!
-//! Argon2id passwords are case-sensitive. For v3 MD5 verification only, ASCII letters are
+//! Argon2id passwords are case-sensitive. For Maximus MD5 verification only, ASCII letters are
 //! folded to lower case; stored legacy digests are wrapped in salted Argon2id at import or
 //! database open, and a successful login upgrades the exact supplied password to Argon2id.
 //!
 //! Stored forms (the `users.password` column):
 //!
-//! - `$argon2id$...` is a PHC string. All v4-created and upgraded passwords use this form.
-//! - `md5-argon2id:$argon2id$...` is Argon2id applied to a v3 digest, protecting legacy
+//! - `$argon2id$...` is a PHC string. All Imperator-created and upgraded passwords use this form.
+//! - `md5-argon2id:$argon2id$...` is Argon2id applied to a Maximus digest, protecting legacy
 //!   credentials until a successful login upgrades them to a hash of the supplied password.
-//! - `md5:<32 hex digits>` is an unprotected v3 digest (`_usr.bits & 0x40`) of the
+//! - `md5:<32 hex digits>` is an unprotected Maximus digest (`_usr.bits & 0x40`) of the
 //!   lower-cased password's CP437 bytes. It is accepted only as migration input.
 //!
-//! v3 plaintext passwords are never stored: the importer hashes them with
+//! Maximus plaintext passwords are never stored: the importer hashes them with
 //! [`PasswordHash::hash`].
 
 use std::fmt;
@@ -33,9 +33,9 @@ const PROTECTED_MD5_PREFIX: &str = "md5-argon2id:";
 pub enum PasswordHash {
     /// An argon2id PHC string.
     Argon2id(String),
-    /// A v3 unsalted MD5 digest of the lower-cased password.
+    /// A Maximus unsalted MD5 digest of the lower-cased password.
     LegacyMd5([u8; 16]),
-    /// An Argon2id hash of a v3 MD5 digest, used until the next successful login.
+    /// An Argon2id hash of a Maximus MD5 digest, used until the next successful login.
     ProtectedLegacyMd5(String),
 }
 
@@ -72,7 +72,7 @@ impl PasswordHash {
         Ok(Self::Argon2id(hash.to_string()))
     }
 
-    /// Wraps a raw v3 MD5 digest.
+    /// Wraps a raw Maximus MD5 digest.
     #[must_use]
     pub fn legacy_md5(digest: [u8; 16]) -> Self {
         Self::LegacyMd5(digest)
@@ -123,7 +123,7 @@ impl PasswordHash {
                 )
             }
             Self::LegacyMd5(stored) => {
-                // v3 hashed the CP437 bytes the user typed.
+                // Maximus hashed the CP437 bytes the user typed.
                 let Some(digest) = legacy_digest(password) else {
                     return Ok(Verification::Mismatch);
                 };

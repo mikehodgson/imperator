@@ -110,7 +110,7 @@ impl FtnAddress {
         pattern.resolve(default)
     }
 
-    /// Formats the numeric address in the conventional v3 `zone:net/node.point` form.
+    /// Formats the numeric address in the conventional Maximus `zone:net/node.point` form.
     #[must_use]
     pub fn display_v3(&self) -> String {
         let mut output = format!("{}:{}/{}", self.zone, self.net, self.node);

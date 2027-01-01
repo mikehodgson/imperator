@@ -1,6 +1,6 @@
-//! The v3-compatible system log (`Log File`, usually `MAX.LOG`).
+//! The Maximus-compatible system log (`Log File`, usually `MAX.LOG`).
 //!
-//! Every line has the v3 layout documented in `docs/v3-reference/logging.md`:
+//! Every line has the Maximus layout documented in `docs/v3-reference/logging.md`:
 //!
 //! ```text
 //! + 05 Jan 14:03:22 MAX  Mike Hodgson calling (1st call today)
@@ -19,8 +19,8 @@ use std::sync::{Mutex, PoisonError};
 use jiff::ZonedDateTime;
 use jiff::civil::DateTime;
 
-/// The program tag that Maximus v3 writes after the time. It carries a trailing space, so real
-/// v3 logs have two spaces between the tag and the message.
+/// The program tag that Maximus writes after the time. It carries a trailing space, so real
+/// Maximus logs have two spaces between the tag and the message.
 pub const DEFAULT_TAG: &str = "MAX ";
 
 const MONTHS: [&str; 12] = [
@@ -83,7 +83,7 @@ impl Priority {
         }
     }
 
-    /// Parses a priority character, as found at the start of a v3 log line.
+    /// Parses a priority character, as found at the start of a Maximus log line.
     pub const fn from_char(c: char) -> Option<Self> {
         Some(match c {
             '!' => Self::Critical,
@@ -191,7 +191,7 @@ impl FromStr for LogMode {
 pub enum LineEnding {
     /// `\n`.
     Lf,
-    /// `\r\n`, as v3 wrote on DOS, OS/2, and Windows.
+    /// `\r\n`, as Maximus wrote on DOS, OS/2, and Windows.
     CrLf,
     /// `CrLf` on Windows, `Lf` elsewhere.
     #[default]
@@ -254,7 +254,7 @@ pub enum SysLogError {
     Write(#[from] io::Error),
 }
 
-/// Formats one log line (without a line terminator) in the v3 layout.
+/// Formats one log line (without a line terminator) in the Maximus layout.
 ///
 /// Control characters in `message` are replaced with spaces so a message can never forge an
 /// extra log line.
@@ -277,7 +277,7 @@ pub fn format_line(priority: Priority, at: &DateTime, tag: &str, message: &str) 
     )
 }
 
-/// A thread-safe writer for the v3-format system log.
+/// A thread-safe writer for the Maximus-format system log.
 pub struct SysLog {
     sink: Mutex<Box<dyn Write + Send>>,
     options: SysLogOptions,

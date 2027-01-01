@@ -1,4 +1,4 @@
-//! Semantic parser for v3 `access.ctl` class definitions.
+//! Semantic parser for Maximus `access.ctl` class definitions.
 
 use imp_core::access::AccessEvaluator;
 
@@ -6,7 +6,7 @@ use crate::{
     ConfigItem, Diagnostic, Section, SectionKind, Severity, SourceLocation, SystemConfig, Token,
 };
 
-/// A v3 access-class flag with its legacy bit value.
+/// A Maximus access-class flag with its legacy bit value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccessFlag {
     /// Permit uploading `.bbs`, `.gbs`, and `.rbs` files.
@@ -30,7 +30,7 @@ pub enum AccessFlag {
 }
 
 impl AccessFlag {
-    /// Returns the v3 `CFLAGA_*` mask represented by this flag.
+    /// Returns the Maximus `CFLAGA_*` mask represented by this flag.
     pub const fn bits(self) -> u32 {
         match self {
             Self::UploadAny => 0x0000_0001,
@@ -56,7 +56,7 @@ impl AccessFlags {
         self.0 & flag.bits() == flag.bits()
     }
 
-    /// Returns the v3-compatible bit mask.
+    /// Returns the Maximus-compatible bit mask.
     pub const fn bits(self) -> u32 {
         self.0
     }
@@ -66,7 +66,7 @@ impl AccessFlags {
     }
 }
 
-/// A v3 mail-class flag with its legacy bit value.
+/// A Maximus mail-class flag with its legacy bit value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MailFlag {
     /// Show private messages regardless of recipient or author.
@@ -86,7 +86,7 @@ pub enum MailFlag {
 }
 
 impl MailFlag {
-    /// Returns the v3 `CFLAGM_*` mask represented by this flag.
+    /// Returns the Maximus `CFLAGM_*` mask represented by this flag.
     pub const fn bits(self) -> u32 {
         match self {
             Self::ShowPrivate => 0x0100_0000,
@@ -110,7 +110,7 @@ impl MailFlags {
         self.0 & flag.bits() == flag.bits()
     }
 
-    /// Returns the v3-compatible bit mask.
+    /// Returns the Maximus-compatible bit mask.
     pub const fn bits(self) -> u32 {
         self.0
     }
@@ -120,7 +120,7 @@ impl MailFlags {
     }
 }
 
-/// A parsed v3 privilege class from `access.ctl`.
+/// A parsed Maximus privilege class from `access.ctl`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessClass {
     /// Class name used in ACS expressions.
@@ -139,9 +139,9 @@ pub struct AccessClass {
     pub daily_time_minutes: u16,
     /// Maximum logons per day; `None` means unlimited.
     pub calls_per_day: Option<u16>,
-    /// Minimum logon baud rate, rounded down to a multiple of 100 as in v3.
+    /// Minimum logon baud rate, rounded down to a multiple of 100 as in Maximus.
     pub minimum_logon_baud: u32,
-    /// Minimum file-transfer baud rate, rounded down to a multiple of 100 as in v3.
+    /// Minimum file-transfer baud rate, rounded down to a multiple of 100 as in Maximus.
     pub minimum_transfer_baud: u32,
     /// Daily download limit in kilobytes.
     pub file_limit_kilobytes: u32,
@@ -161,7 +161,7 @@ pub struct AccessClass {
     pub mail_flags: MailFlags,
     /// User-defined 32-bit flags.
     pub user_flags: u32,
-    /// Legacy privilege equivalent; `None` represents the v3 `-1` sentinel.
+    /// Legacy privilege equivalent; `None` represents the Maximus `-1` sentinel.
     pub old_privilege: Option<i16>,
     /// Source location of the class declaration.
     pub location: SourceLocation,

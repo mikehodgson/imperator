@@ -17,9 +17,9 @@ pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// The largest number of idle reader connections kept for reuse.
 const MAX_IDLE_READERS: usize = 64;
 
-/// A handle to one v4 SQLite database.
+/// A handle to one Imperator SQLite database.
 ///
-/// The handle is cheap to clone; clones share connections. It is the only way the rest of v4
+/// The handle is cheap to clone; clones share connections. It is the only way the rest of Imperator
 /// touches the database (ADR-0009):
 ///
 /// - [`Database::write`] runs a closure in a `BEGIN IMMEDIATE` transaction on the single writer

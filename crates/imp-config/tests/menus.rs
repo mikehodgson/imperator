@@ -1,4 +1,4 @@
-//! Semantic tests for v3 menu definitions.
+//! Semantic tests for Maximus menu definitions.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};

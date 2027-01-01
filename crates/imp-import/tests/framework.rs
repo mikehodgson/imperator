@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-//! The importer framework: target selection, dry runs, `--force`, and the read-only v3 tree.
+//! The importer framework: target selection, dry runs, `--force`, and the read-only Maximus tree.
 
 mod common;
 

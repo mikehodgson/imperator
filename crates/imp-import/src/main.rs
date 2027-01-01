@@ -1,4 +1,4 @@
-//! Command-line entry point for the v3 to v4 importer.
+//! Command-line entry point for the Maximus to Imperator importer.
 
 use std::io::{IsTerminal as _, Write as _};
 use std::path::PathBuf;

@@ -140,7 +140,7 @@ impl ArchiverDefinitions {
         Ok(Self::parse(&bytes, path, platform))
     }
 
-    /// Parses `compress.cfg` text. Lines for other platforms are skipped, as v3 does.
+    /// Parses `compress.cfg` text. Lines for other platforms are skipped, as Maximus does.
     pub fn parse(bytes: &[u8], file: &Path, platform: V3Platform) -> Self {
         let text = Charset::Cp437
             .decode(bytes, ControlMode::Text)
@@ -225,7 +225,7 @@ impl ArchiverDefinitions {
 
     /// Identifies the archiver for a complete file image by signature.
     ///
-    /// Like v3, later definitions are tried first, so when two archivers share a signature the
+    /// Like Maximus, later definitions are tried first, so when two archivers share a signature the
     /// one defined last wins.
     pub fn detect(&self, data: &[u8]) -> Option<&Archiver> {
         self.archivers.iter().rev().find(|archiver| {

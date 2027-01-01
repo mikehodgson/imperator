@@ -4,7 +4,7 @@ This lab runs the original Maximus 3.01 DOS release under DOSBox. The files it
 writes (`.CTL`-compiled data, Squish bases, `USER.BBS`, `CALLERS.BBS` and the
 rest) are then checked with `crates/imp-v3-lab` against the layouts in
 [`docs/v3-reference/`](../../docs/v3-reference/). It is a development aid only.
-Nothing here ships, and no v3 binary or generated data is committed.
+Nothing here ships, and no Maximus binary or generated data is committed.
 
 ## Requirements
 
@@ -36,7 +36,7 @@ Nothing here ships, and no v3 binary or generated data is committed.
    instead of SysOp. Log on with invented details, post a private and a public
    message, read a message so a `.SQL` last-read pointer is written, and log off.
 5. Optionally run `dosbox-fb.conf` (FB `-a` over `FILE\UTIL\CHECK.TXT`),
-   `dosbox-maid.conf` (MAID `-p` over the v4 language fixture into
+   `dosbox-maid.conf` (MAID `-p` over the Imperator language fixture into
    `C:\MAIDTEST`) and `dosbox-silt.conf` (recompile the `.CTL` files). Each one
    leaves a `*-LAB.LOG` file behind.
 6. Verify:

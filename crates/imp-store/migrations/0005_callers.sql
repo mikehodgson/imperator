@@ -1,7 +1,7 @@
 -- 0005: the caller log, per-node statistics, online sessions, bans, login failures, and the
 -- sysop audit log.
 
--- One row per call (v3 CALLERS.BBS / callinfo), written at logoff.
+-- One row per call (Maximus CALLERS.BBS / callinfo), written at logoff.
 CREATE TABLE callers (
     id              INTEGER PRIMARY KEY,
     user_id         INTEGER REFERENCES users (id) ON DELETE SET NULL,
@@ -27,7 +27,7 @@ CREATE TABLE callers (
     paged           INTEGER NOT NULL DEFAULT 0,
     -- Minutes added (or, if negative, removed) during the call.
     minutes_added   INTEGER NOT NULL DEFAULT 0,
-    -- v4 additions: where the caller connected from and how (telnet, rlogin, ssh, local).
+    -- Imperator additions: where the caller connected from and how (telnet, rlogin, ssh, local).
     remote_addr     TEXT,
     transport       TEXT
 ) STRICT;
@@ -36,7 +36,7 @@ CREATE INDEX callers_login ON callers (login_at);
 CREATE INDEX callers_node_login ON callers (node, login_at);
 CREATE INDEX callers_user ON callers (user_id);
 
--- Per-node statistics (v3 BBSTATnn.BBS).
+-- Per-node statistics (Maximus BBSTATnn.BBS).
 CREATE TABLE node_stats (
     node            INTEGER PRIMARY KEY CHECK (node >= 0),
     num_callers     INTEGER NOT NULL DEFAULT 0,

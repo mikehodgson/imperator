@@ -1,9 +1,9 @@
 //! The user repository (`users` table).
 //!
 //! Names and aliases share one case-insensitive namespace: no user's name or alias may equal
-//! any other user's name or alias, which matches v3's login lookup (name *or* alias). Deleting
+//! any other user's name or alias, which matches Maximus's login lookup (name *or* alias). Deleting
 //! a user is a soft delete. The row stays, still owning its name, until
-//! [`purge_deleted`] removes it, like v3's delete flag and purge.
+//! [`purge_deleted`] removes it, like Maximus's delete flag and purge.
 
 use jiff::civil::DateTime;
 use rusqlite::types::Value;
@@ -40,11 +40,11 @@ pub struct User {
     pub priv_level: u16,
     /// Keys: bit 0 = key 1 … bit 7 = key 8, bit 8 = A … bit 31 = X.
     pub keys: u32,
-    /// The v3 last-read slot (`lastread_ptr`), kept for imported users.
+    /// The Maximus last-read slot (`lastread_ptr`), kept for imported users.
     pub lastread_slot: Option<u16>,
     /// Terminal and interface settings.
     pub settings: Settings,
-    /// Behaviour flags from v3 `bits` and `bits2`.
+    /// Behaviour flags from Maximus `bits` and `bits2`.
     pub flags: Flags,
     /// 0 unknown, 1 male, 2 female.
     pub sex: u8,
@@ -72,14 +72,14 @@ pub struct User {
     pub permanent: bool,
     /// When the user was soft-deleted; `None` for active users.
     pub deleted_at: Option<DateTime>,
-    /// When the row was created (the import time for v3 users).
+    /// When the row was created (the import time for Maximus users).
     pub created_at: DateTime,
 }
 
 /// Terminal and interface settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    /// Help level (v3 `help`).
+    /// Help level (Maximus `help`).
     pub help_level: u8,
     /// 0 TTY, 1 ANSI, 2 AVATAR, 3 RIP.
     pub video: u8,
@@ -118,11 +118,11 @@ impl Default for Settings {
     }
 }
 
-/// Behaviour flags from v3 `bits` and `bits2`.
+/// Behaviour flags from Maximus `bits` and `bits2`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "each field is one independent v3 user flag bit"
+    reason = "each field is one independent Maximus user flag bit"
 )]
 pub struct Flags {
     /// `bits` 0x01: hotkeys.
@@ -192,7 +192,7 @@ pub struct Stats {
     pub files_downloaded_today: u32,
 }
 
-/// Subscription expiry (v3 `xp_*`).
+/// Subscription expiry (Maximus `xp_*`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Expiry {
     /// Privilege level to demote to on expiry.
@@ -354,7 +354,7 @@ pub fn find_by_alias(conn: &Connection, alias: &str) -> Result<Option<User>> {
     query_one(conn, "SELECT * FROM users WHERE alias = ?1", &[&alias])
 }
 
-/// Finds a user whose name or alias matches `login` (case-insensitive), as v3's logon does.
+/// Finds a user whose name or alias matches `login` (case-insensitive), as Maximus's logon does.
 /// Names and aliases share one namespace, so at most one user matches.
 ///
 /// # Errors
@@ -368,7 +368,7 @@ pub fn find_by_login(conn: &Connection, login: &str) -> Result<Option<User>> {
     )
 }
 
-/// Finds the user that owned a v3 last-read slot.
+/// Finds the user that owned a Maximus last-read slot.
 ///
 /// # Errors
 ///

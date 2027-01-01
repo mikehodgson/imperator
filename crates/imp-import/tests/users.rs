@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-//! Users: field mapping, logins with v3 passwords, and name/alias clashes.
+//! Users: field mapping, logins with Maximus passwords, and name/alias clashes.
 
 mod common;
 

@@ -1,4 +1,4 @@
-//! Packed v3 MEX fixtures exercised against the real user repository.
+//! Packed Maximus MEX fixtures exercised against the real user repository.
 #![allow(clippy::unwrap_used)]
 
 use std::{path::PathBuf, sync::Arc};

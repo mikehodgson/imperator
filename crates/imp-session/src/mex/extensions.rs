@@ -1,4 +1,4 @@
-//! v4-only colour and terminal capability imports.
+//! Imperator-only colour and terminal capability imports.
 
 use imp_mex::{HostCall, VmError};
 use imp_term::{Capabilities, Colour, ColourDepth, Rgb, Style, VideoMode};
@@ -8,7 +8,7 @@ use super::{
     terminal::{Terminal, TerminalIntrinsics},
 };
 
-/// Dispatches a v4 extension using negotiated capabilities and normal output routing.
+/// Dispatches an Imperator extension using negotiated capabilities and normal output routing.
 ///
 /// # Errors
 ///

@@ -2,7 +2,7 @@
 
 use crate::{ConfigItem, Diagnostic, SectionKind, Severity, SourceLocation, SystemConfig, Token};
 
-/// Maximum length of the QWK packet name; v3 truncates longer names.
+/// Maximum length of the QWK packet name; Maximus truncates longer names.
 pub const MAX_PACKET_NAME: usize = 8;
 
 /// Settings from the `Reader` section.

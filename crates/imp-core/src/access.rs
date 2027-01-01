@@ -1,6 +1,6 @@
-//! Privilege, class, key, and v3 ACS evaluation.
+//! Privilege, class, key, and Maximus ACS evaluation.
 
-/// A v3 access class used to resolve symbolic class names in ACS expressions.
+/// A Maximus access class used to resolve symbolic class names in ACS expressions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessClass {
     /// Class abbreviation used by `Access <name>`.
@@ -18,7 +18,7 @@ pub struct AccessContext {
     pub privilege: u16,
     /// Original privilege, used by ACS prefixed with `@`.
     pub real_privilege: u16,
-    /// Thirty-two v3 keys: bits 0–7 are `1`–`8`, bits 8–31 are `A`–`X`.
+    /// Thirty-two Maximus keys: bits 0–7 are `1`–`8`, bits 8–31 are `A`–`X`.
     pub keys: u32,
     /// User's real name.
     pub name: String,
@@ -37,7 +37,7 @@ pub enum AccessError {
     UnknownClass(String),
 }
 
-/// Evaluates v3 access strings using the configured class table.
+/// Evaluates Maximus access strings using the configured class table.
 #[derive(Debug, Clone, Default)]
 pub struct AccessEvaluator {
     classes: Vec<AccessClass>,
@@ -50,10 +50,10 @@ impl AccessEvaluator {
         Self { classes }
     }
 
-    /// Evaluates a v3 ACS expression.
+    /// Evaluates a Maximus ACS expression.
     ///
     /// Commas and ampersands combine terms with AND; `|` combines them with
-    /// OR. Evaluation is left-to-right, matching v3's short-circuit rules.
+    /// OR. Evaluation is left-to-right, matching Maximus's short-circuit rules.
     ///
     /// # Errors
     ///

@@ -27,7 +27,7 @@ pub enum ColorSlot {
     WfcStatus,
     /// `WFC StatusBor`: status window border.
     WfcStatusBorder,
-    /// `WFC Modem`: modem window (connection activity in v4).
+    /// `WFC Modem`: modem window (connection activity in Imperator).
     WfcModem,
     /// `WFC ModemBor`: modem window border.
     WfcModemBorder,
@@ -66,7 +66,7 @@ const SLOTS: [(&str, &str, ColorSlot); 18] = [
     ("wfc", "line", ColorSlot::WfcLine),
 ];
 
-/// Two-word colour statements that v3.0 accepted but later versions ignore.
+/// Two-word colour statements that Maximus 3.0 accepted but later versions ignore.
 const OBSOLETE: &str = "menu:name menu:highlight menu:text hotflash:bar hotflash:more hotflash:clear \
     file:name file:size file:date file:desc file:find file:offline file:new message:from \
     message:fromtxt message:to message:totxt message:subj message:subjtxt message:attrib \
@@ -113,7 +113,7 @@ impl ColorSlot {
 
 /// Converts a colour phrase such as `Blinking black on white` into a PC text attribute.
 ///
-/// Words are read left to right, as v3 SILT does: a colour name sets the foreground nibble,
+/// Words are read left to right, as Maximus SILT does: a colour name sets the foreground nibble,
 /// `on <colour>` sets the background (low three bits only), and `blink`/`blinking` sets bit 7.
 ///
 /// # Errors

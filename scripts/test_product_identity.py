@@ -166,6 +166,37 @@ class ProductIdentityTests(unittest.TestCase):
 
         self.assertEqual(findings, [])
 
+    def test_source_comments_and_project_templates_use_product_names(self):
+        root = Path(__file__).resolve().parent.parent
+        paths = subprocess.run(
+            ["git", "ls-files", "-z", "crates", "fuzz"],
+            cwd=root, check=True, capture_output=True,
+        ).stdout.decode("utf-8").split("\0")
+        shorthand = re.compile(
+            r"(?<![/\w#])v[34]\b(?!/|-reference\b|-lab\b|\.\d)", re.IGNORECASE
+        )
+        findings = []
+        for name in paths:
+            path = root / name
+            if path.suffix not in {".rs", ".sql", ".mh"}:
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if (
+                    line.lstrip().startswith(("//", "--", "reason = "))
+                    and shorthand.search(line)
+                ):
+                    findings.append(f"{name}:{number}: {line}")
+
+        for name in (
+            ".gitattributes", "deny.toml", ".github/ISSUE_TEMPLATE/bug.md",
+            ".github/ISSUE_TEMPLATE/story.md", ".github/pull_request_template.md",
+        ):
+            for number, line in enumerate((root / name).read_text(encoding="utf-8").splitlines(), 1):
+                if shorthand.search(line):
+                    findings.append(f"{name}:{number}: {line}")
+
+        self.assertEqual(findings, [])
+
 
 if __name__ == "__main__":
     unittest.main()

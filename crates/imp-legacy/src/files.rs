@@ -22,7 +22,7 @@ pub mod flags {
     pub const OFFLINE: u16 = 0x02;
     /// Deleted.
     pub const DELETED: u16 = 0x04;
-    /// Comment line (unused by v3).
+    /// Comment line (unused by Maximus).
     pub const COMMENT: u16 = 0x08;
     /// Downloads do not count against time.
     pub const NOTIME: u16 = 0x10;

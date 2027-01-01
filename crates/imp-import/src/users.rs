@@ -73,7 +73,7 @@ fn load(imp: &mut Importer<'_>) -> Result<Option<v3::UserFile>> {
     Ok(Some(file))
 }
 
-/// A converted user: v3 record number, report label, and the v4 user.
+/// A converted user: Maximus record number, report label, and the Imperator user.
 type Prepared = (usize, String, User);
 
 /// Converts the records, reporting unnamed records, shared last-read slots, and unknown
@@ -140,7 +140,7 @@ fn prepare(imp: &mut Importer<'_>, file: &v3::UserFile) -> Result<Vec<Prepared>>
 }
 
 /// Inserts the users in one transaction. A clashing alias is dropped; a clashing name gets
-/// the v3 record number appended, and the user is skipped if that clashes too.
+/// the Maximus record number appended, and the user is skipped if that clashes too.
 fn insert(imp: &mut Importer<'_>, converted: Vec<Prepared>, total: usize) -> Result<()> {
     let mut renamed = 0;
     let mut deleted = 0;
@@ -210,7 +210,7 @@ fn insert(imp: &mut Importer<'_>, converted: Vec<Prepared>, total: usize) -> Res
     Ok(())
 }
 
-/// Maps one `_usr` record to a v4 user (`docs/v3-reference/user-file.md#v4-storage-mapping`).
+/// Maps one `_usr` record to an Imperator user (`docs/v3-reference/user-file.md#v4-storage-mapping`).
 fn convert(v3_user: &v3::User, now: jiff::civil::DateTime) -> Result<User> {
     let password = match &v3_user.password {
         Password::Md5(digest) => PasswordHash::legacy_md5(*digest),

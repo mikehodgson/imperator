@@ -13,7 +13,7 @@ pub enum Request {
     Output(Vec<u8>),
     /// Flush pending output.
     Flush,
-    /// Read a line using the v3 input flags.
+    /// Read a line using the Maximus input flags.
     Line {
         /// Existing text for `INPUT_DEFAULT`.
         initial: Vec<u8>,
@@ -57,9 +57,9 @@ pub enum Request {
         /// Nonstop paging flag.
         nonstop: u8,
     },
-    /// Execute a numeric v3 menu command using normal session authorization.
+    /// Execute a numeric Maximus menu command using normal session authorization.
     Menu {
-        /// The stable v3 command number.
+        /// The stable Maximus command number.
         command: u16,
         /// Command arguments.
         arguments: Vec<u8>,
@@ -103,7 +103,7 @@ pub trait Terminal {
     fn request(&mut self, request: Request, remaining: Duration) -> Result<Response, VmError>;
 }
 
-/// Implements the v3 terminal imports for one invocation.
+/// Implements the Maximus terminal imports for one invocation.
 pub struct TerminalIntrinsics<T> {
     /// The active session endpoint.
     pub terminal: T,

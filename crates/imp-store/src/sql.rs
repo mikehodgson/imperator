@@ -5,7 +5,7 @@ use rusqlite::types::{Type, Value};
 use rusqlite::{Connection, Row, ToSql};
 
 /// Timestamps are stored as ISO 8601 civil (local) date-times, e.g. `2024-06-19T15:22:45`,
-/// matching v3's local-time stamps. The text sorts chronologically.
+/// matching Maximus's local-time stamps. The text sorts chronologically.
 pub(crate) fn dt(value: Option<DateTime>) -> Value {
     value.map_or(Value::Null, |d| Value::Text(d.to_string()))
 }

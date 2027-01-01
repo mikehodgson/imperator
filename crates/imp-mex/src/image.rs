@@ -134,7 +134,7 @@ pub(crate) struct Import {
     pub(crate) sites: Vec<usize>,
 }
 
-/// A structurally validated, unlinked Maximus v3 MEX program.
+/// A structurally validated, unlinked Maximus MEX program.
 #[derive(Debug)]
 pub struct Program {
     pub(crate) heap_size: u32,

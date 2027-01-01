@@ -9,7 +9,7 @@ use crate::model::{Scope, Setting};
 
 const REFERENCE: &str = include_str!("../../../../docs/v3-reference/config-keywords.md");
 
-/// v4 settings, documented in `docs/configuration.md`. They live in System.
+/// Imperator settings, documented in `docs/configuration.md`. They live in System.
 const V4: &[&str] = &[
     "Listen Telnet",
     "Listen RLogin",

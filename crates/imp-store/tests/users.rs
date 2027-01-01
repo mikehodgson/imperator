@@ -170,7 +170,7 @@ fn soft_delete_list_and_purge() -> TestResult {
 #[test]
 fn legacy_md5_login_upgrades_to_argon2id() -> TestResult {
     let (_dir, db) = open()?;
-    // v3 hashes the lower-cased CP437 bytes: "grüße" is 67 72 81 E1 65.
+    // Maximus hashes the lower-cased CP437 bytes: "grüße" is 67 72 81 E1 65.
     let id = db.write(|tx| users::insert(tx, &md5_user("Hans", b"gr\x81\xe1e")))?;
 
     assert!(users::authenticate(&db, "hans", "wrong")?.is_none());
@@ -253,7 +253,7 @@ fn password_hash_forms() -> TestResult {
     };
     assert_eq!(upgraded.verify("Secret")?, Verification::Match);
     assert_eq!(upgraded.verify("secret")?, Verification::Mismatch);
-    // A character with no CP437 form cannot match a v3 digest.
+    // A character with no CP437 form cannot match a Maximus digest.
     assert_eq!(legacy.verify("secret\u{1F600}")?, Verification::Mismatch);
 
     assert!(PasswordHash::from_stored("plain").is_err());
@@ -264,7 +264,7 @@ fn password_hash_forms() -> TestResult {
 
 #[test]
 fn previously_lowercased_argon2id_requires_lowercase_password() -> TestResult {
-    // Older v4 releases hashed the ASCII-lowercased input, without a format marker.
+    // Older Imperator releases hashed the ASCII-lowercased input, without a format marker.
     let old = PasswordHash::from_stored(&PasswordHash::hash("secret")?.to_stored())?;
     assert_eq!(old.verify("secret")?, Verification::Match);
     assert_eq!(old.verify("Secret")?, Verification::Mismatch);

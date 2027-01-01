@@ -60,7 +60,7 @@ pub(super) struct Settings {
     show_private: Option<u16>,
 }
 
-/// v3 `CanSeeMsg`/`CanKillMsg` override: `Message Show Private to <class>` or the
+/// Maximus `CanSeeMsg`/`CanKillMsg` override: `Message Show Private to <class>` or the
 /// `ShowPvt` mail flag lets a caller see, kill, and hurl other users' private mail.
 #[derive(Clone)]
 pub(super) struct PrivateAccess {

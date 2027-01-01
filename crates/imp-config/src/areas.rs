@@ -1,4 +1,4 @@
-//! Semantic parsers for v3 message and file area definitions.
+//! Semantic parsers for Maximus message and file area definitions.
 
 use imp_core::ftn_address::FtnAddress;
 
@@ -27,7 +27,7 @@ pub enum AreaEntry<T> {
     Division(AreaDivision<T>),
 }
 
-/// A v3 message or file division.
+/// A Maximus message or file division.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AreaDivision<T> {
     /// Name as declared in the control file.
@@ -49,13 +49,13 @@ pub struct AreaDivision<T> {
 /// Message base format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageBaseFormat {
-    /// Squish message base; this is the v3 default.
+    /// Squish message base; this is the Maximus default.
     Squish,
     /// FidoNet `*.MSG` (SDM) message base.
     Sdm,
 }
 
-/// A recognized message-area Style value, normalized across v3 aliases.
+/// A recognized message-area Style value, normalized across Maximus aliases.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MessageStyleFlag {
     /// Public messages are allowed.
@@ -88,11 +88,11 @@ pub enum MessageStyleFlag {
     Attach,
     /// Skip personal-mail checking in this area.
     NoMailCheck,
-    /// Explicit local distribution setting; v3 assigns no flag to it.
+    /// Explicit local distribution setting; Maximus assigns no flag to it.
     Local,
 }
 
-/// Message-area Style settings, with v3 defaults applied.
+/// Message-area Style settings, with Maximus defaults applied.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageStyle {
     /// Message base format.
@@ -113,7 +113,7 @@ impl Default for MessageStyle {
 /// Whether an Origin address uses the System default or an explicit address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OriginAddress {
-    /// A `.` in v3 means use the corresponding System address.
+    /// A `.` in Maximus means use the corresponding System address.
     SystemDefault,
     /// A syntactically valid partial or complete FTN address.
     Address(String),
@@ -153,7 +153,7 @@ pub struct AreaMenuName {
 pub struct AreaOverride {
     /// Menu containing the command.
     pub menu: String,
-    /// v3 command name.
+    /// Maximus command name.
     pub command: String,
     /// Access control string for the command.
     pub access: String,
@@ -170,7 +170,7 @@ pub struct AreaBarricade {
     pub file: String,
 }
 
-/// A parsed v3 message-area record.
+/// A parsed Maximus message-area record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageArea {
     /// Declared name qualified by enclosing divisions.
@@ -203,7 +203,7 @@ pub struct MessageArea {
     pub location: SourceLocation,
 }
 
-/// Recognized file-area Type flags, normalized across v3 aliases.
+/// Recognized file-area Type flags, normalized across Maximus aliases.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FileAreaFlag {
     /// Assume files exist without checking the path.
@@ -228,14 +228,14 @@ pub enum FileAreaFlag {
     NoIndex,
 }
 
-/// File-area Type flags with v3 compound flags expanded.
+/// File-area Type flags with Maximus compound flags expanded.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FileAreaType {
     /// Recognized flags in deterministic order.
     pub flags: Vec<FileAreaFlag>,
 }
 
-/// A parsed v3 file-area record.
+/// A parsed Maximus file-area record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileArea {
     /// Declared name qualified by enclosing divisions.

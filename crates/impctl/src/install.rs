@@ -56,7 +56,7 @@ pub(crate) struct Init {
     /// System directory (defaults to --system, or data).
     #[arg(conflicts_with = "upgrade")]
     directory: Option<PathBuf>,
-    /// Explicitly upgrade an existing v3 system directory.
+    /// Explicitly upgrade an existing Maximus system directory.
     #[arg(long, value_name = "DIRECTORY")]
     upgrade: Option<PathBuf>,
     /// Preview the configuration and run the importer without changing the system.

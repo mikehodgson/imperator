@@ -12,7 +12,7 @@ pub enum Error {
     #[error("cannot inspect offline database: {0}")]
     OfflineSnapshot(String),
 
-    /// The database was written by a newer v4 build. v4 refuses to downgrade a schema.
+    /// The database was written by a newer Imperator build. Imperator refuses to downgrade a schema.
     #[error(
         "database schema version {found} is newer than this build supports ({supported}); \
          refusing to downgrade"
