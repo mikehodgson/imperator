@@ -1,9 +1,8 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::Context as _;
 use imp_config::ConfigCheck;
-use imp_store::{Database, ftn_links};
+use imp_store::{Database, ftn_areafix, ftn_links, messages};
 use ratatui::{Terminal, backend::TestBackend};
 
 use super::*;
@@ -667,6 +666,147 @@ fn live_database_subscription_conflict_preserves_external_changes() -> anyhow::R
         );
         Ok(())
     })?;
+    Ok(())
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "covers multiple uplinks, cache reuse, cancellation, and subscription changes"
+)]
+fn uplink_echo_selection_queues_only_confirmed_changes_and_reuses_cache() -> anyhow::Result<()> {
+    use crate::links::SubscriptionRow;
+    use imp_core::ftn_address::FtnAddress;
+
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    let database_path = dir.path().join("Imperator.db");
+    fs::write(
+        &entry,
+        b"System\nName Test\nPath Database Imperator.db\nEnd System\n\
+          Matrix and EchoMail Section\nAddress 1:2/3\nEnd Matrix and EchoMail Section\n\
+          AreaFix Uplink 1:2/4\nAreaFix Uplink 1:2/5\n",
+    )?;
+    fs::write(
+        dir.path().join("squish.cfg"),
+        b"Address 1:2/3\nNetFile inbound\nOutbound outbound 2\n",
+    )?;
+    let addresses = ["1:2/4", "1:2/5"]
+        .map(str::parse::<FtnAddress>)
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?;
+    let database = Database::open(&database_path)?;
+    database.write(|tx| {
+        for address in &addresses {
+            let mut link = ftn_links::Link::new(address.clone());
+            link.credentials.robot = Some("area-fix-secret".into());
+            ftn_links::put(tx, &link)?;
+        }
+        Ok(())
+    })?;
+
+    let mut app = App::open(&entry);
+    app.open_subscriptions(false);
+    assert_eq!(
+        database.read(ftn_areafix::recent_requests)?.len(),
+        2,
+        "{}",
+        app.status
+    );
+    let list_requests = database.read(ftn_areafix::recent_requests)?;
+    database.write(|tx| {
+        for request in &list_requests {
+            ftn_areafix::complete_list(tx, &request.address, &["DUPLICATE".into()])?;
+            ftn_areafix::finish_request(tx, request.id, "confirmed", "confirmed")?;
+        }
+        Ok(())
+    })?;
+    app.links.reload_cache()?;
+    let rows = app.links.display_rows();
+    assert_eq!(
+        rows.iter()
+            .filter(|row| matches!(row, SubscriptionRow::Echo { tag, .. } if tag == "DUPLICATE"))
+            .count(),
+        2
+    );
+    app.open_subscriptions(false);
+    assert_eq!(database.read(ftn_areafix::recent_requests)?.len(), 2);
+
+    let first_address: FtnAddress = "1:2/4".parse()?;
+    let row = app
+        .links
+        .display_rows()
+        .iter()
+        .position(|row| {
+            matches!(row, SubscriptionRow::Echo { tag, address, .. }
+                if tag == "DUPLICATE" && address == &first_address.to_string())
+        })
+        .context("first upstream echo row missing")?;
+    app.links.toggle_row(row)?;
+    app.finish(false, 1);
+    assert!(
+        database
+            .read(ftn_areafix::recent_requests)?
+            .iter()
+            .all(|request| request.action == "list")
+    );
+    assert_eq!(
+        database.read(ftn_links::subscriptions)?,
+        Vec::<(String, String)>::new()
+    );
+
+    app.open_subscriptions(false);
+    let row = app
+        .links
+        .display_rows()
+        .iter()
+        .position(|row| {
+            matches!(row, SubscriptionRow::Echo { tag, address, checked: false }
+                if tag == "DUPLICATE" && address == &first_address.to_string())
+        })
+        .context("first upstream echo row missing after cancellation")?;
+    app.links.toggle_row(row)?;
+    assert!(app.save(), "{}", app.status);
+
+    let requests = database.read(ftn_areafix::recent_requests)?;
+    let change = requests
+        .iter()
+        .find(|request| request.action == "subscribe")
+        .context("subscribe request was not queued")?;
+    assert_eq!(change.address, first_address);
+    assert_eq!(change.tag.as_deref(), Some("DUPLICATE"));
+    let message = database
+        .read(|conn| messages::by_id(conn, change.message_id))?
+        .context("queued AreaFix request missing")?;
+    assert_eq!(message.data.body, "+DUPLICATE");
+    assert!(!message.data.subject.contains("area-fix-secret"));
+    assert!(!message.data.body.contains("area-fix-secret"));
+    assert_eq!(
+        database.read(ftn_links::subscriptions)?,
+        vec![("DUPLICATE".into(), "1:2/4".into())]
+    );
+
+    let row = app
+        .links
+        .display_rows()
+        .iter()
+        .position(|row| {
+            matches!(row, SubscriptionRow::Echo { tag, address, checked: true }
+                if tag == "DUPLICATE" && address == &first_address.to_string())
+        })
+        .context("checked upstream echo row missing")?;
+    app.links.toggle_row(row)?;
+    assert!(app.save(), "{}", app.status);
+    assert!(
+        database
+            .read(ftn_areafix::recent_requests)?
+            .iter()
+            .any(|request| request.action == "unsubscribe" && request.address == first_address)
+    );
+    assert_eq!(
+        database.read(ftn_links::subscriptions)?,
+        Vec::<(String, String)>::new()
+    );
     Ok(())
 }
 

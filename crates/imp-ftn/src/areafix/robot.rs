@@ -9,7 +9,7 @@ use imp_config::{
 use imp_core::ftn_address::FtnAddress;
 use imp_paths::SysPath;
 use imp_store::{
-    Database, Result, ftn, ftn_echoes,
+    Database, Result, ftn, ftn_areafix, ftn_echoes,
     ftn_links::{self, Link},
     messages::{self, Attributes, MessageData},
     rusqlite::Transaction,
@@ -253,6 +253,72 @@ impl<'a> Robot<'a> {
         Ok(())
     }
 
+    pub(crate) fn handle_uplink_reply(
+        &self,
+        tx: &Transaction<'_>,
+        data: &MessageData,
+        verified: bool,
+    ) -> Result<bool> {
+        if !verified
+            || !self
+                .settings
+                .names
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(data.from_name.trim()))
+        {
+            return Ok(false);
+        }
+        let Some(source) = &data.orig else {
+            return Ok(false);
+        };
+        ftn_areafix::expire_requests(tx, 600)?;
+        let requests = ftn_areafix::pending_requests(tx, source)?;
+        let Some(request) = requests.first() else {
+            return Ok(false);
+        };
+        let request_message_id = request.message_id;
+        match request.action.as_str() {
+            "list" => {
+                let tags = match parse_list_reply(&data.body) {
+                    Ok(Some(tags)) => tags,
+                    Ok(None) => return Ok(false),
+                    Err(()) => {
+                        ftn_areafix::fail_list(tx, source, "parse")?;
+                        ftn_areafix::finish_request(tx, request.id, "failed", "parse")?;
+                        tracing::warn!(uplink = %source, "AreaFix list reply could not be parsed");
+                        return Ok(true);
+                    }
+                };
+                if ftn_areafix::complete_list(tx, source, &tags)? {
+                    ftn_areafix::finish_request(tx, request.id, "confirmed", "confirmed")?;
+                    tracing::info!(uplink = %source, areas = tags.len(), "AreaFix list reply cached");
+                    Ok(true)
+                } else {
+                    Ok(false)
+                }
+            }
+            "subscribe" | "unsubscribe" => {
+                let mut matched = false;
+                for request in requests
+                    .iter()
+                    .filter(|request| request.message_id == request_message_id)
+                {
+                    let Some(tag) = request.tag.as_deref() else {
+                        ftn_areafix::finish_request(tx, request.id, "failed", "parse")?;
+                        continue;
+                    };
+                    if let Some(state) = parse_change_reply(&data.body, tag, &request.action) {
+                        ftn_areafix::finish_request(tx, request.id, state, state)?;
+                        tracing::info!(uplink = %source, %tag, %state, "AreaFix change reply processed");
+                        matched = true;
+                    }
+                }
+                Ok(matched)
+            }
+            _ => Ok(false),
+        }
+    }
+
     fn change_subscriptions(
         &self,
         tx: &Transaction<'_>,
@@ -272,6 +338,7 @@ impl<'a> Robot<'a> {
             report.line("Invalid echo tag or wildcard.");
             return Ok(());
         }
+
         let wildcard = mask.contains(['*', '?']);
         if !wildcard && !tags.contains(mask.as_str()) {
             if !add && ftn_echoes::cancel(tx, &mask, &link.address)? {
@@ -329,6 +396,87 @@ impl<'a> Robot<'a> {
         }
         Ok(())
     }
+}
+
+fn parse_list_reply(body: &str) -> std::result::Result<Option<Vec<String>>, ()> {
+    let lines = body
+        .split(['\r', '\n'])
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    let mut tags = std::collections::BTreeSet::new();
+    let mut started = false;
+    let mut marker = false;
+    for line in lines {
+        if line.eq_ignore_ascii_case("%LIST") {
+            started = true;
+            marker = true;
+            continue;
+        }
+        if !started && !valid_area_tag(line) {
+            if line.contains(':') {
+                return Ok(None);
+            }
+            continue;
+        }
+        started = true;
+        let mut words = line.split_ascii_whitespace();
+        let tag = words.next().ok_or(())?;
+        if words.next().is_some() || !valid_area_tag(tag) {
+            return Err(());
+        }
+        tags.insert(tag.to_ascii_uppercase());
+    }
+    if marker || started {
+        Ok(Some(tags.into_iter().collect()))
+    } else {
+        Ok(None)
+    }
+}
+
+fn parse_change_reply(body: &str, expected: &str, action: &str) -> Option<&'static str> {
+    for line in body.split(['\r', '\n']) {
+        let Some((tag, detail)) = line.trim().split_once(':') else {
+            continue;
+        };
+        if !tag.trim().eq_ignore_ascii_case(expected) {
+            continue;
+        }
+        let detail = detail.trim().to_ascii_lowercase();
+        if action == "subscribe" {
+            if detail.starts_with("linked")
+                || detail.starts_with("already linked")
+                || detail.starts_with("added")
+                || detail.starts_with("subscribed")
+            {
+                return Some("confirmed");
+            }
+        } else if detail.starts_with("unlinked")
+            || detail.starts_with("not linked")
+            || detail.starts_with("removed")
+            || detail.starts_with("deleted")
+            || detail.starts_with("unsubscribed")
+        {
+            return Some("confirmed");
+        }
+        if detail.contains("denied")
+            || detail.contains("unknown")
+            || detail.contains("rejected")
+            || detail.contains("not permitted")
+            || detail.contains("not available")
+        {
+            return Some("rejected");
+        }
+        return Some("failed");
+    }
+    None
+}
+
+fn valid_area_tag(tag: &str) -> bool {
+    (1..=64).contains(&tag.len())
+        && tag.as_bytes()[0].is_ascii_alphanumeric()
+        && tag
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
 }
 
 pub(super) fn queue(tx: &Transaction<'_>, netmail: &str, data: &MessageData) -> Result<i64> {
@@ -396,5 +544,142 @@ impl Report {
             self.text.push_str(line);
             self.text.push('\r');
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use imp_store::{Database, ftn_areafix, ftn_links};
+
+    #[test]
+    fn asynchronous_list_replies_are_cached_per_verified_uplink()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let db = Database::open(directory.path().join("test.db"))?;
+        let first: FtnAddress = "2:244/1".parse()?;
+        let second: FtnAddress = "2:244/2".parse()?;
+        let local: FtnAddress = "2:244/10".parse()?;
+        db.write(|tx| {
+            for address in [&first, &second] {
+                let mut link = Link::new(address.clone());
+                link.credentials.robot = Some("not-displayed-secret".into());
+                ftn_links::put(tx, &link)?;
+                ftn_areafix::begin_list(tx, address)?;
+            }
+            ftn_areafix::record_request(tx, &first, None, "list", 101)?;
+            ftn_areafix::record_request(tx, &second, None, "list", 102)?;
+            Ok(())
+        })?;
+
+        let settings = Settings {
+            uplinks: vec![(first.clone(), None), (second.clone(), None)],
+            ..Settings::default()
+        };
+        let paths = SysPath::new(directory.path())?;
+        let areas = AreaDefinitions::default();
+        let robot = Robot::load(&settings, &paths, &areas)?;
+        let reply = MessageData {
+            from_name: "AreaFix".into(),
+            subject: "AreaFix report".into(),
+            orig: Some(first.clone()),
+            dest: Some(local),
+            body: "%LIST\rSame.Tag\rOTHER\r".into(),
+            ..MessageData::default()
+        };
+        assert!(db.write(|tx| robot.handle_uplink_reply(tx, &reply, true))?);
+        let lists = db.read(ftn_areafix::lists)?;
+        assert_eq!(lists.len(), 2);
+        assert_eq!(lists[0].address, first);
+        assert_eq!(lists[0].tags, ["OTHER", "SAME.TAG"]);
+        assert_eq!(lists[0].request_state, ftn_areafix::RequestState::Ready);
+        assert_eq!(lists[1].tags, Vec::<String>::new());
+        assert_eq!(lists[1].request_state, ftn_areafix::RequestState::Pending);
+
+        db.write(|tx| ftn_areafix::begin_list(tx, &first))?;
+        db.write(|tx| ftn_areafix::record_request(tx, &first, None, "list", 103).map(|_| ()))?;
+        let malformed = MessageData {
+            body: "%LIST\rinvalid tag\r".into(),
+            ..reply
+        };
+        assert!(db.write(|tx| robot.handle_uplink_reply(tx, &malformed, true))?);
+        let lists = db.read(ftn_areafix::lists)?;
+        assert_eq!(lists[0].tags, ["OTHER", "SAME.TAG"]);
+        assert_eq!(lists[0].request_state, ftn_areafix::RequestState::Failed);
+        let requests = db.read(ftn_areafix::recent_requests)?;
+        assert_eq!(requests[0].state, "failed");
+        assert!(
+            !requests[0]
+                .outcome
+                .as_deref()
+                .unwrap_or_default()
+                .contains("secret")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn unverified_uplink_replies_cannot_confirm_a_request()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let db = Database::open(directory.path().join("test.db"))?;
+        let uplink: FtnAddress = "2:244/1".parse()?;
+        let local: FtnAddress = "2:244/10".parse()?;
+        db.write(|tx| {
+            ftn_links::put(tx, &Link::new(uplink.clone()))?;
+            ftn_areafix::begin_list(tx, &uplink)?;
+            ftn_areafix::record_request(tx, &uplink, None, "list", 100)?;
+            Ok(())
+        })?;
+        let settings = Settings::default();
+        let paths = SysPath::new(directory.path())?;
+        let areas = AreaDefinitions::default();
+        let robot = Robot::load(&settings, &paths, &areas)?;
+        let reply = MessageData {
+            from_name: "AreaFix".into(),
+            orig: Some(uplink.clone()),
+            dest: Some(local),
+            body: "%LIST\rTAG\r".into(),
+            ..MessageData::default()
+        };
+        assert!(!db.write(|tx| robot.handle_uplink_reply(tx, &reply, false))?);
+        assert_eq!(
+            db.read(ftn_areafix::lists)?[0].request_state,
+            ftn_areafix::RequestState::Pending
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn change_replies_report_confirmation_and_rejection_per_echo()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let db = Database::open(directory.path().join("test.db"))?;
+        let uplink: FtnAddress = "2:244/1".parse()?;
+        let local: FtnAddress = "2:244/10".parse()?;
+        db.write(|tx| {
+            ftn_links::put(tx, &Link::new(uplink.clone()))?;
+            ftn_areafix::record_request(tx, &uplink, Some("ACCEPTED"), "subscribe", 101)?;
+            ftn_areafix::record_request(tx, &uplink, Some("REJECTED"), "unsubscribe", 101)?;
+            Ok(())
+        })?;
+        let settings = Settings::default();
+        let paths = SysPath::new(directory.path())?;
+        let areas = AreaDefinitions::default();
+        let robot = Robot::load(&settings, &paths, &areas)?;
+        let reply = MessageData {
+            from_name: "AreaFix".into(),
+            orig: Some(uplink.clone()),
+            dest: Some(local),
+            body: "ACCEPTED: linked.\rREJECTED: access denied.\r".into(),
+            ..MessageData::default()
+        };
+        assert!(db.write(|tx| robot.handle_uplink_reply(tx, &reply, true))?);
+        let requests = db.read(ftn_areafix::recent_requests)?;
+        assert_eq!(requests[0].tag.as_deref(), Some("REJECTED"));
+        assert_eq!(requests[0].state, "rejected");
+        assert_eq!(requests[1].tag.as_deref(), Some("ACCEPTED"));
+        assert_eq!(requests[1].state, "confirmed");
+        Ok(())
     }
 }

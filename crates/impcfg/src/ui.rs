@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::path::Path;
 
+use anyhow::Context as _;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use imp_config::{ConfigCheck, SectionKind};
 
@@ -34,6 +35,7 @@ pub(crate) struct App {
     stack: Vec<Window>,
     dialog: Option<Dialog>,
     status: String,
+    last_network_poll: std::time::Instant,
 }
 
 type Rec = &'static Records;
@@ -150,6 +152,7 @@ impl App {
             stack: vec![Window::Menu(&menus::MAIN, 0)],
             dialog: None,
             status: String::new(),
+            last_network_poll: std::time::Instant::now(),
         };
         app.reload(system);
         app
@@ -232,6 +235,22 @@ impl App {
     }
 
     fn window_key(&mut self, key: KeyEvent) -> bool {
+        if matches!(self.stack.last(), Some(Window::Subscriptions(_))) {
+            match key.code {
+                KeyCode::F(5) => {
+                    self.open_subscriptions(true);
+                    return false;
+                }
+                KeyCode::Char(' ') | KeyCode::Enter | KeyCode::Right => {
+                    let row = cursor_of(self.stack.last());
+                    if let Err(error) = self.links.toggle_row(row) {
+                        self.status = printable(&error.to_string());
+                    }
+                    return false;
+                }
+                _ => {}
+            }
+        }
         if matches!(self.stack.last(), Some(Window::BinkpPeers(_)))
             && key.code == KeyCode::Char('p')
         {
@@ -309,6 +328,17 @@ impl App {
         false
     }
 
+    pub(crate) fn poll(&mut self) {
+        if matches!(self.stack.last(), Some(Window::Subscriptions(_)))
+            && self.last_network_poll.elapsed() >= std::time::Duration::from_secs(5)
+        {
+            self.last_network_poll = std::time::Instant::now();
+            if let Err(error) = self.links.poll_cache() {
+                self.status = printable(&error.to_string());
+            }
+        }
+    }
+
     fn hotkey(&mut self, ch: char) {
         let rows = self.labels(self.stack.len() - 1);
         let Some(window) = self.stack.last_mut() else {
@@ -370,7 +400,10 @@ impl App {
                 Some(Item::Squish) => self.open_squish().then_some(Window::Squish(0)),
                 Some(Item::BinkpPeers) => Some(Window::BinkpPeers(0)),
                 Some(Item::Links) => Some(Window::Links(0)),
-                Some(Item::Subscriptions) => Some(Window::Subscriptions(0)),
+                Some(Item::Subscriptions) => {
+                    self.open_subscriptions(false);
+                    Some(Window::Subscriptions(0))
+                }
                 Some(Item::Check) => Some(Window::Check(0)),
                 Some(Item::Setting(..)) | None => None,
             },
@@ -555,10 +588,12 @@ impl App {
                 "Delete this binkp peer?".into(),
                 Action::DeleteBinkpPeer(*row),
             )),
-            Some(Window::Subscriptions(row)) if self.subscription_count() > *row => Some((
-                "Remove this FTN echo subscription?".into(),
-                Action::DeleteSubscription(*row),
-            )),
+            Some(Window::Subscriptions(row)) => self.links.subscribed_index(*row).map(|index| {
+                (
+                    "Remove this FTN echo subscription?".into(),
+                    Action::DeleteSubscription(index),
+                )
+            }),
             _ => {
                 if let Some((setting, scope)) = self.setting() {
                     if !matches!(setting.kind, Kind::Lines | Kind::Options(_)) {
@@ -696,7 +731,8 @@ impl App {
         }
         let mut messages = Vec::new();
         if self.links.dirty() {
-            if let Err(error) = self.links.save(control) {
+            let config = self.network_config().ok().map(|(_, config)| config);
+            if let Err(error) = self.links.save(control, config.as_ref()) {
                 self.status = printable(&format!("{error:#}"));
                 return false;
             }
@@ -919,7 +955,7 @@ impl App {
             Target::BinkpPassword(index) => self.commit_binkp_password(*index, text),
             Target::NewSubscription => match self.links.add_subscription(text.trim()) {
                 Ok(()) => {
-                    let last = self.subscription_count().saturating_sub(1);
+                    let last = self.links.last_subscription_row().unwrap_or_default();
                     if let Some(window) = self.stack.last_mut() {
                         *cursor(window) = last;
                     }
@@ -1142,8 +1178,38 @@ impl App {
         self.squish.as_ref()?.list().get(index).cloned()
     }
 
-    fn subscription_count(&self) -> usize {
-        self.links.subscriptions.as_ref().map_or(0, Vec::len)
+    fn network_config(
+        &self,
+    ) -> anyhow::Result<(
+        imp_config::areafix::Settings,
+        imp_config::squish::SquishConfig,
+    )> {
+        let draft = self
+            .draft
+            .as_ref()
+            .context("Configuration is unavailable")?;
+        let settings = imp_config::MaxCtlSettings::parse(&draft.config)
+            .map_err(|error| anyhow::anyhow!("Check control settings at {}", error.location))?;
+        let paths = imp_config::system_resolver(&draft.config, Some(&settings))?;
+        let squish_path = settings.v4.binkp.squish.as_deref().unwrap_or("squish.cfg");
+        let squish = match &self.squish {
+            Some(squish) => squish.parsed(&paths)?,
+            None => imp_config::squish::SquishConfig::load(&paths, squish_path)?,
+        };
+        Ok((settings.v4.areafix, squish))
+    }
+
+    fn open_subscriptions(&mut self, force: bool) {
+        match self.network_config() {
+            Ok((settings, config)) => match self.links.refresh_lists(&settings, &config, force) {
+                Ok(count) if count > 0 => {
+                    self.status = format!("Queued {count} AreaFix list request(s).");
+                }
+                Ok(_) => {}
+                Err(error) => self.status = printable(&error.to_string()),
+            },
+            Err(error) => self.status = printable(&error.to_string()),
+        }
     }
 
     fn open_squish(&mut self) -> bool {

@@ -21,6 +21,28 @@ mail jobs. The editor can read and save these settings while the database is
 in use; it rejects a save if links or subscriptions have changed since the
 editor loaded them.
 
+In **FTN echo subscriptions**, each configured AreaFix uplink has its own
+discovery list. Opening the screen queues `%LIST` only when that uplink has no
+successful cached list; F5 requests a refresh. The editor remains responsive
+while ordinary mail jobs deliver the request and process its reply. Lists and
+request outcomes live in SQLite across editor sessions. The screen shows list
+age and request state, keeps the previous list when refresh fails, and includes
+existing subscriptions even when the uplink no longer advertises them.
+
+Area rows are keyed by both tag and uplink, so identical tags from different
+nodes remain separate. Enter or Space stages a checkbox change. Saving the
+SQLite source queues only changed `+TAG` and `-TAG` commands to the selected
+uplinks; discarding the staged changes queues none. Queued changes are shown as
+pending until a verified AreaFix reply confirms or rejects them. Failed
+delivery attempts remain pending for mail-job retry, and unanswered requests
+are marked timed out after ten minutes. A malformed list reply marks the
+refresh failed without replacing the last successful cache. F5 refreshes
+cached lists without changing staged subscriptions.
+
+AreaFix credentials are never included in request message records, status text,
+or logs. The outbound FTN encoder obtains the configured credential only when
+it writes the packet subject, as for other uplink AreaFix requests.
+
 AreaFix access groups are FTN link policy, independent of BBS user access.
 Ungrouped echo tags are visible to all authenticated links. A grouped tag
 requires the matching group on the link. Robot handling is opt-in.

@@ -140,11 +140,7 @@ pub fn has_cache(conn: &Connection, address: &FtnAddress) -> Result<bool> {
 ///
 /// # Errors
 /// Returns database errors or rejects malformed tags.
-pub fn complete_list(
-    tx: &Transaction<'_>,
-    address: &FtnAddress,
-    tags: &[String],
-) -> Result<bool> {
+pub fn complete_list(tx: &Transaction<'_>, address: &FtnAddress, tags: &[String]) -> Result<bool> {
     let tags = encode_tags(tags)?;
     Ok(tx.execute(
         "UPDATE ftn_areafix_lists SET tags = ?2, refreshed_at = unixepoch(),
@@ -158,11 +154,7 @@ pub fn complete_list(
 ///
 /// # Errors
 /// Returns database errors.
-pub fn fail_list(
-    conn: &Connection,
-    address: &FtnAddress,
-    error: &str,
-) -> Result<bool> {
+pub fn fail_list(conn: &Connection, address: &FtnAddress, error: &str) -> Result<bool> {
     let safe_error = match error {
         "timeout" => "Timed out waiting for the uplink.",
         "delivery" => "Request delivery failed.",
@@ -243,6 +235,46 @@ pub fn pending_requests(conn: &Connection, address: &FtnAddress) -> Result<Vec<R
     .collect()
 }
 
+/// Reads the most recent request outcomes for the editor.
+///
+/// # Errors
+/// Returns database errors and rejects invalid stored addresses.
+pub fn recent_requests(conn: &Connection) -> Result<Vec<Request>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT id, address, tag, action, message_id, created_at, state, outcome
+         FROM ftn_areafix_requests ORDER BY id DESC LIMIT 20",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Option<String>>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, i64>(4)?,
+            row.get::<_, i64>(5)?,
+            row.get::<_, String>(6)?,
+            row.get::<_, Option<String>>(7)?,
+        ))
+    })?;
+    rows.map(|row| {
+        let (id, address, tag, action, message_id, created_at, state, outcome) = row?;
+        Ok(Request {
+            id,
+            address: address.parse().map_err(|_| Error::Invalid {
+                field: "FTN address",
+                reason: "invalid stored AreaFix request address".into(),
+            })?,
+            tag,
+            action,
+            message_id,
+            created_at,
+            state,
+            outcome,
+        })
+    })
+    .collect()
+}
+
 /// Completes an outstanding request with a sanitized remote result.
 ///
 /// # Errors
@@ -271,6 +303,27 @@ pub fn finish_request(
          WHERE id = ?1 AND state = 'pending'",
         params![request_id, state, outcome],
     )? == 1)
+}
+
+/// Records a failed outbound attempt without treating the request as a final failure.
+///
+/// # Errors
+/// Returns database errors.
+pub fn record_delivery_failure(conn: &Connection, message_id: i64) -> Result<usize> {
+    let count = conn.execute(
+        "UPDATE ftn_areafix_requests
+         SET outcome = 'Delivery attempt failed; queued mail may be retried.'
+         WHERE message_id = ?1 AND state = 'pending'",
+        [message_id],
+    )?;
+    conn.execute(
+        "UPDATE ftn_areafix_lists SET last_error = 'Request delivery failed.'
+         WHERE address IN (SELECT address FROM ftn_areafix_requests
+                           WHERE message_id = ?1 AND action = 'list' AND state = 'pending')
+         AND request_state = 'pending'",
+        [message_id],
+    )?;
+    Ok(count)
 }
 
 /// Expires requests whose replies have not arrived within the supplied age.
@@ -373,11 +426,13 @@ mod tests {
         assert_eq!(lists[1].tags, ["ONE.TAG"]);
         assert_eq!(lists[1].request_state, RequestState::Ready);
         assert!(lists[0].refreshed_at.is_some());
-        assert!(!lists[0]
-            .last_error
-            .as_deref()
-            .unwrap_or_default()
-            .contains("password"));
+        assert!(
+            !lists[0]
+                .last_error
+                .as_deref()
+                .unwrap_or_default()
+                .contains("password")
+        );
         Ok(())
     }
 
@@ -396,6 +451,45 @@ mod tests {
         });
         assert!(result.is_err());
         assert!(!db.read(|conn| has_cache(conn, &address))?);
+        Ok(())
+    }
+
+    #[test]
+    fn request_results_distinguish_queued_delivery_failure_and_timeout()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let db = Database::open(dir.path().join("test.db"))?;
+        let address: FtnAddress = "2:244/1".parse().map_err(|_| Error::Invalid {
+            field: "test address",
+            reason: "invalid".into(),
+        })?;
+        db.write(|tx| {
+            ftn_links::put(tx, &ftn_links::Link::new(address.clone()))?;
+            record_request(tx, &address, Some("TEST"), "subscribe", 17)?;
+            Ok(())
+        })?;
+        db.write(|tx| record_delivery_failure(tx, 17).map(|_| ()))?;
+        let pending = db.read(recent_requests)?;
+        assert_eq!(pending[0].state, "pending");
+        assert!(
+            pending[0]
+                .outcome
+                .as_deref()
+                .is_some_and(|outcome| outcome.contains("Delivery attempt failed"))
+        );
+        db.write(|tx| {
+            tx.execute(
+                "UPDATE ftn_areafix_requests SET created_at = unixepoch() - 601",
+                [],
+            )?;
+            expire_requests(tx, 600).map(|_| ())
+        })?;
+        let expired = db.read(recent_requests)?;
+        assert_eq!(expired[0].state, "timeout");
+        assert_eq!(
+            expired[0].outcome.as_deref(),
+            Some("Timed out waiting for the uplink.")
+        );
         Ok(())
     }
 }
