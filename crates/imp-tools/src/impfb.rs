@@ -36,7 +36,7 @@ mod tests {
         ] {
             assert!(matches!(
                 Cli::try_parse_from(args)?.command,
-                Command::Maxfb(options) if options.system == Path::new(expected)
+                Command::Impfb(options) if options.system == Path::new(expected)
             ));
         }
         Ok(())

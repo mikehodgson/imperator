@@ -17,11 +17,11 @@ Use an opt-in `impd` listener independent of caller nodes, and a one-shot
 addresses and spool locations from Squish configuration, but configure
 peers and CRAM-MD5 session credentials separately in `max.ctl`. Neither
 direction opens the message database. Exchange files under the peer's
-existing BSO busy flag and leave tossing and scanning to `maxtoss`.
+existing BSO busy flag and leave tossing and scanning to `imptoss`.
 
 ## Consequences
 
-External mailers remain supported without reconfiguring `maxtoss`. The
+External mailers remain supported without reconfiguring `imptoss`. The
 default installation opens no binkp port. Outbound calls need explicit
 scheduling, and unsolicited or plaintext-authenticated calls are not
 accepted. Receiving and scanning remain independently retryable. An

@@ -71,21 +71,19 @@ class ProductIdentityTests(unittest.TestCase):
         self.assertEqual(findings_for("docs/requirements.md", phrase), [])
         self.assertTrue(findings_for("README.md", phrase))
 
-    def test_legacy_utility_names_are_confined_to_documented_locations(self):
-        utilities = "max" + "fb and max" + "toss"
-        self.assertEqual(findings_for("docs/compatibility.md", utilities), [])
+    def test_legacy_utility_names_are_rejected_but_maximus_config_keyword_is_retained(self):
         self.assertTrue(findings_for("README.md", "max" + "fb"))
-
-    def test_legacy_utility_variants_are_allowed_only_in_their_own_modules(self):
-        names = ("Max" + "fb", "Max" + "toss")
-        paths = (
-            "crates/imp-tools/src/" + "max" + "fb.rs",
-            "crates/imp-tools/src/" + "max" + "toss.rs",
+        self.assertTrue(findings_for("README.md", "imp-tools max" + "fb"))
+        self.assertTrue(findings_for("README.md", "imp-tools max" + "toss"))
+        self.assertTrue(findings_for("docs/configuration.md", "imp-tools max" + "toss in"))
+        parser_test = "crates/imp-config/tests/" + "max" + "ctl.rs"
+        self.assertEqual(
+            findings_for(
+                parser_test,
+                "Event Action 20 inbound exclusive " + "max" + "toss in",
+            ),
+            [],
         )
-        for index, path in enumerate(paths):
-            with self.subTest(path=path):
-                self.assertEqual(findings_for(path, names[index]), [])
-                self.assertTrue(findings_for(path, names[1 - index]))
 
     def test_v3_reference_material_is_exempt(self):
         self.assertEqual(

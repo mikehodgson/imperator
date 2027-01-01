@@ -619,8 +619,8 @@ static EVENTS: Menu = Menu {
                 Kind::Lines,
                 "",
                 "<exit level> <name> <shared|exclusive> <action>. Maps a scheduled event's \
-                 exit=N to what Imperator runs: command <program> [arguments], maxtoss \
-                 <in|out> [program], or maintenance (exclusive only).",
+                 exit=N to what Imperator runs: command <program> [arguments], the Maximus \
+                 maxtoss action <in|out> [program], or maintenance (exclusive only).",
             ),
         ),
     ],

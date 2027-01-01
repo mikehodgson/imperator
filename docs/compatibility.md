@@ -32,7 +32,7 @@ product branding.
 | `MaxEd`, `MaxedHelp`, `v4_*` language symbols, `impv4.mh`, and stock `Max_*` help/display filenames | Existing control files and scripts use these keywords, symbol IDs, headers, and paths. The editor's displayed name is ImpEd; only the text changes. |
 | `Maximus v3` import provenance, ` (v3 #N)` imported-name collision suffix, and `max.ctl.v3.bak` | Persisted import metadata and collision handling, and upgrade rollback filenames, remain unchanged to preserve imported data and existing workflows. |
 | `Family::Maximus`, Maximus language IDs, and the Maximus MECCA/MEX family | These values select Maximus display, language, and script behavior when interpreting existing artifacts. |
-| `maxfb` and `maxtoss` utility subcommands | Legacy aliases remain available for sysop scripts and scheduled jobs; the preferred commands are `imp-tools impfb` and `imp-tools imptoss`. |
+| `maxtoss` event action in `max.ctl` | The Maximus keyword and its arguments remain unchanged; the scheduler runs `imp-tools imptoss`. |
 | `Maximus 3.01` / `3.02` names and `MAXIMUS.*` fixture records | They accurately identify the historical release, provenance, or synthetic Maximus test data used to verify import and format compatibility. |
 | `MAXIMUS` in the DOSBox Maximus lab | The authentic Maximus executable reads this environment variable to locate its compiled configuration; it is confined to the compatibility lab. |
 
@@ -93,7 +93,7 @@ settings reference.
 | Squish bases `.SQD/.SQI/.SQL` | area paths | Messages keep their UMSGIDs as uids, with reply links, the high-water mark, and kludges/SEEN-BY/PATH; out-of-order ids are renumbered and reported. | M2-E02-S02, M2-E03-S03 | IMPORTED | [messages](../crates/imp-import/tests/messages.rs), [reader](../crates/imp-legacy/tests/squish.rs) |
 | `*.MSG` (SDM) areas | area paths | The file number becomes the uid; reply links, the `1.MSG` high-water marker, and INTL/FMPT/TOPT addressing are kept. | M2-E02-S03, M2-E03-S03 | IMPORTED | [messages](../crates/imp-import/tests/messages.rs), [reader](../crates/imp-legacy/tests/sdm.rs) |
 | Legacy local file-attach index and archives | `Attach Base`, `AttachPath` / `Attach Path` | Not imported. The upgrade leaves the legacy files in place; Imperator stores new local attachments in SQLite. | [#241](https://github.com/mikehodgson/imperator/issues/241) | UNSUPPORTED | — |
-| `FILES.BBS` | area paths | Imported in listing order, comments included. `imp-tools maxfb` reconciles disk files with the authoritative SQLite catalogue, with optional legacy import/export. See [ADR-0013](decisions/0013-file-catalog-authority.md). | M2-E02-S04, M2-E03-S04, M7-E01-S04 | IMPORTED | [files](../crates/imp-import/tests/files.rs), [maxfb](../crates/imp-tools/tests/maxfb.rs) |
+| `FILES.BBS` | area paths | Imported in listing order, comments included. `imp-tools impfb` reconciles disk files with the authoritative SQLite catalogue, with optional legacy import/export. See [ADR-0013](decisions/0013-file-catalog-authority.md). | M2-E02-S04, M2-E03-S04, M7-E01-S04 | IMPORTED | [files](../crates/imp-import/tests/files.rs), [impfb](../crates/imp-tools/tests/impfb.rs) |
 | `FILES.DAT/IDX/DMP` (FB index) | | Merged with `FILES.BBS`: download counters, uploader, dates, explicit paths, and access strings. A stale index is matched by name and reported. | M2-E02-S04, M2-E03-S04 | IMPORTED | [files](../crates/imp-import/tests/files.rs), [reader](../crates/imp-legacy/tests/files.rs) |
 | `CALLERS.BBS` | `File Callers` | One `callers` row per call, linked to the user by name or alias. | M2-E02-S05, M2-E03-S05 | IMPORTED | [callers](../crates/imp-import/tests/callers.rs), [reader](../crates/imp-legacy/tests/callers.rs) |
 | `BBSTAT??.BBS`, `LASTUS??.BBS` | | Each node's statistics become a `node_stats` row; `LASTUS??.BBS` (or `LASTUSER.BBS`) is only cross-checked, because the newest call is the last caller. | M2-E02-S05, M2-E03-S05 | IMPORTED | [callers](../crates/imp-import/tests/callers.rs) |
@@ -120,7 +120,7 @@ settings reference.
 | Inbound netmail | Configured `NetFile` directories | [AKA delivery and durable transit queue](v3-reference/ftn-toss.md). | M11-E02-S02 | IMPLEMENTED | [toss](../crates/imp-ftn/tests/toss.rs) |
 | Echomail scan and forwarding | `squish.cfg`, outbound BSO | [Per-link bundles, routing metadata, and retryable export](v3-reference/ftn-scan.md). | M11-E03-S01 | IMPLEMENTED | [scan](../crates/imp-ftn/tests/scan.rs) |
 | Netmail route and pack | `ROUTE.CFG`, outbound BSO | [Direct, hub, host and zone-gate routing with BSO flavours](v3-reference/ftn-routing.md). | M11-E03-S02 | IMPLEMENTED | [route](../crates/imp-ftn/tests/route.rs) |
-| Squish mail jobs | `IN`, `OUT`, `SQUASH`, `LINK` | [`imp-tools maxtoss` verbs](v3-reference/maxtoss.md), scheduled `in`/`out`. | M11-E03-S03 | IMPLEMENTED | [maxtoss](../crates/imp-tools/tests/maxtoss.rs) |
+| Squish mail jobs | `IN`, `OUT`, `SQUASH`, `LINK` | [`imp-tools imptoss` verbs](v3-reference/maxtoss.md), scheduled `in`/`out` from the Maximus `maxtoss` event action. | M11-E03-S03 | IMPLEMENTED | [imptoss](../crates/imp-tools/tests/imptoss.rs) |
 | External BSO mail exchange | binkp/1.1 | [Optional CRAM-MD5 listener and CLI poll](v3-reference/binkp.md), with automatic or scheduled mail processing. Transport checked against Linux binkd. | M11-E04-S01 | IMPLEMENTED | [binkp](../crates/imp-tools/tests/binkp.rs) |
 | Fresh installation (Imperator; Maximus had its own installer) | `impctl init` | Creates a starter board with a sysop, control files, menus, areas, language, and original TTY/ANSI/RIP displays. See the [installation guide](installation-guide.md) or the explicit [guided upgrade](migration-guide.md#guided-upgrade-with-impctl-init). | M3-E04, M4-E03, M5-E03, M12-E03-S04 | IMPLEMENTED | [install](../crates/impctl/tests/install.rs), [upgrade](../crates/impctl/tests/upgrade.rs) |
 | AreaFix (new in Imperator; Maximus relied on external tools) | netmail to `AreaFix` | [Link, subscription and robot protocol](v3-reference/areafix.md). Optional upstream unlink is not implemented. | M11-E05 | IMPLEMENTED | [areafix](../crates/impctl/tests/areafix.rs) |
@@ -143,8 +143,8 @@ settings reference.
 | `maid` | None needed: `.mad` sources are compiled at startup. | REPLACED | [language](../crates/imp-config/tests/language.rs) |
 | `mecca` | `imp-tools mecca` | IMPLEMENTED | [mecca](../crates/imp-tools/tests/mecca.rs) |
 | `mex` compiler | `imp-tools mex` | IMPLEMENTED | [mex](../crates/imp-tools/tests/mex.rs) |
-| `fb` | `imp-tools impfb` | IMPLEMENTED | [maxfb](../crates/imp-tools/tests/maxfb.rs) |
-| `squish` | `imp-tools imptoss` | IMPLEMENTED | [maxtoss](../crates/imp-tools/tests/maxtoss.rs) |
+| `fb` | `imp-tools impfb` | IMPLEMENTED | [impfb](../crates/imp-tools/tests/impfb.rs) |
+| `squish` | `imp-tools imptoss` | IMPLEMENTED | [imptoss](../crates/imp-tools/tests/imptoss.rs) |
 | `mcp` | `impcon` and `impctl` administration over the daemon's local API | REPLACED | [daemon](../crates/impd/tests/admin.rs), [impctl](../crates/impctl/tests/admin.rs) |
 | `sqpack`, `sqfix`, `sqreidx`, `sqinfo`, `sstat`, `sqconv`, `sqset` | Not provided: message bases are imported into SQLite. | UNSUPPORTED | — |
 | `maxpipe`, `mxpipe32`, `piper` | Not provided (OS/2 only). | UNSUPPORTED | — |

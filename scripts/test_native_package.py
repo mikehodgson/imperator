@@ -237,7 +237,7 @@ def test_install(package, work):
     board_command("impctl", "--system", BOARD, "set-password", "Sysop", "--password-stdin",
                   input=f"{sysop_password}\n", text=True)
     (BOARD / "File" / "Uploads" / "package.txt").write_bytes(PAYLOAD)
-    board_command("imp-tools", "maxfb", "--system", BOARD, "--area", "UPLOADS")
+    board_command("imp-tools", "impfb", "--system", BOARD, "--area", "UPLOADS")
     with daemon():
         check_callers(sysop_password)
         check_download(work)

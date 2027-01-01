@@ -155,7 +155,7 @@ impl Jobs {
                         .with_file_name(format!("imp-tools{}", std::env::consts::EXE_SUFFIX)),
                 },
                 vec![
-                    "maxtoss".into(),
+                    "imptoss".into(),
                     match direction {
                         TossDirection::In => "in",
                         TossDirection::Out => "out",

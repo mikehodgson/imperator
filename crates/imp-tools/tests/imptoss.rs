@@ -53,7 +53,7 @@ impl Site {
 
     fn cli(&self, command: &str) -> Output {
         Command::new(CLI)
-            .args(["maxtoss", command, "--system"])
+            .args(["imptoss", command, "--system"])
             .arg(self.at("max.ctl"))
             .env("MAX_LOG", "info")
             .output()

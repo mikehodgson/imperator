@@ -25,7 +25,7 @@ mod tests {
         ] {
             assert!(matches!(
                 Cli::try_parse_from(args)?.command,
-                Command::Maxtoss(options) if options.system == Path::new(expected)
+                Command::Imptoss(options) if options.system == Path::new(expected)
             ));
         }
         Ok(())

@@ -1,4 +1,4 @@
-# ADR-0006: One imp-tools binary for v3-style utilities
+# ADR-0006: One imp-tools binary for Maximus-format utilities
 
 - Status: Accepted
 - Date: 2026-12-11
@@ -9,7 +9,7 @@ v3 shipped separate utilities: MECCA, MEX, FB, and Squish.
 
 ## Decision
 
-Provide one `imp-tools` binary with the subcommands `mecca`, `mex`, `maxfb`, and `maxtoss`. Packaging may add thin aliases or symlinks.
+Provide one `imp-tools` binary with the subcommands `mecca`, `mex`, `impfb`, and `imptoss`.
 
 ## Consequences
 

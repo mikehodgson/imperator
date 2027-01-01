@@ -1,6 +1,6 @@
 [[milestone]]
 id = "M11"
-title = "FidoNet tosser (maxtoss)"
+title = "FidoNet tosser (imptoss)"
 goal = "Toss and scan FTN mail into and out of the SQLite message store, compatible with existing Squish setups."
 
 [[milestone.epic]]
@@ -126,8 +126,8 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M11-E03-S03"
-title = "maxtoss CLI and event integration"
-summary = "`imp-tools maxtoss in|out|squash|link`, with logging, exit codes, and invocation from events."
+title = "imptoss CLI and event integration"
+summary = "`imp-tools imptoss in|out|squash|link`, with logging, exit codes, and invocation from events using the unchanged Maximus `maxtoss` action."
 reqs = ["REQ-SYSOP-05", "REQ-FTN-02", "REQ-FTN-03"]
 v3 = ["squish"]
 deps = ["M11-E03-S01", "M11-E03-S02", "M8-E03-S02"]
