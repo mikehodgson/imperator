@@ -87,6 +87,36 @@ fn path_system_is_the_default_install_dir() {
 }
 
 #[test]
+fn shipped_control_files_keep_their_maximus_names() {
+    let mut names: Vec<_> = fs::read_dir(system_root())
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("ctl"))
+        })
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "access.ctl",
+            "colors.ctl",
+            "filearea.ctl",
+            "language.ctl",
+            "max.ctl",
+            "menus.ctl",
+            "mexbank.ctl",
+            "msgarea.ctl",
+            "protocol.ctl",
+            "reader.ctl",
+        ]
+    );
+}
+
+#[test]
 fn max_ctl_directories_exist() {
     let keywords = [
         "Path Misc",
