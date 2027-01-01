@@ -7,6 +7,7 @@ mod binkp;
 mod call;
 mod chat;
 mod event_actions;
+mod journal;
 mod login;
 mod login_display;
 mod menu;
@@ -31,9 +32,10 @@ use imp_config::{
     Diagnostic, DisplayFileKeyword, MaxCtlSettings, Severity, SystemConfig, Transport, V4Settings,
     system_resolver,
 };
+use imp_core::syslog::Priority;
 use imp_net::ssh::{self, SshServer};
 use imp_net::{
-    ConnectionInfo, Control, GateSettings, Server, ServerSettings, Session, SessionEvent,
+    ConnectionInfo, Control, GateSettings, Observer, Server, ServerSettings, Session, SessionEvent,
     ShutdownSignal,
 };
 use imp_store::Database;
@@ -62,6 +64,7 @@ pub struct Daemon {
     database: Database,
     runner: Option<Runner>,
     mailer: Option<binkp::Listener>,
+    journal: journal::Journal,
 }
 
 enum StartupMode {
@@ -177,6 +180,8 @@ impl Daemon {
         let event_login = Arc::clone(&login);
         let console = (Arc::clone(&login.chat), login.log_path.clone());
         let ssh = ssh.map(|ssh| ssh.with_file_transfers(login.menus.is_enabled()));
+        let journal = login.journal.clone();
+        let observed = journal.clone();
         let server = Server::new(
             ServerSettings {
                 nodes: if local { 1 } else { v4.nodes },
@@ -185,13 +190,14 @@ impl Daemon {
                     .context("invalid Ban Deny or Ban Allow entry")?,
                 proxy_allow: proxy_allow.clone(),
                 ssh,
+                observer: Observer::new(move |event| observed.network(event)),
                 ..ServerSettings::default()
             },
             Arc::new(move |session| run_session(Arc::clone(&name), Arc::clone(&login), session)),
         );
 
         let mut listeners = Vec::new();
-        let mut accept_tasks = Vec::new();
+        let mut accept_tasks = vec![expire_bans(&server)];
         for &(transport, address) in v4.listeners.iter().filter(|_| !local) {
             let Some(address) = address else { continue };
             let listener = imp_net::listen::bind(address).with_context(|| {
@@ -229,7 +235,9 @@ impl Daemon {
             admin_shutdown,
             database,
             runner,
-            mailer: mailer.map(|listener| binkp::Listener::start(listener, proxy_allow)),
+            mailer: mailer
+                .map(|listener| binkp::Listener::start(listener, proxy_allow, journal.clone())),
+            journal,
         })
     }
 
@@ -306,8 +314,24 @@ impl Daemon {
         if let Some(runner) = self.runner {
             runner.join().await;
         }
+        self.journal.flush().await;
         closed
     }
+}
+
+/// Ends temporary bans on time, so their expiry reaches the system log.
+fn expire_bans(server: &Server) -> JoinHandle<()> {
+    let gate = Arc::clone(server.gate());
+    let mut shutdown = server.shutdown_signal();
+    tokio::spawn(async move {
+        let mut tick = time::interval(Duration::from_secs(1));
+        loop {
+            tokio::select! {
+                _ = shutdown.wait() => break,
+                _ = tick.tick() => gate.expire(time::Instant::now()),
+            }
+        }
+    })
 }
 
 #[cfg(unix)]
@@ -471,6 +495,21 @@ enum Ending {
 }
 
 impl Ending {
+    const fn description(&self) -> &'static str {
+        match self {
+            Self::Key => "session closed",
+            Self::Logoff => "caller logged off",
+            Self::Idle => "idle timeout",
+            Self::LogonTimeout => "login time expired",
+            Self::Kick => "disconnected by the SysOp",
+            Self::Shutdown(_) => "system shutdown",
+            Self::Hangup => "connection lost",
+            Self::Limit(Boundary::Event) => "scheduled event due",
+            Self::Limit(_) => "time limit reached",
+            Self::Expired => "subscription expired",
+        }
+    }
+
     const fn caller_flags(&self) -> CallerFlags {
         match self {
             Self::Hangup => CallerFlags::LOST_CARRIER,
@@ -492,14 +531,26 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
         }
         Err(error) => {
             tracing::error!(%error, "could not check scheduled event admission");
+            login.journal.log(
+                Priority::Critical,
+                format!(
+                    "Connection refused: could not check events [node {}]",
+                    session.node.node()
+                ),
+            );
             return;
         }
     };
     if session.connection.info.ssh_file.is_some() {
+        let node = session.node.node();
         if let Err(error) =
             menu::run_ssh_files(Arc::clone(&login), session, admission.deadline).await
         {
             tracing::warn!(%error, "SSH file session failed");
+            login.journal.log(
+                Priority::Critical,
+                format!("SSH file session failed: {error} [node {node}]"),
+            );
         }
         return;
     }
@@ -513,6 +564,12 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
     } = session;
     let info = connection.connect_info();
     let transport = connection.info.transport;
+    let mut session_log = journal::SessionLog::new(
+        login.journal.clone(),
+        node.node(),
+        transport,
+        connection.info.peer.ip(),
+    );
     let (mut reader, mut writer) = tokio::io::split(&mut connection.stream);
     let options = ProbeOptions {
         rip: login.displays.check_rip,
@@ -542,13 +599,17 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
     } else {
         let result = tokio::select! {
             biased;
-            () = &mut event_timeout => return,
+            () = &mut event_timeout => {
+                session_log.ending = "scheduled event due";
+                return;
+            }
             result = imp_term::detect(&mut reader, &mut writer, &info, &options) => result,
         };
         match result {
             Ok(detection) => detection,
             Err(error) => {
                 tracing::debug!(%error, "terminal detection ended");
+                session_log.ending = "terminal detection failed";
                 return;
             }
         }
@@ -645,16 +706,19 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
                     shutdown,
                     events,
                     broadcast_tx,
+                    session_log: &mut session_log,
                 };
                 let ending = match run_call(&login, &mut io, &mut call, &mut online).await {
                     Ok(ending) => ending,
                     Err(error) => {
                         tracing::warn!(user = user.id, %error, "authenticated session ended with an error");
+                        session_log.failure("Session ended with an error");
                         Ending::Hangup
                     }
                 };
                 if let Err(error) = call.finish(&login.database, ending.caller_flags()).await {
                     tracing::error!(user = user.id, %error, "could not save call accounting");
+                    session_log.failure("Could not save call accounting");
                 }
                 (ending, Some(call.user.clone()))
             }
@@ -666,6 +730,10 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
                     %peer,
                     "account unavailable or already online"
                 );
+                session_log.failure(&format!(
+                    "Login refused for {}: unavailable or already online",
+                    user.name
+                ));
                 let _ = time::timeout(
                     Duration::from_secs(2),
                     io.write(b"\r\nThis account is unavailable or already online.\r\n"),
@@ -675,10 +743,15 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
             }
             Err(error) => {
                 tracing::error!(user = user.id, %error, "could not evaluate call limits");
+                session_log.failure(&format!(
+                    "Login failed for {}: could not evaluate call limits",
+                    user.name
+                ));
                 (Ending::Hangup, None)
             }
         },
     };
+    session_log.ending = ending.description();
     let result = time::timeout(
         Duration::from_secs(2),
         farewell(&login, &mut io, ending, caller.as_ref()),
@@ -694,6 +767,14 @@ async fn run_session(name: Arc<str>, login: Arc<Login>, mut session: Session) {
 
 async fn deny_during_event(login: &Login, session: &mut Session) {
     tracing::info!("caller admission blocked by scheduled event");
+    let info = &session.connection.info;
+    login.journal.log(
+        Priority::Important,
+        format!(
+            "Connection refused: scheduled event [{}]",
+            login::attempt_context(session.node.node(), info.transport, info.peer.ip())
+        ),
+    );
     if session.connection.info.ssh_file.is_some() {
         return;
     }
@@ -776,6 +857,7 @@ struct Online<'a> {
     shutdown: ShutdownSignal,
     events: mpsc::UnboundedReceiver<SessionEvent>,
     broadcast_tx: mpsc::Sender<String>,
+    session_log: &'a mut journal::SessionLog,
 }
 
 async fn run_call<R, W>(
@@ -812,6 +894,7 @@ where
         login.aliases,
     )
     .await?;
+    online.session_log.login(call.display_name(login.aliases));
     io.mex.authenticated = Some(call.user.id);
     io.mex.time = Some(Arc::clone(&call.time));
     io.mex.deadline = Some(deadline);

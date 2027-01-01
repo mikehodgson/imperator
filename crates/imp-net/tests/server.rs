@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use imp_net::{GateSettings, Server, ServerSettings, Session, Transport};
+use imp_net::{GateSettings, NetEvent, Observer, Server, ServerSettings, Session, Transport};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -58,8 +58,11 @@ async fn read_until(stream: &mut TcpStream, needle: &str) -> String {
 
 #[tokio::test]
 async fn busy_when_all_nodes_are_in_use() {
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = Arc::clone(&events);
     let (server, address) = start(ServerSettings {
         nodes: 1,
+        observer: Observer::new(move |event| seen.lock().unwrap().push(event)),
         ..ServerSettings::default()
     })
     .await;
@@ -85,6 +88,16 @@ async fn busy_when_all_nodes_are_in_use() {
     assert_eq!(server.nodes().in_use(), 0);
     let mut third = TcpStream::connect(address).await.unwrap();
     assert!(read_until(&mut third, "node 1").await.contains("node 1"));
+
+    assert!(matches!(
+        events.lock().unwrap()[..],
+        [
+            NetEvent::SessionStarted { node: 1, .. },
+            NetEvent::Busy { .. },
+            NetEvent::SessionEnded { node: 1, .. },
+            NetEvent::SessionStarted { node: 1, .. },
+        ]
+    ));
 }
 
 #[tokio::test]

@@ -15,6 +15,8 @@ use std::time::Duration;
 use tokio::sync::broadcast;
 use tokio::time::Instant;
 
+use crate::observe::{NetEvent, Observer};
+
 /// An address or network in CIDR form, such as `192.0.2.0/24`,
 /// `2001:db8::/32`, or a single address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,7 +161,8 @@ struct Peer {
 }
 
 impl Peer {
-    fn prune(&mut self, now: Instant, settings: &GateSettings) {
+    /// Forgets old history. Returns `true` if a ban has just expired.
+    fn prune(&mut self, now: Instant, settings: &GateSettings) -> bool {
         let expired =
             |window: Duration| move |time: &Instant| now.saturating_duration_since(*time) >= window;
         while self
@@ -176,9 +179,11 @@ impl Peer {
         {
             self.failures.pop_front();
         }
-        if self.banned_until.is_some_and(|until| until <= now) {
+        let expired = self.banned_until.is_some_and(|until| until <= now);
+        if expired {
             self.banned_until = None;
         }
+        expired
     }
 
     fn is_idle(&self) -> bool {
@@ -193,6 +198,7 @@ pub struct Gate {
     settings: GateSettings,
     peers: Mutex<HashMap<IpAddr, Peer>>,
     bans: broadcast::Sender<IpAddr>,
+    observer: Observer,
 }
 
 impl Gate {
@@ -204,6 +210,38 @@ impl Gate {
             settings,
             peers: Mutex::new(HashMap::new()),
             bans,
+            observer: Observer::default(),
+        }
+    }
+
+    /// Reports bans, and any later events about this gate's connections, to
+    /// `observer`.
+    #[must_use]
+    pub fn with_observer(mut self, observer: Observer) -> Self {
+        self.observer = observer;
+        self
+    }
+
+    pub(crate) fn notify(&self, event: NetEvent) {
+        self.observer.notify(event);
+    }
+
+    fn prune(&self, address: IpAddr, peer: &mut Peer, now: Instant) {
+        if peer.prune(now, &self.settings) {
+            self.notify(NetEvent::BanEnded {
+                address,
+                expired: true,
+            });
+        }
+    }
+
+    /// Ends every ban that has run out by `now`, so that its expiry is
+    /// reported even if the address never returns.
+    pub fn expire(&self, now: Instant) {
+        for (address, peer) in self.lock().iter_mut() {
+            if peer.banned_until.is_some() {
+                self.prune(*address, peer, now);
+            }
         }
     }
 
@@ -223,13 +261,13 @@ impl Gate {
         }
         let mut peers = self.lock();
         if peers.len() > 4096 {
-            peers.retain(|_, peer| {
-                peer.prune(now, &self.settings);
+            peers.retain(|address, peer| {
+                self.prune(*address, peer, now);
                 !peer.is_idle()
             });
         }
         let peer = peers.entry(address).or_default();
-        peer.prune(now, &self.settings);
+        self.prune(address, peer, now);
         if let Some(until) = peer.banned_until {
             return Verdict::Banned(until);
         }
@@ -243,9 +281,10 @@ impl Gate {
     /// Records a failed login from `address`. Returns the end of the ban
     /// if this failure caused one.
     pub fn record_failure(&self, address: IpAddr, now: Instant) -> Option<Instant> {
+        let address = canonical(address);
         let mut peers = self.lock();
-        let peer = peers.entry(canonical(address)).or_default();
-        peer.prune(now, &self.settings);
+        let peer = peers.entry(address).or_default();
+        self.prune(address, peer, now);
         peer.failures.push_back(now);
         let attempts = usize::try_from(self.settings.ban_attempts).unwrap_or(usize::MAX);
         if peer.failures.len() < attempts {
@@ -254,7 +293,11 @@ impl Gate {
         peer.failures.clear();
         let until = now + self.settings.ban_duration;
         peer.banned_until = Some(until);
-        let _ = self.bans.send(canonical(address));
+        self.notify(NetEvent::Banned {
+            address,
+            duration: self.settings.ban_duration,
+        });
+        let _ = self.bans.send(address);
         tracing::warn!(%address, "temporarily banned after failed logins");
         Some(until)
     }
@@ -271,7 +314,7 @@ impl Gate {
             return true;
         }
         self.lock().get_mut(&address).is_some_and(|peer| {
-            peer.prune(now, &self.settings);
+            self.prune(address, peer, now);
             peer.banned_until.is_some()
         })
     }
@@ -303,13 +346,20 @@ impl Gate {
     pub fn ban(&self, address: IpAddr, duration: Duration, now: Instant) {
         let address = canonical(address);
         self.lock().entry(address).or_default().banned_until = Some(now + duration);
+        self.notify(NetEvent::Banned { address, duration });
         let _ = self.bans.send(address);
     }
 
     /// Lifts any ban on `address`.
     pub fn unban(&self, address: IpAddr) {
-        if let Some(peer) = self.lock().get_mut(&canonical(address)) {
-            peer.banned_until = None;
+        let address = canonical(address);
+        if let Some(peer) = self.lock().get_mut(&address)
+            && peer.banned_until.take().is_some()
+        {
+            self.notify(NetEvent::BanEnded {
+                address,
+                expired: false,
+            });
         }
     }
 
@@ -436,6 +486,52 @@ mod tests {
         assert!(matches!(gate.check(address, until), Verdict::Banned(_)));
         gate.unban(address);
         assert_eq!(gate.check(address, until), Verdict::Admit);
+    }
+
+    #[test]
+    fn bans_and_their_expiry_are_reported_once() {
+        let events = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let seen = std::sync::Arc::clone(&events);
+        let gate = Gate::new(GateSettings {
+            ban_attempts: 1,
+            ban_duration: Duration::from_secs(60),
+            ..GateSettings::default()
+        })
+        .with_observer(Observer::new(move |event| seen.lock().unwrap().push(event)));
+        let start = Instant::now();
+        let address = ip("198.51.100.7");
+        gate.record_failure(address, start);
+        gate.expire(start + Duration::from_secs(59));
+        gate.expire(start + Duration::from_secs(60));
+        gate.expire(start + Duration::from_secs(61));
+        assert_eq!(
+            gate.check(address, start + Duration::from_secs(61)),
+            Verdict::Admit
+        );
+        gate.ban(address, Duration::from_secs(5), start);
+        gate.unban(address);
+        gate.unban(address);
+        assert_eq!(
+            *events.lock().unwrap(),
+            [
+                NetEvent::Banned {
+                    address,
+                    duration: Duration::from_secs(60)
+                },
+                NetEvent::BanEnded {
+                    address,
+                    expired: true
+                },
+                NetEvent::Banned {
+                    address,
+                    duration: Duration::from_secs(5)
+                },
+                NetEvent::BanEnded {
+                    address,
+                    expired: false
+                },
+            ]
+        );
     }
 
     #[test]

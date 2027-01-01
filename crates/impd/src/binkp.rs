@@ -2,6 +2,7 @@ use std::{net::SocketAddr, time::Duration};
 
 use anyhow::{Context, Result};
 use imp_config::{SystemConfig, V4Settings};
+use imp_core::syslog::Priority;
 use imp_ftn::binkp::Mailer;
 use imp_paths::SysPath;
 use imp_store::Database;
@@ -56,6 +57,7 @@ impl Listener {
     pub(super) fn start(
         (socket, mailer, address): (TcpListener, Mailer, SocketAddr),
         proxy_allow: Vec<imp_net::IpNet>,
+        journal: crate::journal::Journal,
     ) -> Self {
         tracing::info!(transport = "binkp", %address, "listening");
         let (stop, mut stopping) = oneshot::channel();
@@ -75,11 +77,16 @@ impl Listener {
                             let remote = imp_net::listen::canonical(remote);
                             let mailer = mailer.clone();
                             let proxy_allow = proxy_allow.clone();
+                            let failures = journal.clone();
                             calls.spawn(async move {
                                 let proxy = match imp_net::proxy::receive(&mut stream, remote, &proxy_allow).await {
                                     Ok(proxy) => proxy,
                                     Err(error) => {
                                         tracing::warn!(%remote, %error, "binkp PROXY header failed");
+                                        failures.log(
+                                            Priority::Critical,
+                                            format!("BinkP PROXY header failed ip={}: {error}", remote.ip()),
+                                        );
                                         return;
                                     }
                                 };
@@ -93,6 +100,10 @@ impl Listener {
                                 tracing::warn!(
                                     sessions = MAX_SESSIONS,
                                     "binkp session limit reached; new callers wait until one ends"
+                                );
+                                journal.log(
+                                    Priority::Important,
+                                    format!("BinkP session limit of {MAX_SESSIONS} reached"),
                                 );
                             }
                         }

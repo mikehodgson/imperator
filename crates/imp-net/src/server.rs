@@ -22,6 +22,7 @@ use tokio::time::Instant;
 use crate::connection::{Connection, Transport};
 use crate::gate::{Gate, GateSettings, IpNet, Verdict};
 use crate::nodes::{NodeLease, NodeManager};
+use crate::observe::{NetEvent, Observer};
 use crate::rlogin::{self, RloginOptions};
 use crate::ssh::SshServer;
 use crate::telnet::{self, TelnetOptions};
@@ -54,6 +55,8 @@ pub struct ServerSettings {
     pub ssh: Option<SshServer>,
     /// What a caller sees when every node is in use.
     pub busy_message: Vec<u8>,
+    /// Receives connection and ban events.
+    pub observer: Observer,
 }
 
 impl Default for ServerSettings {
@@ -67,6 +70,7 @@ impl Default for ServerSettings {
             rlogin: RloginOptions::default(),
             ssh: None,
             busy_message: DEFAULT_BUSY_MESSAGE.to_vec(),
+            observer: Observer::default(),
         }
     }
 }
@@ -232,7 +236,8 @@ impl Server {
     #[must_use]
     pub fn new(mut settings: ServerSettings, handler: Arc<dyn SessionHandler>) -> Self {
         let (shutdown, _) = watch::channel(None);
-        let gate = Arc::new(Gate::new(settings.gate.clone()));
+        let gate =
+            Arc::new(Gate::new(settings.gate.clone()).with_observer(settings.observer.clone()));
         if let Some(ssh) = settings.ssh.take() {
             settings.ssh = Some(ssh.with_gate(Arc::clone(&gate)));
         }
@@ -380,6 +385,11 @@ impl Server {
                     Ok(proxy) => proxy,
                     Err(error) => {
                         tracing::warn!(?transport, %peer, %error, "PROXY header failed");
+                        server.inner.gate.notify(NetEvent::ProxyFailed {
+                            transport,
+                            peer,
+                            error: error.to_string(),
+                        });
                         return;
                     }
                 };
@@ -395,6 +405,11 @@ impl Server {
             Verdict::Admit => {}
             verdict => {
                 tracing::info!(?transport, %peer, ?verdict, "connection refused");
+                self.inner.gate.notify(NetEvent::Refused {
+                    transport,
+                    peer,
+                    verdict,
+                });
                 return false;
             }
         }
@@ -424,7 +439,14 @@ impl Server {
                 connection.info.proxy = proxy;
                 self.run_connection(connection).await;
             }
-            Err(error) => tracing::info!(?transport, %peer, %error, "connection setup failed"),
+            Err(error) => {
+                tracing::info!(?transport, %peer, %error, "connection setup failed");
+                self.inner.gate.notify(NetEvent::SetupFailed {
+                    transport,
+                    peer,
+                    error: error.to_string(),
+                });
+            }
         }
     }
 
@@ -434,6 +456,7 @@ impl Server {
         let (transport, peer) = (info.transport, info.peer);
         let Some(node) = self.inner.nodes.allocate(transport, peer) else {
             tracing::info!(?transport, %peer, "all nodes busy");
+            self.inner.gate.notify(NetEvent::Busy { transport, peer });
             if connection.info.ssh_file.is_some() {
                 return;
             }
@@ -452,8 +475,16 @@ impl Server {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(node_number, events_tx);
+        self.inner.gate.notify(NetEvent::SessionStarted {
+            transport,
+            peer,
+            node: node_number,
+        });
         let _registration = SessionRegistration {
             sessions: &self.inner.sessions,
+            gate: &self.inner.gate,
+            transport,
+            peer,
             node: node_number,
         };
         let session = Session {
@@ -497,11 +528,20 @@ impl Server {
 
 struct SessionRegistration<'a> {
     sessions: &'a Mutex<HashMap<u16, mpsc::UnboundedSender<SessionEvent>>>,
+    gate: &'a Gate,
+    transport: Transport,
+    peer: SocketAddr,
     node: u16,
 }
 
 impl Drop for SessionRegistration<'_> {
     fn drop(&mut self) {
+        // Reported on drop so that sessions aborted by a shutdown are included.
+        self.gate.notify(NetEvent::SessionEnded {
+            transport: self.transport,
+            peer: self.peer,
+            node: self.node,
+        });
         self.sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

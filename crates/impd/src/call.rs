@@ -262,6 +262,15 @@ impl CallActivity {
 }
 
 impl Call<'_> {
+    /// The name shown for this caller.
+    pub(crate) fn display_name(&self, aliases: bool) -> &str {
+        if aliases {
+            self.user.alias.as_deref().unwrap_or(&self.user.name)
+        } else {
+            &self.user.name
+        }
+    }
+
     pub(crate) async fn admit(
         &mut self,
         db: &Database,
@@ -269,12 +278,7 @@ impl Call<'_> {
         node: u16,
         aliases: bool,
     ) -> Result<()> {
-        let name = if aliases {
-            self.user.alias.as_deref().unwrap_or(&self.user.name)
-        } else {
-            &self.user.name
-        };
-        let mut data = CallerData::new(name, node, self.login_at);
+        let mut data = CallerData::new(self.display_name(aliases), node, self.login_at);
         data.user_id = Some(self.user.id);
         data.city.clone_from(&self.user.city);
         data.logon_priv = self.user.priv_level;
