@@ -5,7 +5,7 @@
 
 ## Context
 
-v3 shipped separate utilities: MECCA, MEX, FB, and Squish.
+Maximus shipped separate utilities: MECCA, MEX, FB, and Squish.
 
 ## Decision
 

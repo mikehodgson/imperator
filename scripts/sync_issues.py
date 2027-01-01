@@ -107,12 +107,12 @@ def check(milestones, v3_root: Path) -> int:
                         errors.append(f"{sid}: depends on itself")
                 for ref in s.get("v3", []):
                     if "\\" in ref:
-                        errors.append(f"{sid}: use forward slashes in v3 ref '{ref}'")
+                        errors.append(f"{sid}: use forward slashes in Maximus reference '{ref}'")
                     if v3_root.is_dir():
                         hits = glob.glob(str(v3_root / ref)) if any(c in ref for c in "*?[") else (
                             [ref] if (v3_root / ref).exists() else [])
                         if not hits:
-                            errors.append(f"{sid}: v3 ref not found: {ref}")
+                            errors.append(f"{sid}: Maximus reference not found: {ref}")
 
     # Detect dependency cycles.
     state = {}
@@ -135,7 +135,7 @@ def check(milestones, v3_root: Path) -> int:
     for r in sorted(req_ids - used_reqs):
         warnings.append(f"requirement {r} is not cited by any story")
     if not v3_root.is_dir():
-        warnings.append(f"v3 source tree not found at {v3_root}; v3 refs not checked")
+        warnings.append(f"Maximus source tree not found at {v3_root}; source references not checked")
 
     for w in warnings:
         print(f"warning: {w}")
@@ -168,7 +168,7 @@ def story_body(s, mapping, stories):
         "### Requirements",
     ]
     lines += [f"- {r} (see `docs/requirements.md`)" for r in s.get("reqs", [])] or ["- (none)"]
-    lines += ["", "### v3 references (read-only; clean-room, do not copy)"]
+    lines += ["", "### Maximus references (read-only; clean-room, do not copy)"]
     lines += [f"- `v3/{r}`" for r in s.get("v3", [])] or ["- (none)"]
     lines += ["", "### Depends on"]
     deps = s.get("deps", [])
@@ -350,7 +350,7 @@ def main():
     ap.add_argument("--render-md", action="store_true", help="write docs/roadmap.md and exit")
     ap.add_argument("--dry-run", action="store_true", help="print GitHub writes instead of performing them")
     ap.add_argument("--repo", help="owner/name (default: from roadmap/issues.json or gh repo view)")
-    ap.add_argument("--v3", default=str(ROOT.parent / "v3"), help="path to the v3 source tree for ref checks")
+    ap.add_argument("--v3", default=str(ROOT.parent / "v3"), help="path to the Maximus source tree for reference checks")
     args = ap.parse_args()
 
     milestones = load_roadmap()

@@ -5,11 +5,11 @@ use std::{error::Error, fs, path::PathBuf};
 use imp_mex::compiler::parse;
 
 #[test]
-#[ignore = "requires a local v3 source tree in IMP_V3_MEX_SOURCE"]
+#[ignore = "requires a local Maximus source tree in IMP_V3_MEX_SOURCE"]
 fn parses_all_shipped_scripts_and_main_header() -> Result<(), Box<dyn Error>> {
     let root = PathBuf::from(
         std::env::var_os("IMP_V3_MEX_SOURCE")
-            .ok_or("set IMP_V3_MEX_SOURCE to the v3 source root containing m and lang")?,
+            .ok_or("set IMP_V3_MEX_SOURCE to the Maximus source root containing m and lang")?,
     );
     let scripts = root.join("m");
     let mut files = fs::read_dir(&scripts)?
@@ -19,7 +19,11 @@ fn parses_all_shipped_scripts_and_main_header() -> Result<(), Box<dyn Error>> {
         path.extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("mex"))
     });
-    assert_eq!(files.len(), 25, "expected the complete v3 script corpus");
+    assert_eq!(
+        files.len(),
+        25,
+        "expected the complete Maximus script corpus"
+    );
     files.push(scripts.join("max.mh"));
     files.sort();
     let mut failures = Vec::new();

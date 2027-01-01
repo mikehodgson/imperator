@@ -4,11 +4,11 @@
 
 ## Context
 
-Maximus v3's waiting-for-caller loop looked for the next uncompleted
+Maximus's waiting-for-caller loop looked for the next uncompleted
 `exit=N` event in the task's event file, limited remote callers to its
 start, and exited with `N` for a batch file to act on. It kept the
 completion marker for the local calendar day in the compiled event cache.
-An exit would take every listener down in the v4 server.
+An exit would take every listener down in the Imperator server.
 
 ## Decision
 
@@ -40,7 +40,7 @@ investigate the log and retry failed jobs manually if appropriate.
 ## Consequences
 
 Unmapped errorlevels are logged but do not run a command or impose a
-caller deadline. Operators migrating a v3 batch file configure each
+caller deadline. Operators migrating a Maximus batch file configure each
 action expressly; `exit=0` remains inert. Paging events are unchanged.
 The daemon and protected admin channel stay online; old `.dat` caches
 and process exit-code chains are not used. Configure an explicit

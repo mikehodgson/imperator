@@ -4,8 +4,8 @@
 
 ## Context
 
-v3 indexes local attachments separately and commonly archives the files on
-disk. v4 already stores messages in SQLite. Managing the message and payload
+Maximus indexes local attachments separately and commonly archives the files on
+disk. Imperator already stores messages in SQLite. Managing the message and payload
 independently would allow an interrupted save or move to leave an orphaned
 file or a message pointing at missing content.
 

@@ -8,7 +8,7 @@ Imperator is a **from-scratch Rust re-implementation** of the Maximus BBS 3.02. 
 
 ## Terminology (REQ-PROD-02)
 
-Do **not** write "v3" or "v4". Write **Maximus** (or "Maximus 3.02" where the release matters) instead of "v3", and **Imperator** instead of "v4". This applies to documentation, user-facing text, help and diagnostics, comments, new identifiers, roadmap stories, issues, and pull requests. Replace old uses when you touch them. The only exceptions are literal paths and existing names, such as `../v3`, `docs/v3-reference/`, and `tests/fixtures/v3/`.
+Do **not** write "v3" or "v4". Write **Maximus** (or "Maximus 3.02" where the release matters) instead of "v3", and **Imperator** instead of "v4". This applies to documentation, user-facing text, help and diagnostics, comments, new identifiers, roadmap stories, issues, and pull requests. Replace old uses when you touch them. The exceptions are literal paths such as `../v3`, `docs/v3-reference/`, and `tests/fixtures/v3/`, documented compatibility identifiers in [docs/compatibility.md](docs/compatibility.md), and version numbers belonging to unrelated software or protocols.
 
 Read these first:
 

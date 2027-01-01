@@ -6,7 +6,7 @@ Status: Accepted
 
 AreaFix requests can update several subscriptions while tossing a packet.
 Some requests relay to an uplink and only resolve when it sends echomail.
-The BBS still reads message-area definitions through the v3 control-file
+The BBS still reads message-area definitions through the Maximus control-file
 parser. Writing to a control file during the SQLite transaction would
 allow a rollback or crash to leave the mail jobs and BBS out of sync.
 

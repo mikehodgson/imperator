@@ -32,13 +32,33 @@ OLD_PRODUCT_BRANDING = re.compile(
 OLD_PRODUCT_VERSION = re.compile(
     r"\b(?:Imperator|product|project)\s+v[34]\b|"
     r"\b(?:welcome to|powered by)\s+v[34]\b|"
-    r"\bv[34]\s+(?:product|project|BBS|application)\b",
+    r"\bv[34]\s+(?:product|project|BBS|application)\b|"
+    r"\bMaximus\s+v3\b|"
+    r"\bv[34]-(?:only|era|format)\b|"
+    r"\b(?:as in|like|from)\s+v[34]\b|"
+    r"(?<!GPL )\bv[34](?:['’]s)?\s+(?:own\s+)?(?:default\s+)?"
+    r"(?:sample|files?|formats?|data|directory|layout|menu commands?|importer|"
+    r"database|source(?: tree)?|content|code|colou?r syntax|"
+    r"default configuration|exporter|round[- ]trip|caller|workflows?|"
+    r"defaults?|system|server|installation|install|keywords?|settings|"
+    r"passwords?|intrinsic(?: table)?|level|tools?|utilit(?:y|ies)|stores?|"
+    r"binary indexes?|control[- ]files?|rules|output(?: model)?|"
+    r"indexes?|resolved|used|executes?|runs?|ran|builds?|parses?|compiles?|"
+    r"language[- ]file mechanism|events? files?|\.?CTL files?)\b|"
+    r"\bv[34]\s*(?:→|->)\s*v[34]\b",
     re.IGNORECASE,
 )
 HISTORICAL_PRODUCT_MENTIONS = {
+    ("docs/compatibility.md", "Maximus v3"),
+    ("crates/imp-import/src/lib.rs", "Maximus v3"),
+    ("crates/imp-import/tests/framework.rs", "Maximus v3"),
     ("docs/requirements.md", "Replace Maximus/Maximus4 when they name this project"),
     ("roadmap/M12-release.toml", "Replace Maximus/Maximus4 with Imperator"),
     ("roadmap/M12-release.toml", "flags unapproved Maximus/Maximus4 product branding"),
+    (
+        "roadmap/M12-release.toml",
+        "v3 or v4 used as product names in tracked project-facing prose and comments",
+    ),
 }
 OLD_CRATE_NAMES = re.compile(
     r"\bmax-(?:admin|config|core|display|door|ftn|import|legacy|mex|net|paths|"
@@ -65,6 +85,8 @@ REQUIRED_COMPATIBILITY_ENTRIES = (
     "MaxEd",
     "MaxedHelp",
     "v4_*",
+    "v4_colour_*",
+    "v4color",
     "impv4.mh",
     "Max_*",
     "Maximus v3",
@@ -78,7 +100,16 @@ REQUIRED_COMPATIBILITY_ENTRIES = (
     "Maximus 3.01",
     "MAXIMUS.*",
     "MAXIMUS",
+    "v3_control",
+    "V4Settings",
+    "settings.v4",
+    "--v3",
+    "IMP_V3_MEX_SOURCE",
 )
+REQUIRED_DOCUMENT_IDENTITY = {
+    "docs/compatibility.md": ("Imperator", "Maximus 3.02"),
+    "docs/v3-reference/README.md": ("Imperator", "Maximus 3.02"),
+}
 REQUIRED_COMPATIBILITY_TESTS = (
     "crates/imp-config/tests/fixture_tree.rs",
     "crates/imp-config/tests/maxctl.rs",
@@ -123,7 +154,7 @@ def findings_for(path: str, text: str) -> list[str]:
                     )
                 ):
                     continue
-                if pattern is OLD_PRODUCT_IDENTIFIERS and any(
+                if pattern in (OLD_PRODUCT_IDENTIFIERS, OLD_PRODUCT_VERSION) and any(
                     path == allowed_path and phrase in line
                     for allowed_path, phrase in HISTORICAL_PRODUCT_MENTIONS
                 ):
@@ -164,6 +195,13 @@ def main() -> int:
         f"docs/compatibility.md: missing compatibility regression test {test!r}"
         for test in missing_tests
     )
+    for path, required_terms in REQUIRED_DOCUMENT_IDENTITY.items():
+        document = (ROOT / path).read_text(encoding="utf-8")
+        findings.extend(
+            f"{path}: missing product identity term {term!r}"
+            for term in required_terms
+            if term not in document
+        )
 
     for relative_path in tracked_files():
         try:

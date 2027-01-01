@@ -14,7 +14,7 @@ emulates the serial port; a separate guest FOSSIL driver is optional.
    `2026.01.02+dfsg-2` on Ubuntu 26.04 x86-64.
 2. Put your authorized DOS program and its game files in a dedicated directory
    such as `Door Games/Example`. Back up existing game files before pointing
-   v4 at them. Set the game's serial configuration for the COM port below
+   Imperator at them. Set the game's serial configuration for the COM port below
    (38400 baud, 8N1), or select its FOSSIL mode.
 3. If the game needs FOSSIL, obtain `wwivfoss.exe` from the
    [verified WWIVFOSS revision and build](v3-reference/dosbox-serial.md#reproduce).
