@@ -180,11 +180,12 @@ DACL and backup access is limited to the editing account and SYSTEM.
 
 The SQLite save is a separate transaction: it never creates or migrates a
 database, and a failure does not roll back a control-file save you already
-confirmed. Stop `impd` and close other database clients before opening the
-FTN links editor. It refuses to open a database with journal sidecars rather
-than creating or modifying them during preview. Do not delete the sidecars
-by hand; use Imperator's normal database open and clean shutdown to recover
-and checkpoint the database. Like `impctl`, `impcfg` uses the existing database permissions.
+confirmed. FTN links and subscriptions can be edited while `impd` and other
+database clients are running. The editor reads a consistent SQLite snapshot
+and detects conflicting changes before saving. SQLite may create or update
+journal sidecars during preview, even if changes are discarded. Do not delete
+sidecars by hand; if recovery is required, use Imperator's normal database open
+and clean shutdown. Like `impctl`, `impcfg` uses the existing database permissions.
 Keep the database, its parent directory (including SQLite journal/WAL files),
 and any site-managed database backups restricted to trusted accounts.
 

@@ -61,6 +61,43 @@ fn offline_inspection_creates_no_sidecars_and_refuses_a_live_wal() -> TestResult
 }
 
 #[test]
+fn existing_read_uses_a_consistent_read_only_snapshot_of_live_wal() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("max #%.db");
+    let db = Database::open(&path)?;
+    db.write(|tx| meta::set(tx, "k", "before"))?;
+
+    Database::read_existing(&path, |conn| {
+        assert_eq!(meta::get(conn, "k")?.as_deref(), Some("before"));
+        assert!(meta::set(conn, "k", "not allowed").is_err());
+        db.write(|tx| meta::set(tx, "k", "after"))?;
+        assert_eq!(meta::get(conn, "k")?.as_deref(), Some("before"));
+        Ok(())
+    })?;
+    assert_eq!(
+        Database::read_existing(&path, |conn| meta::get(conn, "k"))?.as_deref(),
+        Some("after")
+    );
+    Ok(())
+}
+
+#[test]
+fn existing_read_neither_creates_nor_migrates_a_database() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let missing = dir.path().join("missing.db");
+    assert!(Database::read_existing(&missing, |_| Ok(())).is_err());
+    assert!(!missing.exists());
+
+    let path = dir.path().join("old.db");
+    let conn = Connection::open(&path)?;
+    conn.pragma_update(None, "user_version", 1)?;
+    drop(conn);
+    assert!(Database::read_existing(&path, |_| Ok(())).is_err());
+    assert_eq!(schema_version(&Connection::open(&path)?)?, 1);
+    Ok(())
+}
+
+#[test]
 fn newer_schema_is_refused() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("max.db");

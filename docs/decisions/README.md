@@ -24,5 +24,6 @@ Each ADR records one decision. To supersede a decision, add a new ADR that refer
 | [ADR-0018](0018-impcfg-source-saves.md) | Save each impcfg configuration source independently | Accepted |
 | [ADR-0019](0019-binkp-automatic-mail-jobs.md) | Run mail processing around built-in binkp calls | Accepted |
 | [ADR-0020](0020-impcfg-scfg-menus.md) | Edit configuration through SCFG-style menus | Accepted |
+| [ADR-0021](0021-impcfg-live-database.md) | Read live SQLite settings in impcfg | Accepted |
 
 Template: copy any ADR and set its fields: Status (Proposed, Accepted, or Superseded by ADR-xxxx), Context, Decision, and Consequences.

@@ -1,6 +1,6 @@
 # ADR-0018: Save each impcfg configuration source independently
 
-Status: Accepted (the per-source confirmation is amended by [ADR-0020](0020-impcfg-scfg-menus.md))
+Status: Accepted (the per-source confirmation is amended by [ADR-0020](0020-impcfg-scfg-menus.md), and database inspection by [ADR-0021](0021-impcfg-live-database.md))
 
 ## Context
 
