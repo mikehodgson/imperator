@@ -17,7 +17,7 @@ reqs = ["REQ-FILE-01", "REQ-FILE-02"]
 v3 = ["max/f_area.c", "max/f_titles.c", "max/f_raw.c", "max/f_misc.c"]
 deps = ["M5-E01-S02", "M1-E03-S02", "M2-E01-S04"]
 ac = [
-  "Listing snapshots match v3 layout (description wrap, counters, offline markers)",
+  "Listing snapshots match the Maximus layout (description wrap, counters, offline markers)",
 ]
 
 [[milestone.epic.story]]
@@ -163,7 +163,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M7-E03-S04"
 title = "RIP icon and scene delivery"
-summary = "As in v3: when a RIP display file references icons or scenes from `Path RIP`, ask the client whether its cache already has each file. Send the missing ones with a batch protocol before display, at most once per file per session."
+summary = "As in Maximus: when a RIP display file references icons or scenes from `Path RIP`, ask the client whether its cache already has each file. Send the missing ones with a batch protocol before display, at most once per file per session."
 reqs = ["REQ-FILE-10", "REQ-TERM-06"]
 v3 = ["max/max_rip.c", "max/rip.h"]
 deps = ["M7-E02-S03", "M4-E01-S07"]

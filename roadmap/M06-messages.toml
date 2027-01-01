@@ -18,7 +18,7 @@ v3 = ["max/m_area.c", "max/m_full.c", "m/areachg.mh"]
 deps = ["M5-E01-S02", "M1-E03-S01", "M2-E01-S03"]
 ac = [
   "E2E tests with the fixture msgarea.ctl",
-  "Hidden and barricaded areas behave as in v3",
+  "Hidden and barricaded areas behave as in Maximus",
 ]
 
 [[milestone.epic.story]]
@@ -48,7 +48,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M6-E01-S04"
 title = "Last-read and high-water maintenance"
-summary = "Per-user last-read updates as in v3 (on read, on leaving an area, and on browse completion), plus the area high-water mark used by echomail export."
+summary = "Per-user last-read updates as in Maximus (on read, on leaving an area, and on browse completion), plus the area high-water mark used by echomail export."
 reqs = ["REQ-MSG-05"]
 v3 = ["max/m_lread.c"]
 deps = ["M6-E01-S02"]
@@ -59,7 +59,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M6-E01-S05"
 title = "Message tracking and restrict"
-summary = "msg_track (v3 message tracking: owner/status on messages) and msg_restrict (restrict browse by date). Decide during the story whether msg_track is kept or mapped to a 'not supported' handler, and record the decision in docs/compatibility.md."
+summary = "msg_track (Maximus message tracking: owner/status on messages) and msg_restrict (restrict browse by date). Decide during the story whether msg_track is kept or mapped to a 'not supported' handler, and record the decision in docs/compatibility.md."
 reqs = ["REQ-MENU-02"]
 v3 = ["max/t_menu.c", "max/t_misc.c", "max/m_restr.c"]
 deps = ["M6-E01-S03"]
@@ -88,7 +88,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M6-E02-S02"
 title = "Line editor (BORED)"
-summary = "The v3 line-oriented editor with its commands and the BOREDhelp file."
+summary = "The Maximus line-oriented editor with its commands and the BOREDhelp file."
 reqs = ["REQ-MSG-04"]
 v3 = ["max/max_bor.c", "max/m_edit.c"]
 deps = ["M6-E02-S01"]
@@ -99,7 +99,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M6-E02-S03"
 title = "Full-screen editor (MaxEd)"
-summary = "The full-screen editor: cursor movement, insert/overwrite, word wrap, block/line ops, quoting window, ^K/^Q style commands as in v3, the MaxEdHelp file, and redraw. Works with ANSI and AVATAR users."
+summary = "The full-screen editor: cursor movement, insert/overwrite, word wrap, block/line ops, quoting window, ^K/^Q style commands as in Maximus, the MaxEdHelp file, and redraw. Works with ANSI and AVATAR users."
 reqs = ["REQ-MSG-04"]
 v3 = ["max/med_add.c", "max/med_del.c", "max/med_move.c", "max/med_read.c", "max/med_scrn.c", "max/med_misc.c", "max/med_quot.c", "max/max_edit.h"]
 deps = ["M6-E02-S01"]

@@ -36,7 +36,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M3-E01-S03"
 title = "Input key decoder and line input"
-summary = "Decode bytes into Key events (ANSI/VT cursor, Home/End/Ins/Del, F-keys, and backspace/DEL variants), with escape-timeout handling. Line input supports max length, echo/mask, word wrap, and a hotkey mode, matching v3 prompt behaviour."
+summary = "Decode bytes into Key events (ANSI/VT cursor, Home/End/Ins/Del, F-keys, and backspace/DEL variants), with escape-timeout handling. Line input supports max length, echo/mask, word wrap, and a hotkey mode, matching Maximus prompt behaviour."
 reqs = ["REQ-TERM-07", "REQ-NFR-04"]
 v3 = ["max/max_in.c", "max/max_gets.c"]
 deps = ["M3-E01-S01"]
@@ -53,7 +53,7 @@ reqs = ["REQ-TERM-04"]
 v3 = ["max/f_con.c", "max/max_outl.c"]
 deps = ["M3-E01-S03"]
 ac = [
-  "Pager behaviour matches v3 for Y, N, =, and Enter",
+  "Pager behaviour matches Maximus for Y, N, =, and Enter",
   "Tests through the VT harness",
 ]
 
@@ -104,7 +104,7 @@ reqs = ["REQ-TERM-06"]
 v3 = ["max/max_outr.c", "max/rip.h", "max/max_outl.c"]
 deps = ["M3-E01-S04"]
 ac = [
-  "docs/v3-reference/rip.md describes the subset and how v3 used it",
+  "docs/v3-reference/rip.md describes the subset and how Maximus used it",
   "Tests: a long RIP line is never wrapped or interrupted by a More prompt, and a text-window command changes the pager length",
   "Output to non-RIP sessions is unchanged",
 ]
@@ -221,12 +221,12 @@ ac = [
 id = "M3-E04"
 title = "Fresh installation"
 labels = ["area:install"]
-summary = "`impctl init`: a fresh installation is the default, and upgrading a v3 system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive."
+summary = "`impctl init`: a fresh installation is the default, and upgrading a Maximus system is the alternative. Default content is filled in by M4-E03 and M5-E03 as the engines that use it arrive."
 
 [[milestone.epic.story]]
 id = "M3-E04-S01"
 title = "`impctl init`: fresh system skeleton"
-summary = "Create a new system directory in the v3 layout (docs/v3-reference/install-layout.md) with original, MIT-licensed max.ctl and control files that use the v4 keywords. Create the empty database and the sysop account (argon2id). Interactive prompts ask for the BBS name, sysop name and password, the listeners and ports, and the node count, and every answer is also a command-line option for scripted installs. Refuse to write into a non-empty directory. Content templates are embedded in the binary and grow in later stories."
+summary = "Create a new system directory in the Maximus layout (docs/v3-reference/install-layout.md) with original, MIT-licensed max.ctl and control files that use the Imperator keywords. Create the empty database and the sysop account (argon2id). Interactive prompts ask for the BBS name, sysop name and password, the listeners and ports, and the node count, and every answer is also a command-line option for scripted installs. Refuse to write into a non-empty directory. Content templates are embedded in the binary and grow in later stories."
 reqs = ["REQ-INST-01", "REQ-INST-02", "REQ-INST-03"]
 v3 = ["install/install.c"]
 deps = ["M3-E02-S05", "M1-E05-S01", "M2-E01-S02"]
@@ -234,18 +234,18 @@ ac = [
   "`impctl init --non-interactive ...` creates a system that passes `impctl config check` with no errors",
   "impd starts on the new system and serves the placeholder session over Telnet, RLogin, and SSH",
   "The sysop account exists with an argon2id hash, and no plaintext password is written anywhere",
-  "No v3 file is embedded, and every template carries an MIT notice",
+  "No Maximus file is embedded, and every template carries an MIT notice",
 ]
 
 [[milestone.epic.story]]
 id = "M3-E04-S02"
 title = "Upgrade detection and the guided upgrade path"
-summary = "When the target directory (or `--upgrade <dir>`) holds a v3 system (max.ctl or max.prm), `impctl init` never overwrites it. Instead it offers the upgrade: back up max.ctl, append a commented block of v4 keywords (listeners, Path Database, Path Remap), run `impctl config check`, then run the importer (imp-import as a library) and show its report. `--dry-run` shows every change without making it."
+summary = "When the target directory (or `--upgrade <dir>`) holds a Maximus system (max.ctl or max.prm), `impctl init` never overwrites it. Instead it offers the upgrade: back up max.ctl, append a commented block of Imperator keywords (listeners, Path Database, Path Remap), run `impctl config check`, then run the importer (imp-import as a library) and show its report. `--dry-run` shows every change without making it."
 reqs = ["REQ-INST-05", "REQ-COMPAT-10", "REQ-COMPAT-11"]
 v3 = []
 deps = ["M3-E04-S01", "M2-E03-S06"]
 ac = [
-  "On the fixture v3 system, the upgrade leaves every v3 file byte-identical except max.ctl, whose original is kept as a backup",
-  "Running init on a v3 system without `--upgrade` changes nothing and explains both options",
+  "On the Maximus fixture system, the upgrade leaves every Maximus file byte-identical except max.ctl, whose original is kept as a backup",
+  "Running init on a Maximus system without `--upgrade` changes nothing and explains both options",
   "An end-to-end test upgrades the lab system, and impd starts on it",
 ]

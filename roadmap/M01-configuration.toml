@@ -1,7 +1,7 @@
 [[milestone]]
 id = "M1"
 title = "Configuration"
-goal = "Parse every v3 .CTL/.CFG file directly into a typed SystemConfig, plus the new v4 keywords."
+goal = "Parse every Maximus .CTL/.CFG file directly into a typed SystemConfig, plus the new Imperator keywords."
 
 [[milestone.epic]]
 id = "M1-E01"
@@ -32,7 +32,7 @@ v3 = ["util/silt.c", "max/prm.h"]
 deps = ["M1-E01-S01"]
 ac = [
   "`SystemConfig::load(path)` returns config plus diagnostics",
-  "A registry of obsolete v3 keywords (modem, FOSSIL, swap, MCP, video hardware) is ignored with an info-level note",
+  "A registry of obsolete Maximus keywords (modem, FOSSIL, swap, MCP, video hardware) is ignored with an info-level note",
   "Snapshot test (insta) of the parsed shipped sample config",
 ]
 
@@ -40,12 +40,12 @@ ac = [
 id = "M1-E02"
 title = "max.ctl"
 labels = ["area:config"]
-summary = "Every section and keyword of max.ctl, plus the v4 additions."
+summary = "Every section and keyword of max.ctl, plus the Imperator additions."
 
 [[milestone.epic.story]]
 id = "M1-E02-S01"
 title = "max.ctl System section"
-summary = "Name, SysOp, Path (System, Misc, Language, Temp, IPC, ...), File (Password, Access, Callers), Log, Task, Address, Snoop, Video, and similar keywords, with exact v3 defaults and path semantics."
+summary = "Name, SysOp, Path (System, Misc, Language, Temp, IPC, ...), File (Password, Access, Callers), Log, Task, Address, Snoop, Video, and similar keywords, with exact Maximus defaults and path semantics."
 reqs = ["REQ-COMPAT-03", "REQ-COMPAT-01"]
 v3 = ["util/s_system.c", "ctl/max.ctl", "max/prm.h"]
 deps = ["M1-E01-S02"]
@@ -68,14 +68,14 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M1-E02-S03"
-title = "v4-only max.ctl keywords"
-summary = "Add v4 keywords per ADR-0004: Listen (Telnet/RLogin/SSH address or `off`), SSH HostKey, SSH Guest, SSH AutoLogin, RLogin AutoLogin, Path Database, Path Remap, Nodes, Idle Timeout, Ban settings, Admin Socket, Charset Default. Document them and ship commented examples in the sample max.ctl."
+title = "Imperator-only max.ctl keywords"
+summary = "Add Imperator keywords per ADR-0004: Listen (Telnet/RLogin/SSH address or `off`), SSH HostKey, SSH Guest, SSH AutoLogin, RLogin AutoLogin, Path Database, Path Remap, Nodes, Idle Timeout, Ban settings, Admin Socket, Charset Default. Document them and ship commented examples in the sample max.ctl."
 reqs = ["REQ-COMPAT-05", "REQ-NET-05", "REQ-NET-04"]
 v3 = []
 deps = ["M1-E02-S01"]
 ac = [
   "Keywords are documented in docs/configuration.md with defaults",
-  "Defaults allow a v3 max.ctl with no v4 keywords to start (Telnet on 23, SSH off until a host key exists or auto-generation is enabled)",
+  "Defaults allow a Maximus max.ctl with no Imperator keywords to start (Telnet on 23, SSH off until a host key exists or auto-generation is enabled)",
   "Tests for parsing and validation errors",
 ]
 
@@ -94,7 +94,7 @@ v3 = ["util/s_marea.c", "ctl/msgarea.ctl", "max/areadat.h"]
 deps = ["M1-E01-S02", "M0-E03-S04"]
 ac = [
   "The shipped msgarea.ctl parses fully",
-  "Division nesting and area naming (`division.area`) match v3",
+  "Division nesting and area naming (`division.area`) match Maximus",
   "The style flag table is documented",
 ]
 
@@ -131,7 +131,7 @@ ac = [
 [[milestone.epic.story]]
 id = "M1-E04-S02"
 title = "menus.ctl parser"
-summary = "Menus: Title, HeaderFile, MenuFile, MenuLength, MenuColour, OptionWidth, menu options (command, ACS, hotkey/description, argument), modifiers (NoDsp, NoRIP, RIP, Local, UsrLocal, UsrRemote, Ctl, ...), and the full v3 command table (option.h silt_table, including aliases such as xtern_os2 -> xtern_dos)."
+summary = "Menus: Title, HeaderFile, MenuFile, MenuLength, MenuColour, OptionWidth, menu options (command, ACS, hotkey/description, argument), modifiers (NoDsp, NoRIP, RIP, Local, UsrLocal, UsrRemote, Ctl, ...), and the full Maximus command table (option.h silt_table, including aliases such as xtern_os2 -> xtern_dos)."
 reqs = ["REQ-MENU-01", "REQ-MENU-02"]
 v3 = ["util/s_menu.c", "max/option.h", "max/max.h", "ctl/menus.ctl"]
 deps = ["M1-E01-S02", "M0-E03-S04"]
@@ -149,14 +149,14 @@ reqs = ["REQ-COMPAT-08", "REQ-NFR-09"]
 v3 = ["ctl/language.ctl", "lang/english.mad", "lang/english.lth", "lang/user.lh", "util/maid.c", "util/maid.h"]
 deps = ["M1-E01-S02"]
 ac = [
-  "english.mad loads with every string addressable by symbolic name and numeric ID identical to v3 MAID numbering",
+  "english.mad loads with every string addressable by symbolic name and numeric ID identical to Maximus MAID numbering",
   "Embedded control codes are preserved byte-for-byte (CP437)",
 ]
 
 [[milestone.epic.story]]
 id = "M1-E04-S04"
 title = "Compiled .LTF language file reader"
-summary = "Read compiled v3 .LTF files for systems whose .MAD source is missing, and verify equivalence with the .MAD parser where both exist."
+summary = "Read compiled Maximus .LTF files for systems whose .MAD source is missing, and verify equivalence with the .MAD parser where both exist."
 reqs = ["REQ-COMPAT-08"]
 v3 = ["util/maid.c", "lang/english.ltf", "max/language.c"]
 deps = ["M1-E04-S03"]
@@ -193,12 +193,12 @@ ac = [
 id = "M1-E05"
 title = "Config tooling"
 labels = ["area:config", "area:cli"]
-summary = "Sysop-facing validation of a v3 configuration under v4."
+summary = "Sysop-facing validation of a Maximus configuration under Imperator."
 
 [[milestone.epic.story]]
 id = "M1-E05-S01"
 title = "`impctl config check` command"
-summary = "An offline command that loads a system directory, prints diagnostics grouped by file, and summarises areas, menus, classes, and languages. It also flags v3 features v4 will ignore."
+summary = "An offline command that loads a system directory, prints diagnostics grouped by file, and summarises areas, menus, classes, and languages. It also flags Maximus features Imperator will ignore."
 reqs = ["REQ-COMPAT-03", "REQ-COMPAT-04", "REQ-SYSOP-05"]
 v3 = []
 deps = ["M1-E02-S02", "M1-E03-S01", "M1-E03-S02", "M1-E04-S01", "M1-E04-S02", "M1-E04-S03", "M1-E04-S05", "M1-E04-S06"]
