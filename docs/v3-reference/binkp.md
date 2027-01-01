@@ -41,3 +41,10 @@ No Maximus or binkd implementation code is used.
 
 The Linux CI test runs the CLI and daemon against a separately installed
 `binkd`: `cargo test --locked -p imp-tools --test binkp binkd_interoperability -- --ignored`.
+
+The Imperator offline editor's Mail Networks menu configures the optional
+listener and peer endpoints. Session passwords are entered separately and
+masked; they are not Squish packet or AreaFix passwords. The editor validates
+the selected Squish main file (including staged bytes), referenced sidecars,
+and peer spool destinations before publishing changes. It does not schedule
+polls: a dial-out session is initiated by the CLI.

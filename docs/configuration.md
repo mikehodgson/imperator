@@ -106,11 +106,10 @@ entries first; the command refuses to make a split-file removal.
 | Doors and External Programs | Add, edit or remove door profiles: name, mode (`stdio`, `socket`, `telnet` or `dosbox`), drop file, program, arguments, and the caller details shared with the door. A `dosbox` door also has a DOS directory, COM port, DOS command and FOSSIL driver. Only the drop files the mode supports are offered. See [doors](doors.md). |
 | Events | Scheduled events in `eventsNN.bbs` (for the task number) and the `Event Action` lines that their `exit=` levels run. An event's exit level must have an action. |
 | Display and Menus | BBS menus (title, header, menu and header files, length, option width, colour, and the option lines themselves), display files, list formats, RIP graphics, the editor menu, and the first message and file areas. |
-| Mail Networks | Matrix and EchoMail settings: addresses, NetMail gating, nodelist version, FidoUser list and the after-edit exit levels; set or clear an FTN link's AreaFix password. |
+| Mail Networks | Matrix and EchoMail settings, Squish statements, FTN links and subscriptions, and the binkp listener and peers. |
 | Configuration Check | Errors and warnings from the same checks as `impctl config check`. |
 
-Full FTN and binkp forms belong to M13-E03. FileFix/TIC and QWK networking
-are planned post-launch (M14 and M15).
+FileFix/TIC and QWK networking are planned post-launch (M14 and M15).
 
 | Key | Action |
 |---|---|
@@ -417,6 +416,20 @@ routing rules. **AreaFix policy** edits the `AreaFix` directives in
 flavours, and auto-create permission; **FTN Echo Subscriptions** edits
 initialized subscriptions directly in SQLite. Passwords are masked, and
 subscription changes never edit an AreaFix-generated include.
+
+The same menu configures the binkp listener, Squish file and automatic jobs.
+In **Binkp peers**, Ins adds an FTN address and `host:port` (or `-` for an
+inbound-only peer), Enter edits those fields, and **p** sets or clears the
+separately masked session password. A new peer starts unsecured and is marked
+`UNSECURED` until a password is set; a blank password makes it unsecured again.
+This password is independent of packet and AreaFix credentials. The listener
+accepts incoming sessions; dial-out peers require an explicit `imp-tools binkp`
+poll. Restart `impd` after saving. Before saving any source, the editor checks
+the selected Squish file and staged changes, its referenced sidecars, and, for
+configured peers, the inbound and outbound spool paths and peer BSO routes.
+If the Squish selection changes while that file has staged edits, restore the
+selection before saving or discard the edits. Squish `Password` statements are
+masked while other statements remain readable.
 
 ```text
 imp-tools imptoss in --system max.ctl

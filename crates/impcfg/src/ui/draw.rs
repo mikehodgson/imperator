@@ -14,7 +14,7 @@ use crate::menus::{Item, Menu};
 use crate::model::{Kind, Scope, Setting};
 use crate::references::References;
 
-use super::{App, Dialog, SAVE, Window, cursor_of};
+use super::{App, Dialog, SAVE, Target, Window, cursor_of};
 
 fn pair(label: &str, value: &str, width: usize) -> String {
     format!("{label:<width$}  {}", printable(value))
@@ -136,8 +136,13 @@ impl App {
                 .map(|line| printable(line))
                 .collect(),
             Window::Squish(_) => self.squish.as_ref().map_or_else(Vec::new, |squish| {
-                squish.list().iter().map(|line| printable(line)).collect()
+                squish
+                    .preview()
+                    .iter()
+                    .map(|line| printable(line))
+                    .collect()
             }),
+            Window::BinkpPeers(_) => self.binkp_rows(),
             Window::Subscriptions(_) => match &self.links.subscriptions {
                 Ok(subscriptions) => subscriptions
                     .iter()
@@ -148,6 +153,7 @@ impl App {
             window @ (Window::Doors(_) | Window::Door(..) | Window::Events(_)) => {
                 self.door_rows(window)
             }
+
             Window::Links(_) => self.link_rows(),
             Window::Check(_) => {
                 let check = self.check();
@@ -168,6 +174,24 @@ impl App {
                 }
             }
         }
+    }
+
+    fn binkp_rows(&self) -> Vec<String> {
+        self.binkp_peers()
+            .iter()
+            .map(|peer| {
+                format!(
+                    "{}  {}  session password: {}",
+                    peer.address,
+                    printable(peer.endpoint.as_deref().unwrap_or("inbound only")),
+                    if peer.password().is_some() {
+                        "set"
+                    } else {
+                        "UNSECURED"
+                    }
+                )
+            })
+            .collect()
     }
 
     fn menu_rows(&self, menu: &Menu) -> Vec<String> {
@@ -318,6 +342,7 @@ impl App {
             }
             Window::Links(_) => "FTN Links".into(),
             Window::Squish(_) => "Squish Configuration".into(),
+            Window::BinkpPeers(_) => "Binkp Peers".into(),
             Window::Subscriptions(_) => "FTN Echo Subscriptions".into(),
             Window::Check(_) => "Configuration Check".into(),
         }
@@ -400,6 +425,9 @@ impl App {
             }
             (None, Some(Window::Links(_))) => {
                 "Enter: AreaFix password  p: Packet  g: Groups  f: Flavour  a: Auto-create  Ins: Add  Del: Clear  x: Remove"
+            }
+            (None, Some(Window::BinkpPeers(_))) => {
+                "Enter: Edit address/endpoint  p: Session password  Ins: Add  Del: Remove"
             }
             (None, Some(Window::Check(_))) => "Up/Down: Scroll  Esc: Back  F1: Help",
             (None, Some(Window::Division(..))) => "Enter: Edit  Esc: Back  F1: Help",
@@ -514,7 +542,16 @@ pub(super) fn help(window: Option<&Window>) -> &'static str {
         }
         Some(Window::Squish(_)) => {
             "Edit one `squish.cfg` statement per row. Existing comments and sidecar files are \
-             retained; every edit is checked by the Squish parser before it is staged."
+             retained; every edit is checked by the Squish parser before it is staged. Password \
+             statements are masked."
+        }
+        Some(Window::BinkpPeers(_)) => {
+            "Ins adds a peer; enter its FTN address and host:port, or - for inbound-only pickup. \
+             A new peer starts UNSECURED; p sets its masked session password, and clearing it \
+             makes it UNSECURED again. Enter edits the address and endpoint. \
+             The session password is separate from packet and AreaFix passwords. Dial-out peers \
+             are polled explicitly with imp-tools binkp; the listener accepts incoming sessions. Restart \
+             impd after saving."
         }
         Some(Window::Subscriptions(_)) => {
             "Subscriptions are stored in SQLite. Add a tag and a configured FTN link address; \
@@ -537,9 +574,11 @@ fn draw_dialog(frame: &mut Frame<'_>, dialog: &Dialog) {
             title,
             text,
             secret,
-            ..
+            target,
         } => {
-            let shown = if *secret {
+            let shown = if *secret
+                || matches!(target, Target::SquishLine(_)) && crate::squish::password_line(text)
+            {
                 "*".repeat(text.chars().count())
             } else {
                 printable(text)

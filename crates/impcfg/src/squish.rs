@@ -45,7 +45,8 @@ impl Squish {
         };
         let bytes = original.clone().unwrap_or_default();
         if original.is_some() {
-            SquishConfig::load(&paths, &path)?;
+            SquishConfig::load(&paths, &path)
+                .map_err(|_| anyhow::anyhow!("Cannot parse Squish configuration or sidecars"))?;
         }
         Ok(Self {
             file,
@@ -56,6 +57,10 @@ impl Squish {
 
     pub(crate) fn dirty(&self) -> bool {
         self.bytes != self.original.as_deref().unwrap_or_default()
+    }
+
+    pub(crate) fn exists(&self) -> bool {
+        self.original.is_some() || self.dirty()
     }
 
     fn entries(&self) -> Vec<(Range<usize>, String)> {
@@ -77,6 +82,24 @@ impl Squish {
 
     pub(crate) fn list(&self) -> Vec<String> {
         self.entries().into_iter().map(|(_, line)| line).collect()
+    }
+
+    pub(crate) fn preview(&self) -> Vec<String> {
+        self.list()
+            .into_iter()
+            .map(|line| {
+                if password_line(&line) {
+                    "Password [hidden]".to_owned()
+                } else {
+                    line
+                }
+            })
+            .collect()
+    }
+
+    pub(crate) fn parsed(&self, paths: &imp_paths::SysPath) -> Result<SquishConfig> {
+        SquishConfig::load_bytes(paths, &self.file, &self.bytes)
+            .map_err(|_| anyhow::anyhow!("Cannot parse Squish configuration or sidecars"))
     }
 
     pub(crate) fn set(&mut self, index: Option<usize>, value: Option<&str>) -> Result<()> {
@@ -134,6 +157,12 @@ impl Squish {
     }
 }
 
+pub(crate) fn password_line(line: &str) -> bool {
+    line.split_whitespace()
+        .next()
+        .is_some_and(|word| word.eq_ignore_ascii_case("password"))
+}
+
 fn validate(line: &str) -> Result<Vec<u8>> {
     ensure!(
         !line.trim().is_empty() && !line.contains(['\r', '\n']),
@@ -143,6 +172,6 @@ fn validate(line: &str) -> Result<Vec<u8>> {
 }
 
 fn validate_bytes(file: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    SquishConfig::parse(file, bytes).map_err(anyhow::Error::from)?;
+    SquishConfig::parse(file, bytes).map_err(|_| anyhow::anyhow!("Invalid Squish setting"))?;
     Ok(())
 }

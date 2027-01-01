@@ -15,11 +15,15 @@ clap.workspace = true
 crossterm.workspace = true
 imp-config.workspace = true
 imp-core.workspace = true
+imp-ftn.workspace = true
 imp-paths.workspace = true
 imp-store.workspace = true
 rand.workspace = true
 ratatui.workspace = true
 tempfile.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true
