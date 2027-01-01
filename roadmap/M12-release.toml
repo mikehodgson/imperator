@@ -254,14 +254,66 @@ ac = [
 
 [[milestone.epic.story]]
 id = "M12-E04-S07"
-title = "Complete the project terminology sweep"
-summary = "Finish the REQ-PROD-02 audit of project-facing documentation, requirements, decision records, roadmap text, source comments, and metadata not covered by M12-E04-S04. Replace product shorthand with Maximus or Imperator while preserving literal paths, compatibility identifiers, and version numbers belonging to other products or protocols."
+title = "Audit terminology in requirements and decisions"
+summary = "Complete the REQ-PROD-02 terminology audit in the requirements and architecture decision records. Use Maximus and Imperator as product names while preserving literal paths, compatibility identifiers, and version numbers belonging to other products or protocols."
 reqs = ["REQ-PROD-01", "REQ-PROD-02"]
 v3 = []
 deps = ["M12-E04-S04"]
 ac = [
-  "Tracked project-facing prose and comments consistently use Maximus and Imperator as product names, including requirements, ADRs, reference documentation, and roadmap text",
-  "Remaining shorthand appears only in literal paths, existing compatibility identifiers or names, or other product or protocol versions; retained Maximus identifiers have a documented historical or compatibility reason",
-  "A regression check covers the repository-wide terminology policy and permits documented path, existing-name, and unrelated version exceptions",
-  "The project identity and Maximus 3.02 compatibility matrix and reference documentation agree after the sweep",
+  "Requirements and decision records use Maximus and Imperator as product names, retaining shorthand only when required by a literal path, established identifier, or unrelated version",
+  "Historical and compatibility identifiers retained in the requirements or decision records have their reason documented",
+  "The terminology policy in REQ-PROD-02 remains consistent with the examples and exceptions in the contributor guidance",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S08"
+title = "Audit terminology in Maximus reference documentation"
+summary = "Apply the REQ-PROD-02 product-name policy to docs/v3-reference while preserving literal paths, established compatibility identifiers, precise release numbers, and historical technical descriptions."
+reqs = ["REQ-PROD-01", "REQ-PROD-02"]
+v3 = []
+deps = ["M12-E04-S07"]
+ac = [
+  "Reference prose names the historical product Maximus and the current product Imperator rather than using v3 or v4 as product names",
+  "Literal reference paths and established compatibility identifiers are retained and their historical or interoperability purpose remains clear",
+  "Reference descriptions continue to agree with docs/compatibility.md and preserve their documented technical facts",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S09"
+title = "Audit terminology in the roadmap"
+summary = "Update roadmap source text and its generated overview so story summaries and acceptance criteria use Maximus and Imperator as product names, preserving literal paths, field names, compatibility identifiers, and unrelated software or protocol versions."
+reqs = ["REQ-PROD-01", "REQ-PROD-02"]
+v3 = []
+deps = ["M12-E04-S07"]
+ac = [
+  "Roadmap TOML uses Maximus and Imperator as product names and preserves the meaning of every story and acceptance criterion",
+  "Remaining v3 or v4 occurrences in roadmap sources are literal paths, schema field names, compatibility identifiers, or unrelated versions",
+  "docs/roadmap.md is regenerated from the roadmap TOML and reflects the updated terminology",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S10"
+title = "Audit terminology in source comments and metadata"
+summary = "Apply the REQ-PROD-02 terminology policy to tracked source comments and project metadata not already covered by earlier product-identity stories. Preserve source behavior, literal paths, established compatibility identifiers, and unrelated software or protocol versions."
+reqs = ["REQ-PROD-01", "REQ-PROD-02"]
+v3 = []
+deps = ["M12-E04-S07"]
+ac = [
+  "Tracked source comments and project metadata use Maximus and Imperator as product names",
+  "Remaining shorthand is limited to literal paths, established identifiers or names, and unrelated software or protocol versions, with retained Maximus identifiers documented",
+  "The terminology-only changes do not alter identifiers or behavior required for Maximus 3.02 interoperability",
+]
+
+[[milestone.epic.story]]
+id = "M12-E04-S11"
+title = "Enforce and verify repository terminology"
+summary = "Add or extend a regression check for the REQ-PROD-02 terminology policy across tracked project-facing files, with precise allowances for literal paths, documented compatibility names, and unrelated product or protocol versions. Verify the project identity and compatibility documentation agree."
+reqs = ["REQ-PROD-01", "REQ-PROD-02"]
+v3 = []
+deps = ["M12-E04-S08", "M12-E04-S09", "M12-E04-S10"]
+ac = [
+  "A regression check rejects v3 or v4 used as product names in tracked project-facing prose and comments",
+  "The check permits only documented literal-path, existing-name, and unrelated-version exceptions, and tests both accepted exceptions and rejected product-name usages",
+  "docs/compatibility.md and docs/v3-reference/ consistently identify Imperator and Maximus 3.02 and document retained compatibility identifiers",
+  "The roadmap checker passes and the terminology check runs in CI",
 ]
