@@ -47,6 +47,9 @@
         <Component Id="Console">
           <File Source="$(var.BinDir)\impcon.exe" />
         </Component>
+        <Component Id="Configuration">
+          <File Source="$(var.BinDir)\impcfg.exe" />
+        </Component>
         <Component Id="License">
           <File Source="$(var.RepoDir)\LICENSE" />
         </Component>
@@ -74,6 +77,7 @@
       <ComponentRef Id="Import" />
       <ComponentRef Id="Tools" />
       <ComponentRef Id="Console" />
+      <ComponentRef Id="Configuration" />
       <ComponentRef Id="License" />
       <ComponentRef Id="Readme" />
       <ComponentRef Id="Board" />

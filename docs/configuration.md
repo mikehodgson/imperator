@@ -72,10 +72,13 @@ explains sections, includes, quoting, and diagnostics.
 
 ## Edit configuration offline
 
-Build `impcfg` with `cargo build -p impcfg`, or run `cargo run -p impcfg -- --system data`.
+The Windows and Linux packages include `impcfg`. See the [installed-system
+workflow](../README.md#configure-an-installed-system) for commands, a BBS,
+FTN and binkp walkthrough, and recovery. You can also build it with
+`cargo build -p impcfg`, or run `cargo run -p impcfg -- --system data`.
 `--system` accepts a fresh or upgraded system directory, or the entry `.CTL`
 file itself. It defaults to `data` and does not connect to `impd`. The editor
-is not included in the release packages yet.
+requires an interactive terminal for both input and output.
 
 `impcfg` is a menu-driven editor in the style of Synchronet's SCFG. Each menu
 opens as a pop-up window over the previous one, and each row shows a setting
@@ -151,6 +154,9 @@ When you leave a top-level menu, or quit, with unsaved changes, `impcfg` asks
 Saving changed control files requires restarting `impd`. A saved AreaFix
 password is read from SQLite on subsequent requests and does not need a
 restart.
+
+Saved FTN links and subscriptions also need no restart. `impctl reload`
+records a request but does not apply changed configuration.
 
 Saves change only the edited values, lines and blocks, in their original
 files, without flattening includes or rewriting comments, unknown directives,

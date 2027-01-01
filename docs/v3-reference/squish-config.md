@@ -7,7 +7,7 @@ introduce comments. Paths retain their case and DOS separators; file
 access goes through `SysPath` relative to the configured system root.
 Use path remaps for DOS drive letters on a new host.
 
-`impcfg` > Mail Networks > Squish configuration edits these statements in
+The packaged `impcfg` > Mail Networks > Squish configuration edits these statements in
 place and validates the complete main file before saving. Comments and
 unmodified lines are retained; `AREAS.BBS` and `ROUTE.CFG` remain independent
 sidecars.

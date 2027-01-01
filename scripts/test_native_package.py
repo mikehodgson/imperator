@@ -229,6 +229,7 @@ def test_install(package, work):
         if WINDOWS and log.is_file():
             print(installer_log())
         result.check_returncode()
+    assert "--system" in tools("impcfg", "--help", capture_output=True, text=True).stdout
     verify_board(tools, BOARD, work)
     configure_login_smoke_test(BOARD)
     if not WINDOWS:
@@ -245,6 +246,7 @@ def test_install(package, work):
 
     run(*uninstall)
     assert not (BIN / f"impd{SUFFIX}").exists()
+    assert not (BIN / f"impcfg{SUFFIX}").exists()
     if WINDOWS:
         run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
             "if (Get-Service Imperator -ErrorAction SilentlyContinue) { exit 1 }")
