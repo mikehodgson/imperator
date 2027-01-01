@@ -23,8 +23,8 @@ Duplicate detection is per echo. By default either a matching `MSGID`
 or a matching normalized header and written date identifies a duplicate.
 `DupeCheck`, `Duplicates`, `DupeLongHeader` and `KillDupes` control the
 methods, retained history, header subject length, and whether to discard
-duplicates or preserve them in `DupeArea` (default `DUPES`). v4's history
-uses new fingerprints, not v3's binary dupe index.
+duplicates or preserve them in `DupeArea` (default `DUPES`). Imperator's history
+uses new fingerprints, not Maximus's binary dupe index.
 
 The inbox reader recognizes loose packets and ARCmail names, applies
 `NetFile` restrictions, and reports unreadable files and rejected packets.

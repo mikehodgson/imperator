@@ -8,7 +8,7 @@ the recipient's network. Routing statements can exclude destinations with
 `Except`, or leave packets unpacked with `NoArc`. `GateRoute` applies to
 normal-priority mail and can send to a gateway while retaining the final
 addresses in `INTL`. In legacy Squish, `ZoneGate` also affects echomail
-routing. Relevant source: v3 `squish/s_config.c`, `squish/s_pack.c`, and
+routing. Relevant source: Maximus `squish/s_config.c`, `squish/s_pack.c`, and
 `squish/s_squash.c`.
 
 Maximus selects the first applicable rule for each queued netmail message

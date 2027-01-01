@@ -40,8 +40,8 @@ in `max/max_p.h`, and declarations in `m/max.mh`. No implementation is copied.
   signed minute delta is also recorded in the caller log. Those credits do not
   themselves raise this call's security ceiling. Pre-login adjustments fail.
 * `xfertime` takes a signed protocol word followed by a signed byte-count
-  dword and returns estimated seconds. The v3 no-baud/local fallback is
-  38,400 bits/s, or 3,840 bytes/s; v4 uses that fallback for network sessions.
+  dword and returns estimated seconds. The Maximus no-baud/local fallback is
+  38,400 bits/s, or 3,840 bytes/s; Imperator uses that fallback for network sessions.
   First truncate bytes / 3,840, then multiply by the protocol percentage and
   truncate / 100: Xmodem (-2) 138, Ymodem (-3) and Xmodem1K (-4) 110,
   Sealink (-5) 107, none (-1), Zmodem (-6), YmodemG (-7) 104, otherwise 111.
@@ -55,4 +55,4 @@ in `max/max_p.h`, and declarations in `m/max.mh`. No implementation is copied.
   transport disconnect handling or enforced call limits.
 * Shell is deliberately unavailable until the M10 allowlisted door runner:
   it consumes its arguments, logs a warning and returns -1, never executes an
-  arbitrary host command. There is no separate `xtern` intrinsic in v3.
+  arbitrary host command. There is no separate `xtern` intrinsic in Maximus.

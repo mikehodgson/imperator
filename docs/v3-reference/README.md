@@ -1,22 +1,22 @@
-# v3 reference notes
+# Maximus reference notes
 
-These pages are clean-room descriptions of Maximus v3.02 file formats and behaviour, written in our own words. v4 code is implemented from them (see the clean-room rule in [AGENTS.md](../../AGENTS.md)). Each page has a **Status** line:
+These pages are clean-room descriptions of Maximus 3.02 file formats and behaviour, written in our own words. Imperator code is implemented from them (see the clean-room rule in [AGENTS.md](../../AGENTS.md)). Each page has a **Status** line:
 
-The project is named Imperator. Maximus names and spellings on these pages are retained when they identify v3.02 artifacts, behavior, or compatibility interfaces; the product rename does not change those formats or contracts.
+The project is named Imperator. Maximus names and spellings on these pages are retained when they identify Maximus 3.02 artifacts, behavior, or compatibility interfaces; the product rename does not change those formats or contracts.
 
 **VERIFIED** means the page is checked by tests, or a recorded check, against evidence independent of Imperator: output of a real Maximus, files shipped with Maximus, the Maximus sources, or independent tools and published specifications. Behaviour that only Imperator has is checked by Imperator tests. The status line says which evidence applies and what has not been compared with a running Maximus (see [fixture-generation.md](fixture-generation.md)). A test requires the status on every page.
 
-Conventions: all integers are **little-endian**. v3 compiles every on-disk structure with 1-byte packing (no padding). The on-disk types are fixed width on every v3 target: `byte` is 8 bits, `word`/`sword` are 16 bits and `dword`/`sdword` are 32 bits (the typedefs switch C types between 16- and 32-bit compilers to keep these widths). So DOS, OS/2 and Win32 builds write identical layouts unless a page says otherwise. Strings are fixed-size, NUL-padded, CP437.
+Conventions: all integers are **little-endian**. Maximus compiles every on-disk structure with 1-byte packing (no padding). The on-disk types are fixed width on every Maximus target: `byte` is 8 bits, `word`/`sword` are 16 bits and `dword`/`sdword` are 32 bits (the typedefs switch C types between 16- and 32-bit compilers to keep these widths). So DOS, OS/2 and Win32 builds write identical layouts unless a page says otherwise. Strings are fixed-size, NUL-padded, CP437.
 
 | Page | Topic |
 |---|---|
 | [stamp.md](stamp.md) | DOS date/time stamps |
 | [timestamps.md](timestamps.md) | DOS stamp and FTS-0001 conversion semantics |
-| [install-layout.md](install-layout.md) | Directory layout of an installed v3 system |
+| [install-layout.md](install-layout.md) | Directory layout of an installed Maximus system |
 | [config-syntax.md](config-syntax.md) | SILT control-file syntax and include handling |
-| [config-keywords.md](config-keywords.md) | `max.ctl` System, Matrix, Session, obsolete, and v4 keyword inventory |
+| [config-keywords.md](config-keywords.md) | `max.ctl` System, Matrix, Session, obsolete, and Imperator keyword inventory |
 | [areas.md](areas.md) | Message/file area keywords, divisions, and style/type flags |
-| [fixture-generation.md](fixture-generation.md) | How v3 fixtures are obtained (authentic and synthetic) |
+| [fixture-generation.md](fixture-generation.md) | How Maximus fixtures are obtained (authentic and synthetic) |
 | [user-file.md](user-file.md) | USER.BBS, USER.IDX, last-read |
 | [message-reading.md](message-reading.md) | Reading, browse, tags, pointers, and date restriction |
 | [message-writing.md](message-writing.md) | Message entry, editing, and netmail policy |

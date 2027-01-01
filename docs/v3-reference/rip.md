@@ -2,8 +2,8 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and checked by the unit tests in [`rip.rs`](../../crates/imp-term/src/rip.rs); not checked with a RIP terminal program.
 
-This page describes how v3 handled RIPscrip 1.54 output, how v4 behaves,
-and where they differ. It is written from the v3 behaviour, not copied
+This page describes how Maximus handled RIPscrip 1.54 output, how Imperator behaves,
+and where they differ. It is written from the Maximus behaviour, not copied
 from its sources.
 
 ## Framing
@@ -21,7 +21,7 @@ CR). A `!` or `^A` that is not followed by `|` is ordinary text.
 In RIPscrip 1.54 a backslash escapes the next character. A backslash
 just before the line end continues the command on the next line, and
 `\|`, `\!`, and `\\` stand for the literal characters inside text
-arguments. v3 did not handle continuations; v4 does.
+arguments. Maximus did not handle continuations; Imperator does.
 
 Commands are a letter (level 0) or a digit and letter (level 1 and up,
 for example `|1K`), followed by fixed-width arguments.
@@ -33,9 +33,9 @@ Numeric arguments are *MegaNums*: base-36 digits using `0`–`9` then
 `36 × first + second`, so `00` is 0, `0Z` is 35, `10` is 36, and `ZZ`
 is 1295.
 
-v3's helper for two-digit arguments multiplied the first digit by 37
+Maximus's helper for two-digit arguments multiplied the first digit by 37
 instead of 36, so its idea of a window size was wrong whenever a
-coordinate was 36 or more. v4 uses the correct value.
+coordinate was 36 or more. Imperator uses the correct value.
 
 ## Commands that affect the BBS
 
@@ -52,8 +52,8 @@ what counts as the screen:
 Example: `|w0000271710` is a window from (0,0) to (79,43) with wrap on
 and font 0, which is 80 columns by 44 rows.
 
-v3 computed the window size as `x1 - x0` by `y1 - y0`, one less than the
-inclusive size in each direction. v4 uses the inclusive size.
+Maximus computed the window size as `x1 - x0` by `y1 - y0`, one less than the
+inclusive size in each direction. Imperator uses the inclusive size.
 
 ## Line counting
 
@@ -64,18 +64,18 @@ charset-translated.
 
 ## Resets
 
-v3 sends a reset (`\r!|*` followed by a line end) when a caller turns
+Maximus sends a reset (`\r!|*` followed by a line end) when a caller turns
 RIP off and when a menu option asks for a reset. Clearing the screen
 for a RIP caller sends an extra carriage return first so that any RIP
-line in progress is ended. v4 also resets when a RIP caller logs off.
+line in progress is ended. Imperator also resets when a RIP caller logs off.
 
 ## Detection
 
-v3 detected RIP at login by sending a RIP level-1 *file query* for an
+Maximus detected RIP at login by sending a RIP level-1 *file query* for an
 icon that does not exist, then waiting about two seconds for the
 terminal to answer `0` or `1`; any other input was discarded.
 
-v4 instead sends the standard RIPscrip query `ESC[!`, which a RIP
+Imperator instead sends the standard RIPscrip query `ESC[!`, which a RIP
 terminal answers with `RIPSCRIP` and six digits (version and vendor).
 It is sent as part of the general capability probe, so it costs no extra
 time, and other input is kept. Callers can still choose RIP themselves.
@@ -94,15 +94,15 @@ its state.
 
 ## Icon and scene delivery
 
-In v3, explicit MECCA commands queued icons or scenes from `RIP Path`
+In Maximus, explicit MECCA commands queued icons or scenes from `RIP Path`
 for the current RIP caller. The BBS sent the mode-02 file query
 `!|1F020000<filename>`. The client replied `0` for a cache miss or
 `1.<decimal byte count>` for a hit, terminated by CR (SyncTERM uses
-CRLF). A different size counted as a miss. v3 sent the missing files
+CRLF). A different size counted as a miss. Maximus sent the missing files
 in one Zmodem batch using RIP block mode; it did not charge the caller's
 file download quota. See `v3/max/max_rip.c` and `v3/max/disp_max.c`.
 
-v4 automatically checks `|1I` (load icon) and `|1R` (play scene)
+Imperator automatically checks `|1I` (load icon) and `|1R` (play scene)
 references in raw RIP artwork and in the displayed text of compiled
 artwork. Configure `RIP Path <directory>` in the `Session` section.
 The server looks for portable basenames directly in that directory.
@@ -113,7 +113,7 @@ batch is remembered by filename for the rest of that connection.
 If the terminal does not answer or sends an invalid reply, the server
 logs the problem and continues with the artwork without starting a
 transfer on an unconfirmed reply. This does not inspect the contents
-of a cached scene recursively or execute v3's explicit MECCA
+of a cached scene recursively or execute Maximus's explicit MECCA
 send, playback, or RIP-path override commands.
 
 ## Pre-login session

@@ -2,13 +2,13 @@
 
 > **Status: VERIFIED** for message files by `crates/imp-legacy/tests/sdm.rs`. It reads an authentic local area in `tests/fixtures/v3/data/dosbox-lab/MSG/SDM/` (two messages written by Maximus 3.01) as well as the synthetic edge cases. In the authentic messages, the ASCII `date` and the binary `date_written` agree to the second. The high-water marker and non-empty last-read files are still checked only against synthetic fixtures: Maximus created the local area's `LASTREAD.BBS` empty and wrote no marker.
 >
-> This page is a clean-room description of the format, written in our own words. Do not paste v3 source here.
+> This page is a clean-room description of the format, written in our own words. Do not paste Maximus source here.
 
-v3 pointers: `max/old_msg.h`, `msgapi/api_sdm.c`.
+Maximus pointers: `max/old_msg.h`, `msgapi/api_sdm.c`.
 
-An SDM area is a directory. Each message is a separate file named `<n>.MSG`, where `<n>` is the message number in decimal with no leading zeros. v3 is case-insensitive about the name, and v4 is too.
+An SDM area is a directory. Each message is a separate file named `<n>.MSG`, where `<n>` is the message number in decimal with no leading zeros. Maximus is case-insensitive about the name, and Imperator is too.
 
-The numbers can have gaps. v3 renumbers a directory only when the sysop runs a renumber utility.
+The numbers can have gaps. Maximus renumbers a directory only when the sysop runs a renumber utility.
 
 ## Header, 190 bytes
 
@@ -40,7 +40,7 @@ The header has no zone or point fields. Zones and points travel in the `INTL`, `
 
 ## High-water mark (`1.MSG`)
 
-In an echo area, v3 keeps a marker message in `1.MSG` to record the high-water mark. The marker is recognised by its `from` field, which equals the 18-byte string:
+In an echo area, Maximus keeps a marker message in `1.MSG` to record the high-water mark. The marker is recognised by its `from` field, which equals the 18-byte string:
 
 `2D 3D 7C FF 53 71 75 69 73 68 4D 61 69 6C FF 7C 3D 2D`
 
@@ -57,4 +57,4 @@ When `1.MSG` is not such a marker, the high-water mark is 0. This is the normal 
 
 ## Last-read
 
-See [user-file.md](user-file.md#last-read-pointers). It holds one u16 message number per user slot, in `LASTREAD.BBS` in the area directory. The file names are matched case-insensitively. v4 reads slot 0 from the legacy single-user `LASTREAD` file when the area has one, and otherwise from the first `LASTREAD.BBS` entry; slots past the end of the file read as 0.
+See [user-file.md](user-file.md#last-read-pointers). It holds one u16 message number per user slot, in `LASTREAD.BBS` in the area directory. The file names are matched case-insensitively. Imperator reads slot 0 from the legacy single-user `LASTREAD` file when the area has one, and otherwise from the first `LASTREAD.BBS` entry; slots past the end of the file read as 0.

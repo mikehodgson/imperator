@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** This is Imperator behaviour with no Maximus equivalent, checked by [`areafix.rs`](../../crates/impctl/tests/areafix.rs).
 
-Maximus v3 delegated echo management to external tools. The v4 manager uses
+Maximus delegated echo management to external tools. The Imperator manager uses
 the addresses and echo links from the [Squish configuration](squish-config.md),
 including merged `AREAS.BBS` entries. Squish `Password` entries are packet
 passwords, not permission to administer subscriptions.
@@ -55,6 +55,6 @@ auto-create permission can introduce an unknown tag. Generated tags use
 1 to 64 ASCII letters, digits, dots, underscores or hyphens, beginning
 with a letter or digit. The generated BBS area name is `af_` followed by
 the hexadecimal bytes of the uppercase tag. The generated file is an
-ordinary v3-style `MsgArea` include. It is rewritten atomically from the
+ordinary Maximus-style `MsgArea` include. It is rewritten atomically from the
 authoritative database, and a file without the ownership marker is never
 replaced.

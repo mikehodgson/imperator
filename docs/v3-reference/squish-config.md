@@ -40,7 +40,7 @@ the main file. Other statements (including DOS
 commands and routing macros) are not executed or expanded; unsupported
 directives and area options produce source-located warnings.
 
-References: v3 `squish/s_config.c`, `squish/s_abbs.c`, `squish/s_squash.c`,
+References: Maximus `squish/s_config.c`, `squish/s_abbs.c`, `squish/s_squash.c`,
 and the [published legacy Squish sample](https://www.synchro.net/files/main/sbbs_arc/SQUISH.CFG).
 
 Verified with synthetic config and sidecar files plus the published sample

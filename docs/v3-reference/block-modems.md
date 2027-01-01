@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and the public protocol reference, and checked by [`block_modems.rs`](../../crates/imp-xfer/tests/block_modems.rs). The interoperability tests against the independent lrzsz programs are opt-in.
 
-References: v3 `prot/xmodem.h`, `max/max_prot.c`, and the independent
+References: Maximus `prot/xmodem.h`, `max/max_prot.c`, and the independent
 [XMODEM/YMODEM Protocol Reference](https://techheap.packetizer.com/communications/modems/xmodem-ymodem_reference.html).
 
 ## Xmodem
@@ -18,7 +18,7 @@ References: v3 `prot/xmodem.h`, `max/max_prot.c`, and the independent
   timeout requests an identical retry. An already accepted block can be
   acknowledged again without writing it twice.
 - `EOT` (`04`) ends the file and is acknowledged. Two consecutive `CAN`
-  bytes (`18`) at a packet or response boundary abort in v4. CRC receivers
+  bytes (`18`) at a packet or response boundary abort in Imperator. CRC receivers
   fall back to requesting checksum if no packet starts after three probes.
   The 1K sender uses 128-byte blocks when the peer requests checksum or
   when the last part fits in a short packet.
@@ -32,7 +32,7 @@ References: v3 `prot/xmodem.h`, `max/max_prot.c`, and the independent
 - Each file starts with CRC packet 0: a NUL-terminated filename, then an
   optional decimal length and octal Unix modification time separated by a
   space. Zero time means unknown. Additional fields such as Unix mode
-  are not applied by v4. Metadata is zero-padded, using a long block when
+  are not applied by Imperator. Metadata is zero-padded, using a long block when
   it does not fit in 128 bytes. An empty name ends the batch.
 - Standard batch mode starts each header with a receiver `C`; a valid
   header gets `ACK` followed by another `C` to start the contents. Data
@@ -44,7 +44,7 @@ References: v3 `prot/xmodem.h`, `max/max_prot.c`, and the independent
   request data. It acknowledges the first `EOT` and aborts rather than
   retrying on a corrupt or out-of-sequence packet.
 - Receivers keep exactly the declared length, or retain padding if no
-  length is on the wire. v4 bounds both total received bytes and file
+  length is on the wire. Imperator bounds both total received bytes and file
   count. Only portable basenames are accepted and the driver never
   writes to a path derived from the wire name.
 

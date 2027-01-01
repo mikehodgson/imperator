@@ -6,7 +6,7 @@
 The `maxctl` test target is named for the Maximus `max.ctl` control file it
 exercises; Imperator's configuration library is `imp_config`.
 
-References: v3 `util/s_parse.c`, `util/s_misc.c`, `util/s_menu.c`, `util/silt.c`,
+References: Maximus `util/s_parse.c`, `util/s_misc.c`, `util/s_menu.c`, `util/silt.c`,
 `max/prm.h`, and `ctl/max.ctl`.
 
 - Control files are line-oriented. Spaces and tabs separate tokens. Directive

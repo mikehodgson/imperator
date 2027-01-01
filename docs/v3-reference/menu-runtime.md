@@ -20,7 +20,7 @@ Reference: `v3/max/max_menu.c`, `v3/max/max_runo.c`, and `v3/max/max_rmen.c`.
   caller and returning resumes it. At most seven linked menus may be
   active above the root. Returning at the root exits the menu handler.
 
-In v4, `First Menu` selects the initial definition (`MAIN` by default).
+In Imperator, `First Menu` selects the initial definition (`MAIN` by default).
 An installation without menu definitions retains the pre-menu login flow.
 `MenuPath` changes lookup for subsequent named transitions to `menus.ctl`
 in that directory, resolved through the system path policy. It does not load

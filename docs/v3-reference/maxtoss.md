@@ -4,15 +4,15 @@
 
 The legacy Squish command can toss (`IN`), scan (`OUT`), pack netmail
 (`SQUASH`), and relink reply chains (`LINK`). `LINK` can use `MSGID`/`REPLY`
-or a legacy subject heuristic. References: v3 `squish/squish.c`,
+or a legacy subject heuristic. References: Maximus `squish/squish.c`,
 `squish/s_squash.c`, and `squish/s_link.c`.
 
-In v4, invoke one verb per `imp-tools maxtoss` run. All verbs use the
+In Imperator, invoke one verb per `imp-tools maxtoss` run. All verbs use the
 same SQLite database as `impd`. `in` reads but does not rename or remove
 inbox files; coordinate their removal with the mailer after processing.
 `out` scans and forwards echoes and routes queued netmail. `squash` only
 routes queued netmail; it does not reorganize an external mailer's spool
-or implement v3 file-command switches. `link` fills in missing area-local
+or implement Maximus file-command switches. `link` fills in missing area-local
 reply links from unambiguous `MSGID`/`REPLY` matches, preserving existing
 links and rejecting cycles. It does not infer a reply from its subject.
 

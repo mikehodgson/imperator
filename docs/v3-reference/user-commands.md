@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
 
-References: v3 `max/max_chng.c`, `max/max_main.c`, `max/uedit.c`, and
+References: Maximus `max/max_chng.c`, `max/max_main.c`, `max/uedit.c`, and
 `max/ued_cmds.c`, and `max/m_editu.c`.
 
 - Caller preferences belong to the current account. Help levels use legacy
@@ -16,13 +16,13 @@ References: v3 `max/max_chng.c`, `max/max_main.c`, `max/uedit.c`, and
   accounts with the hide flag. Sysop edits must not disclose password hashes.
 - `Session` → `Comment Area` names a configured local message area where
   `Leave_Comment` posts privately to the sysop. `Yell` requests
-  [operator chat](sysop-console.md#v4-mapping) during configured paging windows.
+  [operator chat](sysop-console.md#imperator-mapping) during configured paging windows.
 
 ## In-BBS user editor
 
 `User_Editor` finds accounts by name, alias, or database ID (`#number`).
-The v3 message command targets the sender of the last message read.
-`Msg_Edit_User` in v4 uses the selected message in the accessible current
+The Maximus message command targets the sender of the last message read.
+`Msg_Edit_User` in Imperator uses the selected message in the accessible current
 area. It finds an authenticated local author by account ID, or looks up
 the recorded name or alias for an imported message. When no message
 is selected, it prompts for a message number in that area.

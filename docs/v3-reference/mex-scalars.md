@@ -9,7 +9,7 @@ from `v3/max/mexstr.c`, `mextime.c`, `mexrtl.c`, and the declarations in
 The supporting DOS stamp conversion in `v3/slib/cvtdate.c`, the default
 `Format Date` / `Format Time` settings in `v3/ctl/max.ctl`, and the formatter
 in `v3/max/max_misc.c` clarify the time representation. No legacy source,
-comments, or implementation algorithms are incorporated into v4.
+comments, or implementation algorithms are incorporated into Imperator.
 
 ## Calling conventions
 
@@ -112,7 +112,7 @@ than unchecked normalization, truncation, or wrapped DOS bitfields. The unset
 stamp is invalid for `stamp_to_long`. Pre-1980 epochs cannot produce a
 representable stamp and are rejected.
 
-`stamp_string` uses the shipped v3 default formatting: `Mon-DD-YY HH:MM:SS`,
+`stamp_string` uses the shipped Maximus default formatting: `Mon-DD-YY HH:MM:SS`,
 with English three-letter month names and zero-padded numeric components.
 The standalone `invoke(name, call)` dispatch has no board-configuration
 formatting hook; custom board `Format Date` / `Format Time` settings are not

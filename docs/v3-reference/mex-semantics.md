@@ -1,7 +1,7 @@
 # MEX source semantics
 
 **Status: VERIFIED** for the scalar, declaration, and control-flow rules below,
-from the v3 source and targeted Win32 MEX 3.01 quad listings (`mexn -q`). See
+from the Maximus source and targeted Win32 MEX 3.01 quad listings (`mexn -q`). See
 [MEX VM images](mex-vm.md) for the execution and packed operand formats.
 
 ## Declarations and storage
@@ -83,15 +83,15 @@ from the v3 source and targeted Win32 MEX 3.01 quad listings (`mexn -q`). See
   can go forward within its block or go out to an enclosing block; it cannot
   reach into a nested or sibling block. Pending references are resolved when
   scopes close. Labels and variables cannot share a name in the same scope.
-- v4 validates all parts of a repeated signature, including result type and
+- Imperator validates all parts of a repeated signature, including result type and
   parameter count. Win32 MEX accepts some mismatches by retaining the first
-  return type and may overlook changes to an empty parameter list. v4
+  return type and may overlook changes to an empty parameter list. Imperator
   diagnoses these instead of relying on an ambiguous calling convention.
   Aggregate operators and aggregate return values are not supported by the
-  v4 compiler: the original frontend sometimes emits those despite having
+  Imperator compiler: the original frontend sometimes emits those despite having
   no general aggregate-value operation in the VM.
 
-Sources: v3 `mex/sem_decl.c`, `mex/sem_expr.c`, `mex/sem_scop.c`,
+Sources: Maximus `mex/sem_decl.c`, `mex/sem_expr.c`, `mex/sem_scop.c`,
 `mex/sem_func.c`, `mex/sem_goto.c`, `mex/sem_flow.c`, `mex/mex_lex.c`,
 `mex/mex_misc.c`, `mex/mex_tab.y`, and `m/max.mh`. Reproduce the ordering
 probe with a global integer, a function that changes it, and expressions

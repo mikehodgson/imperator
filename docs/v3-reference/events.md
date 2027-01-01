@@ -6,7 +6,7 @@ The parsers are [`events.rs`](../../crates/imp-config/src/events.rs) and [`color
 
 ## Event files
 
-Each task (node) has its own plain-text event file, `events%02x.bbs`: the task number in two lowercase hex digits, so task 1 uses `events01.bbs` and task 10 uses `events0a.bbs`. It lives in the system directory. v3 also kept a binary cache (`events%02x.dat`) that recorded which events had already run that day. v4 does not read it.
+Each task (node) has its own plain-text event file, `events%02x.bbs`: the task number in two lowercase hex digits, so task 1 uses `events01.bbs` and task 10 uses `events0a.bbs`. It lives in the system directory. Maximus also kept a binary cache (`events%02x.dat`) that recorded which events had already run that day. Imperator does not read it.
 
 ### Line format
 
@@ -34,7 +34,7 @@ Event All 13:00 23:00 bells=3 maxyell=3 tune=random
 
   | Flag | Case | Effect |
   |---|---|---|
-  | `exit=N` | any | When the event starts, the waiting-for-caller loop exits with errorlevel `N`. v4 replaces this with a named action (M8-E03-S01). |
+  | `exit=N` | any | When the event starts, the waiting-for-caller loop exits with errorlevel `N`. Imperator replaces this with a named action (M8-E03-S01). |
   | `bells=N` | any | Makes it a *yell event*: a caller's yell rings `N` times. If `maxyell` is still 0, it becomes 3. If the tune is still empty, it becomes `Yell`. |
   | `maxyell=N` | lowercase only | How many times a caller may yell during the event. |
   | `tune=name` | lowercase only | The tune to play, truncated to 31 characters. |
@@ -53,10 +53,10 @@ Times are compared in local time, to the minute:
   - The yell command asks for an active yell event, and uses its bells, maximum yells and tune.
   - The waiting-for-caller loop asks for errorlevel events that have not run today, and only checks the day. It uses them to work out when the next exit is due.
 
-In v3 the waiting-for-caller loop used time until the next event to cap
+In Maximus the waiting-for-caller loop used time until the next event to cap
 the current remote call, marked a triggered event done for the local
 calendar day, and then exited to its batch file with the event's
-nonzero errorlevel (`v3/max/max_wfc.c`, `v3/max/events.c`). v4 maps those
+nonzero errorlevel (`v3/max/max_wfc.c`, `v3/max/events.c`). Imperator maps those
 errorlevels to named jobs without exiting; see
 [ADR-0014](../decisions/0014-named-scheduled-actions.md).
 
@@ -83,7 +83,7 @@ The phrase becomes a PC text attribute byte. Words are read left to right, ignor
 
 For example, `Blinking black on white` is `0xF0` and `Lightgreen on blue` is `0x1A`.
 
-An unknown colour name is an error. v3.0 also had `Menu`, `Hotflash`, `File`, `Message` and `FSR` colour statements, which v3.02 ignores with a warning; v4 does the same. In v3, display colours for menus and messages come from the language file and MECCA, not from this file.
+An unknown colour name is an error. Maximus 3.0 also had `Menu`, `Hotflash`, `File`, `Message` and `FSR` colour statements, which Maximus 3.02 ignores with a warning; Imperator does the same. In Maximus, display colours for menus and messages come from the language file and MECCA, not from this file.
 
 ## Message-base maintenance
 

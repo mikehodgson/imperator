@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** Checked by [`language.rs`](../../crates/imp-config/tests/language.rs), including that the shipped source and the table compiled by the original MAID give the same strings.
 
-v3 keeps every user-visible prompt in a language file. Sysops edit a MAID source (`.mad`) and compile it with MAID into a binary language table (`.ltf`). MAID also generates C and MEX headers. v4 reads both forms. If both exist, they must produce the same string table.
+Maximus keeps every user-visible prompt in a language file. Sysops edit a MAID source (`.mad`) and compile it with MAID into a binary language table (`.ltf`). MAID also generates C and MEX headers. Imperator reads both forms. If both exist, they must produce the same string table.
 
 The implementation lives in [`imp-config`](../../crates/imp-config/src/language.rs).
 
@@ -14,7 +14,7 @@ Language Section
 End Language Section
 ```
 
-Each `Language` line names a language file stem, which resolves to `Lang\<name>.ltf` or `.mad`. The first entry is the system default. The language menu offers at most 8 entries. v4 keeps any extra entries and warns that v3 ignores them.
+Each `Language` line names a language file stem, which resolves to `Lang\<name>.ltf` or `.mad`. The first entry is the system default. The language menu offers at most 8 entries. Imperator keeps any extra entries and warns that Maximus ignores them.
 
 ## MAID source (`.mad`)
 
@@ -22,7 +22,7 @@ MAID reads the source one line at a time:
 
 1. Leading spaces and tabs are removed. Blank lines and lines starting with `;` are skipped.
 2. Platform prefixes are processed while the line starts with `@`:
-   - `@DOS`, `@OS2`, and `@NT` restrict the line to one platform build. Lines for other platforms are dropped. v4 uses the NT (Win32) rules by default; `V3Platform` selects another.
+   - `@DOS`, `@OS2`, and `@NT` restrict the line to one platform build. Lines for other platforms are dropped. Imperator uses the NT (Win32) rules by default; `V3Platform` selects another.
    - `@RIP` and `@ALT` make the string an *alternate* (RIP) form of the most recent primary string. An alternate does not get its own string number.
    - `@MEX` exports the string to the MEX header (`.mh`).
 3. Lines not starting with `#`, `:`, or `=` continue until a physical line ends in `;`. Each continuation is appended after a single space.
@@ -63,7 +63,7 @@ Each heap has an alternate array parallel to its primary strings. When an `@RIP`
 - `.lth`: `#define name s_ret(0xN)` for every primary string in a non-user heap. It also has `hunk_<heap>`/`n_hunk_<heap>` heap constants and the final `n_lang_ptrs` count.
 - `.mh`: `#define str_name lstr(N)` for `@MEX` strings, or `hstr(lh_<heap>, N % 256)` for user-heap strings.
 
-v4 does not write these headers. Its tests compare the compiled symbol table with the shipped `english.lth` and `english.mh`.
+Imperator does not write these headers. Its tests compare the compiled symbol table with the shipped `english.lth` and `english.mh`.
 
 ## Compiled language table (`.ltf`)
 
@@ -82,7 +82,7 @@ All integers are little-endian, and structures are packed with no padding. `LtfF
 | 40 | 2 | `user_ptrs` | Primary strings in user heaps |
 | 42 | 2 | `hn_len` | Length of the heap-name block |
 
-Heaps 0 (`global`) and 1 (`sysop`) stay loaded in v3, so they are left out of the two `max_*` sizes.
+Heaps 0 (`global`) and 1 (`sysop`) stay loaded in Maximus, so they are left out of the two `max_*` sizes.
 
 ### Heap names
 
@@ -111,10 +111,10 @@ String number *N* is in the heap where `start_num ≤ N < start_num + ndefs`, at
 
 ### Equivalence
 
-`english.ltf` from the v3 distribution was compiled by the Win32 (NT) MAID. Its string table is identical to v4's compile of `english.mad` with `V3Platform::Nt`: the same heaps, numbers, primary bytes, and alternate bytes. v4 prefers the `.mad` source when it exists and falls back to the `.ltf`.
+`english.ltf` from the Maximus distribution was compiled by the Win32 (NT) MAID. Its string table is identical to Imperator's compile of `english.mad` with `V3Platform::Nt`: the same heaps, numbers, primary bytes, and alternate bytes. Imperator prefers the `.mad` source when it exists and falls back to the `.ltf`.
 ## Session string lookup and formatting
 
-The generated v3 `.lth` header binds symbolic names to 16-bit string
+The generated Maximus `.lth` header binds symbolic names to 16-bit string
 numbers. A `.mad` source retains its symbols; a `.ltf` table has only
 the numeric slots. A session uses the selected language and then the
 default if the symbol is missing. In each table, a RIP alternate takes
@@ -122,7 +122,7 @@ precedence over that table's primary string only for RIP callers.
 
 Language strings carry AVATAR commands and a C-style positional argument
 list (`%s`, `%c`, `%d`, `%u`, `%x`, etc.). Width and precision are byte
-counts in the v3 CP437 representation; `*` takes a preceding integer.
+counts in the Maximus CP437 representation; `*` takes a preceding integer.
 Format parsing operates on display text, not on AVATAR operand bytes.
 Date format patterns are separate inputs to date formatting, not printf
 templates.

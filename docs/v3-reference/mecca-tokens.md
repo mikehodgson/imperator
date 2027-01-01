@@ -3,7 +3,7 @@
 Status: VERIFIED for the reference compiler probe and display fixtures;
 the less common commands are taken from the Maximus 3.02 display code only.
 
-Sources for the format: v3 `max/displayp.h`, `max/display.c`,
+Sources for the format: Maximus `max/displayp.h`, `max/display.c`,
 `max/disp_dat.c`, `max/disp_max.c`, `max/disp_qu.c`, and `util/mecca.c`.
 There is no header. Offsets are physical byte offsets from the beginning
 of the file; the format is the same in `.bbs`, `.gbs`, and `.rbs`.

@@ -1,4 +1,4 @@
-# Obtaining v3 fixtures
+# Obtaining Maximus fixtures
 
 > **Status: VERIFIED** for the facts about what is available. This page describes a procedure; it is not a format.
 
@@ -6,19 +6,19 @@ Stories: M0-E02-S02, M0-E02-S04. The fixtures live in `tests/fixtures/v3/`, whic
 
 ## Summary
 
-v4 has three fixture sources, in order of authority:
+Imperator has three fixture sources, in order of authority:
 
 | Source | Location | Status |
 |---|---|---|
-| Authentic data files written by a running v3 | `tests/fixtures/v3/data/` | `data/dosbox-lab/`: anonymised output of the local [DOSBox lab](#dosbox-lab) (users, callers, statistics, Squish areas, one FB file area) |
-| Authentic files shipped with the v3 sources | `tests/fixtures/v3/system/` | sample `.ctl`/`.mec`/`.mad`/`.mex` sources, plus one compiled binary, `Lang/english.ltf` |
+| Authentic data files written by a running Maximus | `tests/fixtures/v3/data/` | `data/dosbox-lab/`: anonymised output of the local [DOSBox lab](#dosbox-lab) (users, callers, statistics, Squish areas, one FB file area) |
+| Authentic files shipped with the Maximus sources | `tests/fixtures/v3/system/` | sample `.ctl`/`.mec`/`.mad`/`.mex` sources, plus one compiled binary, `Lang/english.ltf` |
 | Synthetic files generated from our reference pages | `tests/fixtures/v3/synthetic/` | primary source for binary formats today |
 
 ## Building or running the authentic tools
 
-The original plan for this story was to run the v3 tools (SILT, MAID, MECCA, MEX, FB, Max and Squish utilities) and capture the files they write. The v3.02 sources in `v3/` can't be built:
+The original plan for this story was to run the Maximus tools (SILT, MAID, MECCA, MEX, FB, Max and Squish utilities) and capture the files they write. The Maximus 3.02 sources in `v3/` can't be built:
 
-- **No binaries in the source tree.** The v3.02 archive contains only sources.
+- **No binaries in the source tree.** The Maximus 3.02 archive contains only sources.
 - **No toolchain.** The sources build with Watcom C 10.x/11 driven by `dmake` (see `v3/bin/setwc*.bat`, `v3/binnt/setwc11.bat`, `v3/cc/dmake40.zip`). That commercial compiler is no longer available. The code also relies on 16-bit DOS and OS/2 APIs and on compiler-specific extensions.
 
 The project owner later supplied the **Maximus 3.01 release archives**: `max301c.zip` (DOS core), `max301r.zip` (runtime, including `sysr.fiz`), `max301p.zip` and `max301n.zip` (Win32). The DOS executables run under DOSBox. This is the **DOSBox lab** (M0-E02-S04), described below. The archives are not redistributed; get them from the owner or the original release.
@@ -27,14 +27,14 @@ The project owner later supplied the **Maximus 3.01 release archives**: `max301c
 
 | Option | Decision |
 |---|---|
-| Port the v3 build to OpenWatcom v2 (the community successor) | Rejected for now. It would be a substantial porting project of its own, and the project owner has ruled it out. |
+| Port the Maximus build to OpenWatcom v2 (the community successor) | Rejected for now. It would be a substantial porting project of its own, and the project owner has ruled it out. |
 | Run the 3.01 DOS release under DOSBox | **Adopted** (M0-E02-S04). It is local-only; see below. |
-| Download third-party v3 binaries | Rejected. Their provenance and licence are unclear. |
-| Ask a sysop for a real v3 system | Still useful: it would give long-lived data (tossed echomail, many users) that a lab can't. |
+| Download third-party Maximus binaries | Rejected. Their provenance and licence are unclear. |
+| Ask a sysop for a real Maximus system | Still useful: it would give long-lived data (tossed echomail, many users) that a lab can't. |
 
 ## DOSBox lab
 
-`scripts/v3-lab/` stages the release and writes the DOSBox configurations; see its `README.md` for the procedure. `crates/imp-v3-lab` is a dev-only binary that reads the lab's `C:\MAX` and checks the authentic files against v4's parsers and these reference pages:
+`scripts/v3-lab/` stages the release and writes the DOSBox configurations; see its `README.md` for the procedure. `crates/imp-v3-lab` is a dev-only binary that reads the lab's `C:\MAX` and checks the authentic files against Imperator's parsers and these reference pages:
 
 ```text
 cargo run -p imp-v3-lab -- <lab>/dos/MAX
@@ -44,11 +44,11 @@ A lab run with two local users, a private message, a public message, a reply and
 
 | Original output | Result |
 |---|---|
-| Installed `.CTL` files | v4 loads all 9 control files after remapping `C:\MAX`, and parses 12 access classes, 4 message areas and 4 file areas with no access, area or settings diagnostics. |
-| SILT `ACCESS.DAT` | Every field of all 12 compiled classes agrees with v4's `access.ctl` parser: limits, ratios, flag masks, heap strings and old-privilege mappings. |
+| Installed `.CTL` files | Imperator loads all 9 control files after remapping `C:\MAX`, and parses 12 access classes, 4 message areas and 4 file areas with no access, area or settings diagnostics. |
+| SILT `ACCESS.DAT` | Every field of all 12 compiled classes agrees with Imperator's `access.ctl` parser: limits, ratios, flag masks, heap strings and old-privilege mappings. |
 | Squish `.SQD`/`.SQI` | Base headers, frame chains, `prev`/`last_frame` links, index offsets/UIDs/To-hashes, the UID-valid attribute, SOH-led control information and XMSG stamps match [squish.md](squish.md). `max_msg` equals the area's `Renum Max`. A reply sets the child's `replyto` and the parent's `replies[]`. |
 | Squish `.SQL` | One `u32` UMSGID per `lastread_ptr` slot. Maximus zero-fills lower slots, and areas nobody has read keep 0-byte files. |
-| `USER.BBS`/`USER.IDX` | 460-byte records with matching name and alias hashes. Every privilege maps to a class, and v4's access evaluator accepts it. |
+| `USER.BBS`/`USER.IDX` | 460-byte records with matching name and alias hashes. Every privilege maps to a class, and Imperator's access evaluator accepts it. |
 | `CALLERS.BBS` | 128-byte records as in [callers-stats.md](callers-stats.md). Stamps round-trip through `DosStamp`, login ≤ logoff, the reserved bytes are zero, and callers are in `USER.BBS`. |
 | `BBSTAT01.BBS` | 67 bytes. `msgs_written` equals the sum of `CALLERS.BBS` posted counts, and `lastuser` is the final caller. |
 | `LASTUS01.BBS` | A copy of the caller's `USER.BBS` record taken at logon. It differs only at `timeremaining` (offset 110) and today's `call` count (232), which are updated at logoff. |
@@ -58,14 +58,14 @@ A lab run with two local users, a private message, a public message, a reply and
 Other findings:
 
 - Without `-c`, `MAX` gives a new local user `Logon Level` (Limited) rather than SysOp. The lab always runs `max -k -c`.
-- The 3.01 install has `m\headmsg.mex` but not the compiled `HEADMSG.VM`, so every session logs `MEX: can't read file 'm\headmsg'`. This is a v3 packaging issue.
+- The 3.01 install has `m\headmsg.mex` but not the compiled `HEADMSG.VM`, so every session logs `MEX: can't read file 'm\headmsg'`. This is a Maximus packaging issue.
 
 The verifier is a cross-check, not a test suite: CI builds it and runs its unit tests over the synthetic fixtures. The lab output itself was anonymised by `scripts/fixtures/anonymise_lab.py` and committed as `tests/fixtures/v3/data/dosbox-lab/` (M2-E02), where the `imp-legacy` codec tests read it in CI.
 
 ## Consequences
 
 - **A page is VERIFIED only when a committed test reads an authentic file.** [user-file.md](user-file.md), [squish.md](squish.md), [sdm.md](sdm.md), [file-areas.md](file-areas.md) and [callers-stats.md](callers-stats.md) are VERIFIED by the `imp-legacy` tests over `data/dosbox-lab/`. Formats the lab has not produced, such as LZSS Squish frames or the *.MSG high-water marker, stay **SURVEYED**: a complete offset table derived from the headers and exercised by synthetic fixtures.
-- **Edge cases still come from synthetic fixtures.** The lab data is small: two users, three messages and one file. Corruption, free frames, large messages and CP437 names are tested with `synthetic/`, which proves only that v4 matches *our reading* of the v3 headers.
+- **Edge cases still come from synthetic fixtures.** The lab data is small: two users, three messages and one file. Corruption, free frames, large messages and CP437 names are tested with `synthetic/`, which proves only that Imperator matches *our reading* of the Maximus headers.
 - **The compiled language file is the other authentic binary.** `system/Lang/english.ltf` is the compiled English language file shipped with the sources, together with the generated headers `english.lth` and `english.mh`. It will be the reference fixture for the language-file reader in M1-E04-S04. That reader should also be tested against a lab-built `.LTF`, given the size difference above.
 
 ## Synthetic fixtures
@@ -95,7 +95,7 @@ Each fixture includes edge cases that real systems produce:
 
 ## Adding authentic files
 
-To commit lab output or files from a donated v3 system (`scripts/fixtures/anonymise_lab.py` implements steps 2-4 for lab output):
+To commit lab output or files from a donated Maximus system (`scripts/fixtures/anonymise_lab.py` implements steps 2-4 for lab output):
 
 1. **Get consent** in writing from the system owner (for lab output, use only invented details) to publish the data under GPL-2.0-or-later, alongside the rest of `tests/fixtures/v3/`.
 2. **Anonymise** before committing:
@@ -104,6 +104,6 @@ To commit lab output or files from a donated v3 system (`scripts/fixtures/anonym
    - and rewrite message bodies that contain personal data.
 
    Do this with a reviewed script, not by hand, and preserve every byte you are not deliberately changing.
-3. **Place the files** under `tests/fixtures/v3/data/<source-name>/`, keeping v3's relative paths and file-name case.
-4. **Record provenance.** Add an entry to `tests/fixtures/v3/data/MANIFEST.md` with the v3 version and platform that wrote the files, the tool that produced each one, and the SHA-256 of each file.
+3. **Place the files** under `tests/fixtures/v3/data/<source-name>/`, keeping Maximus's relative paths and file-name case.
+4. **Record provenance.** Add an entry to `tests/fixtures/v3/data/MANIFEST.md` with the Maximus version and platform that wrote the files, the tool that produced each one, and the SHA-256 of each file.
 5. **Promote the format pages.** Add tests that read the authentic files and compare them with the synthetic equivalents. Fix any reference page that disagrees, then promote the confirmed pages to **VERIFIED**, linking the tests.

@@ -12,7 +12,7 @@ A continuation line starts with a full `net/node`. `AREA:` is the first
 line; Ctrl-A kludges, body, tearline/origin, `SEEN-BY`, and `PATH` follow.
 Existing `MSGID`, `REPLY`, and origin information travel with forwarded mail.
 
-References: v3 `squish/s_scan.c` (recipient selection, routing lists and
+References: Maximus `squish/s_scan.c` (recipient selection, routing lists and
 tearline), `squish/s_config.c` (area AKA, `Pack` and `Password`) and
 `squish/s_squash.c` (archive and flow queue).
 

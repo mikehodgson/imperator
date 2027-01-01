@@ -2,7 +2,7 @@
 
 **Status: VERIFIED.** Derived from the Maximus sources and checked by the daemon tests in [`e2e.rs`](../../crates/impd/tests/e2e.rs); not compared with a running Maximus.
 
-## v3 behaviour
+## Maximus behaviour
 
 `Who_Is_On` lists callers by node, with an activity label. Chat availability
 is a stored user preference: `USER.BBS` `bits & 0x02` means unavailable.
@@ -25,7 +25,7 @@ separate from private chat. `/w` lists that channel's participants,
 messages. Both request a prompt redraw after the notice is printed.
 `v3/max/max_fini.c` also uses notices when a chat participant disconnects.
 
-## v4 mapping
+## Imperator mapping
 
 The daemon keeps live presence in one in-process hub. A node is listed
 after authentication and admission until its session ends. `Who_Is_On`

@@ -1,6 +1,6 @@
 # QWK and REP packets
 
-References: v3 `max/qwk.h`, `max/mb_qwk.c`, `max/mb_novl.c`,
+References: Maximus `max/qwk.h`, `max/mb_qwk.c`, `max/mb_novl.c`,
 `max/mb_qwkup.c`, and `ctl/reader.ctl`.
 
 **Status: VERIFIED.** For QWK output, the golden packet was opened in
@@ -43,7 +43,7 @@ first, exponent last, exponent bias 129) and one low conference byte.
 `PERSONAL.NDX` uses the same layout for messages addressed to the caller.
 
 `Reader` `Max Messages 0` disables the message-count cap. `Work Directory`
-is the parent of per-node scratch space in v3 and the source of optional
+is the parent of per-node scratch space in Maximus and the source of optional
 packet displays, such as `HELLO`, `NEWS`, `GOODBYE`, and `BLT-n`.
 
 A REP archive contains `<BBSID>.MSG`. Its identification record starts
@@ -60,7 +60,7 @@ of `To: <FTN address>`; the address and credit are checked as in online
 posting. Other body lines remain message text, not FTN control records.
 Posts with a parent UID require a visible original in the mapped area.
 
-## Using offline mail in v4
+## Using offline mail in Imperator
 
 - **Terminal:** use `Msg_Tag` to tag the areas you want, then choose
   `Tagged`, `New`, and `QWK` in `Msg_Browse`. Start a Zmodem receive in
@@ -84,9 +84,9 @@ built in. If the selected entry from `compress.cfg` is available, its
 reader to create ZIP replies even if you download a different archive
 format. Packets and replies have an 8 MiB byte limit.
 
-After importing users from v3, reselect the archiver in v4: the imported
-preference retains the v3 one-based index, while v4 uses zero-based
-indices. Download a new v4 packet before composing replies; v3
+After importing users from Maximus, reselect the archiver in Imperator: the imported
+preference retains the Maximus one-based index, while Imperator uses zero-based
+indices. Download a new Imperator packet before composing replies; Maximus
 conference mappings are not imported.
 
 Conference numbers persist per caller and are not reassigned when an
