@@ -551,10 +551,10 @@ Rename the project, implementation namespace, user-facing product, documentation
 | M12-E04-S05 | Rebrand installers and release artifacts | [#280](https://github.com/mikehodgson/imperator/issues/280) | M12-E04-S02, M12-E04-S03, M12-E01-S03, M12-E01-S04 | REQ-PROD-01, REQ-INST-01, REQ-INST-06 |
 | M12-E04-S06 | Verify the Maximus 3.02 compatibility boundary | [#281](https://github.com/mikehodgson/imperator/issues/281) | M12-E04-S01, M12-E04-S02, M12-E04-S03, M12-E04-S04, M12-E04-S05 | REQ-PROD-01, REQ-PROD-02, REQ-COMPAT-01, REQ-COMPAT-03, REQ-COMPAT-05, REQ-COMPAT-10 |
 | M12-E04-S07 | Audit terminology in requirements and decisions | [#338](https://github.com/mikehodgson/imperator/issues/338) | M12-E04-S04 | REQ-PROD-01, REQ-PROD-02 |
-| M12-E04-S08 | Audit terminology in Maximus reference documentation |  | M12-E04-S07 | REQ-PROD-01, REQ-PROD-02 |
-| M12-E04-S09 | Audit terminology in the roadmap |  | M12-E04-S07 | REQ-PROD-01, REQ-PROD-02 |
-| M12-E04-S10 | Audit terminology in source comments and metadata |  | M12-E04-S07 | REQ-PROD-01, REQ-PROD-02 |
-| M12-E04-S11 | Enforce and verify repository terminology |  | M12-E04-S08, M12-E04-S09, M12-E04-S10 | REQ-PROD-01, REQ-PROD-02 |
+| M12-E04-S08 | Audit terminology in Maximus reference documentation | [#342](https://github.com/mikehodgson/imperator/issues/342) | M12-E04-S07 | REQ-PROD-01, REQ-PROD-02 |
+| M12-E04-S09 | Audit terminology in the roadmap | [#343](https://github.com/mikehodgson/imperator/issues/343) | M12-E04-S07 | REQ-PROD-01, REQ-PROD-02 |
+| M12-E04-S10 | Audit terminology in source comments and metadata | [#344](https://github.com/mikehodgson/imperator/issues/344) | M12-E04-S07 | REQ-PROD-01, REQ-PROD-02 |
+| M12-E04-S11 | Enforce and verify repository terminology | [#345](https://github.com/mikehodgson/imperator/issues/345) | M12-E04-S08, M12-E04-S09, M12-E04-S10 | REQ-PROD-01, REQ-PROD-02 |
 
 ## M13: Post-release: impcfg configuration TUI
 
