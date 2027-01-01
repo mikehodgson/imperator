@@ -6030,3 +6030,116 @@ async fn refuses_a_system_without_listeners() {
     let error = Daemon::start(dir.path()).await.unwrap_err();
     assert!(error.to_string().contains("no listeners"), "{error:#}");
 }
+
+#[tokio::test]
+async fn connection_and_session_activity_reaches_the_system_log() {
+    let system = system();
+    let root = system.path();
+    let config = MAX_CTL.replace(
+        "End System Section",
+        "    Log File system.log\n    Log Mode Verbose\n    Ban Attempts 3\n    Ban Duration 2s\nEnd System Section",
+    );
+    std::fs::write(root.join("max.ctl"), config).unwrap();
+    let daemon = Daemon::start(root).await.unwrap();
+    add_account(&daemon).await;
+    let address = daemon.address(Transport::Telnet).unwrap();
+    let log = root.join("system.log");
+
+    // A mistyped password, then a login and logoff.
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Enigma\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"first-wrong-secret\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Signed in.").await;
+    client.write_all(b"\ry").await.unwrap();
+    read_until(&mut client, "Goodbye!").await;
+    drop(client);
+    wait_for_log(&log, "Ada Lovelace logged off: caller logged off").await;
+
+    // A login followed by carrier loss.
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Enigma\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Signed in.").await;
+    drop(client);
+    wait_for_log(&log, "Ada Lovelace logged off: connection lost").await;
+
+    // Failures over SSH and Telnet add up to a temporary ban, which expires.
+    let mut ssh = ssh_connect(daemon.address(Transport::Ssh).unwrap()).await;
+    assert!(
+        !ssh.authenticate_password("Ada Lovelace", "ssh-wrong-secret")
+            .await
+            .unwrap()
+            .success()
+    );
+    drop(ssh);
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Enigma\r").await.unwrap();
+    for secret in ["second-wrong-secret", "third-wrong-secret"] {
+        read_until(&mut client, "Password: ").await;
+        client
+            .write_all(format!("{secret}\r").as_bytes())
+            .await
+            .unwrap();
+    }
+    wait_for_log(&log, "Banned 127.0.0.1 for 2s").await;
+    let mut refused = TcpStream::connect(address).await.unwrap();
+    assert_eq!(refused.read(&mut [0; 1]).await.unwrap_or(0), 0);
+    wait_for_log(
+        &log,
+        "Connection refused: address banned [Telnet, 127.0.0.1]",
+    )
+    .await;
+    wait_for_log(&log, "Ban on 127.0.0.1 expired").await;
+
+    // The console's System log panel reads the same entries.
+    let endpoint = imp_admin::Endpoint::for_system(root, None).unwrap();
+    let mut admin = imp_admin::connect(&endpoint).await.unwrap();
+    let imp_admin::Reply::LogTail(Some(tail)) =
+        admin_request(&mut admin, 1, imp_admin::Command::LogTail).await
+    else {
+        panic!("no system log");
+    };
+    assert!(tail.last().unwrap().contains("Ban on 127.0.0.1 expired"));
+
+    // A caller still online at shutdown.
+    let (mut client, _) = telnet_logo(address).await;
+    client.write_all(b"Enigma\r").await.unwrap();
+    read_until(&mut client, "Password: ").await;
+    client.write_all(b"analytical-engine\r").await.unwrap();
+    read_until(&mut client, "Signed in.").await;
+    daemon.shutdown("Done", Duration::from_secs(2)).await;
+
+    let text = std::fs::read_to_string(&log).unwrap();
+    for expected in [
+        "Connection opened [node 1, Telnet, 127.0.0.1]",
+        "Connection closed [node 1, Telnet, 127.0.0.1]",
+        "Incorrect password for Ada Lovelace (attempt 1) [node 1, Telnet, 127.0.0.1]",
+        "Ada Lovelace logged in [node 1, Telnet, 127.0.0.1]",
+        "SSH password authentication rejected for \"Ada Lovelace\" [SSH, 127.0.0.1]",
+        "Ada Lovelace logged off: system shutdown",
+    ] {
+        assert!(text.contains(expected), "missing {expected:?} in\n{text}");
+    }
+    for secret in ["analytical-engine", "wrong-secret"] {
+        assert!(!text.contains(secret), "{secret:?} leaked into\n{text}");
+    }
+}
+
+async fn wait_for_log(path: &Path, expected: &str) {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !std::fs::read_to_string(path).is_ok_and(|text| text.contains(expected)) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "missing {expected:?} in\n{}",
+            std::fs::read_to_string(path).unwrap_or_default()
+        )
+    });
+}

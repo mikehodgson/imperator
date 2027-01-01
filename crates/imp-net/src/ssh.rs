@@ -30,6 +30,7 @@ use crate::connection::{
     Connection, ConnectionInfo, Link, RemoteUser, SshFileRequest, SshMethod, Transport, control,
 };
 use crate::gate::Gate;
+use crate::observe::NetEvent;
 
 /// Longest terminal type kept.
 const MAX_TERM_TYPE: usize = 40;
@@ -277,6 +278,17 @@ impl SshHandler {
         }
     }
 
+    fn report_auth(&self, user: &str, method: &'static str, accepted: bool) {
+        if let Some(gate) = &self.gate {
+            gate.notify(NetEvent::SshAuth {
+                peer: self.peer,
+                user: user.to_owned(),
+                method,
+                accepted,
+            });
+        }
+    }
+
     fn file_access(&self) -> bool {
         self.file_transfers
             && matches!(
@@ -290,6 +302,12 @@ impl SshHandler {
 
     fn accept(&mut self, user: &str, method: SshMethod) -> Auth {
         tracing::debug!(peer = %self.peer, transport = "SSH", user, ?method, "ssh authentication accepted");
+        let kind = match &method {
+            SshMethod::Password { .. } => "password",
+            SshMethod::PublicKey { .. } => "public key",
+            SshMethod::Guest => "guest",
+        };
+        self.report_auth(user, kind, true);
         self.user = Some(RemoteUser::Ssh {
             user: user.to_owned(),
             method,
@@ -389,6 +407,10 @@ impl russh::server::Handler for SshHandler {
         if !self.peer_allowed() {
             return Ok(Auth::reject());
         }
+        if !matches!(account, AuthOutcome::Accepted(_)) {
+            // Report before the failure is counted, so it precedes any ban.
+            self.report_auth(user, "password", false);
+        }
         self.credential_result(account);
         if let AuthOutcome::Accepted(account) = account {
             return Ok(self.accept(user, SshMethod::Password { account }));
@@ -412,6 +434,9 @@ impl russh::server::Handler for SshHandler {
             .await;
         if !self.peer_allowed() {
             return Ok(Auth::reject());
+        }
+        if !matches!(account, AuthOutcome::Accepted(_)) {
+            self.report_auth(user, "public key", false);
         }
         self.credential_result(account);
         if let AuthOutcome::Accepted(account) = account {

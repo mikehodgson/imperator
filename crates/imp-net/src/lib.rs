@@ -9,6 +9,7 @@ pub mod connection;
 pub mod gate;
 pub mod listen;
 pub mod nodes;
+pub mod observe;
 pub mod proxy;
 pub mod rlogin;
 pub mod server;
@@ -21,6 +22,7 @@ pub use connection::{
 };
 pub use gate::{Gate, GateSettings, IpNet, Verdict};
 pub use nodes::{NodeInfo, NodeLease, NodeManager};
+pub use observe::{NetEvent, Observer};
 pub use rlogin::RloginOptions;
 pub use server::{Server, ServerSettings, Session, SessionEvent, SessionHandler, ShutdownSignal};
 pub use ssh::{Authenticator, SshServer};

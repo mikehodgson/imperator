@@ -38,6 +38,7 @@ pub(crate) struct Login {
     pub(crate) menus: crate::menu::Menus,
     pub(crate) mex_static: imp_session::mex::misc::StaticData,
     log: Option<Arc<SysLog>>,
+    pub(crate) journal: crate::journal::Journal,
     names: NamePolicy,
     single: bool,
     pub(crate) aliases: bool,
@@ -106,6 +107,7 @@ impl Login {
             log_path,
             menus,
             mex_static: imp_session::mex::misc::StaticData::default(),
+            journal: crate::journal::Journal::start(log.clone()),
             log,
             names,
             single: has_setting(settings, &SessionKeyword::Single, None),
@@ -290,6 +292,15 @@ impl Login {
                 gate.record_success(peer);
                 return Ok(Some(user));
             }
+            // Queued before the failure is counted, so it precedes any ban.
+            self.journal.log(
+                Priority::Critical,
+                format!(
+                    "Incorrect password for {} (attempt {attempt}) [{}]",
+                    user.name,
+                    attempt_context(io.mex.node, io.transport, io.peer)
+                ),
+            );
             if gate.record_failure(peer, Instant::now()).is_some() || attempt == RETRIES {
                 break;
             }
@@ -301,10 +312,7 @@ impl Login {
             )
             .await?;
         }
-        let id = user.id;
-        self.database
-            .write_async(move |db| users::mark_failed_login(db, id))
-            .await?;
+        // Logged first: a ban cancels this session at its next await.
         self.log_attempt(
             io,
             StringId::LogInvalidPassword,
@@ -312,6 +320,10 @@ impl Login {
             b"!Password retry limit reached",
         )
         .await?;
+        let id = user.id;
+        self.database
+            .write_async(move |db| users::mark_failed_login(db, id))
+            .await?;
         io.prompt(
             &self.displays,
             StringId::InvalidPassword,
@@ -381,7 +393,7 @@ impl Login {
     }
 }
 
-fn attempt_context(node: u16, transport: imp_config::Transport, peer: IpAddr) -> String {
+pub(crate) fn attempt_context(node: u16, transport: imp_config::Transport, peer: IpAddr) -> String {
     format!("node {node}, {}, {peer}", crate::transport_name(transport))
 }
 

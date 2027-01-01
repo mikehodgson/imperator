@@ -175,12 +175,29 @@ any bytes are exchanged, in this order:
    also ban and unban addresses directly.
 4. An address that has connected 10 times in the last minute is dropped.
 
-Refused connections are logged at the info level and closed without a
-banner. Failed logins are recorded by the login flow (M4); until then,
-SSH authentication failures are limited only by the per-connection
-attempt limit.
+Refused connections are closed without a banner. Wrong passwords and
+rejected SSH credentials count towards a temporary ban.
 
 Callers idle for `Idle Timeout` are disconnected by the session.
+
+## System log
+
+When `Log File` is set, connection and session activity is written to the
+[system log](v3-reference/logging.md), which `impcon` shows in its System log
+area. `Log Mode Verbose` records everything below; quieter modes keep only
+the entries their priority allows.
+
+| Priority | Entries |
+|---|---|
+| `!` (always) | Wrong password (with the attempt number), password retry limit, rejected caller name or unknown account, rejected SSH password, login refused because the account is unavailable or already online, PROXY header failure (including BinkP), session and accounting failures. |
+| `+` (mode 1 and up) | Login requested, logged in, logged off (with the reason and duration), address banned, ban expired or lifted, all nodes busy, refused for a scheduled event, BinkP session limit. |
+| `~` (`Verbose`) | Connection opened and closed, connection refused by the admission gate, handshake failure, disconnect before login, accepted SSH authentication, rejected SSH public key. |
+
+Logoff reasons include the caller logging off, a lost connection, idle or time
+limits, a SysOp disconnect, and system shutdown. A caller disconnected by a ban
+is shown as closed by the server. BinkP connections and their outcomes are
+described with the [mailer settings](configuration.md).
+Passwords, keys, and other authentication material are never logged.
 
 ## Shutdown (REQ-NET-10)
 

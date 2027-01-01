@@ -40,6 +40,12 @@ pub(crate) async fn run(
     mut session: NetworkSession,
     event: Option<Instant>,
 ) -> Result<()> {
+    let mut session_log = crate::journal::SessionLog::new(
+        login.journal.clone(),
+        session.node.node(),
+        session.connection.info.transport,
+        session.connection.info.peer.ip(),
+    );
     let connection = &mut session.connection;
     let request = connection
         .info
@@ -66,6 +72,7 @@ pub(crate) async fn run(
     let node = session.node.node();
     call.admit(&login.database, &connection.info, node, login.aliases)
         .await?;
+    session_log.login(call.display_name(login.aliases));
     let _presence = login.chat.join(
         node,
         &call.user,
@@ -93,25 +100,8 @@ pub(crate) async fn run(
         let control = connection.control.clone();
         tokio::spawn(async move { scp::run(stream, files, request, control).await });
     }
-    let interrupted = async {
-        while let Some(event) = session.events.recv().await {
-            if event == SessionEvent::Kick {
-                break;
-            }
-        }
-    };
-    let reached_boundary = tokio::select! {
-        result = relay(&mut connection.stream, &mut bridge) => {
-            if let Err(error) = result {
-                tracing::debug!(%error, "SSH file connection closed");
-            }
-            false
-        },
-        () = connection.control.idle(session.idle_timeout) => false,
-        _ = session.shutdown.wait() => false,
-        () = interrupted => false,
-        () = time::sleep_until(deadline) => true,
-    };
+    let (ending, reached_boundary) = transfer_end(&mut session, &mut bridge, deadline).await;
+    session_log.ending = ending;
     drop(bridge);
     if let Ok(Some(file)) = done.await {
         // An SFTP client can disconnect without sending CLOSE after reading the whole file.
@@ -135,6 +125,36 @@ pub(crate) async fn run(
     call.finish(&login.database, CallerFlags::NONE).await?;
     stats?;
     Ok(())
+}
+
+/// Relays the transfer until it ends, returning why and whether the call's
+/// time boundary was reached.
+async fn transfer_end(
+    session: &mut NetworkSession,
+    bridge: &mut DuplexStream,
+    deadline: Instant,
+) -> (&'static str, bool) {
+    let connection = &mut session.connection;
+    let interrupted = async {
+        while let Some(event) = session.events.recv().await {
+            if event == SessionEvent::Kick {
+                break;
+            }
+        }
+    };
+    tokio::select! {
+        result = relay(&mut connection.stream, bridge) => {
+            if let Err(error) = result {
+                tracing::debug!(%error, "SSH file connection closed");
+                return ("connection lost", false);
+            }
+            ("file session closed", false)
+        },
+        () = connection.control.idle(session.idle_timeout) => ("idle timeout", false),
+        _ = session.shutdown.wait() => ("system shutdown", false),
+        () = interrupted => ("disconnected by the SysOp", false),
+        () = time::sleep_until(deadline) => ("time limit reached", true),
+    }
 }
 
 async fn relay(connection: &mut DuplexStream, bridge: &mut DuplexStream) -> io::Result<()> {
