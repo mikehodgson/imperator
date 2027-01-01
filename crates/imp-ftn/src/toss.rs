@@ -485,6 +485,16 @@ impl<'a> Tosser<'a> {
             area.message_area.as_deref().unwrap_or(&area.tag)
         });
         if let Some(robot) = self.robot
+            && item.data.dest.as_ref().is_some_and(|destination| {
+                self.config
+                    .addresses
+                    .iter()
+                    .any(|aka| aka.matches_aka(destination))
+            })
+        {
+            robot.handle_uplink_reply(tx, &item.data, verified)?;
+        }
+        if let Some(robot) = self.robot
             && robot.matches(&item.data.to_name)
             && item.data.dest.as_ref().is_some_and(|dest| {
                 self.config

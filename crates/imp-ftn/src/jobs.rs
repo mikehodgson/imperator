@@ -91,9 +91,7 @@ impl Jobs {
         let archivers = archivers(paths, config.compress.as_deref())?;
         // A listener, poll command and manual toss can all use the same inbox.
         let _lock = self.lock()?;
-        let robot = self
-            .areafix
-            .enabled
+        let robot = (self.areafix.enabled || !self.areafix.uplinks.is_empty())
             .then(|| crate::areafix::Robot::load(&self.areafix, paths, &self.areas))
             .transpose()?;
         let mut tosser = Tosser::new(&self.db, config);

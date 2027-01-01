@@ -143,13 +143,7 @@ impl App {
                     .collect()
             }),
             Window::BinkpPeers(_) => self.binkp_rows(),
-            Window::Subscriptions(_) => match &self.links.subscriptions {
-                Ok(subscriptions) => subscriptions
-                    .iter()
-                    .map(|(tag, address)| format!("{tag:<24}  {}", printable(address)))
-                    .collect(),
-                Err(error) => vec![printable(&error.to_string())],
-            },
+            Window::Subscriptions(_) => self.subscription_rows(),
             window @ (Window::Doors(_) | Window::Door(..) | Window::Events(_)) => {
                 self.door_rows(window)
             }
@@ -173,6 +167,29 @@ impl App {
                         .collect()
                 }
             }
+        }
+    }
+
+    fn subscription_rows(&self) -> Vec<String> {
+        match &self.links.subscriptions {
+            Ok(_) => self
+                .links
+                .display_rows()
+                .into_iter()
+                .map(|row| match row {
+                    crate::links::SubscriptionRow::Status(status) => printable(&status),
+                    crate::links::SubscriptionRow::Echo {
+                        tag,
+                        address,
+                        checked,
+                    } => format!(
+                        "[{}] {tag:<24}  {}",
+                        if checked { 'x' } else { ' ' },
+                        printable(&address)
+                    ),
+                })
+                .collect(),
+            Err(error) => vec![printable(&error.to_string())],
         }
     }
 
@@ -404,15 +421,12 @@ impl App {
                 _,
             ) => "Space: Select  Enter: Accept  Esc: Cancel",
             (Some(_), _) => "Enter: Select  Esc: Cancel",
-            (
-                None,
-                Some(
-                    Window::Doors(_)
-                    | Window::Events(_)
-                    | Window::Squish(_)
-                    | Window::Subscriptions(_),
-                ),
-            ) => "Enter: Edit  Ins: Add  Del: Remove  Esc: Back  F1: Help",
+            (None, Some(Window::Doors(_) | Window::Events(_) | Window::Squish(_))) => {
+                "Enter: Edit  Ins: Add  Del: Remove  Esc: Back  F1: Help"
+            }
+            (None, Some(Window::Subscriptions(_))) => {
+                "Enter/Space: Toggle  Ins: Add  Del: Remove  F5: Refresh lists  Esc: Back"
+            }
             (None, Some(Window::Door(..))) => "Enter: Edit  Del: Clear  Esc: Back  F1: Help",
             (None, Some(Window::Records(..) | Window::Archivers(_))) => {
                 "Enter: Edit  Ins: Add  F5: Copy  Del: Remove  Esc: Back  F1: Help"
@@ -554,8 +568,10 @@ pub(super) fn help(window: Option<&Window>) -> &'static str {
              impd after saving."
         }
         Some(Window::Subscriptions(_)) => {
-            "Subscriptions are stored in SQLite. Add a tag and a configured FTN link address; \
-             removing one changes SQLite and never edits an AreaFix-generated include."
+            "AreaFix lists are requested from configured uplinks and cached in SQLite. \
+             Enter or Space stages a subscription toggle; save confirms changes and queues only \
+             changed commands. Esc discards staged subscription changes. F5 refreshes lists; \
+             cached areas remain usable while a request is pending or has failed."
         }
         Some(Window::Check(_)) => {
             "Errors and warnings from the same checks as impctl config check. Parser text is \

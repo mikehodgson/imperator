@@ -15,7 +15,7 @@ use imp_core::{
 };
 use imp_paths::SysPath;
 use imp_store::{
-    Database, ftn, ftn_echoes, ftn_links,
+    Database, ftn, ftn_areafix, ftn_echoes, ftn_links,
     messages::{self, Attributes, Message, MessageData},
 };
 use jiff::civil::{DateTime, Weekday};
@@ -165,11 +165,19 @@ impl<'a> Scanner<'a> {
                     report.deliveries += 1;
                     report.completed += 1;
                 }
-                Err(error) => report.failures.push(Failure {
-                    message_id: id,
-                    link: hop,
-                    error,
-                }),
+                Err(error) => {
+                    if let Err(store_error) = self
+                        .db
+                        .write(|tx| ftn_areafix::record_delivery_failure(tx, id).map(|_| ()))
+                    {
+                        tracing::warn!(message_id = id, %store_error, "could not record AreaFix delivery failure");
+                    }
+                    report.failures.push(Failure {
+                        message_id: id,
+                        link: hop,
+                        error,
+                    });
+                }
             }
         }
         Ok(report)

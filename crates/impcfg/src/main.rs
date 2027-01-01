@@ -16,6 +16,7 @@ mod ui;
 
 use std::io::{self, IsTerminal};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use anyhow::{Context as _, Result, ensure};
 use clap::Parser;
@@ -51,11 +52,13 @@ fn main() -> Result<()> {
 fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut ui::App) -> io::Result<()> {
     loop {
         terminal.draw(|frame| app.draw(frame))?;
-        if let Event::Key(key) = event::read()?
+        if event::poll(Duration::from_secs(1))?
+            && let Event::Key(key) = event::read()?
             && key.kind != KeyEventKind::Release
             && app.key(key)
         {
             return Ok(());
         }
+        app.poll();
     }
 }
