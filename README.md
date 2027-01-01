@@ -42,9 +42,68 @@ select another system; existing files are not overwritten. For scripted setup se
 If you already run Maximus 3.02, see the [migration guide](docs/migration-guide.md)
 for the guided upgrade, manual import, and cut-over checks.
 
-To try the offline configuration editor from source, run `cargo run -p impcfg
--- --system data`. See [editing offline](docs/configuration.md#edit-configuration-offline)
-for the supported settings and recovery workflow.
+### Configure an installed system
+
+The packages include `impcfg`, an offline keyboard-driven editor. Back up
+the board and database first. For a native installation, stop the service and
+launch the editor in an interactive terminal with access to the board:
+
+```powershell
+# Windows: elevated PowerShell
+Stop-Service Imperator
+$bin = Join-Path $env:ProgramFiles Imperator
+& "$bin\impcfg.exe" --system "$bin\Board"
+```
+
+```sh
+# Linux
+sudo systemctl stop imperator.service
+sudo -u imperator /usr/bin/impcfg --system /var/lib/imperator
+```
+
+For an archive, run its `impcfg` executable instead and specify your board
+directory or entry `.ctl` file with `--system` (default: `data` in the
+current directory). From source, use `cargo run -p impcfg -- --system data`.
+The editor does not require the daemon. Stop it and close other database clients
+before editing FTN links or subscriptions.
+
+Use arrows and Enter to navigate, Esc to go back, and F1 for help. In a text
+field Ctrl+U clears the value. For example:
+
+1. Open **System**, change **BBS name**, then Esc and choose **Yes** to save.
+2. Open **Mail Networks** and add your assigned local FTN address under
+   **Addresses**. Under **Squish configuration**, use Ins to enter `Address`,
+   `NetFile` and `Outbound` statements for your site; provision the inbound
+   and outbound directories with board-owner access. Add FTN links and, if
+   used, echo subscriptions and AreaFix policy for your network.
+3. In the same menu set **Binkp Squish file** and **Binkp listener** (or `off`).
+   Under **Binkp peers**, Ins adds an address and `host:port` (or `-` for
+   inbound-only); select the peer and press **p** to set its separate session
+   password. A new peer is unsecured until a password is set. Use real
+   addresses, paths and credentials supplied for your network.
+4. Return to the top-level menu. The save prompt offers **Yes** (save),
+   **No** (discard) and **Cancel** (continue editing). Open **Configuration
+   Check** to review errors and warnings; correct errors before saving.
+
+The editor validates changes and checks binkp spool routes before saving.
+It reports the private backup directory for each replaced file; keep backups
+restricted because they may contain credentials. If a save fails, read the
+error and list of files already saved: multi-file saves are not atomic. Fix
+permissions or other reported problems and retry. If another editor changed a
+source, reopen the system and review its current contents first. To undo a
+completed save, stop the daemon, check for intervening edits, and restore the
+reported backup to its original path. SQLite changes are a separate transaction.
+
+Start or restart the service after saving control-file changes:
+`Start-Service Imperator` on Windows or `sudo systemctl start imperator.service`
+on Linux. If it was left running, use `Restart-Service Imperator` or
+`sudo systemctl restart imperator.service`. `impctl reload` only records a
+request; it does not apply the configuration. Saved FTN links and subscriptions
+in SQLite do not require a restart. The existing CLI remains available, for
+example `impctl --system <board> config check` and `impctl --system <board>
+area-fix list`; use the installed executable path and board-owner permissions.
+See [editing offline](docs/configuration.md#edit-configuration-offline) for
+the full reference.
 
 ## Build and check a distribution archive
 
@@ -54,7 +113,7 @@ Visual C++ redistributable.
 
 ```powershell
 # Windows
-cargo build --locked --release -p impctl -p impd -p imp-import -p imp-tools -p impcon `
+cargo build --locked --release -p impctl -p impd -p imp-import -p imp-tools -p impcon -p impcfg `
     --target x86_64-pc-windows-msvc `
     --config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]'
 python scripts\package_release.py target\x86_64-pc-windows-msvc\release target\dist\imperator-windows.zip
@@ -62,7 +121,7 @@ python scripts\package_release.py target\x86_64-pc-windows-msvc\release target\d
 
 ```sh
 # Linux
-cargo build --locked --release -p impctl -p impd -p imp-import -p imp-tools -p impcon
+cargo build --locked --release -p impctl -p impd -p imp-import -p imp-tools -p impcon -p impcfg
 python3 scripts/package_release.py target/release target/dist/imperator-linux.tar.gz
 ```
 

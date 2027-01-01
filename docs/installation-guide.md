@@ -62,7 +62,7 @@ $board = 'C:\ProgramData\Imperator\Board'
 On Linux, on a systemd host, from the extracted archive directory:
 
 ```sh
-sudo install -m 0755 ./impd ./impctl ./imp-tools ./imp-import ./impcon /usr/bin/
+sudo install -m 0755 ./impd ./impctl ./imp-tools ./imp-import ./impcon ./impcfg /usr/bin/
 sudo useradd --system --user-group --home-dir /var/lib/imperator --shell /usr/sbin/nologin imperator
 sudo install -d -m 0750 -o imperator -g imperator /var/lib/imperator
 sudo -u imperator /usr/bin/impctl init /var/lib/imperator
@@ -175,6 +175,9 @@ Back up the board directory and database before editing. The starter control
 files and content are editable. On Windows, invoke `impctl.exe` and
 `imp-tools.exe` from `%ProgramFiles%\Imperator` for the MSI, or from the
 extracted archive directory.
+
+Use the packaged `impcfg` for offline BBS, FTN and binkp setup; see the
+[installed-system workflow](../README.md#configure-an-installed-system).
 
 - **Menus:** edit `menus.ctl`; see the [menu command reference](v3-reference/menu-commands.md).
 - **Screens and help:** edit the MECCA sources in `Misc` and `Hlp`. For
