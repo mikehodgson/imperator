@@ -38,7 +38,7 @@ original password is unavailable during the wrapping step, this reduces
 offline guessing throughput but does not provide the same protection as a
 direct Argon2id hash of the original password.
 
-### Medium (confidence 9/10): v4 password hashes are case-insensitive
+### Medium (confidence 9/10): Imperator password hashes are case-insensitive
 
 New Argon2id hashes currently use an ASCII-lowercased password, so changing
 letter case does not change the credential. The normalization helper is in
@@ -46,7 +46,7 @@ letter case does not change the credential. The normalization helper is in
 reduces the effective password keyspace.
 
 **Follow-up:** [Issue #323](https://github.com/mikehodgson/imperator/issues/323)
-tracks preserving case for current v4 password hashes while retaining the
+tracks preserving case for current Imperator password hashes while retaining the
 legacy comparison behavior needed to upgrade imported accounts.
 
 ## Findings filed
@@ -56,7 +56,7 @@ legacy comparison behavior needed to upgrade imported accounts.
 - [Issue #322](https://github.com/mikehodgson/imperator/issues/322) tracks
   migration of remaining legacy MD5 hashes (addressed by this change).
 - [Issue #323](https://github.com/mikehodgson/imperator/issues/323) tracks
-  case-sensitive v4 password verification.
+  case-sensitive Imperator password verification.
 
 ## Limitations
 

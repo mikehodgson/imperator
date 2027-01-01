@@ -20,7 +20,7 @@ RIP sessions use ANSI encoding for text, plus the RIP output rules below.
 
 ## Text and charsets
 
-All text inside v4 is Unicode. Display files and v3 data are CP437 and
+All text inside Imperator is Unicode. Display files and Maximus data are CP437 and
 are decoded as CP437. Output in CP437 mode is the original bytes;
 output in UTF-8 mode is the matching Unicode characters, so box-drawing
 characters and block art look the same in a modern terminal. Text that
@@ -38,7 +38,7 @@ A colour is one of:
 - an **RGB** colour, 24 bits.
 
 A style is a foreground, a background, and a blink flag. The classic DOS
-attribute byte (used by `colors.ctl`, AVATAR, and v3 data) converts to a
+attribute byte (used by `colors.ctl`, AVATAR, and Maximus data) converts to a
 style without loss.
 
 ### Downsampling
@@ -66,25 +66,25 @@ colour.
 A 16-colour session has only eight background colours. A bright
 background is reduced to its dim version, as on DOS. In **iCE colour**
 mode the terminal shows the blink attribute as a bright background
-instead, so v4 sends bright backgrounds that way and drops real
+instead, so Imperator sends bright backgrounds that way and drops real
 blinking. 256-colour and 24-bit sessions send bright backgrounds directly
 (SGR 100–107).
 
 ### Compatibility
 
-At 16 colours, output is byte-for-byte what earlier v4 builds sent for
+At 16 colours, output is byte-for-byte what earlier Imperator builds sent for
 the same DOS attribute, and only the SGR parameters that changed are
 sent. A classic attribute produces the same bytes at every depth.
 
 ## Capability detection
 
-When a caller connects, v4 sends a short burst of probes and waits for
+When a caller connects, Imperator sends a short burst of probes and waits for
 the replies, for one second at most by default. It uses what the
 transport already knows as well: the Telnet terminal type or SSH `TERM`,
 the SSH `COLORTERM`, and the window size from Telnet NAWS or the SSH pty
 request.
 
-| Probe | What it tells v4 |
+| Probe | What it tells Imperator |
 |---|---|
 | Cursor position after moving to the far corner (`CSI 6 n`) | The terminal speaks ANSI, and the screen size |
 | Cursor position after printing one UTF-8 character | Whether the terminal decodes UTF-8 |
@@ -125,7 +125,7 @@ is treated as music, so the ordinary `ESC[M` (delete line) is kept.
 
 ## Paging
 
-The More prompt (`More [Y,n,=]?`) follows the v3 rules:
+The More prompt (`More [Y,n,=]?`) follows the Maximus rules:
 
 - the line counter starts at 1, and the prompt appears when it reaches
   the screen length;
@@ -177,7 +177,7 @@ feature) provides a virtual screen and a scripted session, so any
 command can be tested through what the caller would actually see.
 ## Authoring extended colours
 
-Use the v4-only `v4color` keyword with two colour values (foreground
+Use the Imperator-only `v4color` keyword with two colour values (foreground
 then background). `idx:NN` is an xterm palette index from 0 to 255;
 `rgb:RRGGBB` is a six-digit RGB value.
 
@@ -188,9 +188,9 @@ colors.ctl: Status Bar v4color rgb:028cff idx:236
 ```
 
 In compiled displays and language tables the reserved AVATAR selector
-`16 7e` introduces a v4 style. Its two seven-byte operands are ASCII:
+`16 7e` introduces an Imperator style. Its two seven-byte operands are ASCII:
 `rRRGGBB` for RGB, `i0000HH` for an indexed colour, or `c00000H` for
-a classic DOS colour. This selector has no named v3 encoding. The
+a classic DOS colour. This selector has no named Maximus encoding. The
 style is converted to the session's colour depth, never forwarded raw.
 Legacy colour names and attribute bytes retain their original meaning.
 

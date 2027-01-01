@@ -4,7 +4,11 @@ import re
 import subprocess
 import unittest
 
-from check_product_identity import REQUIRED_COMPATIBILITY_TESTS, findings_for
+from check_product_identity import (
+    REQUIRED_COMPATIBILITY_ENTRIES,
+    REQUIRED_COMPATIBILITY_TESTS,
+    findings_for,
+)
 
 
 class ProductIdentityTests(unittest.TestCase):
@@ -76,18 +80,64 @@ class ProductIdentityTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(findings_for("README.md", name))
 
+    def test_product_shorthand_in_prose_and_comments_is_rejected(self):
+        examples = (
+            ("docs/requirements.md", "Every " + "v3" + " menu command is supported."),
+            ("docs/requirements.md", "using v4" + "'s own default configuration"),
+            ("docs/decisions/0003.md", "The importer reads v3" + " data."),
+            ("docs/requirements.md", "An existing v3 " + "system is upgraded."),
+            ("docs/requirements.md", "All v4" + "-only settings are new."),
+            ("docs/requirements.md", "All v3 " + ".CTL files are parsed."),
+            ("docs/decisions/0014.md", "Maximus " + "v3" + "'s caller loop."),
+            ("docs/decisions/0013.md", "The v3 " + "utility compiled the index."),
+            ("docs/decisions/0013.md", "v4" + " stores its catalogue in SQLite."),
+            ("docs/decisions/0013.md", "No v3-" + "format indexes are written."),
+            (
+                "crates/imp-core/src/lib.rs",
+                "// v4 " + "code supports a v3" + " round-trip.",
+            ),
+        )
+        for path, text in examples:
+            with self.subTest(path=path, text=text):
+                self.assertTrue(findings_for(path, text))
+
+    def test_literal_paths_compatibility_names_and_other_versions_are_allowed(self):
+        examples = (
+            "../v3",
+            "docs/v3-reference/ and tests/fixtures/v3/",
+            "v3_control, V4Settings, settings.v4, --v3, and IMP_V3_MEX_SOURCE",
+            "v4_colour_depth() and the v4color keyword",
+            "SSH protocol v3 and Telnet v4",
+            "RIPscrip 3.0",
+            "GPL v3 source",
+        )
+        for text in examples:
+            with self.subTest(text=text):
+                self.assertEqual(findings_for("README.md", text), [])
+
     def test_compatibility_inventory_links_contract_regression_tests(self):
         root = Path(__file__).resolve().parent.parent
         compatibility = (root / "docs/compatibility.md").read_text(encoding="utf-8")
 
+        for entry in REQUIRED_COMPATIBILITY_ENTRIES:
+            with self.subTest(entry=entry):
+                self.assertIn(entry, compatibility)
         for test in REQUIRED_COMPATIBILITY_TESTS:
             with self.subTest(test=test):
                 self.assertIn(test, compatibility)
 
+    def test_compatibility_and_reference_documents_agree_on_product_identity(self):
+        root = Path(__file__).resolve().parent.parent
+        for path in ("docs/compatibility.md", "docs/v3-reference/README.md"):
+            document = (root / path).read_text(encoding="utf-8")
+            with self.subTest(path=path):
+                self.assertIn("Imperator", document)
+                self.assertIn("Maximus 3.02", document)
+
     def test_legacy_config_filenames_and_historical_references_are_not_rejected(self):
         self.assertEqual(findings_for("docs/configuration.md", "max.ctl Maximus 3.02"), [])
         self.assertEqual(
-            findings_for("docs/compatibility.md", "Maximus v3 import provenance"),
+            findings_for("docs/compatibility.md", "Maximus " + "v3 import provenance"),
             [],
         )
 

@@ -5,7 +5,7 @@
 
 ## Context
 
-v4 is a rewrite targeting 64-bit Windows and Linux. A single crate would couple legacy codecs, networking, and UI, and would slow builds.
+Imperator is a rewrite targeting 64-bit Windows and Linux. A single crate would couple legacy codecs, networking, and UI, and would slow builds.
 
 ## Decision
 

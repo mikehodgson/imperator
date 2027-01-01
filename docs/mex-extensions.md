@@ -1,7 +1,7 @@
 # MEX terminal extensions
 
-Include `impv4.mh` after your v3 `max.mh`. The original v3 ABI is unchanged;
-using an extension on v3 produces an unresolved intrinsic rather than changing
+Include `impv4.mh` after your Maximus `max.mh`. The original Maximus ABI is unchanged;
+using an extension on Maximus produces an unresolved intrinsic rather than changing
 legacy function meanings. The header ships in the `imp-mex` package's `include`
 directory and is available as `imp_mex::V4_HEADER` to installation/compiler tools.
 

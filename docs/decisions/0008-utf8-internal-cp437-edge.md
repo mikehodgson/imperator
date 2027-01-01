@@ -5,7 +5,7 @@
 
 ## Context
 
-v3 data and display files are CP437. Modern terminals (SSH clients) expect UTF-8, while classic BBS clients (SyncTERM, NetRunner) expect CP437.
+Maximus data and display files are CP437. Modern terminals (SSH clients) expect UTF-8, while classic BBS clients (SyncTERM, NetRunner) expect CP437.
 
 ## Decision
 

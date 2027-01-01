@@ -357,7 +357,7 @@ async fn compare(
         source.parent().unwrap(),
         compiler::Options::default(),
     )
-    .map_err(|error| format!("v4 compile: {error}"))?;
+    .map_err(|error| format!("Imperator compile: {error}"))?;
     let old = run(script, source, &legacy)
         .await
         .map_err(|error| format!("v3 image: {error}"))?;

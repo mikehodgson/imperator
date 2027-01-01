@@ -5,7 +5,7 @@
 
 ## Context
 
-v3 ran one process per node and coordinated through IPC files. Modern deployments use network listeners and want shared state (who's on, chat, bans).
+Maximus ran one process per node and coordinated through IPC files. Modern deployments use network listeners and want shared state (who's on, chat, bans).
 
 ## Decision
 

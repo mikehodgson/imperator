@@ -31,12 +31,12 @@ product branding.
 | `max.ctl`, `max.prm`, `max.mh`, and other Maximus filenames and `.CTL` keywords | Existing Maximus system directories must be read in place with their original filenames and syntax. |
 | [`max.ctl` parser test target](../crates/imp-config/tests/maxctl.rs) | Named after the Maximus `max.ctl` format under test, not an Imperator crate or executable; see [configuration syntax](v3-reference/config-syntax.md). |
 | `MAXIMUS` in QWK packet IDs and `MAXIMUS.QWK` / `MAXIMUS.REP` | Existing boards without `Packet Name` retain this fallback for their QWK clients. Fresh installs explicitly use `IMPERATR`. |
-| `MaxEd`, `MaxedHelp`, `v4_*` language symbols, `impv4.mh`, and stock `Max_*` help/display filenames | Existing control files and scripts use these keywords, symbol IDs, headers, and paths. The editor's displayed name is ImpEd; only the text changes. |
+| `MaxEd`, `MaxedHelp`, `v4_*` language symbols, `impv4.mh`, `v4_colour_*` MEX intrinsics, `v4color`, and stock `Max_*` help/display filenames | Existing language, MEX, and MECCA sources use these symbols, intrinsics, headers, tokens, and paths. The editor's displayed name is ImpEd; only the text changes. |
 | `Maximus v3` import provenance, ` (v3 #N)` imported-name collision suffix, and `max.ctl.v3.bak` | Persisted import metadata and collision handling, and upgrade rollback filenames, remain unchanged to preserve imported data and existing workflows. |
 | `Family::Maximus`, Maximus language IDs, and the Maximus MECCA/MEX family | These values select Maximus display, language, and script behavior when interpreting existing artifacts. |
 | `max_hash` and `max_hash_str` | Maximus-compatible user and recipient hashes must continue to match the hashes stored in `USER.IDX` and Squish message data. |
 | `imp-v3-lab` | The development-only tool reads Maximus compatibility fixtures; it is not an Imperator product version or a shipped executable. |
-| `v3_control`, `V4Settings`, `settings.v4`, and `--v3` | Existing source and fixture-tool interfaces retain their names; they do not change Maximus data or Imperator branding. |
+| `v3_control`, `V4Settings`, `settings.v4`, `--v3`, and `IMP_V3_MEX_SOURCE` | Existing source and fixture-tool interfaces retain their names; they do not change Maximus data or Imperator branding. |
 | `maxtoss` event action in `max.ctl` | The Maximus keyword and its arguments remain unchanged; the scheduler runs `imp-tools imptoss`. |
 | `Maximus 3.01` / `3.02` names and `MAXIMUS.*` fixture records | They accurately identify the historical release, provenance, or synthetic Maximus test data used to verify import and format compatibility. |
 | `MAXIMUS` in the DOSBox Maximus lab | The authentic Maximus executable reads this environment variable to locate its compiled configuration; it is confined to the compatibility lab. |

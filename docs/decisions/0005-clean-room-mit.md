@@ -5,11 +5,11 @@
 
 ## Context
 
-v3 is GPL. The owner wants v4 under MIT.
+Maximus is GPL. The owner wants Imperator under MIT.
 
 ## Decision
 
-No v3 code is copied or translated. Formats and behaviour are documented in docs/v3-reference in our own words, then implemented from those docs. The v3 sample configuration used as test fixtures lives in tests/fixtures/v3 with its original notices and is not part of the shipped binaries.
+No Maximus code is copied or translated. Formats and behaviour are documented in docs/v3-reference in our own words, then implemented from those docs. The Maximus sample configuration used as test fixtures lives in tests/fixtures/v3 with its original notices and is not part of the shipped binaries.
 
 ## Consequences
 

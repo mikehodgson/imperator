@@ -167,11 +167,11 @@ fn rejects_invalid_types_names_and_control_flow_at_the_source_location() {
 }
 
 #[test]
-#[ignore = "requires a local v3 source tree in IMP_V3_MEX_SOURCE"]
+#[ignore = "requires a local Maximus source tree in IMP_V3_MEX_SOURCE"]
 fn checks_all_shipped_scripts_and_main_header() -> Result<(), Box<dyn Error>> {
     let root = std::env::var_os("IMP_V3_MEX_SOURCE")
         .map(PathBuf::from)
-        .ok_or("set IMP_V3_MEX_SOURCE to the v3 source root containing m and lang")?;
+        .ok_or("set IMP_V3_MEX_SOURCE to the Maximus source root containing m and lang")?;
     let scripts = root.join("m");
     let mut files = fs::read_dir(&scripts)?
         .map(|entry| entry.map(|entry| entry.path()))
@@ -180,7 +180,11 @@ fn checks_all_shipped_scripts_and_main_header() -> Result<(), Box<dyn Error>> {
         path.extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("mex"))
     });
-    assert_eq!(files.len(), 25, "expected the complete v3 script corpus");
+    assert_eq!(
+        files.len(),
+        25,
+        "expected the complete Maximus script corpus"
+    );
     files.push(scripts.join("max.mh"));
     files.sort();
     let failures = files
