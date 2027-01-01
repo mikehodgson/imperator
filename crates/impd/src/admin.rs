@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use imp_admin::{
     AdminListener, AdminStream, Command, Endpoint, Event, EventMessage, Message, Node,
-    PROTOCOL_VERSION, Reply, Request, Response, Status, read_frame, write_frame,
+    PROTOCOL_VERSION, Reply, Request, Response, Status, SystemLogPage, read_frame, write_frame,
 };
 use imp_config::Transport;
 use imp_net::Server;
@@ -399,6 +399,9 @@ async fn dispatch(
         Command::Status => Ok(Reply::Status(status(state))),
         Command::Nodes => Ok(Reply::Nodes(nodes(state))),
         Command::LogTail => log_tail(state.log_path.clone()).await.map(Reply::LogTail),
+        Command::LogPage { before } => log_page(state.log_path.clone(), before)
+            .await
+            .map(Reply::LogPage),
         Command::Snoop { .. }
         | Command::OperatorChat { .. }
         | Command::AcceptPage { .. }
@@ -551,6 +554,18 @@ async fn log_tail(path: Option<PathBuf>) -> Result<Option<Vec<String>>, String> 
         .map_err(|error| format!("cannot read system log: {error}"))
 }
 
+async fn log_page(
+    path: Option<PathBuf>,
+    before: Option<u64>,
+) -> Result<Option<SystemLogPage>, String> {
+    let Some(path) = path else { return Ok(None) };
+    tokio::task::spawn_blocking(move || read_log_page(&path, before))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(Some)
+        .map_err(|error| format!("cannot read system log: {error}"))
+}
+
 fn read_tail(path: &Path) -> io::Result<Vec<String>> {
     const LIMIT: u64 = 16 * 1024;
     let mut log = std::fs::File::open(path)?;
@@ -569,6 +584,70 @@ fn read_tail(path: &Path) -> io::Result<Vec<String>> {
     Ok(tail)
 }
 
+fn read_log_page(path: &Path, before: Option<u64>) -> io::Result<SystemLogPage> {
+    const BYTE_LIMIT: u64 = 16 * 1024;
+    const LINE_LIMIT: usize = 40;
+    let mut log = std::fs::File::open(path)?;
+    let length = log.metadata()?.len();
+    let end = before.unwrap_or(length).min(length);
+    let chunk_start = end.saturating_sub(BYTE_LIMIT);
+    log.seek(SeekFrom::Start(chunk_start))?;
+    let mut bytes = Vec::new();
+    log.take(end - chunk_start).read_to_end(&mut bytes)?;
+
+    let first_line = if chunk_start == 0 {
+        0
+    } else {
+        bytes
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(bytes.len(), |newline| newline + 1)
+    };
+    let start = chunk_start + first_line as u64;
+    let mut lines = Vec::new();
+    let mut line_start = first_line;
+    for line_end in bytes[first_line..]
+        .iter()
+        .enumerate()
+        .filter_map(|(index, byte)| (*byte == b'\n').then_some(first_line + index))
+        .chain(std::iter::once(bytes.len()))
+    {
+        if line_start == line_end && line_end == bytes.len() {
+            break;
+        }
+        let mut line = &bytes[line_start..line_end];
+        if line.last() == Some(&b'\r') {
+            line = &line[..line.len() - 1];
+        }
+        lines.push((
+            chunk_start + line_start as u64,
+            String::from_utf8_lossy(line).into_owned(),
+        ));
+        line_start = line_end.saturating_add(1);
+    }
+
+    let first = lines.len().saturating_sub(LINE_LIMIT);
+    let page_start = lines.get(first).map_or_else(
+        || {
+            if first_line == bytes.len() && chunk_start > 0 {
+                chunk_start
+            } else {
+                start
+            }
+        },
+        |(offset, _)| *offset,
+    );
+    let lines = lines
+        .into_iter()
+        .skip(first)
+        .map(|(_, line)| line)
+        .collect();
+    Ok(SystemLogPage {
+        lines,
+        before: (page_start > 0).then_some(page_start),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -584,6 +663,72 @@ mod tests {
         );
         let (shutdown, _) = watch::channel(None);
         AdminState::new(server, Vec::new(), shutdown)
+    }
+
+    #[test]
+    fn log_pages_return_older_lines_without_gaps() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("system.log");
+        let mut contents = String::new();
+        for line in 0..100 {
+            contents.push_str("line ");
+            contents.push_str(&line.to_string());
+            contents.push('\n');
+        }
+        std::fs::write(&path, contents)?;
+
+        let newest = read_log_page(&path, None)?;
+        assert_eq!(newest.lines.len(), 40);
+        assert_eq!(newest.lines.first().map(String::as_str), Some("line 60"));
+        assert_eq!(newest.lines.last().map(String::as_str), Some("line 99"));
+
+        let older = read_log_page(&path, newest.before)?;
+        assert_eq!(older.lines.len(), 40);
+        assert_eq!(older.lines.first().map(String::as_str), Some("line 20"));
+        assert_eq!(older.lines.last().map(String::as_str), Some("line 59"));
+        assert!(older.before.is_some());
+
+        let oldest = read_log_page(&path, older.before)?;
+        assert_eq!(
+            oldest.lines,
+            (0..20)
+                .map(|line| format!("line {line}"))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(oldest.before, None);
+        let at_start = read_log_page(&path, Some(0))?;
+        assert_eq!(at_start.lines, Vec::<String>::new());
+        assert_eq!(at_start.before, None);
+        let oversized_cursor = read_log_page(&path, Some(u64::MAX))?;
+        assert_eq!(oversized_cursor, newest);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn log_page_command_reads_the_requested_history() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("system.log");
+        std::fs::write(&path, "older entry\nnewer entry\n")?;
+        let state = state().with_console(Arc::default(), Some(path));
+        let mut subscription = None;
+        let (result, _) = dispatch(
+            Request {
+                version: PROTOCOL_VERSION,
+                id: 1,
+                command: Command::LogPage { before: None },
+            },
+            &state,
+            &mut subscription,
+        )
+        .await;
+        let Ok(Reply::LogPage(Some(page))) = result else {
+            return Err(io::Error::other(
+                "log_page did not return the configured log",
+            ));
+        };
+        assert_eq!(page.lines, ["older entry", "newer entry"]);
+        assert_eq!(page.before, None);
+        Ok(())
     }
 
     #[tokio::test]

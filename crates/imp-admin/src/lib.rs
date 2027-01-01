@@ -52,6 +52,11 @@ pub enum Command {
     Nodes,
     /// Get the most recent system log lines.
     LogTail,
+    /// Get a page of system log lines older than the supplied byte offset.
+    LogPage {
+        /// Exclusive byte offset; `None` requests the newest page.
+        before: Option<u64>,
+    },
     /// Stream one authenticated terminal session on this connection.
     Snoop {
         /// Target node number.
@@ -129,6 +134,8 @@ pub enum Reply {
     Nodes(Vec<Node>),
     /// Recent system log lines, oldest first; `None` when logging is disabled.
     LogTail(Option<Vec<String>>),
+    /// A bounded page of system log lines, oldest first; `None` when logging is disabled.
+    LogPage(Option<SystemLogPage>),
     /// Snoop is attached to one specific call, not the next user of the node.
     Snooping {
         /// Live call identity.
@@ -141,6 +148,15 @@ pub enum Reply {
     },
     /// The event subscription is active.
     Subscribed,
+}
+
+/// One bounded page of the configured system log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SystemLogPage {
+    /// Log entries in chronological order.
+    pub lines: Vec<String>,
+    /// Byte offset to use when requesting the preceding page.
+    pub before: Option<u64>,
 }
 
 /// Server status snapshot.
