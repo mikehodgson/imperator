@@ -1,6 +1,7 @@
 //! Offline configuration editor for Imperator.
 
 mod archivers;
+mod binkp;
 mod blocks;
 mod ctl;
 mod doors;

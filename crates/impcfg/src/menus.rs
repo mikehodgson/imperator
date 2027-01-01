@@ -18,6 +18,8 @@ pub(crate) enum Item {
     Events,
     /// The FTN `squish.cfg` file and its main settings.
     Squish,
+    /// Authorized binkp peers with separate credential entry.
+    BinkpPeers,
     Links,
     /// SQLite-backed FTN echo subscriptions.
     Subscriptions,
@@ -603,6 +605,34 @@ static NETWORKS: Menu = Menu {
                 "The Maximus exit level after a caller enters local mail.",
             ),
         ),
+        (
+            "Binkp listener",
+            system(
+                "Binkp Listen",
+                Kind::Text,
+                "off",
+                "Use off to disable the listener, or enter an IP address and port such as 0.0.0.0:24554. Restart impd after saving.",
+            ),
+        ),
+        (
+            "Binkp Squish file",
+            system(
+                "Binkp Squish",
+                Kind::Text,
+                "squish.cfg",
+                "Select the Squish configuration containing addresses, inbound and outbound spool paths.",
+            ),
+        ),
+        (
+            "Binkp automatic mail jobs",
+            system(
+                "Binkp Auto-Toss",
+                Kind::Switch,
+                "on",
+                "Scan and toss automatically around sessions when enabled.",
+            ),
+        ),
+        ("Binkp peers", Item::BinkpPeers),
         ("Squish configuration", Item::Squish),
         (
             "AreaFix policy",
@@ -617,6 +647,9 @@ static NETWORKS: Menu = Menu {
         ("FTN links", Item::Links),
     ],
 };
+
+pub(crate) static BINKP_PEER: Setting =
+    setting("Binkp Peer", Kind::Lines, "", "Authorized binkp peers.");
 
 static DOORS: Menu = Menu {
     title: "Doors and External Programs",

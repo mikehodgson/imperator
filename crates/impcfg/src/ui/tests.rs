@@ -36,6 +36,323 @@ fn files(dir: &Path) -> anyhow::Result<usize> {
     Ok(fs::read_dir(dir)?.count())
 }
 
+fn mail_menu(app: &mut App) {
+    for _ in 0..3 {
+        hotkey(app, 'm');
+    }
+    press(app, &[KeyCode::Enter]);
+}
+
+fn select_mail(app: &mut App, label: &str) {
+    let Some(Window::Menu(menu, row)) = app.stack.last_mut() else {
+        panic!("mail menu not open");
+    };
+    *row = menu
+        .items
+        .iter()
+        .position(|item| item.0 == label)
+        .expect("menu item");
+    press(app, &[KeyCode::Enter]);
+}
+
+fn configure_peer(app: &mut App, address: &str, endpoint: &str, password: &str) {
+    select_mail(app, "Binkp peers");
+    press(app, &[KeyCode::Insert]);
+    typed(app, &format!("{address} {endpoint}"));
+    assert!(app.dialog.is_none(), "{}", app.status);
+    assert!(screen(app).contains("UNSECURED"));
+    press(app, &[KeyCode::Char('p')]);
+    for ch in password.chars() {
+        press(app, &[KeyCode::Char(ch)]);
+    }
+    assert!(!screen(app).contains(password));
+    press(app, &[KeyCode::Enter]);
+    assert!(app.dialog.is_none(), "{}", app.status);
+    assert!(!screen(app).contains(password));
+    press(app, &[KeyCode::Esc]);
+}
+
+fn configure_text(app: &mut App, label: &str, value: &str) {
+    select_mail(app, label);
+    replace(app, value);
+    assert!(app.dialog.is_none(), "{}", app.status);
+}
+
+#[tokio::test]
+async fn binkp_tui_configured_nodes_exchange() -> anyhow::Result<()> {
+    use imp_config::{MaxCtlSettings, SystemConfig, system_resolver};
+    use imp_core::syslog::{LogMode, SysLog, SysLogOptions};
+    use imp_ftn::{
+        binkp::Mailer,
+        bso::{Destination, Flavour},
+    };
+    use std::sync::Arc;
+    use tokio::net::TcpListener;
+
+    let a = tempfile::tempdir()?;
+    let b = tempfile::tempdir()?;
+    for (site, address) in [(&a, "2:244/1"), (&b, "2:244/2")] {
+        fs::write(
+            site.path().join("max.ctl"),
+            b"System\nName Test\nEnd System\n",
+        )?;
+        fs::write(
+            site.path().join("mail.cfg"),
+            format!("Address {address}\nNetFile in\nOutbound out\n"),
+        )?;
+        fs::create_dir(site.path().join("in"))?;
+        fs::create_dir(site.path().join("out"))?;
+    }
+    let mut receiver = App::open(&b.path().join("max.ctl"));
+    mail_menu(&mut receiver);
+    configure_text(&mut receiver, "Binkp Squish file", "mail.cfg");
+    configure_text(&mut receiver, "Binkp listener", "127.0.0.1:0");
+    select_mail(&mut receiver, "Binkp automatic mail jobs");
+    press(&mut receiver, &[KeyCode::Down, KeyCode::Enter]);
+    configure_peer(&mut receiver, "2:244/1", "-", "session-test-secret");
+    assert!(receiver.save(), "{}", receiver.status);
+    let (control, _) = SystemConfig::load(b.path().join("max.ctl"))?;
+    let settings = MaxCtlSettings::parse(&control)?;
+    let listener = TcpListener::bind(settings.v4.binkp.listen.context("listener")?).await?;
+    let endpoint = listener.local_addr()?;
+    let options = SysLogOptions {
+        mode: LogMode::TRACE,
+        ..SysLogOptions::default()
+    };
+    let receiver_log = Arc::new(SysLog::open(b.path().join("max.log"), options.clone())?);
+    let receiver_mailer = Mailer::load(
+        system_resolver(&control, Some(&settings))?,
+        &control,
+        &settings.v4,
+        None,
+    )?
+    .with_system_log(Some(receiver_log), None);
+    configure_text(&mut receiver, "Binkp listener", "off");
+    assert!(receiver.save(), "{}", receiver.status);
+    let (disabled, _) = SystemConfig::load(b.path().join("max.ctl"))?;
+    assert!(MaxCtlSettings::parse(&disabled)?.v4.binkp.listen.is_none());
+
+    let mut sender = App::open(&a.path().join("max.ctl"));
+    mail_menu(&mut sender);
+    configure_text(&mut sender, "Binkp Squish file", "mail.cfg");
+    select_mail(&mut sender, "Binkp automatic mail jobs");
+    press(&mut sender, &[KeyCode::Down, KeyCode::Enter]);
+    configure_peer(
+        &mut sender,
+        "2:244/2",
+        &endpoint.to_string(),
+        "session-test-secret",
+    );
+    assert!(sender.save(), "{}", sender.status);
+    let (control, _) = SystemConfig::load(a.path().join("max.ctl"))?;
+    let settings = MaxCtlSettings::parse(&control)?;
+    let paths = system_resolver(&control, Some(&settings))?;
+    let destination = Destination::new(&paths, "out", 2, &"2:244/2".parse()?)?;
+    let packet = destination.packet(Flavour::Normal)?;
+    fs::write(&packet, b"queued mail")?;
+    let sender_log = Arc::new(SysLog::open(a.path().join("max.log"), options)?);
+    let sender_mailer =
+        Mailer::load(paths, &control, &settings.v4, None)?.with_system_log(Some(sender_log), None);
+    let accept = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await?;
+        receiver_mailer.accept(stream).await
+    });
+    sender_mailer.poll(&"2:244/2".parse()?).await?;
+    accept.await??;
+    assert!(!packet.exists());
+    let delivery = fs::read_dir(b.path().join("in"))?
+        .next()
+        .context("received file")??;
+    assert_eq!(fs::read(delivery.path())?, b"queued mail");
+    for site in [&a, &b] {
+        let log = fs::read_to_string(site.path().join("max.log"))?;
+        assert!(log.contains("completed"), "{log}");
+        assert!(!log.contains("session-test-secret"));
+    }
+    Ok(())
+}
+
+#[test]
+fn binkp_preflight_blocks_all_saves_for_staged_squish_mismatch_and_bad_routes() -> anyhow::Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    let database_path = dir.path().join("Imperator.db");
+    let source = b"System\nName Test\nEnd System\n";
+    fs::write(&entry, source)?;
+    fs::write(
+        dir.path().join("squish.cfg"),
+        b"Address 2:244/1\nNetFile in\nOutbound out\n",
+    )?;
+    fs::write(
+        dir.path().join("other.cfg"),
+        b"Address 2:244/1\nNetFile in\nOutbound out\n",
+    )?;
+    let db = Database::open(&database_path)?;
+    db.write(|tx| ftn_links::put(tx, &ftn_links::Link::new("2:244/2".parse().unwrap())))?;
+    drop(db);
+    let mut app = App::open(&entry);
+    app.links.set_groups(0, "STAGED")?;
+    app.squish
+        .as_mut()
+        .context("Squish")?
+        .set(None, Some("Origin staged"))?;
+    mail_menu(&mut app);
+    configure_text(&mut app, "Binkp Squish file", "other.cfg");
+    configure_peer(&mut app, "5000:244/2", "-", "secret-test-value");
+    assert!(!app.save());
+    assert!(
+        app.status.contains("selected Squish file changed"),
+        "{}",
+        app.status
+    );
+    assert_eq!(fs::read(&entry)?, source);
+    assert_eq!(
+        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        ""
+    );
+    configure_text(&mut app, "Binkp Squish file", "squish.cfg");
+    assert!(!app.save());
+    assert!(app.status.contains("outbound route"), "{}", app.status);
+    assert_eq!(fs::read(&entry)?, source);
+    assert_eq!(
+        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        ""
+    );
+    assert!(!screen(&app).contains("secret-test-value"));
+    Ok(())
+}
+
+#[test]
+fn squish_selection_and_staged_sidecars_are_checked_before_database_save() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    let database_path = dir.path().join("Imperator.db");
+    let original = b"System\nName Test\nEnd System\n";
+    fs::write(&entry, original)?;
+    fs::write(
+        dir.path().join("squish.cfg"),
+        b"Address 2:244/1\nNetFile in\nOutbound out\nPassword 2:244/2 packet-secret\n",
+    )?;
+    fs::write(
+        dir.path().join("bad.cfg"),
+        b"Password invalid parser-secret\n",
+    )?;
+    let db = Database::open(&database_path)?;
+    let address = "2:244/2".parse()?;
+    db.write(|tx| ftn_links::put(tx, &ftn_links::Link::new(address)))?;
+    drop(db);
+    let mut app = App::open(&entry);
+    app.links.set_groups(0, "STAGED")?;
+    mail_menu(&mut app);
+    select_mail(&mut app, "Squish configuration");
+    assert!(!screen(&app).contains("packet-secret"));
+    press(&mut app, &[KeyCode::Home, KeyCode::Enter]);
+    assert!(!app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)));
+    for ch in "Address 2:244/7".chars() {
+        press(&mut app, &[KeyCode::Char(ch)]);
+    }
+    assert!(screen(&app).contains("Address 2:244/7"));
+    press(&mut app, &[KeyCode::Esc, KeyCode::End, KeyCode::Enter]);
+    assert!(!screen(&app).contains("packet-secret"));
+    assert!(screen(&app).contains("********"));
+    press(&mut app, &[KeyCode::Esc, KeyCode::Insert]);
+    for ch in "pAsSwOrD 2:244/2 ".chars() {
+        press(&mut app, &[KeyCode::Char(ch)]);
+    }
+    let mut partial = String::new();
+    for ch in "new-session-secret".chars() {
+        partial.push(ch);
+        press(&mut app, &[KeyCode::Char(ch)]);
+        if partial.len() >= 4 {
+            assert!(!screen(&app).contains(&partial));
+        }
+    }
+    press(&mut app, &[KeyCode::Esc]);
+    press(&mut app, &[KeyCode::Insert]);
+    typed(&mut app, "Password invalid secret-not-for-display");
+    assert!(app.dialog.is_some());
+    assert!(!screen(&app).contains("secret-not-for-display"));
+    press(&mut app, &[KeyCode::Esc, KeyCode::Insert]);
+    typed(&mut app, "Routing missing.cfg");
+    assert!(!screen(&app).contains("packet-secret"));
+    press(&mut app, &[KeyCode::Esc]);
+    assert!(!app.save());
+    assert_eq!(fs::read(&entry)?, original);
+    assert_eq!(
+        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        ""
+    );
+    assert!(!screen(&app).contains("packet-secret"));
+    app.squish = None;
+    configure_text(&mut app, "Binkp Squish file", "bad.cfg");
+    assert!(!app.save());
+    assert!(!screen(&app).contains("parser-secret"));
+    assert_eq!(fs::read(&entry)?, original);
+    assert_eq!(
+        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        ""
+    );
+    fs::write(dir.path().join("bad-spool.cfg"), b"NetFile C:\\UNMAPPED\n")?;
+    configure_text(&mut app, "Binkp Squish file", "bad-spool.cfg");
+    assert!(!app.save());
+    assert!(app.status.contains("spool path"), "{}", app.status);
+    assert_eq!(fs::read(&entry)?, original);
+    assert_eq!(
+        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        ""
+    );
+    Ok(())
+}
+
+#[test]
+fn newly_selected_squish_uses_staged_bytes_before_any_publish() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("max.ctl");
+    let database_path = dir.path().join("Imperator.db");
+    let original = b"System\nName Test\nEnd System\n";
+    fs::write(&entry, original)?;
+    let db = Database::open(&database_path)?;
+    let address = "2:244/2".parse()?;
+    db.write(|tx| ftn_links::put(tx, &ftn_links::Link::new(address)))?;
+    drop(db);
+    let mut app = App::open(&entry);
+    app.links.set_groups(0, "STAGED")?;
+    mail_menu(&mut app);
+    configure_text(&mut app, "Binkp Squish file", "new.cfg");
+    select_mail(&mut app, "Squish configuration");
+    for line in [
+        "Address 2:244/1",
+        "NetFile in",
+        "Outbound out",
+        "Routing missing.cfg",
+    ] {
+        press(&mut app, &[KeyCode::Insert]);
+        typed(&mut app, line);
+        assert!(app.dialog.is_none(), "{}", app.status);
+    }
+    press(&mut app, &[KeyCode::Esc]);
+    configure_peer(&mut app, "2:244/2", "-", "new-session-secret");
+    assert!(!app.save());
+    assert_eq!(fs::read(&entry)?, original);
+    assert!(!dir.path().join("new.cfg").exists());
+    assert_eq!(
+        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        ""
+    );
+    app.squish
+        .as_mut()
+        .context("staged Squish")?
+        .set(Some(3), None)?;
+    assert!(app.save(), "{}", app.status);
+    assert!(dir.path().join("new.cfg").exists());
+    assert_eq!(
+        Database::inspect_existing(&database_path, ftn_links::list)?[0].groups,
+        "STAGED"
+    );
+    Ok(())
+}
+
 #[test]
 fn menus_edit_settings_in_place_and_add_missing_ones() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;

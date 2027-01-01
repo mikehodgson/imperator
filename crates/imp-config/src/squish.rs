@@ -270,7 +270,16 @@ impl SquishConfig {
     /// Returns an error if a file cannot be resolved, read, or parsed.
     pub fn load(paths: &SysPath, path: &str) -> Result<Self, LoadError> {
         let (file, bytes) = read(paths, path)?;
-        let mut config = Self::parse(&file, &bytes)?;
+        Self::load_bytes(paths, &file, &bytes)
+    }
+
+    /// Parses staged main-file bytes and loads their referenced sidecars.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the bytes or a referenced sidecar cannot be parsed.
+    pub fn load_bytes(paths: &SysPath, file: &Path, bytes: &[u8]) -> Result<Self, LoadError> {
+        let mut config = Self::parse(file, bytes)?;
         if let Some(path) = &config.areas_bbs {
             let (file, bytes) = read(paths, path)?;
             config.read_areas_bbs(&file, &bytes)?;

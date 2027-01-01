@@ -72,8 +72,7 @@ The [offline configuration editor](configuration.md#edit-configuration-offline)
 edits system, server, access, message and file area, transfer, door, event,
 display, menu and mail-network settings in their original sources, including
 included CTL files. It does not convert or modify the compiled artifacts or
-content those settings reference. Full FTN and binkp forms are planned
-separately.
+content those settings reference.
 
 | Maximus artifact | Typical path | Imperator treatment | Story | Status | Tests |
 |---|---|---|---|---|---|
@@ -137,7 +136,7 @@ separately.
 | Echomail scan and forwarding | `squish.cfg`, outbound BSO | [Per-link bundles, routing metadata, and retryable export](v3-reference/ftn-scan.md). | M11-E03-S01 | IMPLEMENTED | [scan](../crates/imp-ftn/tests/scan.rs) |
 | Netmail route and pack | `ROUTE.CFG`, outbound BSO | [Direct, hub, host and zone-gate routing with BSO flavours](v3-reference/ftn-routing.md). | M11-E03-S02 | IMPLEMENTED | [route](../crates/imp-ftn/tests/route.rs) |
 | Squish mail jobs | `IN`, `OUT`, `SQUASH`, `LINK` | [`imp-tools imptoss` verbs](v3-reference/maxtoss.md), scheduled `in`/`out` from the Maximus `maxtoss` event action. | M11-E03-S03 | IMPLEMENTED | [imptoss](../crates/imp-tools/tests/imptoss.rs) |
-| External BSO mail exchange | binkp/1.1 | [Optional CRAM-MD5 listener and CLI poll](v3-reference/binkp.md), with automatic or scheduled mail processing. Transport checked against Linux binkd. | M11-E04-S01 | IMPLEMENTED | [binkp](../crates/imp-tools/tests/binkp.rs) |
+| External BSO mail exchange | binkp/1.1 | [Optional CRAM-MD5 listener and CLI poll](v3-reference/binkp.md), with automatic or scheduled mail processing; `impcfg` configures the listener and separately masked peer credentials and preflights spool routes. Transport checked against Linux binkd. | M11-E04-S01, M13-E03-S02 | IMPLEMENTED | [binkp](../crates/imp-tools/tests/binkp.rs), [impcfg](../crates/impcfg/src/ui/tests.rs) |
 | Fresh installation (Imperator; Maximus had its own installer) | `impctl init` | Creates a starter board with a sysop, control files, menus, areas, language, and original TTY/ANSI/RIP displays. See the [installation guide](installation-guide.md) or the explicit [guided upgrade](migration-guide.md#guided-upgrade-with-impctl-init). | M3-E04, M4-E03, M5-E03, M12-E03-S04 | IMPLEMENTED | [install](../crates/impctl/tests/install.rs), [upgrade](../crates/impctl/tests/upgrade.rs) |
 | AreaFix (new in Imperator; Maximus relied on external tools) | netmail to `AreaFix` | [Link, subscription and robot protocol](v3-reference/areafix.md); `impcfg` edits policy and SQLite-backed link/subscription state without editing generated includes. Optional upstream unlink is not implemented. | M11-E05, M13-E03-S01 | IMPLEMENTED | [areafix](../crates/impctl/tests/areafix.rs), [impcfg](../crates/impcfg/src/ui/tests.rs) |
 | `DOOR.SYS`, `DORINFOx.DEF`, `CHAIN.TXT` | Per-node temporary directory; `D:` in DOSBox | [Legacy writers](v3-reference/door-files.md); DOSBox profiles advertise an emulated COM port. | M10-E01-S01, M10-E02-S02 | IMPLEMENTED | [drop files](../crates/imp-door/tests/dropfiles.rs), [DOSBox](../crates/impd/tests/fixtures/dosbox_doors.rs) |

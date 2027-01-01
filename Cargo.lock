@@ -1332,11 +1332,13 @@ dependencies = [
  "crossterm",
  "imp-config",
  "imp-core",
+ "imp-ftn",
  "imp-paths",
  "imp-store",
  "rand",
  "ratatui",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

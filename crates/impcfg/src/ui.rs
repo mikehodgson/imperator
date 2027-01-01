@@ -56,6 +56,7 @@ enum Window {
     Door(usize, usize),
     Events(usize),
     Squish(usize),
+    BinkpPeers(usize),
     Links(usize),
     Subscriptions(usize),
     Check(usize),
@@ -107,6 +108,8 @@ enum Target {
     /// Edits an event, or adds one with `None`.
     Event(Option<usize>),
     SquishLine(Option<usize>),
+    BinkpPeer(Option<usize>),
+    BinkpPassword(usize),
     NewSubscription,
 }
 
@@ -121,6 +124,7 @@ enum Action {
     DeleteDoor(usize),
     DeleteEvent(usize),
     DeleteSquishLine(usize),
+    DeleteBinkpPeer(usize),
     DeleteSubscription(usize),
 }
 
@@ -228,6 +232,20 @@ impl App {
     }
 
     fn window_key(&mut self, key: KeyEvent) -> bool {
+        if matches!(self.stack.last(), Some(Window::BinkpPeers(_)))
+            && key.code == KeyCode::Char('p')
+        {
+            let row = cursor_of(self.stack.last());
+            if row < self.binkp_peers().len() {
+                self.dialog = Some(Dialog::Input {
+                    title: "New binkp session password (blank clears)".into(),
+                    text: String::new(),
+                    secret: true,
+                    target: Target::BinkpPassword(row),
+                });
+            }
+            return false;
+        }
         if matches!(self.stack.last(), Some(Window::Links(_))) {
             match key.code {
                 KeyCode::Char('p') => {
@@ -350,6 +368,7 @@ impl App {
                 Some(Item::Doors) => Some(Window::Doors(0)),
                 Some(Item::Events) => self.open_events().then_some(Window::Events(0)),
                 Some(Item::Squish) => self.open_squish().then_some(Window::Squish(0)),
+                Some(Item::BinkpPeers) => Some(Window::BinkpPeers(0)),
                 Some(Item::Links) => Some(Window::Links(0)),
                 Some(Item::Subscriptions) => Some(Window::Subscriptions(0)),
                 Some(Item::Check) => Some(Window::Check(0)),
@@ -397,6 +416,19 @@ impl App {
                         self.squish_line(*row).unwrap_or_default(),
                         Target::SquishLine(Some(*row)),
                     ));
+                }
+                Some(Window::BinkpPeers(row)) => {
+                    if let Some(peer) = self.binkp_peers().get(*row) {
+                        self.dialog = Some(input(
+                            "FTN address and endpoint (- for inbound only)",
+                            format!(
+                                "{} {}",
+                                peer.address,
+                                peer.endpoint.as_deref().unwrap_or("-")
+                            ),
+                            Target::BinkpPeer(Some(*row)),
+                        ));
+                    }
                 }
                 _ => {}
             }
@@ -478,6 +510,12 @@ impl App {
                 String::new(),
                 Target::SquishLine(None),
             ));
+        } else if matches!(self.stack.last(), Some(Window::BinkpPeers(_))) {
+            self.dialog = Some(input(
+                "FTN address and endpoint (- for inbound only)",
+                String::new(),
+                Target::BinkpPeer(None),
+            ));
         } else if matches!(self.stack.last(), Some(Window::Subscriptions(_))) {
             self.dialog = Some(input(
                 "Echo tag and FTN address",
@@ -512,6 +550,10 @@ impl App {
             Some(Window::Squish(row)) if self.squish_count() > *row => Some((
                 "Delete this Squish setting?".into(),
                 Action::DeleteSquishLine(*row),
+            )),
+            Some(Window::BinkpPeers(row)) if self.binkp_peers().len() > *row => Some((
+                "Delete this binkp peer?".into(),
+                Action::DeleteBinkpPeer(*row),
             )),
             Some(Window::Subscriptions(row)) if self.subscription_count() > *row => Some((
                 "Remove this FTN echo subscription?".into(),
@@ -646,6 +688,12 @@ impl App {
                     .into();
             return false;
         }
+        if let Some(draft) = &self.draft
+            && let Err(error) = crate::binkp::validate(control, draft, self.squish.as_ref())
+        {
+            self.status = printable(&error.to_string());
+            return false;
+        }
         let mut messages = Vec::new();
         if self.links.dirty() {
             if let Err(error) = self.links.save(control) {
@@ -737,6 +785,17 @@ impl App {
                 {
                     self.status = printable(&error.to_string());
                 }
+            }
+            Action::DeleteBinkpPeer(index) => {
+                self.apply(|draft, control| {
+                    draft.set_line(
+                        control,
+                        &menus::BINKP_PEER,
+                        &Scope::System,
+                        Some(index),
+                        None,
+                    )
+                });
             }
             Action::DeleteSubscription(index) => {
                 if let Err(error) = self.links.remove_subscription(index) {
@@ -856,6 +915,8 @@ impl App {
                 }
             },
             Target::SquishLine(index) => self.commit_squish_input(*index, value),
+            Target::BinkpPeer(index) => self.commit_binkp_peer(*index, text),
+            Target::BinkpPassword(index) => self.commit_binkp_password(*index, text),
             Target::NewSubscription => match self.links.add_subscription(text.trim()) {
                 Ok(()) => {
                     let last = self.subscription_count().saturating_sub(1);
@@ -997,6 +1058,82 @@ impl App {
         self.links.list.as_ref().map_or(0, Vec::len)
     }
 
+    fn binkp_peers(&self) -> Vec<imp_config::binkp::Peer> {
+        self.draft
+            .as_ref()
+            .and_then(|draft| imp_config::MaxCtlSettings::parse(&draft.config).ok())
+            .map_or_else(Vec::new, |settings| settings.v4.binkp.peers)
+    }
+
+    fn commit_binkp_peer(&mut self, index: Option<usize>, text: &str) -> bool {
+        let words: Vec<_> = text.split_whitespace().collect();
+        if words.len() != 2 {
+            self.status = "Enter an FTN address and endpoint (or -).".into();
+            return false;
+        }
+        let password = index
+            .and_then(|row| {
+                self.binkp_peers()
+                    .get(row)
+                    .and_then(|peer| peer.password().map(str::to_owned))
+            })
+            .unwrap_or_else(|| "-".into());
+        self.set_binkp_peer(index, words[0], words[1], &password)
+    }
+
+    fn commit_binkp_password(&mut self, index: usize, text: &str) -> bool {
+        let peers = self.binkp_peers();
+        let Some(peer) = peers.get(index) else {
+            self.status = "No binkp peer selected.".into();
+            return false;
+        };
+        let password = if text.is_empty() { "-" } else { text };
+        if password != "-"
+            && (!(1..=128).contains(&password.len())
+                || !password.bytes().all(|byte| byte.is_ascii_graphic()))
+        {
+            self.status = "Use 1 to 128 printable ASCII characters without spaces.".into();
+            return false;
+        }
+        self.set_binkp_peer(
+            Some(index),
+            &peer.address.to_string(),
+            peer.endpoint.as_deref().unwrap_or("-"),
+            password,
+        )
+    }
+
+    fn set_binkp_peer(
+        &mut self,
+        index: Option<usize>,
+        address: &str,
+        endpoint: &str,
+        password: &str,
+    ) -> bool {
+        let line = [address, endpoint, password]
+            .iter()
+            .map(|value| crate::source::argument(value))
+            .collect::<anyhow::Result<Vec<_>>>();
+        let Ok(line) = line else {
+            self.status = "Invalid binkp peer value.".into();
+            return false;
+        };
+        let done = self.apply(|draft, control| {
+            draft.set_line(
+                control,
+                &menus::BINKP_PEER,
+                &Scope::System,
+                index,
+                Some(&line.join(" ")),
+            )
+        });
+        if !done {
+            self.status =
+                "Invalid binkp peer settings; check address, endpoint and password.".into();
+        }
+        done
+    }
+
     fn squish_count(&self) -> usize {
         self.squish.as_ref().map_or(0, |squish| squish.list().len())
     }
@@ -1013,6 +1150,9 @@ impl App {
         let Some(config) = self.draft.as_ref().map(|draft| &draft.config) else {
             return false;
         };
+        if self.squish.as_ref().is_some_and(Squish::dirty) {
+            return true;
+        }
         match Squish::open(config) {
             Ok(squish) => {
                 self.squish = Some(squish);
@@ -1115,6 +1255,7 @@ fn cursor(window: &mut Window) -> &mut usize {
         | Window::Door(_, row)
         | Window::Events(row)
         | Window::Squish(row)
+        | Window::BinkpPeers(row)
         | Window::Links(row)
         | Window::Subscriptions(row)
         | Window::Check(row) => row,
@@ -1136,6 +1277,7 @@ fn cursor_of(window: Option<&Window>) -> usize {
             | Window::Door(_, row)
             | Window::Events(row)
             | Window::Squish(row)
+            | Window::BinkpPeers(row)
             | Window::Links(row)
             | Window::Subscriptions(row)
             | Window::Check(row),

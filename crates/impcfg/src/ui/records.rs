@@ -203,6 +203,7 @@ impl App {
             | Action::ClearPassword(_)
             | Action::RemoveLink(_)
             | Action::DeleteSquishLine(_)
+            | Action::DeleteBinkpPeer(_)
             | Action::DeleteSubscription(_)
             | Action::DeleteDoor(_)
             | Action::DeleteEvent(_) => {}
