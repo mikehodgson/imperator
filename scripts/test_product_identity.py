@@ -1,9 +1,42 @@
+import json
+from pathlib import Path
+import subprocess
 import unittest
 
 from check_product_identity import findings_for
 
 
 class ProductIdentityTests(unittest.TestCase):
+    def test_cargo_packages_and_library_targets_use_imperator_namespace(self):
+        root = Path(__file__).resolve().parent.parent
+        for manifest in (root / "Cargo.toml", root / "fuzz" / "Cargo.toml"):
+            metadata = json.loads(
+                subprocess.run(
+                    [
+                        "cargo", "metadata", "--no-deps", "--format-version", "1",
+                        "--locked", "--manifest-path", str(manifest),
+                    ],
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout
+            )
+            self.assertTrue(metadata["packages"])
+            for package in metadata["packages"]:
+                with self.subTest(manifest=manifest, package=package["name"]):
+                    self.assertTrue(package["name"].startswith("imp"))
+                    for target in package["targets"]:
+                        if "lib" in target["kind"]:
+                            self.assertEqual(
+                                target["name"], package["name"].replace("-", "_")
+                            )
+                    for dependency in package["dependencies"]:
+                        if dependency.get("path"):
+                            self.assertTrue(dependency["name"].startswith("imp"))
+                            if dependency["rename"]:
+                                self.assertTrue(dependency["rename"].startswith("imp"))
+
     def test_old_v4_namespaces_and_product_names_are_rejected(self):
         names = (
             "max" + "-core",
