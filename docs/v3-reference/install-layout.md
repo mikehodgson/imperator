@@ -1,8 +1,8 @@
-# Installed v3 system layout
+# Installed Maximus system layout
 
 **Status: VERIFIED** against the fixture tree in `tests/fixtures/v3/system/` (layout test in `crates/imp-config/tests/fixture_tree.rs`).
 
-v3 pointers: `install/install.c` (directories the installer creates), `ctl/max.ctl` (`Path`, `File`, `Uses`, `Menu Path`, `MessageData`/`FileData`), `ctl/msgarea.ctl`, `ctl/filearea.ctl`, `ctl/reader.ctl`, `util/silt.c` and `util/s_*.c` (files SILT writes).
+Maximus pointers: `install/install.c` (directories the installer creates), `ctl/max.ctl` (`Path`, `File`, `Uses`, `Menu Path`, `MessageData`/`FileData`), `ctl/msgarea.ctl`, `ctl/filearea.ctl`, `ctl/reader.ctl`, `util/silt.c` and `util/s_*.c` (files SILT writes).
 
 ## Base directory (`Path System`)
 
@@ -25,18 +25,18 @@ source and support headers, `menus.ctl`, RIP artwork, and MEX source and
 headers. The stock menus refer to MEX by basename, for example `M\Class`
 for access-class information and `M\Stats` for statistics. The installed
 `.MNU` menus and `.LTF` language table are build products of SILT and MAID.
-v4 reads the menu and language sources directly, so it does not need to
+Imperator reads the menu and language sources directly, so it does not need to
 generate those two binary formats for its own installation. The Imperator
-starter screens are original content; they are not copies of v3 stock screens.
+starter screens are original content; they are not copies of Maximus stock screens.
 
 ### Stock menu and display entry points
 
-The v3.02 reference tree contains 77 `.mec`, seven `.mer`, and 25 `.mex`
+The Maximus 3.02 reference tree contains 77 `.mec`, seven `.mer`, and 25 `.mex`
 files. These counts include examples and helper fragments, not just files
-run by the default caller menus. The DOS 3.01 release in the lab has the
+run by the default caller menus. The Maximus 3.01 DOS release in the lab has the
 same display inventory but does not install every script in the 3.02 tree.
 
-The v3 menus use `?` for contextual help, `B` for bulletins from the main
+The Maximus menus use `?` for contextual help, `B` for bulletins from the main
 menu, `O` for the offline reader, `/` for chat, and `$` for a sysop-only
 MEX sample menu. The MEX menu numbers and letters select user and caller
 lists, profile edits, sample utilities, access classes, time banking,
@@ -53,14 +53,14 @@ checks the compiled outputs. Matching a path does not imply identical
 screens or every legacy side effect. For example, the original MEX
 directory sample is replaced by the normal access-filtered file-area
 listing, the chat sample uses native private chat, and the RIP headings
-leave the access-filtered options visible. Additional v4 commands remain
+leave the access-filtered options visible. Additional Imperator commands remain
 on the starter menus.
 
 | Stock paths not installed | Fresh-install treatment |
 |---|---|
-| `M\PStat.mex` | OS/2 process-list sample; the OS/2 `PSTAT` utility is not available on v4's supported platforms. |
+| `M\PStat.mex` | OS/2 process-list sample; the OS/2 `PSTAT` utility is not available on Imperator's supported platforms. |
 | `Misc\CallInfo.mec`, `Misc\DoorSys.mec`, `Misc\Dorinfo.mec`, `Misc\WWIV.mec`, `M\Dorinfo.mex`, `Misc\Outside.mec` | Use a configured [native door profile](door-files.md). There are no default DOS door commands, drive letters, serial parameters, or password exports. |
-| `Misc\Mexbank.mec`, `Misc\Mexbank.mer`, `M\Mexbank.mex` | No default time bank. Scripts cannot extend v4's independent call limits. |
+| `Misc\Mexbank.mec`, `Misc\Mexbank.mer`, `M\Mexbank.mex` | No default time bank. Scripts cannot extend Imperator's independent call limits. |
 | `M\ForcePwd.mex` | Change passwords via the native account menu; no stock script forces a password change. |
 | `M\Regress.mex` | Compiler regression program, not a caller feature. Imperator has its own compiler, VM, and corpus tests. |
 
@@ -104,10 +104,10 @@ Imperator shows its built-in message for `Filename_Format`. The others
 the caller requests help at the file locate prompt.
 
 The supplied `MISC\BAD_PWD.MEC` is a retry-exhaustion screen, not the
-`Uses BadLogon` file v3 presents on a later successful call. The v3
+`Uses BadLogon` file Maximus presents on a later successful call. The Maximus
 retry-exhaustion path looks for `bad_pwd` under `Path Misc` (`max/max_log.c`);
 the sample screen offers to send an account-recovery note before disconnecting.
-v4's starter configuration points its failed-login display at an original
+Imperator's starter configuration points its failed-login display at an original
 `Misc\Bad_Pwd` and directs the caller to contact the operator separately.
 It does not ask an unauthenticated caller to submit passwords or personal
 information. See [login](login.md) for the retry and authentication behavior.
@@ -127,7 +127,7 @@ for the Imperator 1.0 release content and its verification.
 | `Rip\` | `RIP Path` | RIP scenes and icons (`.rip`, `.j`, `.mer`). |
 | `Menus\` | `Menu Path` | Compiled menus (`.mnu`) written by SILT from `menus.ctl`. |
 | `Temp\` | `Path Temp` | Scratch files. |
-| `IPC\` | `Path IPC` | Inter-node files (multi-line systems). v4 replaces these with in-process channels. |
+| `IPC\` | `Path IPC` | Inter-node files (multi-line systems). Imperator replaces these with in-process channels. |
 | `Stage\` | `Stage Path` | Copies of files from slow (CD-ROM) areas before download. |
 | `Olr\` | `Work Directory` in `reader.ctl` | Off-line reader (QWK) packet work area. |
 | `Msg\Private`, `Msg\Public`, `Msg\Muffin`, `Msg\Net` | `Path` lines in `msgarea.ctl` | The sample message areas. |
@@ -142,3 +142,8 @@ Maximus ran on case-insensitive filesystems. Configuration and installed names d
 Imperator uses `imp` for its tools and retains Maximus filenames and layouts
 where needed to read existing systems. See the [migration guide](../migration-guide.md)
 for the upgrade and data-preservation workflow.
+
+Fresh native installations use `%ProgramFiles%\Imperator\Board` on Windows
+and `/var/lib/imperator` on Linux. An in-place upgrade continues to use the
+existing Maximus system directory and its compatibility filenames; it does not
+move the board into either fresh-install location.

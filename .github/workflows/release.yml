@@ -80,7 +80,7 @@ jobs:
         run: |
           cd dist
           shopt -s nullglob
-          sha256sum imperator-* imperator_*.deb > "$TARGET.sha256"
+          sha256sum imperator-* imperator_*.deb > "imperator-$TARGET.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: imperator-${{ matrix.target }}

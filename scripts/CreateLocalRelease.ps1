@@ -1,4 +1,4 @@
-Set-Location 'G:\projects\maximus\v4'
+Set-Location (Join-Path $PSScriptRoot '..')
 
 rustup target add x86_64-pc-windows-msvc
 if ($LASTEXITCODE -ne 0) { throw 'MSVC target setup failed' }
@@ -10,5 +10,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
 
 python .\scripts\package_release.py `
     .\target\x86_64-pc-windows-msvc\release `
-    .\target\dist\imperator-windows.zip
+    .\target\dist\imperator-x86_64-pc-windows-msvc.zip
 if ($LASTEXITCODE -ne 0) { throw 'Release packaging failed' }

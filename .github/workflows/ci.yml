@@ -54,10 +54,10 @@ jobs:
             cargo build --locked "${packages[@]}" --target x86_64-pc-windows-msvc \
               --config 'target.x86_64-pc-windows-msvc.rustflags = ["-C", "target-feature=+crt-static"]'
             target/x86_64-pc-windows-msvc/debug/impd.exe service --help
-            python scripts/package_release.py target/x86_64-pc-windows-msvc/debug target/dist/imperator-windows.zip
+            python scripts/package_release.py target/x86_64-pc-windows-msvc/debug target/dist/imperator-x86_64-pc-windows-msvc.zip
           else
             cargo build --locked "${packages[@]}"
-            python3 scripts/package_release.py target/debug target/dist/imperator-linux.tar.gz
+            python3 scripts/package_release.py target/debug target/dist/imperator-x86_64-unknown-linux-gnu.tar.gz
           fi
       - name: Verify the systemd unit
         if: runner.os == 'Linux'
