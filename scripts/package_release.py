@@ -31,6 +31,7 @@ def smoke_test(archive, work):
         "--telnet", "127.0.0.1:0", "--rlogin", "off", "--ssh", "off",
         input="temporary package smoke test\n", text=True,
     )
+    assert "--system" in run("impcfg", "--help", capture_output=True, text=True).stdout
     verify_board(run, system, work)
 
     with subprocess.Popen(command("impd", "--system", system), cwd=work,

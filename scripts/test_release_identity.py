@@ -58,6 +58,22 @@ class ReleaseIdentityTest(unittest.TestCase):
         self.assertIn("User=imperator", service_unit)
         self.assertIn("WorkingDirectory=/var/lib/imperator", service_unit)
 
+    def test_configuration_editor_is_in_all_package_payloads(self):
+        from package_release import PROGRAMS
+
+        self.assertIn("impcfg", PROGRAMS)
+        namespace = {"wix": "http://wixtoolset.org/schemas/v4/wxs"}
+        package = ET.parse(ROOT / "packaging/windows/imperator.wxs").getroot()
+        component = package.find(".//wix:Component[@Id='Configuration']", namespace)
+        self.assertIsNotNone(component)
+        self.assertEqual(
+            component.find("wix:File", namespace).attrib["Source"],
+            r"$(var.BinDir)\impcfg.exe",
+        )
+        self.assertIsNotNone(
+            package.find(".//wix:Feature/wix:ComponentRef[@Id='Configuration']", namespace)
+        )
+
     def test_native_installer_upgrade_guard_preserves_existing_maximus_board(self):
         windows = (ROOT / "packaging/windows/imperator.wxs").read_text(
             encoding="utf-8"
