@@ -3,6 +3,9 @@
 **Status: VERIFIED.** Tested against all shipped `.ctl` files in the
 [fixture tree](../../tests/fixtures/v3/system), not against a running SILT.
 
+The `maxctl` test target is named for the Maximus `max.ctl` control file it
+exercises; Imperator's configuration library is `imp_config`.
+
 References: v3 `util/s_parse.c`, `util/s_misc.c`, `util/s_menu.c`, `util/silt.c`,
 `max/prm.h`, and `ctl/max.ctl`.
 

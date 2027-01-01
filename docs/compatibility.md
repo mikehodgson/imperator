@@ -27,6 +27,7 @@ product branding.
 | Identifier | Compatibility reason |
 |---|---|
 | `max.ctl`, `max.prm`, `max.mh`, and other Maximus filenames and `.CTL` keywords | Existing Maximus system directories must be read in place with their original filenames and syntax. |
+| [`max.ctl` parser test target](../crates/imp-config/tests/maxctl.rs) | Named after the Maximus `max.ctl` format under test, not an Imperator crate or executable; see [configuration syntax](v3-reference/config-syntax.md). |
 | `MAXIMUS` in QWK packet IDs and `MAXIMUS.QWK` / `MAXIMUS.REP` | Existing boards without `Packet Name` retain this fallback for their QWK clients. Fresh installs explicitly use `IMPERATR`. |
 | `MaxEd`, `MaxedHelp`, `v4_*` language symbols, `impv4.mh`, and stock `Max_*` help/display filenames | Existing control files and scripts use these keywords, symbol IDs, headers, and paths. The editor's displayed name is ImpEd; only the text changes. |
 | `Maximus v3` import provenance, ` (v3 #N)` imported-name collision suffix, and `max.ctl.v3.bak` | Persisted import metadata and collision handling, and upgrade rollback filenames, remain unchanged to preserve imported data and existing workflows. |
