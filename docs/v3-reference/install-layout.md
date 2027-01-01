@@ -135,4 +135,10 @@ for the Imperator 1.0 release content and its verification.
 
 ## Case
 
-v3 ran on case-insensitive filesystems. Configuration and installed names do not agree on case: `max.ctl` says `Misc\Logo`, but the file is `logo.mec` (later `logo.bbs`). v4 must resolve each path component case-insensitively on Linux (see `imp-paths`, architecture section 5).
+Maximus ran on case-insensitive filesystems. Configuration and installed names do not agree on case: `max.ctl` says `Misc\Logo`, but the file is `logo.mec` (later `logo.bbs`). Imperator must resolve each path component case-insensitively on Linux (see `imp-paths`, architecture section 5).
+
+## Product naming
+
+Imperator uses `imp` for its tools and retains Maximus filenames and layouts
+where needed to read existing systems. See the [migration guide](../migration-guide.md)
+for the upgrade and data-preservation workflow.

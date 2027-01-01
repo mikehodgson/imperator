@@ -1,6 +1,6 @@
 [package]
 name = "imp-legacy"
-description = "Read-only codecs for v3 binary formats (USER.BBS, Squish, *.MSG, file indexes, callers, statistics, .LTF, compiled .BBS, .VM), decoded with explicit little-endian parsing."
+description = "Read-only codecs for Maximus binary formats (USER.BBS, Squish, *.MSG, file indexes, callers, statistics, .LTF, compiled .BBS, .VM), decoded with explicit little-endian parsing."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -251,3 +251,17 @@ ac = [
   "A repository check flags unapproved Maximus/Maximus4 product branding and `max` short-form names outside documented compatibility references",
   "The repository check also flags \"v3\" and \"v4\" used as product names, allowing only literal paths and documented existing names",
 ]
+
+[[milestone.epic.story]]
+id = "M12-E04-S07"
+title = "Complete the project terminology sweep"
+summary = "Finish the REQ-PROD-02 audit of project-facing documentation, requirements, decision records, roadmap text, source comments, and metadata not covered by M12-E04-S04. Replace product shorthand with Maximus or Imperator while preserving literal paths, compatibility identifiers, and version numbers belonging to other products or protocols."
+reqs = ["REQ-PROD-01", "REQ-PROD-02"]
+v3 = []
+deps = ["M12-E04-S04"]
+ac = [
+  "Tracked project-facing prose and comments consistently use Maximus and Imperator as product names, including requirements, ADRs, reference documentation, and roadmap text",
+  "Remaining shorthand appears only in literal paths, existing compatibility identifiers or names, or other product or protocol versions; retained Maximus identifiers have a documented historical or compatibility reason",
+  "A regression check covers the repository-wide terminology policy and permits documented path, existing-name, and unrelated version exceptions",
+  "The project identity and Maximus 3.02 compatibility matrix and reference documentation agree after the sweep",
+]
