@@ -287,7 +287,7 @@ impl Session<'_> {
     }
 
     fn selected_archiver(archivers: &[Archiver], caller: &User) -> Option<Archiver> {
-        let index = caller.settings.archiver;
+        let index = caller.settings.archiver?;
         let entry = archivers.get(usize::from(index));
         if entry.is_none() && !archivers.is_empty() {
             tracing::warn!(

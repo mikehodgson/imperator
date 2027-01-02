@@ -86,10 +86,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0021_ftn_areafix_discovery",
         include_str!("../migrations/0021_ftn_areafix_discovery.sql"),
     ),
+    (
+        "0022_user_archiver_preference",
+        include_str!("../migrations/0022_user_archiver_preference.sql"),
+    ),
 ];
 
 /// The schema version produced by this build.
-pub const SCHEMA_VERSION: u32 = 21;
+pub const SCHEMA_VERSION: u32 = 22;
 
 const _: () = assert!(MIGRATIONS.len() == SCHEMA_VERSION as usize);
 
@@ -133,4 +137,37 @@ fn check(version: u32) -> Result<bool> {
         });
     }
     Ok(version == SCHEMA_VERSION)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archiver_migration_preserves_existing_zero_based_selections() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for (_, sql) in MIGRATIONS.iter().take(SCHEMA_VERSION as usize - 1) {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute(
+            "INSERT INTO users (name, password, created_at, archiver) VALUES
+                ('First', 'hash', '2026-01-01T00:00:00', 0),
+                ('Later', 'hash', '2026-01-01T00:00:00', 1)",
+            [],
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION - 1)
+            .unwrap();
+
+        run(&mut conn).unwrap();
+
+        let selections = conn
+            .prepare("SELECT archiver, archiver_set FROM users ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get::<_, u8>(0)?, row.get::<_, bool>(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(selections, [(0, true), (1, true)]);
+    }
 }

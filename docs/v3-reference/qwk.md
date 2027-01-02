@@ -84,10 +84,17 @@ built in. If the selected entry from `compress.cfg` is available, its
 reader to create ZIP replies even if you download a different archive
 format. Packets and replies have an 8 MiB byte limit.
 
-After importing users from Maximus, reselect the archiver in Imperator: the imported
-preference retains the Maximus one-based index, while Imperator uses zero-based
-indices. Download a new Imperator packet before composing replies; Maximus
-conference mappings are not imported.
+Imported `USER.BBS` archiver preferences are converted from Maximus's one-based
+index to Imperator's zero-based index; zero remains unset. Existing Imperator
+selections, including index zero, remain selected when the database is upgraded.
+
+Download a new Imperator packet before composing replies. The standard imported
+Maximus files do not contain a per-caller conference map: `USER.BBS` has no such
+field, and `CONTROL.DAT` describes the conferences in an individual packet rather
+than a durable caller setting. Imperator cannot safely infer old reply destinations
+from area names or ordering. REP records are posted only when their conference
+number resolves through that caller's Imperator packet map; otherwise they are
+rejected.
 
 Conference numbers persist per caller and are not reassigned when an
 area is untagged or removed. Last-read pointers advance only for complete

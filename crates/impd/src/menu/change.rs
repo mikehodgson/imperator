@@ -425,12 +425,13 @@ impl Choices {
                 false
             }
             C::ChgArchiver => {
-                settings.archiver = self
-                    .archivers
-                    .iter()
-                    .position(|entry| entry.name.eq_ignore_ascii_case(value))
-                    .and_then(|index| u8::try_from(index).ok())
-                    .ok_or("archiver is not available")?;
+                settings.archiver = Some(
+                    self.archivers
+                        .iter()
+                        .position(|entry| entry.name.eq_ignore_ascii_case(value))
+                        .and_then(|index| u8::try_from(index).ok())
+                        .ok_or("archiver is not available")?,
+                );
                 false
             }
             C::ChgRip => {

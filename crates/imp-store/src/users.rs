@@ -93,8 +93,8 @@ pub struct Settings {
     pub language: u8,
     /// Default protocol index; negative means none / built-in.
     pub default_protocol: i8,
-    /// Default archiver index.
-    pub archiver: u8,
+    /// Default archiver index, or `None` when the caller has not selected one.
+    pub archiver: Option<u8>,
     /// Explicit charset choice, or `None` to use the detected default.
     pub utf8: Option<bool>,
     /// Explicit ANSI depth (4, 8, or 24 bits), or `None` for detection.
@@ -111,7 +111,7 @@ impl Default for Settings {
             screen_height: 24,
             language: 0,
             default_protocol: -1,
-            archiver: 0,
+            archiver: Some(0),
             utf8: None,
             colour_bits: None,
         }
@@ -630,7 +630,8 @@ fn bind(user: &User) -> Vec<(&'static str, Value)> {
         (":screen_height", settings.screen_height.into()),
         (":language", settings.language.into()),
         (":default_protocol", settings.default_protocol.into()),
-        (":archiver", settings.archiver.into()),
+        (":archiver", settings.archiver.unwrap_or_default().into()),
+        (":archiver_set", settings.archiver.is_some().into()),
         (":utf8", settings.utf8.into()),
         (":colour_bits", settings.colour_bits.into()),
         (":hotkeys", flags.hotkeys.into()),
@@ -694,6 +695,8 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<User> {
             Box::new(e),
         )
     })?;
+    let archiver_set: bool = row.get("archiver_set")?;
+    let archiver: u8 = row.get("archiver")?;
     Ok(User {
         id: row.get("id")?,
         name: row.get("name")?,
@@ -714,7 +717,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<User> {
             screen_height: row.get("screen_height")?,
             language: row.get("language")?,
             default_protocol: row.get("default_protocol")?,
-            archiver: row.get("archiver")?,
+            archiver: archiver_set.then_some(archiver),
             utf8: row.get("utf8")?,
             colour_bits: row.get("colour_bits")?,
         },

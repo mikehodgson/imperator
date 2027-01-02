@@ -97,6 +97,36 @@ fn synthetic_users_map_every_field_kind() {
 }
 
 #[test]
+fn legacy_archiver_preferences_are_translated_on_import() {
+    let (_temp, system) = common::lab_system();
+    let source = common::fixtures().join("synthetic/users/USER.BBS");
+    fs::copy(&source, system.join("USER.BBS")).unwrap();
+    fs::copy(
+        common::fixtures().join("synthetic/users/USER.IDX"),
+        system.join("USER.IDX"),
+    )
+    .unwrap();
+    let mut data = fs::read(system.join("USER.BBS")).unwrap();
+    data[234] = 1;
+    data[RECORD + 234] = 2;
+    data[2 * RECORD + 234] = 0;
+    fs::write(system.join("USER.BBS"), data).unwrap();
+
+    let (_report, db, _out) = common::import(&system);
+    for (name, expected) in [
+        ("Sysop Mike", Some(0)),
+        ("Alice Example", Some(1)),
+        ("Deleted Person", None),
+    ] {
+        let user = db
+            .read(|conn| users::find_by_name(conn, name))
+            .unwrap()
+            .unwrap();
+        assert_eq!(user.settings.archiver, expected, "{name}");
+    }
+}
+
+#[test]
 fn duplicate_names_and_aliases_are_reported_not_dropped() {
     let (_temp, system) = common::lab_system();
     let mut data = fs::read(system.join("USER.BBS")).unwrap();
