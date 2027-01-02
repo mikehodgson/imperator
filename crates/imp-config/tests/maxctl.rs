@@ -114,7 +114,7 @@ fn retains_session_attachment_roots() {
                 .collect::<Vec<_>>()
                 .join(" "))
             .collect::<Vec<_>>(),
-        ["Attach Base Data\\Att", "Attach Path Data\\Attach Files"]
+        ["Base Data\\Att", "Path Data\\Attach Files"]
     );
 }
 

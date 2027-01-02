@@ -3821,11 +3821,9 @@ End Menu
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 
-#[tokio::test]
-async fn imported_lfa_attachment_is_downloadable_only_by_its_recipient() {
-    let root = tempfile::tempdir().unwrap();
+fn prepare_lfa_system(root: &Path) -> (std::path::PathBuf, Vec<u8>) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/v3");
-    let system = root.path().join("max");
+    let system = root.join("max");
     copy_tree(&repository.join("system"), &system);
     let lab = repository.join("data/dosbox-lab");
     for name in ["USER.BBS", "USER.IDX"] {
@@ -3838,6 +3836,12 @@ async fn imported_lfa_attachment_is_downloadable_only_by_its_recipient() {
         }
     }
     copy_tree(&lab.join("MSG/SDM"), &system.join("Msg/Sdm"));
+    configure_lfa_system(&system);
+    let bytes = write_lfa_fixture(&system);
+    (system, bytes)
+}
+
+fn configure_lfa_system(system: &Path) {
     let mut ctl = std::fs::read(system.join("max.ctl")).unwrap();
     let marker = b"End System Section";
     let offset = ctl
@@ -3881,7 +3885,9 @@ async fn imported_lfa_attachment_is_downloadable_only_by_its_recipient() {
             .copied(),
     );
     std::fs::write(system.join("menus.ctl"), menus).unwrap();
+}
 
+fn write_lfa_fixture(system: &Path) -> Vec<u8> {
     let bytes: Vec<_> = (0..=255).cycle().take(2048).collect();
     std::fs::create_dir_all(system.join("Attach")).unwrap();
     std::fs::write(system.join("Attach/test.bin"), &bytes).unwrap();
@@ -3894,7 +3900,13 @@ async fn imported_lfa_attachment_is_downloadable_only_by_its_recipient() {
     record[108..112].copy_from_slice(b"Test");
     record[144..152].copy_from_slice(b"test.bin");
     std::fs::write(system.join("Att.db"), lfa).unwrap();
+    bytes
+}
 
+#[tokio::test]
+async fn imported_lfa_attachment_is_downloadable_only_by_its_recipient() {
+    let root = tempfile::tempdir().unwrap();
+    let (system, bytes) = prepare_lfa_system(root.path());
     let database_path = system.join("Imperator.db");
     imp_import::run(
         &imp_import::Options {

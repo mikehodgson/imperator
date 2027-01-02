@@ -106,7 +106,7 @@ pub fn read_attachment_database(data: &[u8]) -> Result<AttachmentDatabase, Legac
             attributes: u32_at(record, ATTRIBUTES)?,
         });
     }
-    if data.len() % LFA_RECORD_LEN != 0 {
+    if !data.len().is_multiple_of(LFA_RECORD_LEN) {
         diagnostics.push(Diagnostic::new(format!(
             "trailing {} bytes do not form a complete data block",
             data.len() % LFA_RECORD_LEN
@@ -152,7 +152,7 @@ mod tests {
             "notes.zip",
             flags::AREA_OVERRIDE,
         ));
-        data[LFA_RECORD_LEN * 2..].copy_from_slice(&0u32.to_le_bytes());
+        data[LFA_RECORD_LEN * 2..LFA_RECORD_LEN * 2 + 4].copy_from_slice(&0u32.to_le_bytes());
 
         let decoded = read_attachment_database(&data).unwrap();
         assert_eq!(decoded.records.len(), 1);
@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(decoded.records[0].uid, 41);
         assert_eq!(decoded.records[0].filename, "notes.zip");
         assert_eq!(decoded.records[0].attributes, flags::AREA_OVERRIDE);
-        assert!(decoded.diagnostics.is_empty());
+        assert_eq!(decoded.diagnostics, Vec::new());
     }
 
     #[test]

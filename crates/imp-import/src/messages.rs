@@ -252,83 +252,94 @@ fn import_attachments(
             );
             continue;
         }
-        let path = match attachment_path(imp, area, record) {
-            Ok(Some(path)) => path,
-            Ok(None) => {
-                imp.report.warn(
-                    Step::Messages,
-                    item,
-                    format!(
-                        "attachment file {:?} is missing from its configured root",
-                        record.filename
-                    ),
-                );
-                continue;
-            }
-            Err(error) => {
-                imp.report.warn(Step::Messages, item, error);
-                continue;
-            }
-        };
-        let metadata = match fs::metadata(&path) {
-            Ok(metadata) => metadata,
-            Err(error) => {
-                imp.report.warn(
-                    Step::Messages,
-                    item,
-                    format!("cannot read attachment file {}: {error}", path.display()),
-                );
-                continue;
-            }
-        };
-        if metadata.len() > messages::MAX_ATTACHMENT_BYTES as u64 {
-            imp.report.warn(
-                Step::Messages,
-                item,
-                format!(
-                    "attachment file {} exceeds the {}-byte limit",
-                    path.display(),
-                    messages::MAX_ATTACHMENT_BYTES
-                ),
-            );
+        let Some(attachment) = read_attachment(imp, area, record, &item) else {
             continue;
-        }
-        let content = match fs::read(&path) {
-            Ok(content) => content,
-            Err(error) => {
-                imp.report.warn(
-                    Step::Messages,
-                    item,
-                    format!("cannot read attachment file {}: {error}", path.display()),
-                );
-                continue;
-            }
-        };
-        let filename = record
-            .filename
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or_default()
-            .trim();
-        if filename.is_empty() {
-            imp.report
-                .warn(Step::Messages, item, "LFA filename is empty");
-            continue;
-        }
-        let modified = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .and_then(|time| u32::try_from(time.as_secs()).ok());
-        let attachment = Attachment {
-            filename: filename.to_owned(),
-            content,
-            modified,
         };
         imp.db
             .write(|tx| messages::add_attachment(tx, message.id, &attachment))?;
     }
     Ok(())
+}
+
+fn read_attachment(
+    imp: &mut Importer<'_>,
+    area: &MessageArea,
+    record: &lfa::AttachmentRecord,
+    item: &str,
+) -> Option<Attachment> {
+    let path = match attachment_path(imp, area, record) {
+        Ok(Some(path)) => path,
+        Ok(None) => {
+            imp.report.warn(
+                Step::Messages,
+                item,
+                format!(
+                    "attachment file {:?} is missing from its configured root",
+                    record.filename
+                ),
+            );
+            return None;
+        }
+        Err(error) => {
+            imp.report.warn(Step::Messages, item, error);
+            return None;
+        }
+    };
+    let metadata = match fs::metadata(&path) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            imp.report.warn(
+                Step::Messages,
+                item,
+                format!("cannot read attachment file {}: {error}", path.display()),
+            );
+            return None;
+        }
+    };
+    if metadata.len() > messages::MAX_ATTACHMENT_BYTES as u64 {
+        imp.report.warn(
+            Step::Messages,
+            item,
+            format!(
+                "attachment file {} exceeds the {}-byte limit",
+                path.display(),
+                messages::MAX_ATTACHMENT_BYTES
+            ),
+        );
+        return None;
+    }
+    let content = match fs::read(&path) {
+        Ok(content) => content,
+        Err(error) => {
+            imp.report.warn(
+                Step::Messages,
+                item,
+                format!("cannot read attachment file {}: {error}", path.display()),
+            );
+            return None;
+        }
+    };
+    let filename = record
+        .filename
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .trim();
+    if filename.is_empty() {
+        imp.report
+            .warn(Step::Messages, item, "LFA filename is empty");
+        return None;
+    }
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .and_then(|time| u32::try_from(time.as_secs()).ok());
+    Some(Attachment {
+        filename: filename.to_owned(),
+        content,
+        modified,
+    })
 }
 
 fn attachment_path(
@@ -365,7 +376,7 @@ fn attachment_path(
             root_path.display()
         ));
     }
-    let resolver = SysPath::new(&canonical_root).map_err(|error| {
+    let root_resolver = SysPath::new(&canonical_root).map_err(|error| {
         format!(
             "cannot open attachment root {}: {error}",
             root_path.display()
@@ -374,12 +385,12 @@ fn attachment_path(
     if record.filename.trim().is_empty() {
         return Err("LFA filename is empty".to_owned());
     }
-    let resolved = if record.attributes & lfa::flags::FILE_PATH != 0 {
+    let candidate = if record.attributes & lfa::flags::FILE_PATH != 0 {
         imp.system.resolve(&record.filename)
     } else {
-        resolver.resolve(&record.filename)
+        root_resolver.resolve(&record.filename)
     };
-    let path = resolved
+    let path = candidate
         .map_err(|error| format!("cannot resolve LFA filename {:?}: {error}", record.filename))?;
     let canonical_path = match fs::canonicalize(&path) {
         Ok(path) if path.starts_with(&canonical_root) && path.is_file() => path,
@@ -648,7 +659,7 @@ fn import_sdm(
     let uid_map: HashMap<_, _> = source_area
         .messages
         .iter()
-        .map(|message| (u32::from(message.number), u32::from(message.number)))
+        .map(|message| (message.number, message.number))
         .collect();
     import_attachments(imp, area, area_id, attachments, &uid_map, examined)?;
     entry.high_water = u32::from(source_area.high_water);
