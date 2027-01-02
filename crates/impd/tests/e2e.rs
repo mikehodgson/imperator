@@ -37,6 +37,19 @@ fn system() -> tempfile::TempDir {
     dir
 }
 
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
 #[tokio::test]
 async fn configured_proxy_client_address_controls_telnet_admission() {
     let root = system();
@@ -3805,6 +3818,161 @@ End Menu
     let exported = std::fs::read_to_string(system.path().join("MsgText").join("out.txt")).unwrap();
     assert_eq!(exported.matches("Subject: Transferred message").count(), 2);
     assert_eq!(exported.matches("Uploaded\r\nsecond line").count(), 2);
+    daemon.shutdown("done", Duration::from_secs(2)).await;
+}
+
+fn prepare_lfa_system(root: &Path) -> (std::path::PathBuf, Vec<u8>) {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/v3");
+    let system = root.join("max");
+    copy_tree(&repository.join("system"), &system);
+    let lab = repository.join("data/dosbox-lab");
+    for name in ["USER.BBS", "USER.IDX"] {
+        std::fs::copy(lab.join(name), system.join(name)).unwrap();
+    }
+    for entry in std::fs::read_dir(lab.join("MSG")).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_file() {
+            std::fs::copy(entry.path(), system.join("Msg").join(entry.file_name())).unwrap();
+        }
+    }
+    copy_tree(&lab.join("MSG/SDM"), &system.join("Msg/Sdm"));
+    configure_lfa_system(&system);
+    let bytes = write_lfa_fixture(&system);
+    (system, bytes)
+}
+
+fn configure_lfa_system(system: &Path) {
+    let mut ctl = std::fs::read(system.join("max.ctl")).unwrap();
+    let marker = b"End System Section";
+    let offset = ctl
+        .windows(marker.len())
+        .position(|window| window == marker)
+        .unwrap();
+    let settings = b"Listen Telnet 127.0.0.1:0\nPath Database Imperator.db\n";
+    ctl.splice(offset..offset, settings.iter().copied());
+    std::fs::write(system.join("max.ctl"), ctl).unwrap();
+    let mut areas = std::fs::read(system.join("msgarea.ctl")).unwrap();
+    let muf_start = areas
+        .windows(b"MsgArea MUF".len())
+        .position(|window| window == b"MsgArea MUF")
+        .unwrap();
+    let muf_end = areas[muf_start..]
+        .windows(b"End MsgArea".len())
+        .position(|window| window == b"End MsgArea")
+        .map(|offset| muf_start + offset)
+        .unwrap();
+    let sysop = areas[muf_start..muf_end]
+        .windows(b"Sysop".len())
+        .position(|window| window == b"Sysop")
+        .map(|offset| muf_start + offset)
+        .unwrap();
+    areas.splice(sysop..sysop + b"Sysop".len(), b"Normal".iter().copied());
+    std::fs::write(system.join("msgarea.ctl"), areas).unwrap();
+    let mut menus = std::fs::read(system.join("menus.ctl")).unwrap();
+    let main_menu = menus
+        .windows(b"Menu MAIN".len())
+        .position(|window| window == b"Menu MAIN")
+        .unwrap();
+    let end_menu = menus[main_menu..]
+        .windows(b"End Menu".len())
+        .position(|window| window == b"End Menu")
+        .map(|offset| main_menu + offset)
+        .unwrap();
+    menus.splice(
+        end_menu..end_menu,
+        b"Msg_Download_Attach \"\" \"J Download attachment\"\n"
+            .iter()
+            .copied(),
+    );
+    std::fs::write(system.join("menus.ctl"), menus).unwrap();
+}
+
+fn write_lfa_fixture(system: &Path) -> Vec<u8> {
+    let bytes: Vec<_> = (0..=255).cycle().take(2048).collect();
+    std::fs::create_dir_all(system.join("Attach")).unwrap();
+    std::fs::write(system.join("Attach/test.bin"), &bytes).unwrap();
+    let mut lfa = vec![0; 276 * 2];
+    let record = &mut lfa[276..];
+    record[..4].copy_from_slice(&1u32.to_le_bytes());
+    record[4..7].copy_from_slice(b"All");
+    record[40..43].copy_from_slice(b"MUF");
+    record[104..108].copy_from_slice(&1u32.to_le_bytes());
+    record[108..112].copy_from_slice(b"Test");
+    record[144..152].copy_from_slice(b"test.bin");
+    std::fs::write(system.join("Att.db"), lfa).unwrap();
+    bytes
+}
+
+#[tokio::test]
+async fn imported_lfa_attachment_is_downloadable_only_by_its_recipient() {
+    let root = tempfile::tempdir().unwrap();
+    let (system, bytes) = prepare_lfa_system(root.path());
+    let database_path = system.join("Imperator.db");
+    imp_import::run(
+        &imp_import::Options {
+            system: system.clone(),
+            database: Some(database_path.clone()),
+            ..imp_import::Options::default()
+        },
+        &mut |_| {},
+    )
+    .unwrap();
+    let database = imp_store::Database::open(database_path).unwrap();
+    database
+        .write_async(|db| {
+            for name in ["All", "Test Stranger"] {
+                let mut user = User::new(
+                    name,
+                    PasswordHash::hash("imported attachment test").unwrap(),
+                    "2026-01-01T00:00:00".parse().unwrap(),
+                );
+                user.msg_area = "MUF".into();
+                user.priv_level = 30;
+                users::insert(db, &user)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let daemon = Daemon::start(&system).await.unwrap();
+    let address = daemon.address(Transport::Telnet).unwrap();
+
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    socket.write_all(&[255, 251, 0, 255, 253, 0]).await.unwrap();
+    let (rx, mut tx) = tokio::io::split(telnet_data(socket));
+    let mut rx = tokio::io::BufReader::new(rx);
+    transfer_menu(
+        &mut rx,
+        &mut tx,
+        &[
+            ("What is your name: ", "All\r"),
+            ("Password: ", "imported attachment test\r"),
+            ("Select an option: ", "j\r"),
+            ("Message number (Enter cancels): ", "1\r"),
+            ("Start a Zmodem download now.\r\n", ""),
+        ],
+    )
+    .await;
+    let downloaded =
+        imp_xfer::zmodem::receive(&mut rx, &mut tx, 4096, Duration::from_secs(10), None)
+            .await
+            .unwrap();
+    assert_eq!(downloaded.name, "test.bin");
+    assert_eq!(downloaded.bytes, bytes);
+    transfer_menu(&mut rx, &mut tx, &[("Select an option: ", "")]).await;
+    drop((rx, tx));
+
+    let mut stranger = TcpStream::connect(address).await.unwrap();
+    read_until(&mut stranger, "What is your name: ").await;
+    menu_login(&mut stranger, "Test Stranger", "imported attachment test").await;
+    let response = menu_dialog(
+        &mut stranger,
+        "j",
+        &[("Message number (Enter cancels): ", "1")],
+    )
+    .await;
+    assert!(response.contains("You do not have access"), "{response}");
+    drop(stranger);
     daemon.shutdown("done", Duration::from_secs(2)).await;
 }
 

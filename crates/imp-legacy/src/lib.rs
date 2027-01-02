@@ -10,6 +10,7 @@
 //! date fields are returned as raw [`DosStamp`](imp_core::timestamp::DosStamp)s so that callers
 //! decide how to treat unset or invalid values.
 
+pub mod attachments;
 pub mod callers;
 pub mod files;
 mod hash;

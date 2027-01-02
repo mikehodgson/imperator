@@ -21,7 +21,8 @@ metadata, never host paths.
 ## Consequences
 
 An SQLite backup includes native attachments. `AttachPath`, `Attach Base`,
-`Attach Archiver`, and `Kill Attach` do not apply to native attachments.
-The legacy index and files remain untouched; importing them and exchanging
-FTN file attaches are separate compatibility tasks. General file areas
-remain the place for larger files.
+`Attach Archiver`, and `Kill Attach` do not apply to newly uploaded native
+attachments. The importer copies recognized legacy local attachments into
+SQLite and leaves their index and source files untouched. FTN file-attach
+delivery remains separate. General file areas remain the place for larger
+files.

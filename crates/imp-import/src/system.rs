@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use imp_config::{
-    AreaDefinitions, AreaEntry, Diagnostic, FileArea, MaxCtlSettings, MessageArea, Severity,
-    SystemConfig, SystemFile, SystemPath,
+    AreaDefinitions, AreaEntry, Diagnostic, FileArea, MaxCtlSettings, MessageArea, SessionKeyword,
+    Severity, SystemConfig, SystemFile, SystemPath,
 };
 use imp_paths::{PathError, PathRemap, SysPath};
 
@@ -19,6 +19,10 @@ pub struct V3System {
     pub settings: MaxCtlSettings,
     /// Message and file areas.
     pub areas: AreaDefinitions,
+    /// Legacy local-attachment database root from `Attach Base`, if configured.
+    pub attach_base: Option<String>,
+    /// Default legacy local-attachment directory from `Attach Path`, if configured.
+    pub attach_path: Option<String>,
     resolver: SysPath,
 }
 
@@ -65,10 +69,14 @@ impl V3System {
             .context("the entry control file has no directory")?
             .to_path_buf();
         let resolver = resolver(&root, &settings)?;
+        let attach_base = session_attachment_setting(&settings, "base");
+        let attach_path = session_attachment_setting(&settings, "path");
         Ok(Self {
             entry: simplify(config.entry.clone()),
             settings,
             areas,
+            attach_base,
+            attach_path,
             resolver,
         })
     }
@@ -137,6 +145,25 @@ impl V3System {
     pub fn task(&self) -> u8 {
         self.settings.system.task
     }
+}
+
+fn session_attachment_setting(settings: &MaxCtlSettings, subkey: &str) -> Option<String> {
+    settings.session.iter().rev().find_map(|setting| {
+        if setting.keyword != SessionKeyword::Attach
+            || !setting
+                .arguments
+                .first()
+                .is_some_and(|token| token.text.eq_ignore_ascii_case(subkey))
+        {
+            return None;
+        }
+        let value = setting.arguments[1..]
+            .iter()
+            .map(|token| token.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        (!value.trim().is_empty()).then_some(value)
+    })
 }
 
 /// Builds the resolver: the system root, `Path Remap` entries, and `Path System` mapped onto

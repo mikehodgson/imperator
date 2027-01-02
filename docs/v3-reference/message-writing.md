@@ -100,5 +100,6 @@ References: Maximus `max/m_upload.c`, `max/m_xport.c`, `max/m_save.c`,
   can restrict the privilege. Only the author, recipient, or sysop may
   download it, and only when they can see the message. Zmodem transfers
   preserve the file without unpacking or deleting it. Native attachments
-  do not write to `AttachPath`; legacy LFA import and FTN file-attach delivery
-  are separate compatibility work. A legacy subject is never a local path.
+  do not write to `AttachPath`; imported LFA records are matched by area, UID,
+  and recipient and their files are copied into SQLite. FTN file-attach
+  delivery remains separate. A legacy subject is never a local path.
