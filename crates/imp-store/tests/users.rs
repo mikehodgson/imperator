@@ -41,6 +41,7 @@ fn insert_get_update_round_trip() -> TestResult {
     user.stats.kb_downloaded = 123_456;
     user.expiry.date = Some(date(2027, 1, 1).at(0, 0, 0, 0));
     user.last_call_at = Some(now());
+    user.settings.archiver = None;
 
     let id = db.write(|tx| users::insert(tx, &user))?;
     user.id = id;

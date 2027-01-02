@@ -399,7 +399,7 @@ fn apply_field(user: &mut User, field: &str, value: &str) -> imp_store::Result<(
         "screen_height" => settings.screen_height = limited(value, 8..=200)?,
         "language" => settings.language = parse(value)?,
         "default_protocol" => settings.default_protocol = parse(value)?,
-        "archiver" => settings.archiver = parse(value)?,
+        "archiver" => settings.archiver = Some(parse(value)?),
         "utf8" => {
             settings.utf8 = if value == "-" {
                 None

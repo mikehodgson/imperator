@@ -5664,7 +5664,7 @@ async fn verify_preferences(daemon: &Daemon, id: i64) {
     );
     assert_eq!(user.settings.video, 1);
     assert_eq!(user.settings.default_protocol, -6);
-    assert_eq!(user.settings.archiver, 1);
+    assert_eq!(user.settings.archiver, Some(1));
     assert_eq!(user.settings.language, 1);
     assert_eq!(user.settings.utf8, Some(false));
     assert_eq!(user.settings.colour_bits, Some(8));

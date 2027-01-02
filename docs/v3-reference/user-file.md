@@ -189,7 +189,7 @@ Imperator stores users in the SQLite `users` table (`crates/imp-store/migrations
 | def_proto | `default_protocol` | Signed; negative means none / built-in |
 | up, down, downtoday | `kb_uploaded`, `kb_downloaded`, `kb_downloaded_today` | A negative `downtoday` becomes 0 |
 | call | `calls_today` | |
-| compress | `archiver` | |
+| compress | `archiver` | Maximus uses a one-based index; zero becomes an unset preference, and nonzero indices are decremented for Imperator |
 | df_save, extra, reserved bytes | — | Dropped; door hand-off scratch, unused, and padding. Imperator has no Maximus exporter (ADR-0003) |
 | date_1stcall | `first_call_at` | |
 | date_pwd_chg | `password_changed_at` | |

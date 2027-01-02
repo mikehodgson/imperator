@@ -124,7 +124,7 @@ pub(super) fn scalars(user: &User) -> [u8; SIZE] {
         (SEX, user.sex),
         (106, settings.language),
         (107, settings.default_protocol.cast_unsigned()),
-        (132, settings.archiver),
+        (132, settings.archiver.unwrap_or_default()),
     ] {
         packed[offset] = value;
     }

@@ -237,7 +237,7 @@ fn convert(v3_user: &v3::User, now: jiff::civil::DateTime) -> Result<User> {
         screen_height: v3_user.len,
         language: v3_user.lang,
         default_protocol: v3_user.def_proto,
-        archiver: v3_user.compress,
+        archiver: v3_user.compress.checked_sub(1),
     };
     user.flags = Flags {
         hotkeys: bits & v3::bits::HOTKEYS != 0,
