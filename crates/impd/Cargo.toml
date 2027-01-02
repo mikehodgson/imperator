@@ -50,6 +50,7 @@ windows-service.workspace = true
 [dev-dependencies]
 insta.workspace = true
 imp-term = { workspace = true, features = ["test-harness"] }
+imp-import = { path = "../imp-import" }
 
 [lints]
 workspace = true

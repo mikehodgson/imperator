@@ -1,18 +1,20 @@
 //! S03: message areas (Squish and `*.MSG`) and their last-read pointers.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use anyhow::Result;
 use imp_config::{MessageArea, MessageBaseFormat};
 use imp_core::charset::{Charset, ControlMode};
 use imp_core::ftn_address::FtnAddress;
-use imp_legacy::lastread;
 use imp_legacy::sdm::{self, SdmMessage};
 use imp_legacy::squish::{self, NetAddr, SquishMessage};
 use imp_legacy::text::split_kludges;
-use imp_store::messages::{self, AreaId, Attributes, LastRead, MessageData};
+use imp_legacy::{attachments as lfa, lastread};
+use imp_paths::SysPath;
+use imp_store::messages::{self, AreaId, Attachment, Attributes, LastRead, MessageData};
 
 use crate::report::{MessageAreaReport, Step};
 use crate::{Importer, Progress};
@@ -35,13 +37,97 @@ struct Converted {
 
 /// Imports every configured message area.
 pub(crate) fn import(imp: &mut Importer<'_>) -> Result<()> {
+    let attachments = read_legacy_attachments(imp);
+    let mut examined = HashSet::new();
     for area in imp.system.message_areas() {
-        import_area(imp, area)?;
+        import_area(imp, area, &attachments, &mut examined)?;
+    }
+    for record in attachments
+        .iter()
+        .filter(|record| !examined.contains(&record.block))
+    {
+        imp.report.warn(
+            Step::Messages,
+            format!(
+                "{} LFA block {} (uid {})",
+                record.area, record.block, record.uid
+            ),
+            "no imported message area matched this LFA record",
+        );
     }
     Ok(())
 }
 
-fn import_area(imp: &mut Importer<'_>, area: &MessageArea) -> Result<()> {
+fn read_legacy_attachments(imp: &mut Importer<'_>) -> Vec<lfa::AttachmentRecord> {
+    let Some(base) = imp.system.attach_base.as_deref() else {
+        return Vec::new();
+    };
+    let resolved = match imp.system.resolve(base) {
+        Ok(path) => path,
+        Err(error) => {
+            imp.report.warn(
+                Step::Messages,
+                base,
+                format!("cannot resolve Attach Base: {error}"),
+            );
+            return Vec::new();
+        }
+    };
+    let filename = resolved.with_extension("db");
+    let Some(path) = crate::find_in(
+        filename.parent().unwrap_or(Path::new(".")),
+        &filename.file_name().unwrap_or_default().to_string_lossy(),
+    )
+    .filter(|path| path.is_file()) else {
+        imp.report.warn(
+            Step::Messages,
+            base,
+            format!(
+                "local attachment data file {} is missing",
+                filename.display()
+            ),
+        );
+        return Vec::new();
+    };
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            imp.report.warn(
+                Step::Messages,
+                path.display().to_string(),
+                format!("cannot read local attachment data file: {error}"),
+            );
+            return Vec::new();
+        }
+    };
+    match lfa::read_attachment_database(&bytes) {
+        Ok(database) => {
+            for diagnostic in database.diagnostics {
+                imp.report.warn(
+                    Step::Messages,
+                    path.display().to_string(),
+                    diagnostic.to_string(),
+                );
+            }
+            database.records
+        }
+        Err(error) => {
+            imp.report.warn(
+                Step::Messages,
+                path.display().to_string(),
+                format!("cannot decode local attachment data file: {error}"),
+            );
+            Vec::new()
+        }
+    }
+}
+
+fn import_area(
+    imp: &mut Importer<'_>,
+    area: &MessageArea,
+    attachments: &[lfa::AttachmentRecord],
+    examined: &mut HashSet<u32>,
+) -> Result<()> {
     let tag = area.name.clone();
     let Some(path) = area.path.as_deref().filter(|p| !p.trim().is_empty()) else {
         imp.report
@@ -79,11 +165,11 @@ fn import_area(imp: &mut Importer<'_>, area: &MessageArea) -> Result<()> {
         Base::Squish { sqd } => {
             entry.format = "squish".into();
             entry.path = sqd.display().to_string();
-            import_squish(imp, area_id, &sqd, &mut entry)?;
+            import_squish(imp, area, area_id, &sqd, attachments, examined, &mut entry)?;
         }
         Base::Sdm { dir } => {
             entry.format = "sdm".into();
-            import_sdm(imp, area_id, &dir, &mut entry)?;
+            import_sdm(imp, area, area_id, &dir, attachments, examined, &mut entry)?;
         }
         Base::Missing => {
             entry.format = format_name(area.style.format).into();
@@ -99,6 +185,219 @@ fn import_area(imp: &mut Importer<'_>, area: &MessageArea) -> Result<()> {
     }
     imp.report.message_areas.push(entry);
     Ok(())
+}
+
+fn import_attachments(
+    imp: &mut Importer<'_>,
+    area: &MessageArea,
+    area_id: AreaId,
+    records: &[lfa::AttachmentRecord],
+    uid_map: &HashMap<u32, u32>,
+    examined: &mut HashSet<u32>,
+) -> Result<()> {
+    let matching: Vec<_> = records
+        .iter()
+        .filter(|record| record.area.trim_end().eq_ignore_ascii_case(&area.name))
+        .collect();
+    let mut records_per_uid = HashMap::new();
+    for record in &matching {
+        *records_per_uid.entry(record.uid).or_insert(0usize) += 1;
+    }
+    for record in matching {
+        examined.insert(record.block);
+        let item = format!(
+            "{} LFA block {} (uid {})",
+            area.name, record.block, record.uid
+        );
+        if records_per_uid
+            .get(&record.uid)
+            .copied()
+            .unwrap_or_default()
+            != 1
+        {
+            imp.report.warn(
+                Step::Messages,
+                item,
+                "multiple LFA records refer to this area and message UID; attachment is ambiguous",
+            );
+            continue;
+        }
+        let Some(&uid) = uid_map.get(&record.uid) else {
+            imp.report.warn(
+                Step::Messages,
+                item,
+                "no imported message has this source UID",
+            );
+            continue;
+        };
+        let Some(message) = imp.db.read(|conn| messages::by_uid(conn, area_id, uid))? else {
+            imp.report
+                .warn(Step::Messages, item, "imported message UID is missing");
+            continue;
+        };
+        if !message
+            .data
+            .to_name
+            .trim_end()
+            .eq_ignore_ascii_case(record.recipient.trim_end())
+        {
+            imp.report.warn(
+                Step::Messages,
+                item,
+                format!(
+                    "LFA recipient {:?} does not match imported message recipient {:?}",
+                    record.recipient.trim_end(),
+                    message.data.to_name
+                ),
+            );
+            continue;
+        }
+        let path = match attachment_path(imp, area, record) {
+            Ok(Some(path)) => path,
+            Ok(None) => {
+                imp.report.warn(
+                    Step::Messages,
+                    item,
+                    format!(
+                        "attachment file {:?} is missing from its configured root",
+                        record.filename
+                    ),
+                );
+                continue;
+            }
+            Err(error) => {
+                imp.report.warn(Step::Messages, item, error);
+                continue;
+            }
+        };
+        let metadata = match fs::metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                imp.report.warn(
+                    Step::Messages,
+                    item,
+                    format!("cannot read attachment file {}: {error}", path.display()),
+                );
+                continue;
+            }
+        };
+        if metadata.len() > messages::MAX_ATTACHMENT_BYTES as u64 {
+            imp.report.warn(
+                Step::Messages,
+                item,
+                format!(
+                    "attachment file {} exceeds the {}-byte limit",
+                    path.display(),
+                    messages::MAX_ATTACHMENT_BYTES
+                ),
+            );
+            continue;
+        }
+        let content = match fs::read(&path) {
+            Ok(content) => content,
+            Err(error) => {
+                imp.report.warn(
+                    Step::Messages,
+                    item,
+                    format!("cannot read attachment file {}: {error}", path.display()),
+                );
+                continue;
+            }
+        };
+        let filename = record
+            .filename
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or_default()
+            .trim();
+        if filename.is_empty() {
+            imp.report
+                .warn(Step::Messages, item, "LFA filename is empty");
+            continue;
+        }
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .and_then(|time| u32::try_from(time.as_secs()).ok());
+        let attachment = Attachment {
+            filename: filename.to_owned(),
+            content,
+            modified,
+        };
+        imp.db
+            .write(|tx| messages::add_attachment(tx, message.id, &attachment))?;
+    }
+    Ok(())
+}
+
+fn attachment_path(
+    imp: &Importer<'_>,
+    area: &MessageArea,
+    record: &lfa::AttachmentRecord,
+) -> std::result::Result<Option<PathBuf>, String> {
+    let root = if record.attributes & lfa::flags::AREA_OVERRIDE != 0 {
+        area.attach_path.as_deref()
+    } else {
+        imp.system.attach_path.as_deref()
+    };
+    let Some(root) = root.filter(|root| !root.trim().is_empty()) else {
+        return Err(if record.attributes & lfa::flags::AREA_OVERRIDE != 0 {
+            "LFA record requests an area's AttachPath, but none is configured"
+        } else {
+            "no Attach Path is configured for this LFA record"
+        }
+        .to_owned());
+    };
+    let root_path = imp
+        .system
+        .resolve(root)
+        .map_err(|error| format!("cannot resolve attachment root {root}: {error}"))?;
+    let canonical_root = fs::canonicalize(&root_path).map_err(|error| {
+        format!(
+            "cannot access attachment root {}: {error}",
+            root_path.display()
+        )
+    })?;
+    if !canonical_root.is_dir() {
+        return Err(format!(
+            "attachment root {} is not a directory",
+            root_path.display()
+        ));
+    }
+    let resolver = SysPath::new(&canonical_root).map_err(|error| {
+        format!(
+            "cannot open attachment root {}: {error}",
+            root_path.display()
+        )
+    })?;
+    if record.filename.trim().is_empty() {
+        return Err("LFA filename is empty".to_owned());
+    }
+    let resolved = if record.attributes & lfa::flags::FILE_PATH != 0 {
+        imp.system.resolve(&record.filename)
+    } else {
+        resolver.resolve(&record.filename)
+    };
+    let path = resolved
+        .map_err(|error| format!("cannot resolve LFA filename {:?}: {error}", record.filename))?;
+    let canonical_path = match fs::canonicalize(&path) {
+        Ok(path) if path.starts_with(&canonical_root) && path.is_file() => path,
+        Ok(_) => {
+            return Err(format!(
+                "LFA file {} is outside its configured root",
+                path.display()
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(format!(
+                "cannot access LFA file {}: {error}",
+                path.display()
+            ));
+        }
+    };
+    Ok(Some(canonical_path))
 }
 
 fn format_name(format: MessageBaseFormat) -> &'static str {
@@ -163,8 +462,11 @@ fn has_msg_files(dir: &Path) -> bool {
 
 fn import_squish(
     imp: &mut Importer<'_>,
+    area: &MessageArea,
     area_id: AreaId,
     sqd: &Path,
+    attachments: &[lfa::AttachmentRecord],
+    examined: &mut HashSet<u32>,
     entry: &mut MessageAreaReport,
 ) -> Result<()> {
     let tag = entry.tag.clone();
@@ -233,6 +535,7 @@ fn import_squish(
     }
     let count = store(imp, area_id, &tag, &converted)?;
     entry.imported_messages = count;
+    import_attachments(imp, area, area_id, attachments, &uid_map, examined)?;
 
     // The header keeps the high-water mark as a message number.
     let high_water = match base.header.high_water {
@@ -309,12 +612,15 @@ fn remap(data: &mut MessageData, uid_map: &HashMap<u32, u32>) {
 
 fn import_sdm(
     imp: &mut Importer<'_>,
+    area: &MessageArea,
     area_id: AreaId,
     dir: &Path,
+    attachments: &[lfa::AttachmentRecord],
+    examined: &mut HashSet<u32>,
     entry: &mut MessageAreaReport,
 ) -> Result<()> {
     let tag = entry.tag.clone();
-    let area = match sdm::read_sdm_area(dir) {
+    let source_area = match sdm::read_sdm_area(dir) {
         Ok(area) => area,
         Err(e) => {
             imp.report.skip(
@@ -325,12 +631,12 @@ fn import_sdm(
             return Ok(());
         }
     };
-    for diagnostic in &area.diagnostics {
+    for diagnostic in &source_area.diagnostics {
         imp.report
             .warn(Step::Messages, &tag, diagnostic.to_string());
     }
-    entry.source_messages = area.messages.len();
-    let converted: Vec<Converted> = area
+    entry.source_messages = source_area.messages.len();
+    let converted: Vec<Converted> = source_area
         .messages
         .iter()
         .map(|message| Converted {
@@ -339,11 +645,17 @@ fn import_sdm(
         })
         .collect();
     entry.imported_messages = store(imp, area_id, &tag, &converted)?;
-    entry.high_water = u32::from(area.high_water);
+    let uid_map: HashMap<_, _> = source_area
+        .messages
+        .iter()
+        .map(|message| (u32::from(message.number), u32::from(message.number)))
+        .collect();
+    import_attachments(imp, area, area_id, attachments, &uid_map, examined)?;
+    entry.high_water = u32::from(source_area.high_water);
     imp.db
         .write(|tx| messages::set_high_water(tx, area_id, entry.high_water))?;
     entry.last_read_pointers =
-        write_last_read(imp, area_id, |slot| u32::from(area.last_read(slot)))?;
+        write_last_read(imp, area_id, |slot| u32::from(source_area.last_read(slot)))?;
     Ok(())
 }
 

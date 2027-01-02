@@ -49,6 +49,26 @@ fn has_warning(report: &Report, item: &str, text: &str) -> bool {
         .any(|w| w.step == Step::Messages && w.item.contains(item) && w.message.contains(text))
 }
 
+fn lfa_record(recipient: &str, area: &str, uid: u32, filename: &str, attributes: u32) -> [u8; 276] {
+    let mut record = [0; 276];
+    record[..4].copy_from_slice(&1u32.to_le_bytes());
+    record[4..4 + recipient.len()].copy_from_slice(recipient.as_bytes());
+    record[40..40 + area.len()].copy_from_slice(area.as_bytes());
+    record[104..108].copy_from_slice(&uid.to_le_bytes());
+    record[108..108 + 4].copy_from_slice(b"Test");
+    record[144..144 + filename.len()].copy_from_slice(filename.as_bytes());
+    record[264..268].copy_from_slice(&attributes.to_le_bytes());
+    record
+}
+
+fn write_lfa_database(system: &std::path::Path, records: &[[u8; 276]]) {
+    let mut data = vec![0; 276];
+    for record in records {
+        data.extend_from_slice(record);
+    }
+    fs::write(system.join("Att.db"), data).unwrap();
+}
+
 #[test]
 fn lab_areas_keep_their_messages_threads_and_pointers() {
     let (_temp, system) = common::lab_system();
@@ -93,6 +113,110 @@ fn lab_areas_keep_their_messages_threads_and_pointers() {
     );
     assert_eq!(msgs[0].data.to_name, "All");
     assert!(report.skipped.iter().all(|s| s.step != Step::Messages));
+}
+
+#[test]
+fn imports_lfa_files_from_configured_roots_and_preserves_the_source() {
+    let (_temp, system) = common::lab_system();
+    fs::create_dir_all(system.join("Attach")).unwrap();
+    fs::write(system.join("Attach/default.bin"), b"default attachment").unwrap();
+    fs::create_dir_all(system.join("PerArea")).unwrap();
+    fs::write(system.join("PerArea/area.bin"), b"area attachment").unwrap();
+    fs::write(system.join("outside.bin"), b"outside attachment").unwrap();
+    fs::create_dir_all(system.join("Msg/Extra")).unwrap();
+    fs::copy(system.join("Msg/Sdm/1.MSG"), system.join("Msg/Extra/1.MSG")).unwrap();
+    common::append(
+        &system.join("msgarea.ctl"),
+        "\nMsgArea EXTRA\n        Style   *.MSG Local Pub\n        Path    Msg\\Extra\n        AttachPath PerArea\nEnd MsgArea\n",
+    );
+    write_lfa_database(
+        &system,
+        &[
+            lfa_record("All", "MUF", 1, "default.bin", 0),
+            lfa_record("All", "EXTRA", 1, "area.bin", 0x2000),
+            lfa_record(
+                "Cora Bradley",
+                "MUF",
+                2,
+                &system.join("outside.bin").display().to_string(),
+                0x1000,
+            ),
+        ],
+    );
+    let before = common::tree_hashes(&system);
+    let (report, db, _out) = common::import(&system);
+
+    for (tag, uid, name, content) in [
+        ("MUF", 1, "default.bin", &b"default attachment"[..]),
+        ("EXTRA", 1, "area.bin", &b"area attachment"[..]),
+    ] {
+        let attachment = db
+            .read(|conn| {
+                let area = messages::area_by_tag(conn, tag)?.unwrap();
+                let message = messages::by_uid(conn, area.id, uid)?.unwrap();
+                messages::attachment(conn, message.id)
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(attachment.filename, name);
+        assert_eq!(attachment.content, content);
+    }
+    assert!(report.warnings.iter().all(|warning| {
+        !warning.item.contains("LFA block")
+            || (!warning.message.contains("missing") && !warning.message.contains("ambiguous"))
+    }));
+    assert!(has_warning(
+        &report,
+        "MUF LFA block",
+        "outside its configured root"
+    ));
+    let second = all_messages(&db, "MUF")[1].id;
+    assert!(
+        db.read(|conn| messages::attachment(conn, second))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        before,
+        common::tree_hashes(&system),
+        "the Maximus tree changed"
+    );
+}
+
+#[test]
+fn lfa_import_reports_duplicate_missing_and_recipient_mismatches() {
+    let (_temp, system) = common::lab_system();
+    fs::create_dir_all(system.join("Attach")).unwrap();
+    write_lfa_database(
+        &system,
+        &[
+            lfa_record("All", "MUF", 1, "duplicate.bin", 0),
+            lfa_record("All", "MUF", 1, "duplicate.bin", 0),
+            lfa_record("Cora Bradley", "MUF", 2, "missing.bin", 0),
+            lfa_record("not the recipient", "SDM", 1, "wrong.bin", 0),
+            lfa_record("All", "UNKNOWN", 1, "unknown.bin", 0),
+        ],
+    );
+    let (report, db, _out) = common::import(&system);
+
+    assert!(has_warning(&report, "MUF LFA block", "ambiguous"));
+    assert!(
+        has_warning(&report, "uid 2", "is missing"),
+        "{:#?}",
+        report.warnings
+    );
+    assert!(has_warning(&report, "uid 1", "recipient"));
+    assert!(has_warning(
+        &report,
+        "UNKNOWN LFA block",
+        "no imported message area"
+    ));
+    let first = all_messages(&db, "MUF")[0].id;
+    assert!(
+        db.read(|conn| messages::attachment(conn, first))
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]

@@ -97,6 +97,28 @@ fn rejects_ambiguous_or_incomplete_action_mappings() {
 }
 
 #[test]
+fn retains_session_attachment_roots() {
+    let settings = parse_text(
+        "Session Section\n Attach Base Data\\Att\n Attach Path \"Data\\Attach Files\"\nEnd Session Section\n",
+    )
+    .unwrap();
+    assert_eq!(
+        settings
+            .session
+            .iter()
+            .filter(|setting| setting.keyword == SessionKeyword::Attach)
+            .map(|setting| setting
+                .arguments
+                .iter()
+                .map(|token| token.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" "))
+            .collect::<Vec<_>>(),
+        ["Attach Base Data\\Att", "Attach Path Data\\Attach Files"]
+    );
+}
+
+#[test]
 fn parses_the_v3_system_matrix_and_session_sections() {
     let (config, _) = SystemConfig::load(fixture_root().join("max.ctl")).unwrap();
     let settings = MaxCtlSettings::parse(&config).unwrap();
